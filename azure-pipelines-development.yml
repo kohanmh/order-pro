@@ -15,7 +15,7 @@ stages:
            name: Linux - Harbor
 
          variables: 
-           ProjectPath: "/src/API/OrderPro.Api/OrderPro.Api.csproj"
+           ProjectPath: "src/API/OrderPro.Api/OrderPro.Api.csproj"
            DeployFile: "OrderPro.Api.dll"
            
          displayName: "Build OrderPro API"
@@ -49,105 +49,91 @@ stages:
                 repository: '$(ImageName)'
                 tags: $(TagName)
 
-      #  - job: DeployJob
-      #    displayName: "Deploy to Production"
-      #    dependsOn: BuildJob 
-      #    condition: succeeded()
+            - task: CopyFiles@2
+              displayName: 'Prepare Deploy Files'
+              inputs:
+                SourceFolder: '$(Build.SourcesDirectory)'
+                Contents: 'compose.yml'
+                TargetFolder: '$(Build.ArtifactStagingDirectory)/deploy'
 
-      #    pool: 
-      #      name: Linux - Production
-    
-      #    variables:
-      #      - group: 'SalesOnline.Production.Secrets'
-      #      - name: ServiceName
-      #        value: 'basicinfo-service'
-      #      - name: StackName
-      #        value: 'basicinfo_stack'
-      #      - name: FullNameImage
-      #        value: 'harbor.pakhshmart.com/$(ImageName):$(TagName)'
-      #      - name: ServicePort
-      #        value: '9001'
-        
-      #    steps:
-      #      - checkout: none
+            - task: PublishBuildArtifacts@1
+              displayName: 'Publish Deploy Files'
+              inputs:
+                PathtoPublish: '$(Build.ArtifactStagingDirectory)/deploy'
+                ArtifactName: 'deploy-files'
+                publishLocation: 'Container'
 
-      #      - task: Docker@2
-      #        displayName: 'Login to Harbor'
-      #        inputs:
-      #          command: login
-      #          containerRegistry: "Harbor"
-          
-      #      - bash: |
-      #         set -e
-
-      #         DEPLOY_BASE="$HOME/services_config"
-      #         FULL_DEPLOY_PATH="$DEPLOY_BASE/$(ServiceName)"
-
-      #         mkdir -p "$FULL_DEPLOY_PATH"
-      #         cd "$FULL_DEPLOY_PATH"
-
-      #         DEPLOY_TMP=$(mktemp -d)
-      #         echo "Working in temporary directory: $DEPLOY_TMP"
-
-      #         printf "ConnectionStrings__CommandDb_ConnectionString=%s\n" '$(DB_CONNECTION_STRING)' > $DEPLOY_TMP/.env
-      #         printf "ConnectionStrings__QueryDb_ConnectionString=%s\n" '$(DB_CONNECTION_STRING)' >> $DEPLOY_TMP/.env
-      #         printf "ConnectionStrings__Redis_ConnectionString=%s\n" '$(DB_CONNECTION_STRING_REDIS)' >> $DEPLOY_TMP/.env
-
-      #         printf "PollingPublisherSqlStore__ConnectionString=%s\n" '$(DB_CONNECTION_STRING)' >> $DEPLOY_TMP/.env
-      #         printf "MessageInboxSqlStore__ConnectionString=%s\n" '$(DB_CONNECTION_STRING)' >> $DEPLOY_TMP/.env
-
-      #         printf "ParrotTranslator__ConnectionString=%s\n" '$(DB_CONNECTION_STRING_PARROT)' >> $DEPLOY_TMP/.env
-      #         printf "SqlServerFileStream__ConnectionString=%s\n" '$(DB_CONNECTION_STRING_FILESTREAM)' >> $DEPLOY_TMP/.env
-
-      #         printf "Jwt__Key=%s\n" '$(JWT_KEY)' >> $DEPLOY_TMP/.env
-
-      #         cat <<EOF > "$DEPLOY_TMP/docker-compose.yml"
-      #         version: "3.8"
-      #         services:
-      #           app:
-      #             image: $(FullNameImage)
-      #             ports:
-      #               - "$(ServicePort):$(ImagePort)"
-      #             env_file:
-      #               - .env
-      #             environment:
-      #               - ASPNETCORE_ENVIRONMENT=Production
-      #               - OTEL_SERVICE_NAME=basicinfo-service
-      #               - OTEL_SERVICE_VERSION=1.0.0
-      #               - OTEL_EXPORTER_OTLP_ENDPOINT=http://172.31.83.4:4317
-      #               - OTEL_RESOURCE_ATTRIBUTES=service.namespace=sales-online,deployment.environment.name=production
-      #             deploy:
-      #               replicas: 3
-      #               update_config:
-      #                 parallelism: 1
-      #                 delay: 10s
-      #                 order: start-first
-      #                 failure_action: rollback
-      #                 monitor: 30s
-      #               rollback_config:
-      #                 parallelism: 1
-      #                 delay: 5s
-      #                 order: stop-first
-      #               restart_policy:
-      #                 condition: any
-      #                 delay: 5s
-      #                 max_attempts: 3
-      #                 window: 120s
-      #         EOF
-
-      #         cp "$DEPLOY_TMP/.env" .
-      #         cp "$DEPLOY_TMP/docker-compose.yml" .
-      #         rm -rf "$DEPLOY_TMP"
-
-      #         echo "📦 Pulling latest image..."
-      #         docker pull "$(FullNameImage)"
-
-      #         echo "🚀 Deploying stack..."
-      #         docker stack deploy -c docker-compose.yml "$(StackName)" --with-registry-auth --resolve-image always --detach=false 
-
-      #         echo "📊 Stack services:"
-      #         docker stack services "$(StackName)"
-
-      #         docker image prune -f
-
-      #        displayName: Deploy with Docker Swarm
+       - job: DeployJob
+         displayName: "Deploy to Development"
+       
+         dependsOn: BuildJob
+         condition: succeeded()
+       
+         pool:
+           name: Linux - Development
+       
+         variables:
+           - name: ServiceName
+             value: 'orderpro-api'
+       
+         steps:
+       
+           - checkout: none
+       
+           - task: DownloadBuildArtifacts@1
+             displayName: 'Download Deploy Files'
+             inputs:
+               buildType: 'current'
+               downloadType: 'single'
+               artifactName: 'deploy-files'
+               downloadPath: '$(System.ArtifactsDirectory)'
+       
+           - task: Docker@2
+             displayName: 'Login to Harbor'
+             inputs:
+               command: login
+               containerRegistry: "Harbor"
+       
+           - bash: |
+               set -e
+       
+               DEPLOY_BASE="$HOME/services_config"
+               FULL_DEPLOY_PATH="$DEPLOY_BASE/$(ServiceName)"
+       
+               ARTIFACT_PATH="$(System.ArtifactsDirectory)/deploy-files"
+       
+               echo "========================================="
+               echo "Deploying OrderPro API"
+               echo "========================================="
+       
+               echo "Deploy Path:"
+               echo "$FULL_DEPLOY_PATH"
+       
+               echo "Artifact Path:"
+               echo "$ARTIFACT_PATH"
+       
+               mkdir -p "$FULL_DEPLOY_PATH"
+       
+               echo "Copying compose.yml..."
+       
+               cp "$ARTIFACT_PATH/compose.yml" \
+                  "$FULL_DEPLOY_PATH/compose.yml"
+       
+               cd "$FULL_DEPLOY_PATH"
+       
+               echo "Current deploy files:"
+               ls -la
+       
+               echo "Pulling latest image..."
+               docker compose -f compose.yml pull
+       
+               echo "Deploying containers..."
+               docker compose -f compose.yml up -d
+       
+               echo "Container status:"
+               docker compose -f compose.yml ps
+       
+               echo "Cleaning unused images..."
+               docker image prune -f
+       
+             displayName: 'Deploy with Docker Compose'
