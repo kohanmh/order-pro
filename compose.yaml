@@ -1,17 +1,14 @@
 services:
   orderPro.api:
-    image: ${DOCKER_REGISTRY-}orderproapi
+    image: harbor.pakhshmart.com/simorgh.pro/service_orderpro_api
     container_name: OrderPro.Api
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_HTTP_PORTS=8080
-    build:
-      context: .
-      dockerfile: src/API/OrderPro.Api/Dockerfile
     ports:
       - 5000:8080
   orderPro.keycloak:
-    image: docker.arvancloud.ir/keycloak/keycloak:26.7.3
+    image: harbor.pakhshmart.com/base-images/keycloak:26.7.3
     container_name: OrderPro.KeyCloak
     command: start-dev #--import-realm
     environment:
@@ -29,7 +26,7 @@ services:
     ports:
       - 18080:8080
   orderPro.seq:
-    image: docker.arvancloud.ir/datalust/seq:latest
+    image: harbor.pakhshmart.com/base-images/seq:latest
     container_name: OrderPro.Seq
     environment:
       - ACCEPT_EULA=Y
@@ -40,7 +37,7 @@ services:
     volumes:
       - orderpro_seq_data:/data
   orderPro.redis:
-    image: docker.arvancloud.ir/redis:8.2
+    image: harbor.pakhshmart.com/base-images/redis:8.2
     container_name: OrderPro.Redis
     restart: always
     ports:
