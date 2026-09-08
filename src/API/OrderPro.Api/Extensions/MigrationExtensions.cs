@@ -1,0 +1,24 @@
+using OrderPro.Modules.Customers.Infrastructure.Database;
+using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Identity.Infrastructure.Database;
+
+namespace OrderPro.Api.Extensions;
+
+internal static class MigrationExtensions
+{
+    internal static void ApplyMigrations(this IApplicationBuilder app)
+    {
+        using IServiceScope scope = app.ApplicationServices.CreateScope();
+
+        ApplyMigration<CustomersDbContext>(scope);
+        ApplyMigration<IdentityDbContext>(scope);
+    }
+
+    private static void ApplyMigration<TDbContext>(IServiceScope scope)
+        where TDbContext : DbContext
+    {
+        using TDbContext context = scope.ServiceProvider.GetRequiredService<TDbContext>();
+
+        context.Database.Migrate();
+    }
+}

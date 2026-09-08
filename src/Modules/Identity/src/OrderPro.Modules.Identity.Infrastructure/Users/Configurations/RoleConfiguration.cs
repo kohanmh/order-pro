@@ -1,0 +1,31 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Identity.Domain.Users;
+
+namespace OrderPro.Modules.Identity.Infrastructure.Users.Configurations;
+
+internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
+{
+    public void Configure(EntityTypeBuilder<Role> builder)
+    {
+        builder.HasKey(role => role.Id);
+
+        builder.Property(role => role.Name).IsRequired().HasMaxLength(250);
+        // Role <> Permission
+        builder.HasMany(role => role.Permissions)
+                    .WithMany()
+                    .UsingEntity("RolePermissions",
+                        r => r.HasOne(typeof(Permission)).WithMany().HasForeignKey("PermissionId").HasPrincipalKey(nameof(Permission.Id)),
+                        l => l.HasOne(typeof(Role)).WithMany().HasForeignKey("RoleId").HasPrincipalKey(nameof(Role.Id)),
+                        j => j.HasKey("RoleId", "PermissionId"));
+        // Role <> User
+        builder.HasMany(role => role.Users)
+                    .WithMany(user => user.Roles)
+            .UsingEntity(
+                "UserRoles",
+                r => r.HasOne(typeof(User)).WithMany().HasForeignKey("UserId").HasPrincipalKey(nameof(User.Id)),
+                l => l.HasOne(typeof(Role)).WithMany().HasForeignKey("RoleId").HasPrincipalKey(nameof(Role.Id)),
+                j => j.ToTable("UserRoles").HasKey("UserId", "RoleId"));
+    }
+
+}

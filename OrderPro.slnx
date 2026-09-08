@@ -1,0 +1,31 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/API/">
+    <Project Path="src/API/OrderPro.Api/OrderPro.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Application/OrderPro.BuildingBlocks.Application.csproj" />
+    <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Domain/OrderPro.BuildingBlocks.Domain.csproj" />
+    <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/OrderPro.BuildingBlocks.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Presentation/OrderPro.BuildingBlocks.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Customers/" />
+  <Folder Name="/src/Modules/Customers/src/">
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj" />
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj" />
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj" />
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/">
+    <Project Path="src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/OrderPro.Modules.Customers.IntegrationEvents.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/" />
+  <Folder Name="/src/Modules/Identity/src/">
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/OrderPro.Modules.Identity.Domain.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Integrationevents/OrderPro.Modules.Identity.IntegrationEvents.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Customers.Domain.Customers;
+
+namespace OrderPro.Modules.Customers.Infrastructure.Customers.Configurations;
+
+internal sealed class CustomerCreditLedgerConfiguration : IEntityTypeConfiguration<CustomerCreditLedger>
+{
+    public void Configure(EntityTypeBuilder<CustomerCreditLedger> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ChangeType).HasConversion<string>().HasMaxLength(10);
+        builder.Property(x => x.Amount).HasPrecision(15, 2);
+        builder.Property(x => x.BalanceBefore).HasPrecision(15, 2);
+        builder.Property(x => x.BalanceAfter).HasPrecision(15, 2);
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(160);
+        builder.HasIndex(x => new { x.CustomerId, x.CreatedAtUtc });
+        builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] <> N''");
+        builder.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

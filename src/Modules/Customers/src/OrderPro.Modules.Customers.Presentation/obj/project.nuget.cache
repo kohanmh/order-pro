@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "dgSpecHash": "pc1UUfMKbB4=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\OrderPro.Modules.Customers.Presentation\\OrderPro.Modules.Customers.Presentation.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\dapper\\2.1.79\\dapper.2.1.79.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\fluentvalidation\\11.12.0\\fluentvalidation.11.12.0.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\fluentvalidation.dependencyinjectionextensions\\11.12.0\\fluentvalidation.dependencyinjectionextensions.11.12.0.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\mediatr\\12.5.0\\mediatr.12.5.0.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\mediatr.contracts\\2.0.1\\mediatr.contracts.2.0.1.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\10.0.11\\microsoft.extensions.dependencyinjection.abstractions.10.0.11.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\microsoft.extensions.logging.abstractions\\10.0.11\\microsoft.extensions.logging.abstractions.10.0.11.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\serilog\\4.4.0\\serilog.4.4.0.nupkg.sha512",
+    "C:\\Users\\kiani.mohammad\\.nuget\\packages\\sonaranalyzer.csharp\\10.33.0.1635\\sonaranalyzer.csharp.10.33.0.1635.nupkg.sha512"
+  ],
+  "logs": []
+}

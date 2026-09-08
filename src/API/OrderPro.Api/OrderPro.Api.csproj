@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+      <!-- <PackageReference Include="Microsoft.AspNetCore.OpenApi" /> -->
+    <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.Seq" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Modules\Customers\src\OrderPro.Modules.Customers.Infrastructure\OrderPro.Modules.Customers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

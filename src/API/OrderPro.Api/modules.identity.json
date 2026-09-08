@@ -1,0 +1,11 @@
+{
+  "Identity": {
+    "KeyCloak": {
+      "AdminUrl": "",
+      "TokenUrl": "",
+      "ConfidentialClientId": "",
+      "ConfidentialClientSecret": "",
+      "PublicClientId": ""
+    }
+  }
+}

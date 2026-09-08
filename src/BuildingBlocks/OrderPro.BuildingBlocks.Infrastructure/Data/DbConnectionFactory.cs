@@ -1,0 +1,17 @@
+using System.Data.Common;
+using Microsoft.Data.SqlClient;
+using OrderPro.BuildingBlocks.Application.Data;
+
+namespace OrderPro.BuildingBlocks.Infrastructure.Data;
+
+public sealed class DbConnectionFactory(string connectionString) : IDbConnectionFactory
+{
+    public async ValueTask<DbConnection> OpenConnectionAsync()
+    {
+        var connection = new SqlConnection(connectionString);
+
+        await connection.OpenAsync();
+
+        return connection;
+    }
+}

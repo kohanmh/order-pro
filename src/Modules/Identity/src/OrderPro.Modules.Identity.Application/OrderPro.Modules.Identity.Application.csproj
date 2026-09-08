@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.Identity.Domain\OrderPro.Modules.Identity.Domain.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Identity.IntegrationEvents\OrderPro.Modules.Identity.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
+  </ItemGroup>
+</Project>

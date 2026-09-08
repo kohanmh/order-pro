@@ -1,0 +1,15 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Identity.Domain.Users;
+
+namespace OrderPro.Modules.Identity.Infrastructure.Users.Configurations;
+
+internal sealed class PermissionConfiguration : IEntityTypeConfiguration<Permission>
+{
+    public void Configure(EntityTypeBuilder<Permission> builder)
+    {
+        builder.HasKey(p => p.Id);
+
+        builder.Property(p => p.Name).IsRequired().HasMaxLength(250);
+    }
+}

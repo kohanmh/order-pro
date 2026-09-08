@@ -1,0 +1,20 @@
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Domain.Users;
+using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+
+namespace OrderPro.Modules.Identity.Infrastructure.Database;
+
+public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options), IUnitOfWork
+{
+    internal DbSet<User> Users { get; set; }
+    internal DbSet<Role> Roles { get; set; }
+    internal DbSet<Permission> Permissions { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schemas.Identity);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+    }
+}

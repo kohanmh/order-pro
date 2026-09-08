@@ -1,0 +1,12 @@
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Infrastructure.Database;
+
+namespace OrderPro.Modules.Customers.Infrastructure.Customers;
+
+internal sealed class CityRepository(CustomersDbContext context) : ICityRepository
+{
+    public async Task<City?> GetAsync(int id, CancellationToken cancellationToken = default) =>
+        await context.Cities.FindAsync([id], cancellationToken);
+    public void Insert(City city) => context.Cities.Add(city);
+    public void Delete(City city) => context.Cities.Remove(city);
+}
