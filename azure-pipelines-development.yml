@@ -63,7 +63,7 @@ stages:
                 mkdir -p "$(Build.ArtifactStagingDirectory)/deploy"
             
                 cp "$(Build.SourcesDirectory)/compose.yml" \
-                   "$(Build.ArtifactStagingDirectory)/deploy/compose.yml"
+                   "$(Build.ArtifactStagingDirectory)/deploy/compose.yaml"
             
                 echo "Deploy files:"
                 ls -la "$(Build.ArtifactStagingDirectory)/deploy"
@@ -129,10 +129,10 @@ stages:
        
                mkdir -p "$FULL_DEPLOY_PATH"
        
-               echo "Copying compose.yml..."
+               echo "Copying compose.yaml..."
        
-               cp "$ARTIFACT_PATH/compose.yml" \
-                  "$FULL_DEPLOY_PATH/compose.yml"
+               cp "$ARTIFACT_PATH/compose.yaml" \
+                  "$FULL_DEPLOY_PATH/compose.yaml"
        
                cd "$FULL_DEPLOY_PATH"
        
@@ -140,13 +140,13 @@ stages:
                ls -la
        
                echo "Pulling latest image..."
-               docker compose -f compose.yml pull
+               docker compose -f compose.yaml pull
        
                echo "Deploying containers..."
-               docker compose -f compose.yml up -d
+               docker compose -f compose.yaml up -d
        
                echo "Container status:"
-               docker compose -f compose.yml ps
+               docker compose -f compose.yaml ps
        
                echo "Cleaning unused images..."
                docker image prune -f
