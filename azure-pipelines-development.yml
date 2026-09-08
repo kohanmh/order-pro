@@ -49,13 +49,28 @@ stages:
                 repository: '$(ImageName)'
                 tags: $(TagName)
 
-            - task: CopyFiles@2
+            - bash: |
+                set -e
+            
+                echo "Repository path:"
+                echo "$(Build.SourcesDirectory)"
+            
+                echo "Repository files:"
+                ls -la "$(Build.SourcesDirectory)"
+            
+                echo "Preparing deploy artifact..."
+            
+                mkdir -p "$(Build.ArtifactStagingDirectory)/deploy"
+            
+                cp "$(Build.SourcesDirectory)/compose.yml" \
+                   "$(Build.ArtifactStagingDirectory)/deploy/compose.yml"
+            
+                echo "Deploy files:"
+                ls -la "$(Build.ArtifactStagingDirectory)/deploy"
+            
               displayName: 'Prepare Deploy Files'
-              inputs:
-                SourceFolder: '$(Build.SourcesDirectory)'
-                Contents: 'compose.yml'
-                TargetFolder: '$(Build.ArtifactStagingDirectory)/deploy'
-
+            
+            
             - task: PublishBuildArtifacts@1
               displayName: 'Publish Deploy Files'
               inputs:
