@@ -1,6 +1,6 @@
 services:
   orderPro.api:
-    image: harbor.pakhshmart.com/simorgh.pro/service_orderpro_api
+    image: harbor.pakhshmart.com/simorgh.pro/service_orderpro_api:development
     container_name: OrderPro.Api
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
