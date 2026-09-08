@@ -62,7 +62,7 @@ stages:
             
                 mkdir -p "$(Build.ArtifactStagingDirectory)/deploy"
             
-                cp "$(Build.SourcesDirectory)/compose.yml" \
+                cp "$(Build.SourcesDirectory)/compose.yaml" \
                    "$(Build.ArtifactStagingDirectory)/deploy/compose.yaml"
             
                 echo "Deploy files:"
