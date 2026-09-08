@@ -16,7 +16,7 @@ internal sealed class GetCities : IEndpoint
     {
         app.MapGet("cities", async (ISender sender, ICacheService cacheService, CancellationToken cancellationToken) =>
         {
-            Result<List<CityResponse>> result = await sender.Send(new GetCitiesQuery(CountryId: 1), cancellationToken);
+            Result<IReadOnlyList<CityResponse>> result = await sender.Send(new GetCitiesQuery(CountryId: 1), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

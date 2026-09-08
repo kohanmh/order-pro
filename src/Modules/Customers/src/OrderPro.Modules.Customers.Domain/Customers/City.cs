@@ -1,3 +1,5 @@
+using OrderPro.Modules.Customers.Domain.Provinces;
+
 namespace OrderPro.Modules.Customers.Domain.Customers;
 
 public sealed class City

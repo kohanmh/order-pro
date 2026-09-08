@@ -7,6 +7,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
+using OrderPro.Modules.Customers.Infrastructure.CustomerCategories;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.Provinces;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -39,6 +43,8 @@ public static class CustomersModule
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICityRepository, CityRepository>();
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
+        services.AddScoped<ICountryRepository, CountryRepository>();
+        services.AddScoped<ICustomerCategoryRepository, CustomerCategoryRepository>();
     }
 }
 // => Migration & Update Database
