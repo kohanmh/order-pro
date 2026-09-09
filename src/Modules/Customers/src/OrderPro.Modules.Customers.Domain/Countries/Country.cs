@@ -1,4 +1,6 @@
-namespace OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Provinces;
+
+namespace OrderPro.Modules.Customers.Domain.Countries;
 
 public sealed class Country
 {
@@ -24,5 +26,16 @@ public sealed class Country
     public static Country Create(string name, string code)
     {
         return new Country(name.Trim(), code.Trim().ToUpperInvariant());
+    }
+    public void Update(string name, string code)
+    {
+        if (name != Name)
+        {
+            Name = name;
+        }
+        if (code != Code)
+        {
+            Code = code;
+        }
     }
 }

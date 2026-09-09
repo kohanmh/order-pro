@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
@@ -9,4 +10,8 @@ internal sealed class CityRepository(CustomersDbContext context) : ICityReposito
         await context.Cities.FindAsync([id], cancellationToken);
     public void Insert(City city) => context.Cities.Add(city);
     public void Delete(City city) => context.Cities.Remove(city);
+    public async Task<bool> HasCitiesInProvinceAsync(int provinceId, CancellationToken cancellationToken = default)
+    {
+        return await context.Cities.AnyAsync(c => c.ProvinceId == provinceId, cancellationToken);
+    }
 }

@@ -9,5 +9,3 @@ public record GetCustomersQuery(
     string SearchTerm = "",
     string SortColumn = "",
     string SortOrder = "asc") : IQuery<PaginatedResult<CustomerItemResponse>>;
-
-public sealed record CustomerItemResponse(Guid Id, string Name);
