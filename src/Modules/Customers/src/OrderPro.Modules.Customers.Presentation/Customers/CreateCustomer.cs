@@ -15,7 +15,7 @@ internal sealed class CreateCustomer : IEndpoint
     {
         app.MapPost("customers", async (Request request, ISender sender) =>
         {
-            var command = new CreateCustomerCommand(request.Name, request.FirstName, request.LastName);
+            var command = new CreateCustomerCommand(request.Name, "", request.FirstName, request.LastName);
 
             Result<Guid> result = await sender.Send(command);
 

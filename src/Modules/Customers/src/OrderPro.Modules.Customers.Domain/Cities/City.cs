@@ -1,6 +1,6 @@
 using OrderPro.Modules.Customers.Domain.Provinces;
 
-namespace OrderPro.Modules.Customers.Domain.Customers;
+namespace OrderPro.Modules.Customers.Domain.Cities;
 
 public sealed class City
 {
