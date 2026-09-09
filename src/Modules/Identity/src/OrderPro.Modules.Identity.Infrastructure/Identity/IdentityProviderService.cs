@@ -52,7 +52,6 @@ internal sealed class IdentityProviderService(
     {
         KeyCloakOptions keyCloakOptions = options.Value;
 
-
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
         var formData = new Dictionary<string, string>
