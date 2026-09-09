@@ -1,0 +1,50 @@
+services:
+  orderPro.api:
+    image: ${DOCKER_REGISTRY-}orderproapi
+    container_name: OrderPro.Api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=8080
+    build:
+      context: .
+      dockerfile: src/API/OrderPro.Api/Dockerfile
+    ports:
+      - 5000:8080
+  orderPro.keycloak:
+    image: docker.arvancloud.ir/keycloak/keycloak:26.7.3
+    container_name: OrderPro.KeyCloak
+    command: start-dev #--import-realm
+    environment:
+      - KC_HEALTH_ENABLED=true
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+      - KC_DB=mssql
+      - KC_DB_URL=jdbc:sqlserver://172.24.0.38:1433;databaseName=OrderPro_KeyCloak;encrypt=false;trustServerCertificate=true
+      - KC_DB_USERNAME=orderpro
+      - KC_DB_PASSWORD=Golrang#2026
+      - KC_DB_SCHEMA=keycloak
+    volumes:
+      - ./.containers/identity:/opt/keycloak/data
+      - ./.files:/opt/keycloak/data/import
+    ports:
+      - 18080:8080
+  orderPro.seq:
+    image: docker.arvancloud.ir/datalust/seq:latest
+    container_name: OrderPro.Seq
+    environment:
+      - ACCEPT_EULA=Y
+      - SEQ_FIRSTRUN_ADMINPASSWORD=admin
+    ports:
+      - 5341:5341
+      - 8081:80
+    volumes:
+      - orderpro_seq_data:/data
+  orderPro.redis:
+    image: docker.arvancloud.ir/redis:8.2
+    container_name: OrderPro.Redis
+    restart: always
+    ports:
+      - 6379:6379
+
+volumes:
+  orderpro_seq_data:
