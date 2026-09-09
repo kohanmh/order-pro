@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "pc1UUfMKbB4=",
+  "dgSpecHash": "uflMZrJ2iXA=",
   "success": true,
-  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\OrderPro.Modules.Customers.Presentation\\OrderPro.Modules.Customers.Presentation.csproj",
+  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\OrderPro.Modules.Customers.Presentation\\OrderPro.Modules.Customers.Presentation.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\dapper\\2.1.79\\dapper.2.1.79.nupkg.sha512",
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\fluentvalidation\\11.12.0\\fluentvalidation.11.12.0.nupkg.sha512",

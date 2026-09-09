@@ -1,27 +1,28 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj": {}
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj": {}
   },
   "projects": {
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj",
         "projectName": "OrderPro.Modules.Customers.IntegrationEvents",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\OrderPro.Modules.Customers.IntegrationEvents.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Customers\\src\\orderpro.modules.customers.Integrationevents\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {

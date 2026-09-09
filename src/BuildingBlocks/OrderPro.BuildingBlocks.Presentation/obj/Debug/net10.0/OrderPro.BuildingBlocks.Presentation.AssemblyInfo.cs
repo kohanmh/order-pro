@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("OrderPro.BuildingBlocks.Presentation")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+064856a151e7bed65391bfc34e0396e2948074c7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+54633ec08061277cc087e4911fc6726713e50e33")]
 [assembly: System.Reflection.AssemblyProductAttribute("OrderPro.BuildingBlocks.Presentation")]
 [assembly: System.Reflection.AssemblyTitleAttribute("OrderPro.BuildingBlocks.Presentation")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

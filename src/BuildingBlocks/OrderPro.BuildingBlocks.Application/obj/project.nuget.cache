@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "gFAY7ZIaYYk=",
+  "dgSpecHash": "MZy8bF7cEKQ=",
   "success": true,
-  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
+  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\dapper\\2.1.79\\dapper.2.1.79.nupkg.sha512",
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\fluentvalidation\\11.12.0\\fluentvalidation.11.12.0.nupkg.sha512",

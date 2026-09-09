@@ -20,3 +20,14 @@ C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\Modules\Identity\src\Order
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\refint\OrderPro.Modules.Identity.IntegrationEvents.dll
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.pdb
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\ref\OrderPro.Modules.Identity.IntegrationEvents.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\bin\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.deps.json
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\bin\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\bin\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.pdb
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.AssemblyInfoInputs.cache
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.AssemblyInfo.cs
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.csproj.CoreCompileInputs.cache
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\refint\OrderPro.Modules.Identity.IntegrationEvents.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\OrderPro.Modules.Identity.IntegrationEvents.pdb
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\Modules\Identity\src\OrderPro.Modules.Identity.IntegrationEvents\obj\Debug\net10.0\ref\OrderPro.Modules.Identity.IntegrationEvents.dll

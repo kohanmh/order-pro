@@ -1,35 +1,36 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj": {}
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj": {}
   },
   "projects": {
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
         "projectName": "OrderPro.BuildingBlocks.Application",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
               }
             }
           }
@@ -400,24 +401,25 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
         "projectName": "OrderPro.BuildingBlocks.Domain",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
@@ -772,32 +774,33 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
         "projectName": "OrderPro.BuildingBlocks.Infrastructure",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj"
               }
             }
           }
@@ -1178,32 +1181,33 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj",
         "projectName": "OrderPro.BuildingBlocks.Presentation",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
               }
             }
           }
@@ -1692,38 +1696,39 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj",
         "projectName": "OrderPro.Modules.Identity.Application",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Application\\OrderPro.BuildingBlocks.Application.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj"
               }
             }
           }
@@ -2069,32 +2074,33 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj",
         "projectName": "OrderPro.Modules.Identity.Domain",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\OrderPro.Modules.Identity.Domain.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Domain\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj"
               }
             }
           }
@@ -2440,38 +2446,39 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
         "projectName": "OrderPro.Modules.Identity.Infrastructure",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj"
               }
             }
           }
@@ -2817,24 +2824,25 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
         "projectName": "OrderPro.Modules.Identity.IntegrationEvents",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.IntegrationEvents\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
@@ -3184,38 +3192,39 @@
         }
       }
     },
-    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
+    "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj",
+        "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj",
         "projectName": "OrderPro.Modules.Identity.Presentation",
-        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj",
+        "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj",
         "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\obj\\",
+        "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\obj\\",
         "projectStyle": "PackageReference",
         "centralPackageVersionsManagementEnabled": true,
         "configFilePaths": [
+          "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
           "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "https://api.nuget.org/v3/index.json": {}
+          "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
         },
         "frameworks": {
           "net10.0": {
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Presentation\\OrderPro.BuildingBlocks.Presentation.csproj"
               },
-              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
-                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
+              "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
+                "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
               }
             }
           }

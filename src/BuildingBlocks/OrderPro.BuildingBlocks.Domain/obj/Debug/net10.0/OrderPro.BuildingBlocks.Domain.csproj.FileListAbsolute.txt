@@ -22,3 +22,15 @@ C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\BuildingBlocks\OrderPro.Bu
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\refint\OrderPro.BuildingBlocks.Domain.dll
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.pdb
 C:\Users\kiani.mohammad\Desktop\projects\OrderPro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\ref\OrderPro.BuildingBlocks.Domain.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\bin\Debug\net10.0\OrderPro.BuildingBlocks.Domain.deps.json
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\bin\Debug\net10.0\OrderPro.BuildingBlocks.Domain.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\bin\Debug\net10.0\OrderPro.BuildingBlocks.Domain.pdb
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.csproj.AssemblyReference.cache
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.AssemblyInfoInputs.cache
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.AssemblyInfo.cs
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.csproj.CoreCompileInputs.cache
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\refint\OrderPro.BuildingBlocks.Domain.dll
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\OrderPro.BuildingBlocks.Domain.pdb
+C:\Users\kiani.mohammad\Desktop\projects\Simorgh.Pro\src\BuildingBlocks\OrderPro.BuildingBlocks.Domain\obj\Debug\net10.0\ref\OrderPro.BuildingBlocks.Domain.dll

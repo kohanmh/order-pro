@@ -33,6 +33,10 @@ public static class IdentityModule
 
         services.Configure<KeyCloakOptions>(configuration.GetSection("Identity:KeyCloak"));
 
+        services.AddTransient<IIdentityProviderService, IdentityProviderService>();
+        services.AddTransient<KeyCloakAuthDelegatingHandler>();
+
+        //httpclient-admin
         services
             .AddHttpClient<KeyCloakClient>((serviceProvider, httpClient) =>
             {
@@ -42,7 +46,13 @@ public static class IdentityModule
             })
             .AddHttpMessageHandler<KeyCloakAuthDelegatingHandler>();
 
-        services.AddTransient<IIdentityProviderService, IdentityProviderService>();
+        //httpclient - public
+        services.AddHttpClient("KeycloakPublicClient", (serviceProvider, httpClient) =>
+        {
+            KeyCloakOptions options = serviceProvider.GetRequiredService<IOptions<KeyCloakOptions>>().Value;
+            httpClient.BaseAddress = new Uri(options.TokenUrl);
+        });
+
         // EF Core - Write
         services.AddDbContext<IdentityDbContext>(options =>
             options

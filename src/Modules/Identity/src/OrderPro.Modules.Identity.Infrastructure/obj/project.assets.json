@@ -3053,35 +3053,36 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
+      "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
       "projectName": "OrderPro.Modules.Identity.Infrastructure",
-      "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
+      "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\OrderPro.Modules.Identity.Infrastructure.csproj",
       "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\obj\\",
+      "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Infrastructure\\obj\\",
       "projectStyle": "PackageReference",
       "centralPackageVersionsManagementEnabled": true,
       "configFilePaths": [
+        "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
         "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"
       ],
       "sources": {
-        "https://api.nuget.org/v3/index.json": {}
+        "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
       },
       "frameworks": {
         "net10.0": {
           "framework": "net10.0",
           "targetAlias": "net10.0",
           "projectReferences": {
-            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
-              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
+            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj": {
+              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj"
             },
-            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
-              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
+            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj": {
+              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Application\\OrderPro.Modules.Identity.Application.csproj"
             },
-            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
-              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj"
+            "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj": {
+              "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Presentation\\OrderPro.Modules.Identity.Presentation.csproj"
             }
           }
         }

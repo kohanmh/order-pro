@@ -2,8 +2,8 @@ namespace OrderPro.Modules.Customers.Presentation;
 
 internal static class Tags
 {
-    internal const string Customers = "customers";
-    internal const string Cities = "cities";
-    internal const string Provinces = "provinces";
-    internal const string Countries = "countries";
+    internal const string Customers = "Customers";
+    internal const string Cities = "Cities";
+    internal const string Provinces = "Provinces";
+    internal const string Countries = "Countries";
 }

@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "z/hxxI4HBLM=",
+  "dgSpecHash": "FSKa3n8kezQ=",
   "success": true,
-  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
+  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Domain\\OrderPro.BuildingBlocks.Domain.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\mediatr.contracts\\2.0.1\\mediatr.contracts.2.0.1.nupkg.sha512",
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\sonaranalyzer.csharp\\10.33.0.1635\\sonaranalyzer.csharp.10.33.0.1635.nupkg.sha512"

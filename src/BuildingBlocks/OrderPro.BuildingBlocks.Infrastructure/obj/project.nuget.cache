@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "bA7EjlsvrgQ=",
+  "dgSpecHash": "ZFdKxDjJluM=",
   "success": true,
-  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
+  "projectFilePath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\BuildingBlocks\\OrderPro.BuildingBlocks.Infrastructure\\OrderPro.BuildingBlocks.Infrastructure.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\aspnetcore.healthchecks.redis\\9.0.0\\aspnetcore.healthchecks.redis.9.0.0.nupkg.sha512",
     "C:\\Users\\kiani.mohammad\\.nuget\\packages\\aspnetcore.healthchecks.sqlserver\\9.0.0\\aspnetcore.healthchecks.sqlserver.9.0.0.nupkg.sha512",

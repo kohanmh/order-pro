@@ -40,21 +40,22 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
+      "projectUniqueName": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
       "projectName": "OrderPro.Modules.Identity.IntegrationEvents",
-      "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
+      "projectPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\OrderPro.Modules.Identity.IntegrationEvents.csproj",
       "packagesPath": "C:\\Users\\kiani.mohammad\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\OrderPro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\obj\\",
+      "outputPath": "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\src\\Modules\\Identity\\src\\OrderPro.Modules.Identity.Integrationevents\\obj\\",
       "projectStyle": "PackageReference",
       "centralPackageVersionsManagementEnabled": true,
       "configFilePaths": [
+        "C:\\Users\\kiani.mohammad\\Desktop\\projects\\Simorgh.Pro\\NuGet.Config",
         "C:\\Users\\kiani.mohammad\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"
       ],
       "sources": {
-        "https://api.nuget.org/v3/index.json": {}
+        "https://nexus.pakhshmart.com/repository/nuget-group/index.json": {}
       },
       "frameworks": {
         "net10.0": {
