@@ -14,7 +14,6 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
     {
         int page = request.Page < 1 ? 1 : request.Page;
         int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
-        int offset = (page - 1) * pageSize;
 
         string sortColumn = request.SortColumn.ToLowerInvariant() switch
         {
@@ -35,9 +34,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         """;
         string countSql = $"SELECT COUNT(*) {baseSql};";
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            countSql,
-            new { Search = request.SearchTerm });
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = request.SearchTerm });
 
         string dataSql =
             """
@@ -49,9 +46,17 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
+        var parameters = new
+        {
+            Search = request.SearchTerm,
+            SortColumn = sortColumn,
+            SortOrder = sortOrder,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         List<CustomerItemResponse> items =
-            (await connection.QueryAsync<CustomerItemResponse>(dataSql, new { Search = request.SearchTerm, SortColumn = sortColumn, SortOrder = sortOrder, Offset = offset, PageSize = pageSize }))
+            (await connection.QueryAsync<CustomerItemResponse>(dataSql, parameters))
             .AsList();
 
         var pagedData = new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);

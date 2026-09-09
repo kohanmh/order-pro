@@ -1,6 +1,9 @@
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.Provinces;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 

@@ -6,9 +6,9 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Application.Cities.Queries.GetCities;
 
-internal sealed class GetCitiesQueryHandler(IDbConnectionFactory dbConnectionFactory) : IQueryHandler<GetCitiesQuery, List<CityResponse>>
+internal sealed class GetCitiesQueryHandler(IDbConnectionFactory dbConnectionFactory) : IQueryHandler<GetCitiesQuery, IReadOnlyList<CityResponse>>
 {
-    public async Task<Result<List<CityResponse>>> Handle(GetCitiesQuery request, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<CityResponse>>> Handle(GetCitiesQuery request, CancellationToken cancellationToken)
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql = """

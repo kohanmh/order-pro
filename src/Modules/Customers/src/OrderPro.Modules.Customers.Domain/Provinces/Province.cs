@@ -1,4 +1,7 @@
-namespace OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.Customers;
+
+namespace OrderPro.Modules.Customers.Domain.Provinces;
 
 public sealed class Province
 {
@@ -28,11 +31,15 @@ public sealed class Province
     {
         return new Province(countryId, name.Trim(), code.Trim().ToUpperInvariant());
     }
-    public void Update(int countryId, string name)
+    public void Update(int countryId, string name, string code)
     {
         if (name != Name)
         {
             Name = name;
+        }
+        if (code != Code)
+        {
+            Code = code;
         }
         if (countryId != CountryId)
         {
