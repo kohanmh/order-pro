@@ -1,0 +1,154 @@
+stages:
+
+   - stage: build_deploy_api
+     displayName: "Docker Build & Deploy - OrderPro - API"
+
+     variables:   
+       ImageName: 'simorgh.pro/service_orderpro_api'
+       TagName: 'development'
+       ImagePort: 8080
+
+     jobs: 
+       - job: BuildJob
+
+         pool:
+           name: Linux - Harbor
+
+         variables: 
+           ProjectPath: "src/API/OrderPro.Api/OrderPro.Api.csproj"
+           DeployFile: "OrderPro.Api.dll"
+           
+         displayName: "Build OrderPro API"
+
+         steps:
+            - task: Docker@2
+              displayName: Login Docker
+              inputs:
+                command: login
+                containerRegistry: "Harbor"
+
+            - task: Docker@2
+              displayName: Build Docker Image
+              inputs:
+                repository: '$(ImageName)'
+                command: build
+                Dockerfile: '$(Build.SourcesDirectory)/Dockerfile'
+                tags: '$(TagName)'
+                arguments: |
+                  --build-arg path=development
+                  --build-arg type=Release 
+                  --build-arg PORT=$(ImagePort) 
+                  --build-arg project=$(ProjectPath)
+                  --build-arg DeployFile=$(DeployFile)
+                  --add-host=nexus.pakhshmart.com:172.24.16.67
+
+            - task: Docker@2
+              displayName: 'Push image'
+              inputs:
+                command: push
+                repository: '$(ImageName)'
+                tags: $(TagName)
+
+            - bash: |
+                set -e
+            
+                echo "Repository path:"
+                echo "$(Build.SourcesDirectory)"
+            
+                echo "Repository files:"
+                ls -la "$(Build.SourcesDirectory)"
+            
+                echo "Preparing deploy artifact..."
+            
+                mkdir -p "$(Build.ArtifactStagingDirectory)/deploy"
+            
+                cp "$(Build.SourcesDirectory)/compose.yaml" \
+                   "$(Build.ArtifactStagingDirectory)/deploy/compose.yaml"
+            
+                echo "Deploy files:"
+                ls -la "$(Build.ArtifactStagingDirectory)/deploy"
+            
+              displayName: 'Prepare Deploy Files'
+            
+            
+            - task: PublishBuildArtifacts@1
+              displayName: 'Publish Deploy Files'
+              inputs:
+                PathtoPublish: '$(Build.ArtifactStagingDirectory)/deploy'
+                ArtifactName: 'deploy-files'
+                publishLocation: 'Container'
+
+       - job: DeployJob
+         displayName: "Deploy to Development"
+       
+         dependsOn: BuildJob
+         condition: succeeded()
+       
+         pool:
+           name: Linux - Development
+       
+         variables:
+           - name: ServiceName
+             value: 'orderpro-api'
+       
+         steps:
+       
+           - checkout: none
+       
+           - task: DownloadBuildArtifacts@1
+             displayName: 'Download Deploy Files'
+             inputs:
+               buildType: 'current'
+               downloadType: 'single'
+               artifactName: 'deploy-files'
+               downloadPath: '$(System.ArtifactsDirectory)'
+       
+           - task: Docker@2
+             displayName: 'Login to Harbor'
+             inputs:
+               command: login
+               containerRegistry: "Harbor"
+       
+           - bash: |
+               set -e
+       
+               DEPLOY_BASE="$HOME/services_config"
+               FULL_DEPLOY_PATH="$DEPLOY_BASE/$(ServiceName)"
+       
+               ARTIFACT_PATH="$(System.ArtifactsDirectory)/deploy-files"
+       
+               echo "========================================="
+               echo "Deploying OrderPro API"
+               echo "========================================="
+       
+               echo "Deploy Path:"
+               echo "$FULL_DEPLOY_PATH"
+       
+               echo "Artifact Path:"
+               echo "$ARTIFACT_PATH"
+       
+               mkdir -p "$FULL_DEPLOY_PATH"
+       
+               echo "Copying compose.yaml..."
+       
+               cp "$ARTIFACT_PATH/compose.yaml" \
+                  "$FULL_DEPLOY_PATH/compose.yaml"
+       
+               cd "$FULL_DEPLOY_PATH"
+       
+               echo "Current deploy files:"
+               ls -la
+       
+               echo "Pulling latest image..."
+               docker compose -f compose.yaml pull
+       
+               echo "Deploying containers..."
+               docker compose -f compose.yaml up -d
+       
+               echo "Container status:"
+               docker compose -f compose.yaml ps
+       
+               echo "Cleaning unused images..."
+               docker image prune -f
+       
+             displayName: 'Deploy with Docker Compose'
