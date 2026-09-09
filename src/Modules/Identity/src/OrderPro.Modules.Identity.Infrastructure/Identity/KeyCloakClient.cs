@@ -1,21 +1,55 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Identity;
 
 internal sealed class KeyCloakClient(HttpClient httpClient)
 {
+    private static readonly JsonSerializerOptions _jsonSerializerOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
     internal async Task<string> RegisterUserAsync(UserRepresentation user, CancellationToken cancellationToken = default)
     {
-        HttpResponseMessage httpResponseMessage = await httpClient.PostAsJsonAsync(
-            "users",
-            user,
-            cancellationToken);
+        HttpResponseMessage httpResponseMessage = await httpClient.PostAsJsonAsync("users", user, cancellationToken);
 
         httpResponseMessage.EnsureSuccessStatusCode();
 
         return ExtractIdentityIdFromLocationHeader(httpResponseMessage);
     }
 
+    internal async Task<KeycloakTokenResponse> LoginUserAsync(
+        string username,
+        string password,
+        string clientId,
+        CancellationToken cancellationToken = default)
+    {
+        using var requestContent = new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "password"),
+            new KeyValuePair<string, string>("client_id", clientId),
+            new KeyValuePair<string, string>("scope", "openid email"),
+            new KeyValuePair<string, string>("username", username),
+            new KeyValuePair<string, string>("password", password)
+        ]);
+
+        HttpResponseMessage? response = await httpClient.PostAsync("protocol/openid-connect/token", requestContent, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            throw new KeycloakLoginException($"Keycloak login failed. Status: {response.StatusCode}. Details: {errorContent}");
+        }
+
+        string jsonResponse = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        KeycloakTokenResponse? tokenResponse = JsonSerializer.Deserialize<KeycloakTokenResponse>(jsonResponse, _jsonSerializerOptions)
+                    ?? throw new InvalidOperationException("Failed to deserialize Keycloak token response.");
+
+        return tokenResponse;
+    }
     private static string ExtractIdentityIdFromLocationHeader(
         HttpResponseMessage httpResponseMessage)
     {
@@ -36,4 +70,15 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
 
         return identityId;
     }
+
+}
+internal sealed record KeycloakTokenResponse(
+        [property: JsonPropertyName("access_token")] string AccessToken,
+        [property: JsonPropertyName("refresh_token")] string RefreshToken,
+        [property: JsonPropertyName("expires_in")] int ExpiresIn,
+        [property: JsonPropertyName("token_type")] string TokenType);
+
+public sealed class KeycloakLoginException : Exception
+{
+    public KeycloakLoginException(string message) : base(message) { }
 }

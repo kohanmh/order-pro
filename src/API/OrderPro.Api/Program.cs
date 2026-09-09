@@ -45,7 +45,7 @@ builder.Services.AddHealthChecks()
 builder.Services.AddCustomersModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
 
-string[] allowedOrigins = new[] { "http://localhost:3000" };
+string[] allowedOrigins = ["http://localhost:5173", "http://localhost:3000", "http://localhost:5000"];
 
 CorsPolicyBuilder corsBuilder = new CorsPolicyBuilder()
     .WithOrigins(allowedOrigins)

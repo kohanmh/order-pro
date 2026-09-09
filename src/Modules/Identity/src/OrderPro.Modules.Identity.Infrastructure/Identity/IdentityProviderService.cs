@@ -1,14 +1,22 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Identity;
 
-internal sealed class IdentityProviderService(KeyCloakClient keyCloakClient, ILogger<IdentityProviderService> logger)
+internal sealed class IdentityProviderService(
+    KeyCloakClient keyCloakClient,
+    IHttpClientFactory httpClientFactory,
+    IOptions<KeyCloakOptions> options,
+    ILogger<IdentityProviderService> logger)
     : IIdentityProviderService
 {
     private const string PasswordCredentialType = "Password";
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     // POST /admin/realms/{realm}/users
     public async Task<Result<string>> RegisterUserAsync(UserModel user, CancellationToken cancellationToken = default)
@@ -33,6 +41,64 @@ internal sealed class IdentityProviderService(KeyCloakClient keyCloakClient, ILo
             logger.LogError(exception, "User registration failed");
 
             return Result.Failure<string>(IdentityProviderErrors.EmailIsNotUnique);
+        }
+    }
+
+    // POST /realms/orderpro/protocol/openid-connect/token
+    public async Task<Result<UserLoginResponse>> LoginUserAsync(
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        KeyCloakOptions keyCloakOptions = options.Value;
+
+        HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
+
+        var formData = new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["client_id"] = keyCloakOptions.PublicClientId,
+            ["scope"] = "openid email",
+            ["username"] = username,
+            ["password"] = password
+        };
+        using var requestContent = new FormUrlEncodedContent(formData);
+
+        try
+        {
+            HttpResponseMessage response = await httpClient.PostAsync("protocol/openid-connect/token", requestContent, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    logger.LogWarning("Invalid credentials for user: {Username}", username);
+                    return Result.Failure<UserLoginResponse>(IdentityProviderErrors.InvalidCredentials);
+                }
+
+                logger.LogError("Keycloak login failed with status {StatusCode}", response.StatusCode);
+                return Result.Failure<UserLoginResponse>(IdentityProviderErrors.IdentityProviderUnavailable);
+            }
+
+            string jsonResponse = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            KeycloakTokenResponse tokenResponse = JsonSerializer.Deserialize<KeycloakTokenResponse>(jsonResponse, _jsonOptions);
+
+            if (tokenResponse == null)
+            {
+                return Result.Failure<UserLoginResponse>(IdentityProviderErrors.InvalidTokenResponse);
+            }
+
+            return new UserLoginResponse(
+                tokenResponse.AccessToken,
+                tokenResponse.RefreshToken,
+                tokenResponse.ExpiresIn,
+                tokenResponse.TokenType);
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "Network error during Keycloak login");
+            return Result.Failure<UserLoginResponse>(IdentityProviderErrors.IdentityProviderUnavailable);
         }
     }
 }
