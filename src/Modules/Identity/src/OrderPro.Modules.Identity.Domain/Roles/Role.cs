@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Domain.Users;
 
-namespace OrderPro.Modules.Identity.Domain.Users;
+namespace OrderPro.Modules.Identity.Domain.Roles;
 
 public sealed class Role
 {

@@ -1,4 +1,5 @@
 ﻿using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users.Events;
 
 namespace OrderPro.Modules.Identity.Domain.Users;
