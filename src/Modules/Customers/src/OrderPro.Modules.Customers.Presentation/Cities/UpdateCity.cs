@@ -25,6 +25,7 @@ internal sealed class UpdateCity : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Cities);
     }
 

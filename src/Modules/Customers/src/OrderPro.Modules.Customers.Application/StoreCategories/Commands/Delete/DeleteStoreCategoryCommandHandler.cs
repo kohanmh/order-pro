@@ -1,0 +1,29 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+
+namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Delete;
+
+internal sealed class DeleteStoreCategoryCommandHandler(
+    IStoreCategoryRepository categoryRepository,
+    IUnitOfWork unitOfWork) : ICommandHandler<DeleteStoreCategoryCommand>
+{
+    public async Task<Result> Handle(DeleteStoreCategoryCommand request, CancellationToken cancellationToken)
+    {
+        StoreCategory category = await categoryRepository.GetByIdAsync(request.Id, cancellationToken);
+
+        if (category is null)
+        {
+            return Result.Failure(StoreCategoryErrors.NotFound(request.Id));
+        }
+
+        //check has stores
+
+        categoryRepository.Delete(category);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

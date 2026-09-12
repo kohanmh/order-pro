@@ -30,6 +30,7 @@ internal sealed class CreateCustomerCategory : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }
 

@@ -1,8 +1,11 @@
+using Asp.Versioning;
+using Asp.Versioning.Builder;
 using HealthChecks.UI.Client;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OrderPro.Api.Extensions;
 using OrderPro.Api.Middleware;
+using OrderPro.Api.OpenApi;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
@@ -54,6 +57,7 @@ CorsPolicyBuilder corsBuilder = new CorsPolicyBuilder()
     .AllowCredentials();
 
 builder.Services.AddCors(options => { options.AddPolicy("SiteCorsPolicy", corsBuilder.Build()); });
+builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
 WebApplication app = builder.Build();
 if (app.Environment.IsDevelopment())
@@ -73,7 +77,17 @@ app.UseAuthentication();
 
 app.UseAuthorization();
 
-app.MapEndpoints();
+ApiVersionSet apiVersionSet = app
+    .NewApiVersionSet()
+    .HasApiVersion(new ApiVersion(1, 0))
+    .ReportApiVersions()
+    .Build();
+
+RouteGroupBuilder api = app
+    .MapGroup("/v{version:apiVersion}")
+    .WithApiVersionSet(apiVersionSet);
+
+app.MapEndpoints(api);
 
 app.MapHealthChecks("health", new HealthCheckOptions
 {

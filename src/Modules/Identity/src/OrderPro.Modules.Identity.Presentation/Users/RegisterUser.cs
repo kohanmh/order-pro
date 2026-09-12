@@ -22,6 +22,7 @@ internal sealed class RegisterUser : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .AllowAnonymous()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Identity);
     }
 

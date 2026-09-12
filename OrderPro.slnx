@@ -20,6 +20,9 @@
   <Folder Name="/src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/">
     <Project Path="src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/OrderPro.Modules.Customers.IntegrationEvents.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Customers/tests/">
+    <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.ArchitectureTests/OrderPro.Modules.Customers.ArchitectureTests.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/" />
   <Folder Name="/src/Modules/Identity/src/">
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj" />
@@ -27,5 +30,11 @@
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Integrationevents/OrderPro.Modules.Identity.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/tests/">
+    <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.ArchitectureTests/OrderPro.Modules.Identity.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OrderPro.ArchitectureTests/OrderPro.ArchitectureTests.csproj" />
   </Folder>
 </Solution>

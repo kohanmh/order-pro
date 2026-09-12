@@ -12,6 +12,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Application.Authorization;
 using OrderPro.Modules.Identity.Infrastructure.Authorization;
+using OrderPro.BuildingBlocks.Presentation.Versioning;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
 
@@ -22,6 +23,7 @@ public static class IdentityModule
         IConfiguration configuration)
     {
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
 
         return services;

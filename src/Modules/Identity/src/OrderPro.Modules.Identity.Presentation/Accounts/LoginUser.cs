@@ -20,6 +20,7 @@ internal sealed class LoginUser : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .AllowAnonymous()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
     }
 
