@@ -12,11 +12,6 @@ internal sealed class LoginUserCommandHandler(IIdentityProviderService identityP
         LoginUserCommand request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
-        {
-            return Result.Failure<UserLoginResponse>(UserErrors.InvalidCredentials);
-        }
-
         string cleanUsername = request.Username.Trim();
 
         Result<UserLoginResponse> result = await identityProviderService.LoginUserAsync(

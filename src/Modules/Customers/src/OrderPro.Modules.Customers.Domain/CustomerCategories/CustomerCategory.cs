@@ -18,7 +18,8 @@ public sealed class CustomerCategory
         string slug,
         string description,
         string color,
-        int sortOrder = 0)
+        int sortOrder,
+        DateTime createdAt)
     {
         return new CustomerCategory
         {
@@ -29,7 +30,7 @@ public sealed class CustomerCategory
             Color = color.Trim(),
             SortOrder = sortOrder,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = createdAt
         };
     }
 

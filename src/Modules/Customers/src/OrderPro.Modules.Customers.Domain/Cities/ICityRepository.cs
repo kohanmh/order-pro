@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Customers.Domain.Customers;
+namespace OrderPro.Modules.Customers.Domain.Cities;
 
 public interface ICityRepository
 {
@@ -6,4 +6,5 @@ public interface ICityRepository
     void Insert(City city);
     void Delete(City city);
     Task<bool> HasCitiesInProvinceAsync(int provinceId, CancellationToken cancellationToken = default);
+    Task<bool> IsDuplicateAsync(int id, string name, CancellationToken cancellationToken);
 }

@@ -1,7 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Cities;
 
 namespace OrderPro.Modules.Customers.Application.Cities.Commands.Create;
 
@@ -11,6 +11,12 @@ internal sealed class CreateCityCommandHandler(
 {
     public async Task<Result<int>> Handle(CreateCityCommand request, CancellationToken cancellationToken)
     {
+        bool isDuplicate = await cityRepository.IsDuplicateAsync(0, request.Name, cancellationToken);
+        if (isDuplicate)
+        {
+            return Result.Failure<int>(CityErrors.NameAlreadyExists(request.Name));
+        }
+
         var city = City.Create(request.ProvinceId, request.Name);
 
         cityRepository.Insert(city);

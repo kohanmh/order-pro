@@ -25,28 +25,75 @@ public sealed class Customer : Entity
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
-    public static Result<Customer> Create(string name, string firstName, string lastName)
+    public static Result<Customer> Create(
+        string name,
+        string code,
+        string firstName,
+        string lastName,
+        string nationalCode,
+        string economicCode,
+        string registrationNumber,
+        string phone,
+        string address,
+        string postalCode,
+        decimal creditLimit,
+        DateTime now)
     {
         var customer = new Customer()
         {
             Id = Guid.NewGuid(),
-            Code = "123",
+            Code = code,
             Name = name,
             FirstName = firstName,
             LastName = lastName,
-            NationalCode = "123",
-            EconomicCode = "123",
-            RegistrationNumber = "123",
-            Phone = "09120000000",
-            Address = "Tehran",
-            PostalCode = "111111111",
-            CreditLimit = 0,
+            NationalCode = nationalCode,
+            EconomicCode = economicCode,
+            RegistrationNumber = registrationNumber,
+            Phone = phone,
+            Address = address,
+            PostalCode = postalCode,
+            CreditLimit = creditLimit,
             CurrentCredit = 0,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
+
         customer.Raise(new CustomerCreatedDomainEvent(customer.Id));
+
         return customer;
+    }
+    public Result Update(
+        string code,
+        string name,
+        string firstName,
+        string lastName,
+        string nationalCode,
+        string economicCode,
+        string registrationNumber,
+        string phone,
+        string address,
+        string postalCode,
+        decimal creditLimit, DateTime updatedAt)
+    {
+        Code = code.Trim();
+        Name = name.Trim();
+        FirstName = firstName.Trim();
+        LastName = lastName.Trim();
+        NationalCode = nationalCode.Trim();
+        EconomicCode = economicCode?.Trim() ?? string.Empty;
+        RegistrationNumber = registrationNumber?.Trim() ?? string.Empty;
+        Phone = phone.Trim();
+        Address = address?.Trim() ?? string.Empty;
+        PostalCode = postalCode?.Trim() ?? string.Empty;
+        CreditLimit = creditLimit;
+        UpdatedAt = updatedAt;
+
+        return Result.Success();
+    }
+    public void SetActive(bool isActive, DateTime updatedAt)
+    {
+        IsActive = isActive;
+        UpdatedAt = updatedAt;
     }
 }

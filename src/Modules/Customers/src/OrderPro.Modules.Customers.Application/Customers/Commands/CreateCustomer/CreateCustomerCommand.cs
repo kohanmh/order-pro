@@ -4,5 +4,6 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustom
 
 public sealed record CreateCustomerCommand(
     string Name,
+    string Code,
     string FirstName,
     string LastName) : ICommand<Guid>;

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Cities;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
@@ -14,4 +14,6 @@ internal sealed class CityRepository(CustomersDbContext context) : ICityReposito
     {
         return await context.Cities.AnyAsync(c => c.ProvinceId == provinceId, cancellationToken);
     }
+    public async Task<bool> IsDuplicateAsync(int id, string name, CancellationToken cancellationToken) =>
+        await context.Cities.AnyAsync(c => c.Name == name && (id == 0 || c.Id != id), cancellationToken);
 }

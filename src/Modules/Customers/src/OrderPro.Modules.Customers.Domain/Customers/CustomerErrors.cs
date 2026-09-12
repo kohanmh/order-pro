@@ -7,23 +7,13 @@ public static class CustomerErrors
     public static Error NotFound(Guid customerId) =>
         Error.NotFound("Customers.NotFound", $"The customer with the identifier {customerId} was not found");
 
-    public static readonly Error EndDatePrecedesStartDate = Error.Problem(
-        "Customers.EndDatePrecedesStartDate",
-        "The customer end date precedes the start date");
+    public static Error NationalCodeAlreadyExists(string nationalCode) =>
+        Error.Conflict(
+            "Customers.NationalCodeAlreadyExists",
+            $"The national code '{nationalCode}' is already in use by another customer");
 
-    public static readonly Error NoTicketsFound = Error.Problem(
-        "Customers.NoTicketsFound",
-        "The customer does not have any ticket types defined");
-
-    public static readonly Error NotDraft = Error.Problem("Customers.NotDraft", "The customer is not in draft status");
-
-
-    public static readonly Error AlreadyCanceled = Error.Problem(
-        "Customers.AlreadyCanceled",
-        "The customer was already canceled");
-
-
-    public static readonly Error AlreadyStarted = Error.Problem(
-        "Customers.AlreadyStarted",
-        "The customer has already started");
+    public static Error CodeAlreadyExists(string code) =>
+        Error.Conflict(
+            "Customers.CodeAlreadyExists",
+            $"The code '{code}' is already in use by another customer");
 }
