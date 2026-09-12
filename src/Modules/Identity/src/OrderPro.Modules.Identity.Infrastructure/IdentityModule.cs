@@ -13,6 +13,8 @@ using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Application.Authorization;
 using OrderPro.Modules.Identity.Infrastructure.Authorization;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Infrastructure.Roles;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
 
@@ -66,7 +68,7 @@ public static class IdentityModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<IdentityDbContext>());
 
         services.AddScoped<IUserRepository, UserRepository>();
-
+        services.AddScoped<IRoleRepository, RoleRepository>();
     }
 }
 // => Migration & Update Database

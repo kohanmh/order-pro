@@ -4,4 +4,5 @@ internal static class Tags
 {
     internal const string Identity = "Users";
     internal const string Auth = "Auth";
+    internal const string Roles = "Roles";
 }

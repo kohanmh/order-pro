@@ -2,6 +2,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Database;
 
