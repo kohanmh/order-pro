@@ -25,6 +25,7 @@ internal sealed class DeleteProvince : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Provinces);
     }
 }

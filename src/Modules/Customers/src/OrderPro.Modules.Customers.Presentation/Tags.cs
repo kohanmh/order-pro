@@ -7,4 +7,5 @@ internal static class Tags
     internal const string Provinces = "Provinces";
     internal const string Countries = "Countries";
     internal const string CustomerCategories = "CustomerCategories";
+    internal const string StoreCategories = "StoreCategories";
 }

@@ -22,6 +22,7 @@ internal sealed class CreateCity : IEndpoint
             return result.Match(id => Results.Created($"/cities/{id}", new { id }), ApiResults.Problem);
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Cities);
     }
 

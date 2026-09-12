@@ -25,6 +25,7 @@ internal sealed class CreateProvince : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Provinces);
     }
 

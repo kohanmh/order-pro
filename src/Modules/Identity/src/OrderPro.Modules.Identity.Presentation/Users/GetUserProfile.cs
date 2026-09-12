@@ -22,6 +22,7 @@ internal sealed class GetUserProfile : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetUser)
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Identity);
     }
 }

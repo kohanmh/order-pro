@@ -23,6 +23,7 @@ internal sealed class RefreshToken : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .AllowAnonymous()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
     }
 

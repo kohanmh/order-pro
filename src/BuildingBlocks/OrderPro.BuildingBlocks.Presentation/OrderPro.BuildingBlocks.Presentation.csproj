@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.BuildingBlocks.Domain\OrderPro.BuildingBlocks.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Asp.Versioning.Http" />
+    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
+  </ItemGroup>
 </Project>

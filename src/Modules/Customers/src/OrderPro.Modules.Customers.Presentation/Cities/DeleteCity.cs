@@ -26,6 +26,7 @@ internal sealed class DeleteCity : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Cities);
     }
 }

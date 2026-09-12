@@ -12,6 +12,11 @@ using OrderPro.Modules.Customers.Infrastructure.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Cities;
+using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Infrastructure.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Infrastructure.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -22,6 +27,7 @@ public static class CustomersModule
         IConfiguration configuration)
     {
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
 
         return services;
@@ -46,6 +52,8 @@ public static class CustomersModule
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();
         services.AddScoped<ICustomerCategoryRepository, CustomerCategoryRepository>();
+        services.AddScoped<IStoreRepository, StoreRepository>();
+        services.AddScoped<IStoreCategoryRepository, StoreCategoryRepository>();
     }
 }
 // => Migration & Update Database

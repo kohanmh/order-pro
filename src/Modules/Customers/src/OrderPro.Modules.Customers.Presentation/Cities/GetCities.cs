@@ -20,6 +20,7 @@ internal sealed class GetCities : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Cities);
     }
 }

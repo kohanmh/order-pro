@@ -25,6 +25,7 @@ internal sealed class UpdateCountry : IEndpoint
             );
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Countries);
     }
 

@@ -3,7 +3,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 
-public record GetCustomersQuery(
+public sealed record GetCustomersQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",

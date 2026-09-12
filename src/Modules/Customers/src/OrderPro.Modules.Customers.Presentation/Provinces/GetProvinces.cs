@@ -20,6 +20,7 @@ internal sealed class GetProvinces : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Provinces);
     }
 }
