@@ -1,0 +1,46 @@
+﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Infrastructure.Database;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using OrderPro.Modules.FieldSales.Infrastructure.SalesRoutes;
+
+namespace OrderPro.Modules.FieldSales.Infrastructure;
+
+public static class FieldSalesModule
+{
+    public static IServiceCollection AddFieldSalesModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddEndpoints(Presentation.AssemblyReference.Assembly);
+        services.AddApiVersioningConfiguration();
+        services.AddInfrastructure(configuration);
+
+        return services;
+    }
+
+    private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        string databaseConnectionString = configuration.GetConnectionString("Database")!;
+
+        // EF Core - Write
+        services.AddDbContext<FieldSalesDbContext>(options =>
+            options
+                .UseSqlServer(
+                    databaseConnectionString,
+                    sqlServerOptions => sqlServerOptions
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.FieldSales)));
+
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FieldSalesDbContext>());
+
+        services.AddScoped<ISalesRouteRepository, SalesRouteRepository>();
+    }
+}
+// => Migration & Update Database
+//dotnet ef migrations add "Create Database" --context FieldSalesDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef database update --context FieldSalesDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

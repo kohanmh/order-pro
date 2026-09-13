@@ -17,6 +17,9 @@
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/OrderPro.Modules.Catalog.Infrastructure.csproj" />
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/OrderPro.Modules.Catalog.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Catalog/tests/">
+    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.ArchitectureTests/OrderPro.Modules.Catalog.ArchitectureTests.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Customers/" />
   <Folder Name="/src/Modules/Customers/src/">
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj" />
@@ -30,6 +33,36 @@
   <Folder Name="/src/Modules/Customers/tests/">
     <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.ArchitectureTests/OrderPro.Modules.Customers.ArchitectureTests.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Engagement/" />
+  <Folder Name="/src/Modules/Engagement/src/">
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/OrderPro.Modules.Engagement.Application.csproj" />
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj" />
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/OrderPro.Modules.Engagement.Infrastructure.csproj" />
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/OrderPro.Modules.Engagement.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Engagement/tests/">
+    <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.ArchitectureTests/OrderPro.Modules.Engagement.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/FieldSales/" />
+  <Folder Name="/src/Modules/FieldSales/src/">
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/OrderPro.Modules.FieldSales.Application.csproj" />
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj" />
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/OrderPro.Modules.FieldSales.Infrastructure.csproj" />
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/OrderPro.Modules.FieldSales.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/FieldSales/tests/">
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ArchitectureTests/OrderPro.Modules.FieldSales.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Finance/" />
+  <Folder Name="/src/Modules/Finance/src/">
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Application/OrderPro.Modules.Finance.Application.csproj" />
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.Finance.Domain.csproj" />
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj" />
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/OrderPro.Modules.Finance.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Finance/tests/">
+    <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.ArchitectureTests/OrderPro.Modules.Finance.ArchitectureTests.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/" />
   <Folder Name="/src/Modules/Identity/src/">
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj" />
@@ -41,6 +74,38 @@
   <Folder Name="/src/Modules/Identity/tests/">
     <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.ArchitectureTests/OrderPro.Modules.Identity.ArchitectureTests.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Inventory/" />
+  <Folder Name="/src/Modules/Inventory/src/">
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj" />
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj" />
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj" />
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Inventory/tests/">
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ArchitectureTests/OrderPro.Modules.Inventory.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Ordering/" />
+  <Folder Name="/src/Modules/Ordering/src/">
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/OrderPro.Modules.Ordering.Application.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/OrderPro.Modules.Ordering.Domain.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderPro.Modules.Ordering.Infrastructure.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/OrderPro.Modules.Ordering.IntegrationEvents.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.Modules.Ordering.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Ordering/tests/">
+    <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.ArchitectureTests/OrderPro.Modules.Ordering.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Pricing/" />
+  <Folder Name="/src/Modules/Pricing/src/">
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/OrderPro.Modules.Pricing.Application.csproj" />
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.Pricing.Domain.csproj" />
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj" />
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Pricing/tests/">
+    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.ArchitectureTests/OrderPro.Modules.Pricing.ArchitectureTests.csproj" />
+  </Folder>
+  
   <Folder Name="/tests/">
     <Project Path="tests/OrderPro.ArchitectureTests/OrderPro.ArchitectureTests.csproj" />
   </Folder>

@@ -9,8 +9,15 @@ using OrderPro.Api.OpenApi;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Catalog.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Engagement.Infrastructure;
+using OrderPro.Modules.FieldSales.Infrastructure;
+using OrderPro.Modules.Finance.Infrastructure;
 using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Inventory.Infrastructure;
+using OrderPro.Modules.Ordering.Infrastructure;
+using OrderPro.Modules.Pricing.Infrastructure;
 using Serilog;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -29,8 +36,15 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddApplication([
+    OrderPro.Modules.Identity.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Customers.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Identity.Application.AssemblyReference.Assembly
+    OrderPro.Modules.Catalog.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Ordering.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Pricing.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Inventory.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Finance.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.FieldSales.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly
 ]);
 
 string databaseConnectionString = builder.Configuration.GetConnectionString("Database")!;
@@ -38,15 +52,22 @@ string redisConnectionString = builder.Configuration.GetConnectionString("Cache"
 
 builder.Services.AddInfrastructure(databaseConnectionString, redisConnectionString);
 
-builder.Configuration.AddModuleConfiguration(["customers", "identity"]);
+builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement"]);
 
 builder.Services.AddHealthChecks()
     .AddSqlServer(databaseConnectionString)
     .AddRedis(redisConnectionString)
     .AddUrlGroup(new Uri(builder.Configuration.GetValue<string>("KeyCloak:HealthUrl")!), HttpMethod.Get, "keycloak");
 
-builder.Services.AddCustomersModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddCustomersModule(builder.Configuration);
+builder.Services.AddCatalogModule(builder.Configuration);
+builder.Services.AddOrderingModule(builder.Configuration);
+builder.Services.AddPricingModule(builder.Configuration);
+builder.Services.AddInventoryModule(builder.Configuration);
+builder.Services.AddFinanceModule(builder.Configuration);
+builder.Services.AddFieldSalesModule(builder.Configuration);
+builder.Services.AddEngagementModule(builder.Configuration);
 
 string[] allowedOrigins = ["http://localhost:5173", "http://localhost:3000", "http://localhost:5000"];
 
