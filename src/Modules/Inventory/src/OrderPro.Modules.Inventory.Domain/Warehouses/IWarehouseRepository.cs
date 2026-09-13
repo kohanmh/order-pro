@@ -1,0 +1,8 @@
+namespace OrderPro.Modules.Inventory.Domain.Warehouses;
+
+public interface IWarehouseRepository
+{
+    Task<Warehouse?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(Warehouse warehouse);
+    void Delete(Warehouse warehouse);
+}

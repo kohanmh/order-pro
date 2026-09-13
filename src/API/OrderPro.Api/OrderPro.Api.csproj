@@ -14,7 +14,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\Customers\src\OrderPro.Modules.Customers.Infrastructure\OrderPro.Modules.Customers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Catalog\src\OrderPro.Modules.Catalog.Infrastructure\OrderPro.Modules.Catalog.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\src\OrderPro.Modules.Identity.Infrastructure\OrderPro.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Ordering\src\OrderPro.Modules.Ordering.Infrastructure\OrderPro.Modules.Ordering.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Pricing\src\OrderPro.Modules.Pricing.Infrastructure\OrderPro.Modules.Pricing.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Inventory\src\OrderPro.Modules.Inventory.Infrastructure\OrderPro.Modules.Inventory.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Finance\src\OrderPro.Modules.Finance.Infrastructure\OrderPro.Modules.Finance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\FieldSales\src\OrderPro.Modules.FieldSales.Infrastructure\OrderPro.Modules.FieldSales.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Engagement\src\OrderPro.Modules.Engagement.Infrastructure\OrderPro.Modules.Engagement.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
