@@ -13,16 +13,55 @@ COPY ["src/BuildingBlocks/OrderPro.BuildingBlocks.Domain/OrderPro.BuildingBlocks
 COPY ["src/BuildingBlocks/OrderPro.BuildingBlocks.Application/OrderPro.BuildingBlocks.Application.csproj", "src/BuildingBlocks/OrderPro.BuildingBlocks.Application/"]
 COPY ["src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/OrderPro.BuildingBlocks.Infrastructure.csproj", "src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/"]
 COPY ["src/BuildingBlocks/OrderPro.BuildingBlocks.Presentation/OrderPro.BuildingBlocks.Presentation.csproj", "src/BuildingBlocks/OrderPro.BuildingBlocks.Presentation/"]
+
+COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/OrderPro.Modules.Catalog.Application.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/"]
+COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/OrderPro.Modules.Catalog.Domain.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/"]
+COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/OrderPro.Modules.Catalog.Infrastructure.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/"]
+COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/OrderPro.Modules.Catalog.Presentation.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/"]
+
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Application/"]
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/"]
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/"]
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/OrderPro.Modules.Customers.IntegrationEvents.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/"]
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/"]
+
+COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/OrderPro.Modules.Engagement.Application.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/"]
+COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/"]
+COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/OrderPro.Modules.Engagement.Infrastructure.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/"]
+COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/OrderPro.Modules.Engagement.Presentation.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/"]
+
+COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/OrderPro.Modules.FieldSales.Application.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/"]
+COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/"]
+COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/OrderPro.Modules.FieldSales.Infrastructure.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/"]
+COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/OrderPro.Modules.FieldSales.Presentation.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/"]
+
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Application/OrderPro.Modules.Finance.Application.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Application/"]
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.Finance.Domain.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/"]
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/"]
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/OrderPro.Modules.Finance.Presentation.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/"]
+
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/OrderPro.Modules.Identity.Domain.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Application/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/OrderPro.Modules.Identity.IntegrationEvents.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/"]
-COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/"]
-COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Application/"]
-COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/"]
-COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/"]
-COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/OrderPro.Modules.Customers.IntegrationEvents.csproj","src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/"]
+
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/"]
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/"]
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/"]
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/"]
+
+COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/OrderPro.Modules.Ordering.Application.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/"]
+COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/OrderPro.Modules.Ordering.Domain.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/"]
+COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderPro.Modules.Ordering.Infrastructure.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/"]
+COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/OrderPro.Modules.Ordering.IntegrationEvents.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/"]
+COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.Modules.Ordering.Presentation.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/"]
+
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/OrderPro.Modules.Pricing.Application.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/"]
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.Pricing.Domain.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/"]
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/"]
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/"]
+
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore --configfile=/root/.nuget/NuGet.Config $project
