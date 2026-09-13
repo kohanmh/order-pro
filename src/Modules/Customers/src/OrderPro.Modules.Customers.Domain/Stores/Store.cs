@@ -1,10 +1,19 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.Cities;
+using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
 public sealed class Store : Entity
 {
-    private Store() { }
+    private readonly List<StoreCategoryMembership> _categoryMemberships = [];
+    private readonly List<StoreVendorBranch> _vendorBranches = [];
+    private readonly List<StoreAccessGrant> _accessGrants = [];
+
+    private Store()
+    {
+    }
+
     private Store(
         Guid id,
         Guid customerId,
@@ -46,26 +55,33 @@ public sealed class Store : Entity
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
+
     public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
-    public string Name { get; private set; }
-    public string Code { get; private set; }
-    public string Phone { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string Code { get; private set; } = null!;
+    public string Phone { get; private set; } = null!;
     public string? Fax { get; private set; }
-    public string Address { get; private set; }
-    public string PostalCode { get; private set; }
+    public string Address { get; private set; } = null!;
+    public string PostalCode { get; private set; } = null!;
     public decimal? Latitude { get; private set; }
     public decimal? Longitude { get; private set; }
     public int? CityId { get; private set; }
-    public string TagCode { get; private set; }
-    public string NfcTagGuid { get; private set; }
-    public string VisitQrCode { get; private set; }
-    public string Description { get; private set; }
+    public string TagCode { get; private set; } = null!;
+    public string NfcTagGuid { get; private set; } = null!;
+    public string VisitQrCode { get; private set; } = null!;
+    public string Description { get; private set; } = null!;
     public decimal DiscountPercent { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-    public byte[] RowVersion { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public Customer Customer { get; private set; } = null!;
+    public City? City { get; private set; }
+    public IReadOnlyCollection<StoreCategoryMembership> CategoryMemberships => _categoryMemberships.AsReadOnly();
+    public IReadOnlyCollection<StoreVendorBranch> VendorBranches => _vendorBranches.AsReadOnly();
+    public IReadOnlyCollection<StoreAccessGrant> AccessGrants => _accessGrants.AsReadOnly();
 
     public static Store Create(
         Guid customerId,
@@ -104,8 +120,7 @@ public sealed class Store : Entity
             discountPercent: discountPercent,
             isActive: true,
             createdAt: now,
-            updatedAt: now
-        );
+            updatedAt: now);
     }
 
     public void Update(
@@ -143,6 +158,7 @@ public sealed class Store : Entity
         IsActive = isActive;
         UpdatedAt = now;
     }
+
     public void SetActive(bool isActive, DateTime now)
     {
         IsActive = isActive;

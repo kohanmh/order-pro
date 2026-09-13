@@ -18,7 +18,21 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             $"""
              SELECT
                  Id AS {nameof(CustomerResponse.Id)},
-                 Name AS {nameof(CustomerResponse.Name)}
+                 Code AS {nameof(CustomerResponse.Code)},
+                 Name AS {nameof(CustomerResponse.Name)},
+                 FirstName AS {nameof(CustomerResponse.FirstName)},
+                 LastName AS {nameof(CustomerResponse.LastName)},
+                 NationalCode AS {nameof(CustomerResponse.NationalCode)},
+                 EconomicCode AS {nameof(CustomerResponse.EconomicCode)},
+                 RegistrationNumber AS {nameof(CustomerResponse.RegistrationNumber)},
+                 Phone AS {nameof(CustomerResponse.Phone)},
+                 Address AS {nameof(CustomerResponse.Address)},
+                 PostalCode AS {nameof(CustomerResponse.PostalCode)},
+                 CreditLimit AS {nameof(CustomerResponse.CreditLimit)},
+                 CurrentCredit AS {nameof(CustomerResponse.CurrentCredit)},
+                 IsActive AS {nameof(CustomerResponse.IsActive)},
+                 CreatedAt AS {nameof(CustomerResponse.CreatedAt)},
+                 UpdatedAt AS {nameof(CustomerResponse.UpdatedAt)}
              FROM [customers].Customers
              WHERE Id = @CustomerId
              """;

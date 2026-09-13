@@ -12,5 +12,12 @@ internal sealed class StoreVendorBranchConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.VendorId).IsRequired();
         builder.Property(x => x.VendorBranchId).IsRequired();
+
+        builder.HasIndex(x => new { x.StoreId, x.VendorBranchId }).IsUnique();
+
+        builder.HasOne(x => x.Store)
+            .WithMany(x => x.VendorBranches)
+            .HasForeignKey(x => x.StoreId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

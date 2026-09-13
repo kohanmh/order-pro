@@ -1,17 +1,27 @@
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+
 namespace OrderPro.Modules.Customers.Domain.Customers;
 
 public sealed class StoreCategoryMembership
 {
-    private StoreCategoryMembership() { }
+    private StoreCategoryMembership()
+    {
+    }
+
     private StoreCategoryMembership(Guid id, Guid storeId, Guid categoryId)
     {
         Id = id;
         StoreId = storeId;
         CategoryId = categoryId;
     }
+
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid CategoryId { get; private set; }
+
+    public Store Store { get; private set; } = null!;
+    public StoreCategory Category { get; private set; } = null!;
 
     public static StoreCategoryMembership Create(Guid storeId, Guid categoryId)
     {

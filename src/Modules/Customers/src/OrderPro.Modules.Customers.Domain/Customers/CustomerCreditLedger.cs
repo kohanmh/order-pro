@@ -2,10 +2,22 @@ namespace OrderPro.Modules.Customers.Domain.Customers;
 
 public sealed class CustomerCreditLedger
 {
-    private CustomerCreditLedger() { }
-    private CustomerCreditLedger(Guid id, Guid customerId, CreditChangeType changeType,
-        decimal amount, decimal balanceBefore, decimal balanceAfter, string idempotencyKey,
-        Guid? orderId, string description, Guid? createdByUserId, DateTime createdAtUtc)
+    private CustomerCreditLedger()
+    {
+    }
+
+    private CustomerCreditLedger(
+        Guid id,
+        Guid customerId,
+        CreditChangeType changeType,
+        decimal amount,
+        decimal balanceBefore,
+        decimal balanceAfter,
+        string idempotencyKey,
+        Guid? orderId,
+        string description,
+        Guid? createdByUserId,
+        DateTime createdAtUtc)
     {
         Id = id;
         CustomerId = customerId;
@@ -19,6 +31,7 @@ public sealed class CustomerCreditLedger
         CreatedByUserId = createdByUserId;
         CreatedAtUtc = createdAtUtc;
     }
+
     public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public CreditChangeType ChangeType { get; private set; }
@@ -31,10 +44,31 @@ public sealed class CustomerCreditLedger
     public Guid? CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
-    public static CustomerCreditLedger Create(Guid customerId, CreditChangeType changeType,
-        decimal amount, decimal balanceBefore, decimal balanceAfter, string idempotencyKey,
-        Guid? orderId, string description, Guid? createdByUserId, DateTime createdAtUtc)
+    public Customer Customer { get; private set; } = null!;
+
+    public static CustomerCreditLedger Create(
+        Guid customerId,
+        CreditChangeType changeType,
+        decimal amount,
+        decimal balanceBefore,
+        decimal balanceAfter,
+        string idempotencyKey,
+        Guid? orderId,
+        string description,
+        Guid? createdByUserId,
+        DateTime createdAtUtc)
     {
-        return new CustomerCreditLedger(Guid.NewGuid(), customerId, changeType, amount, balanceBefore, balanceAfter, idempotencyKey, orderId, description, createdByUserId, createdAtUtc);
+        return new CustomerCreditLedger(
+            Guid.NewGuid(),
+            customerId,
+            changeType,
+            amount,
+            balanceBefore,
+            balanceAfter,
+            idempotencyKey,
+            orderId,
+            description,
+            createdByUserId,
+            createdAtUtc);
     }
 }

@@ -12,5 +12,12 @@ internal sealed class CustomerMembershipConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.UserId).IsRequired();
         builder.Property(x => x.CustomerId).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasIndex(x => new { x.UserId, x.CustomerId }).IsUnique();
+
+        builder.HasOne(x => x.Customer)
+            .WithMany(x => x.Memberships)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

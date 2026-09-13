@@ -1,21 +1,26 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 
 public sealed class StoreCategory : Entity
 {
+    private readonly List<StoreCategoryMembership> _memberships = [];
+
     private StoreCategory()
     {
-
     }
-    public Guid Id { get; set; }
-    public string Name { get; private set; }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = null!;
     public decimal DiscountPercent { get; private set; }
     public bool IsDefault { get; private set; }
     public int SortOrder { get; private set; }
-    public DateTimeOffset CreatedAt { get; private set; }
-    public DateTimeOffset UpdatedAt { get; private set; }
-    public byte[] RowVersion { get; private set; } = null!;
+    public DateTime CreatedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public IReadOnlyCollection<StoreCategoryMembership> Memberships => _memberships.AsReadOnly();
 
     public static StoreCategory Create(
         string name,
@@ -23,16 +28,20 @@ public sealed class StoreCategory : Entity
         bool isDefault,
         int sortOrder = 0)
     {
+        DateTime now = DateTime.UtcNow;
+
         return new StoreCategory
         {
+            Id = Guid.NewGuid(),
             Name = name.Trim(),
             DiscountPercent = discountPercent,
             IsDefault = isDefault,
             SortOrder = sortOrder,
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
     }
+
     public void Update(
         string name,
         decimal discountPercent,
@@ -43,6 +52,6 @@ public sealed class StoreCategory : Entity
         DiscountPercent = discountPercent;
         IsDefault = isDefault;
         SortOrder = sortOrder;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
     }
 }

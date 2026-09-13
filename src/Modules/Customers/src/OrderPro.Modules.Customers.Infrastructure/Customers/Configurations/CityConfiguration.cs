@@ -17,9 +17,16 @@ internal sealed class CityConfiguration : IEntityTypeConfiguration<City>
 
         builder.HasIndex(x => new { x.ProvinceId, x.Name }).IsUnique();
 
+        builder.Navigation(x => x.Stores).HasField("_stores");
+
         builder.HasOne(x => x.Province)
             .WithMany(x => x.Cities)
             .HasForeignKey(x => x.ProvinceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(x => x.Stores)
+            .WithOne(x => x.City)
+            .HasForeignKey(x => x.CityId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

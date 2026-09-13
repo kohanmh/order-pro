@@ -25,5 +25,36 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.Property(x => x.IsActive).IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasIndex(x => new { x.CustomerId, x.Code }).IsUnique();
+
+        builder.Navigation(x => x.CategoryMemberships).HasField("_categoryMemberships");
+        builder.Navigation(x => x.VendorBranches).HasField("_vendorBranches");
+        builder.Navigation(x => x.AccessGrants).HasField("_accessGrants");
+
+        builder.HasOne(x => x.Customer)
+            .WithMany(x => x.Stores)
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.City)
+            .WithMany(x => x.Stores)
+            .HasForeignKey(x => x.CityId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(x => x.CategoryMemberships)
+            .WithOne(x => x.Store)
+            .HasForeignKey(x => x.StoreId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(x => x.VendorBranches)
+            .WithOne(x => x.Store)
+            .HasForeignKey(x => x.StoreId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(x => x.AccessGrants)
+            .WithOne(x => x.Store)
+            .HasForeignKey(x => x.StoreId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

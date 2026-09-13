@@ -26,7 +26,7 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     internal DbSet<StoreVendorBranch> StoreVendorBranches { get; set; }
     internal DbSet<StoreCategoryMembership> StoreCategoryMemberships { get; set; }
     internal DbSet<StoreMethodRestriction> StoreMethodRestrictions { get; set; }
-    internal DbSet<StoreAccessGrant> StoreAccessGrantes { get; set; }
+    internal DbSet<StoreAccessGrant> StoreAccessGrants { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -16,5 +16,14 @@ internal sealed class StoreCategoryConfiguration : IEntityTypeConfiguration<Stor
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.UpdatedAt).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasIndex(x => x.Name).IsUnique();
+
+        builder.Navigation(x => x.Memberships).HasField("_memberships");
+
+        builder.HasMany(x => x.Memberships)
+            .WithOne(x => x.Category)
+            .HasForeignKey(x => x.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -23,7 +23,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.City", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Cities.City", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -56,7 +56,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.ToTable("Cities", "customers");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Country", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Countries.Country", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -65,6 +65,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Code")
+                        .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
@@ -84,7 +85,58 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Code")
+                        .IsUnique();
+
                     b.ToTable("Countries", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.CustomerCategories.CustomerCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("CustomerCategories", "customers");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Customer", b =>
@@ -133,8 +185,8 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("NationalCode")
                         .IsRequired()
@@ -167,54 +219,12 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Code")
+                        .IsUnique();
+
                     b.HasIndex("IsActive", "Name");
 
                     b.ToTable("Customers", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerCategory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Color")
-                        .IsRequired()
-                        .HasMaxLength(7)
-                        .HasColumnType("nvarchar(7)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<string>("Slug")
-                        .IsRequired()
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("CustomerCategories", "customers");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMembership", b =>
@@ -230,6 +240,11 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("CustomerId", "CategoryId")
+                        .IsUnique();
 
                     b.ToTable("CustomerCategoryMemberships", "customers");
                 });
@@ -309,6 +324,11 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("UserId", "CustomerId")
+                        .IsUnique();
+
                     b.ToTable("CustomerMemberships", "customers");
                 });
 
@@ -342,7 +362,115 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.ToTable("CustomerMutationReceipts", "customers");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Province", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("UserId", "StoreId")
+                        .IsUnique();
+
+                    b.ToTable("StoreAccessGrants", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreCategoryMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("StoreId", "CategoryId")
+                        .IsUnique();
+
+                    b.ToTable("StoreCategoryMemberships", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreMethodRestriction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("MethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "ScopeId", "Kind", "MethodId")
+                        .IsUnique();
+
+                    b.ToTable("StoreMethodRestrictions", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreVendorBranch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "VendorBranchId")
+                        .IsUnique();
+
+                    b.ToTable("StoreVendorBranches", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Provinces.Province", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -351,6 +479,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Code")
+                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
@@ -374,13 +503,52 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CountryId", "Code")
-                        .IsUnique()
-                        .HasFilter("[Code] IS NOT NULL");
+                        .IsUnique();
 
                     b.ToTable("Provinces", "customers");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Store", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.StoreCategories.StoreCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("StoreCategories", "customers");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Stores.Store", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -465,145 +633,17 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CityId");
+
+                    b.HasIndex("CustomerId", "Code")
+                        .IsUnique();
+
                     b.ToTable("Stores", "customers");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreAccessGrant", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Cities.City", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("CustomerId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<Guid>("StoreId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "StoreId")
-                        .IsUnique();
-
-                    b.ToTable("StoreAccessGrantes", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreCategory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<decimal>("DiscountPercent")
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("StoreCategories", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreCategoryMembership", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("CategoryId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("StoreId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("StoreCategoryMemberships", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreMethodRestriction", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<Guid>("MethodId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Scope")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<Guid>("ScopeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Scope", "ScopeId", "Kind", "MethodId")
-                        .IsUnique();
-
-                    b.ToTable("StoreMethodRestrictions", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreVendorBranch", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("StoreId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("VendorBranchId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("VendorId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("StoreVendorBranches", "customers");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.City", b =>
-                {
-                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Province", "Province")
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Provinces.Province", "Province")
                         .WithMany("Cities")
                         .HasForeignKey("ProvinceId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -612,18 +652,99 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.Navigation("Province");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedger", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMembership", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", null)
-                        .WithMany()
+                    b.HasOne("OrderPro.Modules.Customers.Domain.CustomerCategories.CustomerCategory", "Category")
+                        .WithMany("Memberships")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", "Customer")
+                        .WithMany("CategoryMemberships")
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Customer");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Province", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedger", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Country", "Country")
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", "Customer")
+                        .WithMany("CreditLedgers")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.CustomerMembership", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", "Customer")
+                        .WithMany("Memberships")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreAccessGrant", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", "Customer")
+                        .WithMany("StoreAccessGrants")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Stores.Store", "Store")
+                        .WithMany("AccessGrants")
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreCategoryMembership", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.StoreCategories.StoreCategory", "Category")
+                        .WithMany("Memberships")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Stores.Store", "Store")
+                        .WithMany("CategoryMemberships")
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.StoreVendorBranch", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Stores.Store", "Store")
+                        .WithMany("VendorBranches")
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Provinces.Province", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Countries.Country", "Country")
                         .WithMany("Provinces")
                         .HasForeignKey("CountryId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -632,14 +753,69 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.Navigation("Country");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Country", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Stores.Store", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Cities.City", "City")
+                        .WithMany("Stores")
+                        .HasForeignKey("CityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OrderPro.Modules.Customers.Domain.Customers.Customer", "Customer")
+                        .WithMany("Stores")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("City");
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Cities.City", b =>
+                {
+                    b.Navigation("Stores");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Countries.Country", b =>
                 {
                     b.Navigation("Provinces");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Province", b =>
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.CustomerCategories.CustomerCategory", b =>
+                {
+                    b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Customers.Customer", b =>
+                {
+                    b.Navigation("CategoryMemberships");
+
+                    b.Navigation("CreditLedgers");
+
+                    b.Navigation("Memberships");
+
+                    b.Navigation("StoreAccessGrants");
+
+                    b.Navigation("Stores");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Provinces.Province", b =>
                 {
                     b.Navigation("Cities");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.StoreCategories.StoreCategory", b =>
+                {
+                    b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Customers.Domain.Stores.Store", b =>
+                {
+                    b.Navigation("AccessGrants");
+
+                    b.Navigation("CategoryMemberships");
+
+                    b.Navigation("VendorBranches");
                 });
 #pragma warning restore 612, 618
         }

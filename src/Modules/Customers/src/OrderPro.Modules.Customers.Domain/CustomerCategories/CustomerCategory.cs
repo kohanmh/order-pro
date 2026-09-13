@@ -1,17 +1,27 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.Customers;
+
 namespace OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-public sealed class CustomerCategory
+public sealed class CustomerCategory : Entity
 {
-    private CustomerCategory() { }
+    private readonly List<CustomerCategoryMembership> _memberships = [];
+
+    private CustomerCategory()
+    {
+    }
+
     public Guid Id { get; private set; }
-    public string Name { get; private set; }
-    public string Slug { get; private set; }
-    public string Description { get; private set; }
-    public string Color { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string Slug { get; private set; } = null!;
+    public string Description { get; private set; } = null!;
+    public string Color { get; private set; } = null!;
     public int SortOrder { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
-    public byte[] RowVersion { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public IReadOnlyCollection<CustomerCategoryMembership> Memberships => _memberships.AsReadOnly();
 
     public static CustomerCategory Create(
         string name,
@@ -46,5 +56,10 @@ public sealed class CustomerCategory
         Description = description?.Trim() ?? string.Empty;
         Color = color.Trim();
         SortOrder = sortOrder;
+    }
+
+    public void SetActive(bool isActive)
+    {
+        IsActive = isActive;
     }
 }
