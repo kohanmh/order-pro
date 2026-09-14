@@ -7,7 +7,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Receipts;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
+using OrderPro.Modules.Catalog.Infrastructure.Catalog;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -39,6 +41,7 @@ public static class CatalogModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CatalogDbContext>());
 
         services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
     }
 }
 // => Migration & Update Database

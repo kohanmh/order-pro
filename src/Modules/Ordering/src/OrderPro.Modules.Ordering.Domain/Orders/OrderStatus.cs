@@ -7,5 +7,5 @@ public enum OrderStatus
     Confirmed = 3,
     Cancelled = 4,
     Shipped = 5,
-    Delivered = 6,
+    Delivered = 6
 }

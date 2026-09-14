@@ -1,25 +1,190 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Delivery;
+using OrderPro.Modules.Ordering.Domain.Returns;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
 public sealed class Order : Entity
 {
-    private Order() { }
-    private Order(Guid id, Guid customerId, DateTime createdAtUtc)
+    private readonly List<OrderLine> _lines = [];
+    private readonly List<OrderStatusHistory> _statusHistory = [];
+    private readonly List<VendorOrder> _vendorOrders = [];
+    private readonly List<Shipment> _shipments = [];
+    private readonly List<ReturnRequest> _returnRequests = [];
+
+    private Order()
     {
-        Id = id;
-        CustomerId = customerId;
-        CreatedAtUtc = createdAtUtc;
-        Status = OrderStatus.Draft;
     }
 
     public Guid Id { get; private set; }
+    public Guid UserId { get; private set; }
     public Guid CustomerId { get; private set; }
-    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public string DeliveryAddressSnapshot { get; private set; } = null!;
+    public string RecipientNameSnapshot { get; private set; } = null!;
+    public string RecipientPhoneSnapshot { get; private set; } = null!;
+    public string CustomerNameSnapshot { get; private set; } = null!;
+    public string StoreNameSnapshot { get; private set; } = null!;
+    public string VendorNameSnapshot { get; private set; } = null!;
+    public string CustomerNationalCodeSnapshot { get; private set; } = null!;
+    public string CustomerEconomicCodeSnapshot { get; private set; } = null!;
+    public string CustomerAddressSnapshot { get; private set; } = null!;
+    public string CustomerPostalCodeSnapshot { get; private set; } = null!;
+    public string StoreAddressSnapshot { get; private set; } = null!;
     public OrderStatus Status { get; private set; }
+    public long SubtotalMinorUnits { get; private set; }
+    public long DiscountMinorUnits { get; private set; }
+    public long TaxMinorUnits { get; private set; }
+    public long TotalMinorUnits { get; private set; }
+    public Guid? DiscountReservationId { get; private set; }
+    public string Currency { get; private set; } = null!;
+    public DateTime CreatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
-    public static Order Create(Guid id, Guid customerId, DateTime createdAtUtc)
+    public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
+    public IReadOnlyCollection<OrderStatusHistory> StatusHistory => _statusHistory.AsReadOnly();
+    public IReadOnlyCollection<VendorOrder> VendorOrders => _vendorOrders.AsReadOnly();
+    public IReadOnlyCollection<Shipment> Shipments => _shipments.AsReadOnly();
+    public IReadOnlyCollection<ReturnRequest> ReturnRequests => _returnRequests.AsReadOnly();
+    public DeliveryAssignment? DeliveryAssignment { get; private set; }
+
+    public static Result<Order> Create(Guid userId, Guid customerId, DateTime now, Guid? storeId = null)
     {
-        return new Order(id, customerId, createdAtUtc);
+        if (customerId == Guid.Empty)
+        {
+            return Result.Failure<Order>(OrderErrors.CustomerRequired);
+        }
+
+        return new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            CustomerId = customerId,
+            StoreId = storeId,
+            DeliveryAddressSnapshot = string.Empty,
+            RecipientNameSnapshot = string.Empty,
+            RecipientPhoneSnapshot = string.Empty,
+            CustomerNameSnapshot = string.Empty,
+            StoreNameSnapshot = string.Empty,
+            VendorNameSnapshot = string.Empty,
+            CustomerNationalCodeSnapshot = string.Empty,
+            CustomerEconomicCodeSnapshot = string.Empty,
+            CustomerAddressSnapshot = string.Empty,
+            CustomerPostalCodeSnapshot = string.Empty,
+            StoreAddressSnapshot = string.Empty,
+            Status = OrderStatus.Draft,
+            Currency = "IRR",
+            CreatedAtUtc = now
+        };
+    }
+
+    public void CaptureCheckoutSnapshot(
+        string deliveryAddress,
+        string recipientName,
+        string recipientPhone,
+        string customerName,
+        string storeName,
+        string vendorName,
+        string customerNationalCode,
+        string customerEconomicCode,
+        string customerAddress,
+        string customerPostalCode,
+        string storeAddress)
+    {
+        DeliveryAddressSnapshot = deliveryAddress.Trim();
+        RecipientNameSnapshot = recipientName.Trim();
+        RecipientPhoneSnapshot = recipientPhone.Trim();
+        CustomerNameSnapshot = customerName.Trim();
+        StoreNameSnapshot = storeName.Trim();
+        VendorNameSnapshot = vendorName.Trim();
+        CustomerNationalCodeSnapshot = customerNationalCode.Trim();
+        CustomerEconomicCodeSnapshot = customerEconomicCode.Trim();
+        CustomerAddressSnapshot = customerAddress.Trim();
+        CustomerPostalCodeSnapshot = customerPostalCode.Trim();
+        StoreAddressSnapshot = storeAddress.Trim();
+    }
+
+    public Result AddLine(
+        Guid productId,
+        Guid vendorProductId,
+        Guid priceId,
+        int quantity,
+        long unitPriceMinorUnits,
+        string currency,
+        DateTime pricedAtUtc,
+        DateTime validFromUtc,
+        DateTime? validUntilUtc,
+        Guid? vendorBranchId = null)
+    {
+        Result<OrderLine> line = OrderLine.Create(
+            Id,
+            productId,
+            vendorProductId,
+            priceId,
+            quantity,
+            unitPriceMinorUnits,
+            currency,
+            pricedAtUtc,
+            validFromUtc,
+            validUntilUtc,
+            vendorBranchId);
+
+        if (line.IsFailure)
+        {
+            return line;
+        }
+
+        if (_lines.Count > 0 && !string.Equals(Currency, line.Value.Currency, StringComparison.Ordinal))
+        {
+            return Result.Failure(OrderErrors.CurrencyMismatch);
+        }
+
+        if (_lines.Any(x => x.Id == line.Value.Id))
+        {
+            return Result.Failure(OrderErrors.DuplicateLine);
+        }
+
+        _lines.Add(line.Value);
+        Currency = line.Value.Currency;
+        RecalculateTotals();
+        return Result.Success();
+    }
+
+    public Result Submit()
+    {
+        if (_lines.Count == 0)
+        {
+            return Result.Failure(OrderErrors.EmptyOrder);
+        }
+
+        if (Status != OrderStatus.Draft)
+        {
+            return Result.Failure(OrderErrors.OnlyDraftCanSubmit);
+        }
+
+        Status = OrderStatus.Submitted;
+        return Result.Success();
+    }
+
+    public Result Transition(OrderStatus next)
+    {
+        Result allowed = OrderLifecycle.EnsureTransition(Status, next);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
+        Status = next;
+        return Result.Success();
+    }
+
+    private void RecalculateTotals()
+    {
+        SubtotalMinorUnits = _lines.Sum(x => x.UnitPriceMinorUnits * x.Quantity);
+        DiscountMinorUnits = _lines.Sum(x => x.DiscountMinorUnits);
+        TaxMinorUnits = _lines.Sum(x => x.TaxMinorUnits);
+        TotalMinorUnits = checked(SubtotalMinorUnits - DiscountMinorUnits + TaxMinorUnits);
     }
 }

@@ -4,29 +4,16 @@ namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
 public sealed class Discount : Entity
 {
-    private Discount() { }
-    private Discount(Guid id, string name, string code, DiscountCategory category, PromotionValueKind valueKind, decimal value, decimal minCart, decimal maxAmount, int minQuantity, bool exclusive, bool requiresCode, int priority, int usageLimit, DateTime? start, DateTime? end, string targeting, DateTime now)
+    private readonly List<DiscountTier> _tiers = [];
+
+    private Discount()
     {
-        Id = id;
-        Name = name;
-        Code = code;
-        Category = category;
-        ValueKind = valueKind;
-        Value = value;
-        MinimumCartAmount = minCart;
-        MaximumDiscountAmount = maxAmount;
-        MinimumQuantity = minQuantity;
-        IsExclusive = exclusive;
-        RequiresCode = requiresCode;
-        Priority = priority;
-        UsageLimit = usageLimit;
-        StartsAtUtc = start;
-        EndsAtUtc = end;
-        TargetingJson = targeting;
-        CreatedAtUtc = now;
     }
+
     public Guid Id { get; private set; }
-    public string Name { get; private set; } = ""; public string Code { get; private set; } = ""; public bool RequiresCode { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string Code { get; private set; } = null!;
+    public bool RequiresCode { get; private set; }
     public DiscountCategory Category { get; private set; }
     public PromotionValueKind ValueKind { get; private set; }
     public decimal Value { get; private set; }
@@ -48,8 +35,11 @@ public sealed class Discount : Entity
     public int ReservedDiscountedQuantity { get; private set; }
     public string TargetingJson { get; private set; } = "{}";
     public DateTime CreatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
-    public static Discount Create(
+    public IReadOnlyCollection<DiscountTier> Tiers => _tiers.AsReadOnly();
+
+    public static Result<Discount> Create(
         string name,
         string code,
         DiscountCategory category,
@@ -67,24 +57,133 @@ public sealed class Discount : Entity
         string targeting,
         DateTime now)
     {
-        return new Discount(
-            id: Guid.NewGuid(),
-            name: name.Trim(),
-            code: code.Trim().ToUpperInvariant(),
-            category: category,
-            valueKind: valueKind,
-            value: value,
-            minCart: minCart,
-            maxAmount: maxAmount,
-            minQuantity: minQuantity,
-            exclusive: exclusive,
-            requiresCode: requiresCode,
-            priority: priority,
-            usageLimit: usageLimit,
-            start: start,
-            end: end,
-            targeting: targeting,
-            now: now
-        );
+        if (value <= 0
+            || valueKind == PromotionValueKind.Percent && value > 100
+            || minCart < 0
+            || maxAmount < 0
+            || minQuantity < 0
+            || usageLimit < 0
+            || end.HasValue && start.HasValue && end <= start)
+        {
+            return Result.Failure<Discount>(DiscountErrors.InvalidScheme);
+        }
+
+        Result<string> nameText = EngagementText.Required(name, 200, DiscountErrors.InvalidText);
+        if (nameText.IsFailure)
+        {
+            return Result.Failure<Discount>(nameText.Error);
+        }
+
+        Result<string> codeText = EngagementText.Required(code, 50, DiscountErrors.InvalidText);
+        if (codeText.IsFailure)
+        {
+            return Result.Failure<Discount>(codeText.Error);
+        }
+
+        return new Discount
+        {
+            Id = Guid.NewGuid(),
+            Name = nameText.Value,
+            Code = codeText.Value.ToUpperInvariant(),
+            Category = category,
+            ValueKind = valueKind,
+            Value = value,
+            MinimumCartAmount = minCart,
+            MaximumDiscountAmount = maxAmount,
+            MinimumQuantity = minQuantity,
+            IsExclusive = exclusive,
+            RequiresCode = requiresCode,
+            Priority = priority,
+            UsageLimit = usageLimit,
+            StartsAtUtc = start,
+            EndsAtUtc = end,
+            TargetingJson = string.IsNullOrWhiteSpace(targeting) ? "{}" : targeting,
+            CreatedAtUtc = now
+        };
+    }
+
+    public void ConfigureMethodAndUnit(Guid? paymentMethodId, DiscountQuantityUnit unit)
+    {
+        PaymentMethodId = paymentMethodId;
+        QuantityUnit = unit;
+    }
+
+    public Result ConfigureCapacity(int maximumDiscountedQuantity)
+    {
+        if (maximumDiscountedQuantity < 0
+            || maximumDiscountedQuantity > 0
+            && maximumDiscountedQuantity < DiscountedQuantity + ReservedDiscountedQuantity)
+        {
+            return Result.Failure(DiscountErrors.InvalidQuantityCapacity);
+        }
+
+        MaximumDiscountedQuantity = maximumDiscountedQuantity;
+        return Result.Success();
+    }
+
+    public void SetActive(bool active) => IsActive = active;
+
+    public bool IsRunning(DateTime now) =>
+        IsActive
+        && (!StartsAtUtc.HasValue || StartsAtUtc <= now)
+        && (!EndsAtUtc.HasValue || EndsAtUtc >= now);
+
+    public bool HasReservableCapacity(int quantity) =>
+        (UsageLimit == 0 || UsageCount + ReservedUsageCount < UsageLimit)
+        && (MaximumDiscountedQuantity == 0
+            || DiscountedQuantity + ReservedDiscountedQuantity + quantity <= MaximumDiscountedQuantity);
+
+    public Result Reserve(int quantity)
+    {
+        if (quantity < 0 || !HasReservableCapacity(quantity))
+        {
+            return Result.Failure(DiscountErrors.CapacityExhausted);
+        }
+
+        ReservedUsageCount = checked(ReservedUsageCount + 1);
+        ReservedDiscountedQuantity = checked(ReservedDiscountedQuantity + quantity);
+        return Result.Success();
+    }
+
+    public Result CommitReservation(int quantity)
+    {
+        if (quantity < 0 || ReservedUsageCount <= 0 || ReservedDiscountedQuantity < quantity)
+        {
+            return Result.Failure(DiscountErrors.ReservationInvalid);
+        }
+
+        ReservedUsageCount--;
+        ReservedDiscountedQuantity -= quantity;
+        UsageCount = checked(UsageCount + 1);
+        DiscountedQuantity = checked(DiscountedQuantity + quantity);
+        return Result.Success();
+    }
+
+    public Result ReleaseReservation(int quantity)
+    {
+        if (quantity < 0 || ReservedUsageCount <= 0 || ReservedDiscountedQuantity < quantity)
+        {
+            return Result.Failure(DiscountErrors.ReservationInvalid);
+        }
+
+        ReservedUsageCount--;
+        ReservedDiscountedQuantity -= quantity;
+        return Result.Success();
+    }
+
+    public decimal Quote(decimal eligibleAmount)
+    {
+        if (eligibleAmount < MinimumCartAmount)
+        {
+            return 0;
+        }
+
+        decimal amount = ValueKind == PromotionValueKind.Percent ? eligibleAmount * Value / 100 : Value;
+        if (MaximumDiscountAmount > 0)
+        {
+            amount = Math.Min(amount, MaximumDiscountAmount);
+        }
+
+        return decimal.Round(Math.Min(amount, eligibleAmount), 2, MidpointRounding.AwayFromZero);
     }
 }

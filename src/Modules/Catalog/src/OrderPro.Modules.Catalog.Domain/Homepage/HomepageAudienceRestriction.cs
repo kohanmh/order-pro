@@ -1,0 +1,28 @@
+namespace OrderPro.Modules.Catalog.Domain.Homepage;
+
+public sealed class HomepageAudienceRestriction
+{
+    private HomepageAudienceRestriction()
+    {
+    }
+
+    private HomepageAudienceRestriction(Guid id, Guid sectionId, HomepageAudienceKind kind, Guid audienceId)
+    {
+        Id = id;
+        SectionId = sectionId;
+        Kind = kind;
+        AudienceId = audienceId;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid SectionId { get; private set; }
+    public HomepageAudienceKind Kind { get; private set; }
+    public Guid AudienceId { get; private set; }
+
+    public HomepageSection Section { get; private set; } = null!;
+
+    public static HomepageAudienceRestriction Create(Guid sectionId, HomepageAudienceKind kind, Guid audienceId)
+    {
+        return new HomepageAudienceRestriction(Guid.NewGuid(), sectionId, kind, audienceId);
+    }
+}

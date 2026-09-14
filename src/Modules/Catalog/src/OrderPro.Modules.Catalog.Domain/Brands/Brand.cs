@@ -1,35 +1,78 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Domain.Brands;
 
 public sealed class Brand : Entity
 {
-    private Brand() { }
-    private Brand(Guid id, string name, string slug, DateTime now)
-    {
-        Id = id;
-        Name = name;
-        SearchName = name;
-        Slug = slug;
-        CreatedAtUtc = now;
-    }
-    public Guid Id { get; private set; }
+    private readonly List<Product> _products = [];
 
-    public string Name { get; private set; }
-    public Guid TenantId { get; private set; }
-    public byte[] RowVersion { get; private set; } = [];
-    public string SearchName { get; private set; } = string.Empty;
-    public string Slug { get; private set; } = string.Empty;
-    public string LatinName { get; private set; } = string.Empty;
-    public string ImagePath { get; private set; } = string.Empty;
+    private Brand()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string SearchName { get; private set; } = null!;
+    public string Slug { get; private set; } = null!;
+    public string LatinName { get; private set; } = null!;
+    public string ImagePath { get; private set; } = null!;
     public int Priority { get; private set; }
-    public bool IsActive { get; private set; } = true;
+    public bool IsActive { get; private set; }
     public bool IsFavourite { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
-    public static Brand Create(Guid id, string name, string slug, DateTime now)
+    public IReadOnlyCollection<Product> Products => _products.AsReadOnly();
+
+    public static Brand Create(
+        string name,
+        string slug,
+        DateTime now,
+        string? latinName = null,
+        string? imagePath = null,
+        int priority = 0,
+        bool isFavourite = false)
     {
-        return new Brand(id, name, slug, now);
+        var brand = new Brand
+        {
+            Id = Guid.NewGuid(),
+            CreatedAtUtc = now,
+            IsActive = true
+        };
+
+        brand.Update(name, slug, latinName, imagePath, priority, true, isFavourite);
+        return brand;
+    }
+
+    public void Update(
+        string name,
+        string slug,
+        string? latinName,
+        string? imagePath,
+        int priority,
+        bool isActive,
+        bool isFavourite)
+    {
+        Name = name.Trim();
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
+        Slug = slug.Trim().ToLowerInvariant();
+        Configure(latinName, imagePath, priority, isActive, isFavourite);
+    }
+
+    public void Configure(
+        string? latinName,
+        string? imagePath,
+        int priority,
+        bool isActive,
+        bool isFavourite)
+    {
+        LatinName = (latinName ?? string.Empty).Trim();
+        ImagePath = (imagePath ?? string.Empty).Trim();
+        Priority = priority;
+        IsActive = isActive;
+        IsFavourite = isFavourite;
     }
 
     public void Archive() => IsActive = false;

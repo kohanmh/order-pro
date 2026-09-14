@@ -1,0 +1,24 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Catalog.Domain.Brands;
+
+public static class BrandErrors
+{
+    public static Error NotFound(Guid brandId) =>
+        Error.NotFound("Brands.NotFound", $"The brand with the identifier {brandId} was not found");
+
+    public static readonly Error SlugAlreadyExists =
+        Error.Conflict("Brands.SlugAlreadyExists", "Brand slug already exists");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Brands.ConcurrencyConflict", "Brand changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Brands.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error IdempotencyKeyRequired =
+        Error.Problem("Brands.IdempotencyKeyRequired", "Idempotency key is required");
+
+    public static readonly Error IdempotencyConflict =
+        Error.Conflict("Brands.IdempotencyConflict", "Idempotency key belongs to another payload");
+}

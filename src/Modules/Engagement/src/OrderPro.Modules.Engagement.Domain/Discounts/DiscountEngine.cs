@@ -1,0 +1,291 @@
+using System.Numerics;
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Engagement.Domain.Discounts;
+
+public sealed record DiscountLine(
+    Guid ItemId,
+    Guid ProductId,
+    Guid? VendorId,
+    int Quantity,
+    long UnitPriceMinorUnits,
+    int PiecesPerCarton,
+    IReadOnlySet<Guid> CategoryIds)
+{
+    public long TotalMinorUnits => checked(Quantity * UnitPriceMinorUnits);
+}
+
+public sealed record DiscountAudience(
+    Guid? CustomerId,
+    IReadOnlySet<Guid> CustomerCategoryIds,
+    IReadOnlySet<Guid> StoreCategoryIds,
+    Guid? PaymentMethodId,
+    IReadOnlyList<string> CouponCodes);
+
+public sealed record DiscountCandidate(
+    Discount Scheme,
+    IReadOnlySet<Guid> ProductIds,
+    IReadOnlySet<Guid> CategoryIds,
+    IReadOnlySet<Guid> CustomerIds,
+    IReadOnlySet<Guid> CustomerCategoryIds,
+    IReadOnlySet<Guid> StoreCategoryIds,
+    IReadOnlySet<Guid> VendorIds,
+    IReadOnlyList<DiscountTier> Tiers);
+
+public sealed record DiscountAllocation(Guid ItemId, long AmountMinorUnits);
+
+public sealed record AppliedDiscount(
+    Guid DiscountId,
+    string Name,
+    string Code,
+    long AmountMinorUnits,
+    int ReservedQuantity,
+    IReadOnlyList<DiscountAllocation> Allocations);
+
+public sealed record DiscountEvaluation(
+    long SubtotalMinorUnits,
+    long DiscountMinorUnits,
+    long TotalMinorUnits,
+    IReadOnlyList<AppliedDiscount> Applied);
+
+public static class DiscountAmountAllocator
+{
+    public static Result<long[]> Allocate(long amount, IReadOnlyList<long> weights)
+    {
+        if (amount < 0)
+        {
+            return Result.Failure<long[]>(DiscountErrors.InvalidUsageAmount);
+        }
+
+        if (weights.Any(x => x < 0))
+        {
+            return Result.Failure<long[]>(DiscountErrors.InvalidUsageAmount);
+        }
+
+        if (weights.Count == 0)
+        {
+            return Array.Empty<long>();
+        }
+
+        IReadOnlyList<long> effective = weights.Sum() > 0 ? weights : weights.Select(_ => 1L).ToArray();
+        long total = effective.Sum();
+        long[] parts = new long[effective.Count];
+        var fractions = new (int Index, BigInteger Remainder)[effective.Count];
+        long allocated = 0;
+        for (int i = 0; i < effective.Count; i++)
+        {
+            BigInteger product = (BigInteger)amount * effective[i];
+            parts[i] = (long)(product / total);
+            fractions[i] = (i, product % total);
+            allocated += parts[i];
+        }
+
+        foreach ((int Index, BigInteger Remainder) item in fractions
+            .OrderByDescending(x => x.Remainder)
+            .ThenBy(x => x.Index)
+            .Take(checked((int)(amount - allocated))))
+        {
+            parts[item.Index]++;
+        }
+
+        return parts;
+    }
+}
+
+public static class DiscountEngine
+{
+    public static Result<DiscountEvaluation> Evaluate(
+        IReadOnlyList<DiscountLine> lines,
+        DiscountAudience audience,
+        IReadOnlyList<DiscountCandidate> candidates,
+        DateTime at)
+    {
+        if (lines.Count == 0)
+        {
+            return new DiscountEvaluation(0, 0, 0, []);
+        }
+
+        if (lines.Any(x => x.ItemId == Guid.Empty || x.ProductId == Guid.Empty || x.Quantity <= 0 || x.UnitPriceMinorUnits < 0))
+        {
+            return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidLines);
+        }
+
+        long subtotal = lines.Sum(x => x.TotalMinorUnits);
+        HashSet<string> coupons = NormalizeCoupons(audience.CouponCodes);
+        var applicable = new List<Calculated>();
+        var seenCodedSchemes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (DiscountCandidate candidate in candidates.OrderByDescending(x => x.Scheme.Priority).ThenBy(x => x.Scheme.Id))
+        {
+            Discount discount = candidate.Scheme;
+            if (!discount.IsRunning(at) || discount.RequiresCode && !coupons.Contains(discount.Code))
+            {
+                continue;
+            }
+
+            if (discount.RequiresCode && !seenCodedSchemes.Add(discount.Code))
+            {
+                continue;
+            }
+
+            DiscountLine[] scope = candidate.VendorIds.Count == 0
+                ? lines.ToArray()
+                : lines.Where(x => x.VendorId.HasValue && candidate.VendorIds.Contains(x.VendorId.Value)).ToArray();
+            long scopeSubtotal = scope.Sum(x => x.TotalMinorUnits);
+            if (scope.Length == 0
+                || discount.MinimumCartAmount > scopeSubtotal
+                || !AudienceMatches(candidate, audience)
+                || discount.Category == DiscountCategory.Payment && audience.PaymentMethodId != discount.PaymentMethodId)
+            {
+                continue;
+            }
+
+            DiscountLine[] eligible = discount.Category is DiscountCategory.Product or DiscountCategory.Combo or DiscountCategory.Volume
+                ? scope.Where(x =>
+                    (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(x.ProductId))
+                    && (candidate.CategoryIds.Count == 0 || x.CategoryIds.Overlaps(candidate.CategoryIds))).ToArray()
+                : scope;
+
+            if (eligible.Length == 0)
+            {
+                continue;
+            }
+
+            if (discount.Category == DiscountCategory.Combo
+                && candidate.ProductIds.Count > 0
+                && !candidate.ProductIds.All(id => scope.Any(x => x.ProductId == id)))
+            {
+                continue;
+            }
+
+            Calculated calculated = Calculate(discount, candidate.Tiers, lines, eligible, scopeSubtotal);
+            if (calculated.Amount > 0 && discount.HasReservableCapacity(calculated.ReservedQuantity))
+            {
+                applicable.Add(calculated);
+            }
+        }
+
+        Calculated[] exclusive = applicable.Where(x => x.Discount.IsExclusive).ToArray();
+        Calculated[] chosen = exclusive.Length > 0 ? [exclusive[0]] : applicable.ToArray();
+        var applied = new List<AppliedDiscount>();
+        long[] allocatedByLine = new long[lines.Count];
+        long granted = 0;
+        foreach (Calculated entry in chosen)
+        {
+            long[] remainingWeights = entry.Weights
+                .Select((weight, index) => weight <= 0 ? 0 : Math.Max(0, lines[index].TotalMinorUnits - allocatedByLine[index]))
+                .ToArray();
+            long remainingEligible = remainingWeights.Sum();
+            long amount = Math.Min(entry.Amount, Math.Min(subtotal - granted, remainingEligible));
+            if (amount <= 0)
+            {
+                continue;
+            }
+
+            Result<long[]> parts = DiscountAmountAllocator.Allocate(amount, remainingWeights);
+            if (parts.IsFailure)
+            {
+                return Result.Failure<DiscountEvaluation>(parts.Error);
+            }
+
+            DiscountAllocation[] allocations = lines
+                .Select((line, index) => new DiscountAllocation(line.ItemId, parts.Value[index]))
+                .ToArray();
+            for (int index = 0; index < allocations.Length; index++)
+            {
+                allocatedByLine[index] = checked(allocatedByLine[index] + allocations[index].AmountMinorUnits);
+            }
+
+            applied.Add(new AppliedDiscount(entry.Discount.Id, entry.Discount.Name, entry.Discount.Code, amount, entry.ReservedQuantity, allocations));
+            granted = checked(granted + amount);
+        }
+
+        return new DiscountEvaluation(subtotal, granted, subtotal - granted, applied);
+    }
+
+    public static bool AudienceMatches(DiscountCandidate candidate, DiscountAudience audience) =>
+        (candidate.CustomerIds.Count == 0 || audience.CustomerId.HasValue && candidate.CustomerIds.Contains(audience.CustomerId.Value))
+        && (candidate.CustomerCategoryIds.Count == 0 || audience.CustomerCategoryIds.Overlaps(candidate.CustomerCategoryIds))
+        && (candidate.StoreCategoryIds.Count == 0 || audience.StoreCategoryIds.Overlaps(candidate.StoreCategoryIds));
+
+    private static Calculated Calculate(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        IReadOnlyList<DiscountLine> all,
+        IReadOnlyList<DiscountLine> eligible,
+        long subtotal)
+    {
+        long eligibleTotal = eligible.Sum(x => x.TotalMinorUnits);
+        int quantity = VolumeQuantityPolicy.Count(discount, eligible);
+        decimal nominal = NominalAmount(discount, tiers, eligible, eligibleTotal, quantity, subtotal);
+        long amount = checked((long)decimal.Round(nominal, 0, MidpointRounding.AwayFromZero));
+        if (discount.MaximumDiscountAmount > 0)
+        {
+            amount = Math.Min(amount, checked((long)discount.MaximumDiscountAmount));
+        }
+
+        long cap = discount.Category is DiscountCategory.Product or DiscountCategory.Combo or DiscountCategory.Volume
+            ? eligibleTotal
+            : subtotal;
+        amount = Math.Min(amount, cap);
+        var eligibleIds = eligible.Select(x => x.ItemId).ToHashSet();
+        long[] weights = all.Select(x => eligibleIds.Contains(x.ItemId) ? x.TotalMinorUnits : 0).ToArray();
+        int reservedQuantity = discount.Category == DiscountCategory.Product ? eligible.Sum(x => x.Quantity) : 0;
+        return new Calculated(discount, amount, reservedQuantity, weights);
+    }
+
+    private static decimal NominalAmount(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        IReadOnlyList<DiscountLine> eligible,
+        long eligibleTotal,
+        int quantity,
+        long subtotal)
+    {
+        if (discount.Category == DiscountCategory.Volume)
+        {
+            DiscountTier? tier = VolumeQuantityPolicy.SelectTier(tiers, quantity, eligibleTotal);
+            if (tiers.Count > 0 && tier is null
+                || tiers.Count == 0 && discount.MinimumQuantity > 0 && quantity < discount.MinimumQuantity)
+            {
+                return 0;
+            }
+
+            decimal value = tier?.Value ?? discount.Value;
+            if (discount.ValueKind == PromotionValueKind.Percent)
+            {
+                return eligibleTotal * Math.Min(100, value) / 100m;
+            }
+
+            return tiers.Count > 0 || discount.MinimumQuantity <= 0
+                ? value
+                : value * (quantity / discount.MinimumQuantity);
+        }
+
+        if (discount.Category is DiscountCategory.Product or DiscountCategory.Combo)
+        {
+            if (discount.Category == DiscountCategory.Combo && discount.ValueKind == PromotionValueKind.Fixed)
+            {
+                return discount.Value;
+            }
+
+            return discount.ValueKind == PromotionValueKind.Percent
+                ? eligibleTotal * Math.Min(100, discount.Value) / 100m
+                : discount.Value * eligible.Sum(x => x.Quantity);
+        }
+
+        return discount.ValueKind == PromotionValueKind.Percent
+            ? subtotal * Math.Min(100, discount.Value) / 100m
+            : discount.Value;
+    }
+
+    private static HashSet<string> NormalizeCoupons(IEnumerable<string> values) =>
+        values
+            .SelectMany(x => (x ?? string.Empty).Split(','))
+            .Select(x => x.Trim().ToUpperInvariant())
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Take(5)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private sealed record Calculated(Discount Discount, long Amount, int ReservedQuantity, IReadOnlyList<long> Weights);
+}

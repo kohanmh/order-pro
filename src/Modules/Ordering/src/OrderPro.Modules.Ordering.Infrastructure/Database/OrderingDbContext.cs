@@ -1,16 +1,54 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Delivery;
+using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Proofs;
+using OrderPro.Modules.Ordering.Domain.Returns;
+using OrderPro.Modules.Ordering.Domain.Routing;
+using OrderPro.Modules.Ordering.Domain.Settlements;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Database;
 
 public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : DbContext(options), IUnitOfWork
 {
     internal DbSet<Order> Orders { get; set; }
+    internal DbSet<OrderLine> OrderLines { get; set; }
+    internal DbSet<OrderStatusHistory> OrderStatusHistory { get; set; }
+    internal DbSet<FulfillmentOperation> FulfillmentOperations { get; set; }
+    internal DbSet<Cart> Carts { get; set; }
+    internal DbSet<CartItem> CartItems { get; set; }
+    internal DbSet<PaymentMethod> PaymentMethods { get; set; }
+    internal DbSet<DeliveryMethod> DeliveryMethods { get; set; }
+    internal DbSet<VendorOrder> VendorOrders { get; set; }
+    internal DbSet<DeliveryAssignment> DeliveryAssignments { get; set; }
+    internal DbSet<DeliveryStatusHistory> DeliveryStatusHistory { get; set; }
+    internal DbSet<DeliverySlot> DeliverySlots { get; set; }
+    internal DbSet<DeliveryRoute> DeliveryRoutes { get; set; }
+    internal DbSet<RouteStop> RouteStops { get; set; }
+    internal DbSet<RoutingOperation> RoutingOperations { get; set; }
+    internal DbSet<Shipment> Shipments { get; set; }
+    internal DbSet<ShipmentItem> ShipmentItems { get; set; }
+    internal DbSet<ShipmentAllocation> ShipmentAllocations { get; set; }
+    internal DbSet<ProductSubstitution> ProductSubstitutions { get; set; }
+    internal DbSet<OrderException> OrderExceptions { get; set; }
+    internal DbSet<ReturnRequest> ReturnRequests { get; set; }
+    internal DbSet<ReturnLine> ReturnLines { get; set; }
+    internal DbSet<ReturnItem> ReturnItems { get; set; }
+    internal DbSet<ReturnReceipt> ReturnReceipts { get; set; }
+    internal DbSet<ReturnReceiptLine> ReturnReceiptLines { get; set; }
+    internal DbSet<DriverLiability> DriverLiabilities { get; set; }
+    internal DbSet<RouteSettlementLine> RouteSettlementLines { get; set; }
+    internal DbSet<ProofOfDeliveryDeletionJob> ProofOfDeliveryDeletionJobs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schemas.Ordering);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrderingDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
     }
 }

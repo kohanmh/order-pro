@@ -1,0 +1,231 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.Wishlist;
+
+namespace OrderPro.Modules.Catalog.Domain.Products;
+
+public sealed class Product : Entity
+{
+    private readonly List<ProductCategoryMembership> _categoryMemberships = [];
+    private readonly List<ProductAudienceRestriction> _audienceRestrictions = [];
+    private readonly List<ProductImage> _images = [];
+    private readonly List<WishlistItem> _wishlistItems = [];
+    private readonly List<HomepageSectionProduct> _homepageSectionProducts = [];
+
+    private Product()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string Slug { get; private set; } = null!;
+    public string Sku { get; private set; } = null!;
+    public string Barcode { get; private set; } = null!;
+    public Guid? BrandId { get; private set; }
+    public Guid? TaxRateId { get; private set; }
+    public string Description { get; private set; } = null!;
+    public ProductUnit Unit { get; private set; }
+    public int MinOrderQuantity { get; private set; }
+    public int MaxOrderQuantity { get; private set; }
+    public int PackSize { get; private set; }
+    public int PiecesPerCarton { get; private set; }
+    public decimal BasePrice { get; private set; }
+    public bool IsActive { get; private set; }
+    public bool IsFeatured { get; private set; }
+    public int SortOrder { get; private set; }
+    public string SearchName { get; private set; } = null!;
+    public string? OutsourceId { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public int FirstValidOrderQuantity => FirstPackMultiple(MinOrderQuantity, PackSize);
+    public decimal PackPrice => BasePrice * PackSize;
+
+    public Brand? Brand { get; private set; }
+    public TaxRate? TaxRate { get; private set; }
+    public IReadOnlyCollection<ProductCategoryMembership> CategoryMemberships => _categoryMemberships.AsReadOnly();
+    public IReadOnlyCollection<ProductAudienceRestriction> AudienceRestrictions => _audienceRestrictions.AsReadOnly();
+    public IReadOnlyCollection<ProductImage> Images => _images.AsReadOnly();
+    public IReadOnlyCollection<WishlistItem> WishlistItems => _wishlistItems.AsReadOnly();
+    public IReadOnlyCollection<HomepageSectionProduct> HomepageSectionProducts => _homepageSectionProducts.AsReadOnly();
+
+    public static Result<Product> Create(
+        string name,
+        string slug,
+        string sku,
+        ProductUnit unit,
+        int minimum,
+        int maximum,
+        int packSize,
+        int piecesPerCarton,
+        decimal basePrice,
+        DateTime now)
+    {
+        Result rules = ValidateOrderRules(minimum, maximum, packSize, piecesPerCarton, basePrice);
+        if (rules.IsFailure)
+        {
+            return Result.Failure<Product>(rules.Error);
+        }
+
+        return new Product
+        {
+            Id = Guid.NewGuid(),
+            Name = name.Trim(),
+            Slug = slug.Trim().ToLowerInvariant(),
+            Sku = sku.Trim().ToUpperInvariant(),
+            Barcode = string.Empty,
+            Description = string.Empty,
+            Unit = unit,
+            MinOrderQuantity = minimum,
+            MaxOrderQuantity = maximum,
+            PackSize = packSize,
+            PiecesPerCarton = piecesPerCarton,
+            BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven),
+            SearchName = PersianSearchNormalizer.NormalizeCollapsed(name),
+            IsActive = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+    }
+
+    public Result Configure(
+        string name,
+        string? barcode,
+        Guid? brandId,
+        Guid? taxRateId,
+        string? description,
+        ProductUnit unit,
+        int minimum,
+        int maximum,
+        int packSize,
+        int piecesPerCarton,
+        decimal basePrice,
+        bool isActive,
+        bool isFeatured,
+        int sortOrder,
+        string? outsourceId,
+        DateTime now)
+    {
+        Result rules = ValidateOrderRules(minimum, maximum, packSize, piecesPerCarton, basePrice);
+        if (rules.IsFailure)
+        {
+            return rules;
+        }
+
+        Name = name.Trim();
+        Barcode = (barcode ?? string.Empty).Trim();
+        BrandId = brandId;
+        TaxRateId = taxRateId;
+        Description = (description ?? string.Empty).Trim();
+        Unit = unit;
+        MinOrderQuantity = minimum;
+        MaxOrderQuantity = maximum;
+        PackSize = packSize;
+        PiecesPerCarton = piecesPerCarton;
+        BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven);
+        IsActive = isActive;
+        IsFeatured = isFeatured;
+        SortOrder = sortOrder;
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
+        OutsourceId = string.IsNullOrWhiteSpace(outsourceId) ? null : outsourceId.Trim();
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public void Archive(DateTime now)
+    {
+        IsActive = false;
+        UpdatedAtUtc = now;
+    }
+
+    public void RebuildSearchName(DateTime now)
+    {
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(Name);
+        UpdatedAtUtc = now;
+    }
+
+    public bool AcceptsOrderQuantity(int quantity) =>
+        quantity >= MinOrderQuantity
+        && (MaxOrderQuantity == 0 || quantity <= MaxOrderQuantity)
+        && quantity % PackSize == 0;
+
+    public static int FirstPackMultiple(int minimum, int packSize) =>
+        (minimum + packSize - 1) / packSize * packSize;
+
+    public void ReplaceCategoryMemberships(IReadOnlyList<Guid> categoryIds)
+    {
+        _categoryMemberships.Clear();
+        foreach (Guid categoryId in categoryIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            _categoryMemberships.Add(ProductCategoryMembership.Create(Id, categoryId));
+        }
+    }
+
+    public void ReplaceAudienceRestrictions(
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds)
+    {
+        _audienceRestrictions.Clear();
+        foreach (Guid audienceId in customerCategoryIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            _audienceRestrictions.Add(
+                ProductAudienceRestriction.Create(Id, CatalogAudienceKind.CustomerCategory, audienceId));
+        }
+
+        foreach (Guid audienceId in storeCategoryIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            _audienceRestrictions.Add(
+                ProductAudienceRestriction.Create(Id, CatalogAudienceKind.StoreCategory, audienceId));
+        }
+    }
+
+    private static Result ValidateOrderRules(
+        int minimum,
+        int maximum,
+        int packSize,
+        int piecesPerCarton,
+        decimal basePrice)
+    {
+        if (minimum < 1)
+        {
+            return Result.Failure(ProductErrors.InvalidMinimumQuantity);
+        }
+
+        if (maximum < 0)
+        {
+            return Result.Failure(ProductErrors.InvalidMaximumQuantity);
+        }
+
+        if (packSize < 1)
+        {
+            return Result.Failure(ProductErrors.InvalidPackSize);
+        }
+
+        if (piecesPerCarton < 0)
+        {
+            return Result.Failure(ProductErrors.InvalidPiecesPerCarton);
+        }
+
+        if (basePrice < 0)
+        {
+            return Result.Failure(ProductErrors.InvalidBasePrice);
+        }
+
+        if (maximum > 0 && maximum < minimum)
+        {
+            return Result.Failure(ProductErrors.MaximumBelowMinimum);
+        }
+
+        if (maximum > 0 && FirstPackMultiple(minimum, packSize) > maximum)
+        {
+            return Result.Failure(ProductErrors.NoPackMultipleInRange);
+        }
+
+        return Result.Success();
+    }
+}

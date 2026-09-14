@@ -1,7 +1,6 @@
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
-
 namespace OrderPro.Modules.Pricing.Infrastructure.Vendors;
 
 internal sealed class VendorRepository(PricingDbContext context) : IVendorRepository

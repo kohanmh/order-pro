@@ -1,0 +1,251 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Engagement.Domain.Discounts;
+
+public sealed record LadderProgress(
+    bool ShowProgress,
+    bool IsActive,
+    int CountedQuantity,
+    string UnitLabel,
+    int? TargetQuantity,
+    string TargetLabel,
+    int RemainingQuantity,
+    int ProgressPercent,
+    string ActiveLabel);
+
+public static class LadderProgressPolicy
+{
+    public static LadderProgress? Calculate(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        int cartPieces,
+        int piecesPerCarton)
+    {
+        if (discount.Category != DiscountCategory.Volume)
+        {
+            return null;
+        }
+
+        if (discount.QuantityUnit == DiscountQuantityUnit.Carton && piecesPerCarton <= 0)
+        {
+            return new LadderProgress(false, false, 0, "کارتن", null, string.Empty, 0, 0, string.Empty);
+        }
+
+        int counted = discount.QuantityUnit == DiscountQuantityUnit.Carton
+            ? cartPieces / piecesPerCarton
+            : cartPieces;
+        string unit = VolumeQuantityPolicy.PersianUnit(discount);
+        if (tiers.Count == 0)
+        {
+            if (discount.MinimumQuantity <= 0)
+            {
+                return new LadderProgress(false, false, counted, unit, null, string.Empty, 0, 0, string.Empty);
+            }
+
+            bool active = counted >= discount.MinimumQuantity;
+            int flatRemaining = Math.Max(0, discount.MinimumQuantity - counted);
+            return new LadderProgress(
+                true,
+                active,
+                counted,
+                unit,
+                discount.MinimumQuantity,
+                Reward(discount, discount.Value),
+                flatRemaining,
+                active ? 100 : Math.Min(99, counted * 100 / discount.MinimumQuantity),
+                active ? Reward(discount, discount.Value) : string.Empty);
+        }
+
+        DiscountTier[] ordered = tiers.OrderBy(x => x.MinQuantity).ThenBy(x => x.Id).ToArray();
+        DiscountTier? activeTier = ordered
+            .Where(x => x.MinQuantity <= counted && (x.MaxQuantity == 0 || counted <= x.MaxQuantity))
+            .OrderByDescending(x => x.MinQuantity)
+            .FirstOrDefault();
+        DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted);
+        if (target is null)
+        {
+            return new LadderProgress(
+                true,
+                activeTier is not null,
+                counted,
+                unit,
+                activeTier?.MinQuantity,
+                string.Empty,
+                0,
+                100,
+                activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
+        }
+
+        int remaining = Math.Max(0, target.MinQuantity - counted);
+        return new LadderProgress(
+            true,
+            activeTier is not null,
+            counted,
+            unit,
+            target.MinQuantity,
+            Reward(discount, target.Value),
+            remaining,
+            Math.Min(99, counted * 100 / target.MinQuantity),
+            activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
+    }
+
+    private static string Reward(Discount discount, decimal value) =>
+        $"{value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+}
+
+public sealed record ProductPricePreview(
+    bool HasDiscount,
+    long OriginalPriceMinorUnits,
+    long FinalPriceMinorUnits,
+    long DiscountAmountMinorUnits,
+    decimal DiscountPercent,
+    int Quantity,
+    bool HasTimedDiscount,
+    DateTime? ExpiresAtUtc,
+    IReadOnlyList<string> AppliedDiscountNames);
+
+public static class ProductPricePreviewPolicy
+{
+    public static Result<ProductPricePreview> Preview(
+        Guid productId,
+        long unitPriceMinorUnits,
+        int quantity,
+        int piecesPerCarton,
+        IReadOnlySet<Guid> categoryIds,
+        DiscountAudience audience,
+        IReadOnlyList<DiscountCandidate> candidates,
+        DateTime atUtc)
+    {
+        if (productId == Guid.Empty || unitPriceMinorUnits < 0 || quantity <= 0)
+        {
+            return Result.Failure<ProductPricePreview>(DiscountErrors.InvalidPreview);
+        }
+
+        var line = new DiscountLine(productId, productId, null, quantity, unitPriceMinorUnits, piecesPerCarton, categoryIds);
+        Result<DiscountEvaluation> result = DiscountEngine.Evaluate([line], audience, candidates, atUtc);
+        if (result.IsFailure)
+        {
+            return Result.Failure<ProductPricePreview>(result.Error);
+        }
+
+        long final = decimal.ToInt64(decimal.Round((decimal)result.Value.TotalMinorUnits / quantity, 0, MidpointRounding.AwayFromZero));
+        long discount = unitPriceMinorUnits - final;
+        decimal percent = unitPriceMinorUnits == 0
+            ? 0
+            : decimal.Round(discount * 100m / unitPriceMinorUnits, 2, MidpointRounding.AwayFromZero);
+        var appliedIds = result.Value.Applied.Select(x => x.DiscountId).ToHashSet();
+        Discount[] applied = candidates.Where(x => appliedIds.Contains(x.Scheme.Id)).Select(x => x.Scheme).ToArray();
+        DateTime[] expiries = applied.Where(x => x.EndsAtUtc.HasValue).Select(x => x.EndsAtUtc!.Value).ToArray();
+        return new ProductPricePreview(
+            result.Value.DiscountMinorUnits > 0,
+            unitPriceMinorUnits,
+            final,
+            discount,
+            percent,
+            quantity,
+            expiries.Length > 0,
+            expiries.Length == 0 ? null : expiries.Min(),
+            applied.Select(x => x.Name).ToArray());
+    }
+}
+
+public sealed record UpsellLine(Guid ProductId, string ProductName, int Quantity, long UnitPriceMinorUnits);
+
+public sealed record UpsellTier(int MinimumQuantity, decimal Value);
+
+public sealed record UpsellScheme(
+    Guid Id,
+    string Name,
+    DiscountCategory Category,
+    PromotionValueKind ValueKind,
+    decimal Value,
+    long MaximumDiscountMinorUnits,
+    int MinimumQuantity,
+    IReadOnlySet<Guid> ProductIds,
+    IReadOnlyList<UpsellTier> Tiers,
+    DateTime? EndsAtUtc = null);
+
+public sealed record UpsellPitch(
+    Guid ProductId,
+    string ProductName,
+    int UsualQuantity,
+    int TargetQuantity,
+    int AdditionalQuantity,
+    string CurrentReward,
+    string TargetReward,
+    long EstimatedSavingMinorUnits,
+    DateTime ExpiresAtUtc);
+
+public static class UpsellPitchCalculator
+{
+    public static IReadOnlyList<UpsellPitch> Calculate(
+        IEnumerable<UpsellLine> lines,
+        IEnumerable<UpsellScheme> schemes,
+        DateTime? evaluatedAtUtc = null)
+    {
+        var output = new List<UpsellPitch>();
+        DateTime now = evaluatedAtUtc ?? DateTime.UtcNow;
+        foreach (UpsellLine line in lines)
+        {
+            foreach (UpsellScheme scheme in schemes.Where(x => x.Category == DiscountCategory.Volume && x.ProductIds.Contains(line.ProductId)))
+            {
+                UpsellTier[] steps = VolumeSteps(scheme);
+                UpsellTier? target = steps.FirstOrDefault(x => x.MinimumQuantity > line.Quantity);
+                if (target is null)
+                {
+                    continue;
+                }
+
+                UpsellTier? current = steps.LastOrDefault(x => x.MinimumQuantity <= line.Quantity);
+                long nominal = scheme.ValueKind == PromotionValueKind.Percent
+                    ? checked((long)decimal.Round(
+                        line.UnitPriceMinorUnits * target.MinimumQuantity * Math.Min(100, target.Value) / 100m,
+                        0,
+                        MidpointRounding.AwayFromZero))
+                    : checked((long)target.Value);
+                long saving = scheme.MaximumDiscountMinorUnits > 0
+                    ? Math.Min(nominal, scheme.MaximumDiscountMinorUnits)
+                    : nominal;
+                DateTime normalExpiry = now.AddHours(48);
+                DateTime expiry = scheme.EndsAtUtc.HasValue && scheme.EndsAtUtc < normalExpiry
+                    ? scheme.EndsAtUtc.Value
+                    : normalExpiry;
+                output.Add(new UpsellPitch(
+                    line.ProductId,
+                    line.ProductName,
+                    line.Quantity,
+                    target.MinimumQuantity,
+                    target.MinimumQuantity - line.Quantity,
+                    Reward(scheme.ValueKind, current?.Value),
+                    Reward(scheme.ValueKind, target.Value),
+                    saving,
+                    expiry));
+            }
+        }
+
+        return output.OrderBy(x => x.AdditionalQuantity).ThenBy(x => x.ProductName, StringComparer.Ordinal).ToArray();
+    }
+
+    private static UpsellTier[] VolumeSteps(UpsellScheme scheme)
+    {
+        if (scheme.Tiers.Count > 0)
+        {
+            return scheme.Tiers.OrderBy(x => x.MinimumQuantity).ToArray();
+        }
+
+        return scheme.MinimumQuantity > 0
+            ? [new UpsellTier(scheme.MinimumQuantity, scheme.Value)]
+            : [];
+    }
+
+    private static string Reward(PromotionValueKind kind, decimal? value)
+    {
+        if (!value.HasValue)
+        {
+            return string.Empty;
+        }
+
+        string suffix = kind == PromotionValueKind.Percent ? "%" : " IRR";
+        return $"{value.Value:0.##}{suffix}";
+    }
+}

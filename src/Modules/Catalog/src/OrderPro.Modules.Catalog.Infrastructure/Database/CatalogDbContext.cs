@@ -1,16 +1,57 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Receipts;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.Wishlist;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Database;
 
 public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options), IUnitOfWork
 {
     internal DbSet<Brand> Brands { get; set; }
+    internal DbSet<TaxRate> TaxRates { get; set; }
+    internal DbSet<Category> Categories { get; set; }
+    internal DbSet<CategoryMethodRestriction> CategoryMethodRestrictions { get; set; }
+    internal DbSet<Product> Products { get; set; }
+    internal DbSet<ProductCategoryMembership> ProductCategories { get; set; }
+    internal DbSet<ProductAudienceRestriction> ProductAudienceRestrictions { get; set; }
+    internal DbSet<ProductImage> ProductImages { get; set; }
+    internal DbSet<WishlistItem> WishlistItems { get; set; }
+    internal DbSet<HomepageSection> HomepageSections { get; set; }
+    internal DbSet<HomepageSectionProduct> HomepageSectionProducts { get; set; }
+    internal DbSet<HomepageAudienceRestriction> HomepageAudienceRestrictions { get; set; }
+    internal DbSet<CatalogMutationReceipt> MutationReceipts { get; set; }
+
+    public async Task<Result> SaveAsync(
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schemas.Catalog);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
     }
 }

@@ -5,4 +5,6 @@ public interface IBrandRepository
     Task<Brand?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     void Insert(Brand brand);
     void Delete(Brand brand);
+    Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(Brand brand, byte[] rowVersion);
 }

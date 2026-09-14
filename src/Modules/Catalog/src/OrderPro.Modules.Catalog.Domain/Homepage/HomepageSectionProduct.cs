@@ -1,0 +1,31 @@
+using OrderPro.Modules.Catalog.Domain.Products;
+
+namespace OrderPro.Modules.Catalog.Domain.Homepage;
+
+public sealed class HomepageSectionProduct
+{
+    private HomepageSectionProduct()
+    {
+    }
+
+    private HomepageSectionProduct(Guid id, Guid sectionId, Guid productId, int sortOrder)
+    {
+        Id = id;
+        SectionId = sectionId;
+        ProductId = productId;
+        SortOrder = sortOrder;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid SectionId { get; private set; }
+    public Guid ProductId { get; private set; }
+    public int SortOrder { get; private set; }
+
+    public HomepageSection Section { get; private set; } = null!;
+    public Product Product { get; private set; } = null!;
+
+    public static HomepageSectionProduct Create(Guid sectionId, Guid productId, int sortOrder)
+    {
+        return new HomepageSectionProduct(Guid.NewGuid(), sectionId, productId, sortOrder);
+    }
+}

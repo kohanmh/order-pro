@@ -1,0 +1,21 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Catalog.Domain.Categories;
+
+public static class CategoryErrors
+{
+    public static Error NotFound(Guid categoryId) =>
+        Error.NotFound("Categories.NotFound", $"The category with the identifier {categoryId} was not found");
+
+    public static readonly Error SelfParent =
+        Error.Problem("Categories.SelfParent", "A category cannot be its own parent");
+
+    public static readonly Error ParentCycle =
+        Error.Problem("Categories.ParentCycle", "Selected category parent creates a cycle");
+
+    public static readonly Error SlugAlreadyExists =
+        Error.Conflict("Categories.SlugAlreadyExists", "Category slug already exists");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Categories.ConcurrencyConflict", "Category changed since it was loaded");
+}
