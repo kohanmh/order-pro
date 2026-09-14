@@ -7,4 +7,5 @@ public interface IStoreCategoryRepository
     Task<bool> IsNameUniqueAsync(string name, Guid excludeId, CancellationToken cancellationToken);
     Task<bool> HasDefaultCategoryAsync(Guid excludeId, CancellationToken cancellationToken);
     void Delete(StoreCategory storeCategory);
+    Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

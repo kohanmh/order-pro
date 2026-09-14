@@ -1,0 +1,180 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Stores;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
+
+internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetStoreQuery, StoreResponse>
+{
+    public async Task<Result<StoreResponse>> Handle(GetStoreQuery request, CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+
+        const string sql =
+            """
+            SELECT
+                s.Id,
+                s.CustomerId,
+                s.Name,
+                s.Code,
+                s.Phone,
+                s.Fax,
+                s.Address,
+                s.PostalCode,
+                s.Latitude,
+                s.Longitude,
+                s.TagCode,
+                s.NfcTagGuid AS NfcTagUid,
+                s.VisitQrCode,
+                s.Description,
+                s.DiscountPercent,
+                s.IsActive,
+                s.CreatedAt,
+                s.RowVersion,
+                city.Id AS CityId,
+                city.Name AS CityName
+            FROM [customers].Stores AS s
+            LEFT JOIN [customers].Cities AS city ON s.CityId = city.Id
+            WHERE s.Id = @StoreId;
+
+            SELECT scm.CategoryId
+            FROM [customers].StoreCategoryMemberships AS scm
+            WHERE scm.StoreId = @StoreId;
+
+            SELECT
+                r.Scope,
+                r.ScopeId,
+                r.Kind,
+                r.MethodId
+            FROM [customers].StoreMethodRestrictions AS r
+            WHERE (r.Scope = N'Store' AND r.ScopeId = @StoreId)
+               OR (r.Scope = N'StoreCategory' AND r.ScopeId IN (
+                    SELECT scm.CategoryId
+                    FROM [customers].StoreCategoryMemberships AS scm
+                    WHERE scm.StoreId = @StoreId));
+            """;
+
+        await using SqlMapper.GridReader grid =
+            await connection.QueryMultipleAsync(sql, new { request.StoreId });
+
+        StoreRow? store = await grid.ReadSingleOrDefaultAsync<StoreRow>();
+        if (store is null)
+        {
+            return Result.Failure<StoreResponse>(StoreErrors.NotFound(request.StoreId));
+        }
+
+        List<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
+        List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
+
+        StoreCityResponse? city = store.CityId is null
+            ? null
+            : new StoreCityResponse(store.CityId.Value, store.CityName ?? string.Empty);
+
+        return new StoreResponse(
+            store.Id,
+            store.CustomerId,
+            store.Name,
+            store.Code,
+            store.Phone,
+            store.Fax ?? string.Empty,
+            store.Address,
+            store.PostalCode,
+            store.Latitude,
+            store.Longitude,
+            city,
+            store.TagCode,
+            store.NfcTagUid,
+            store.VisitQrCode,
+            store.Description,
+            store.DiscountPercent,
+            categoryIds,
+            Resolve(restrictions, store.Id, categoryIds, StoreMethodKind.Payment),
+            Resolve(restrictions, store.Id, categoryIds, StoreMethodKind.Delivery),
+            store.IsActive,
+            store.CreatedAt,
+            Convert.ToBase64String(store.RowVersion));
+    }
+
+    private static Guid[] Resolve(
+        IReadOnlyList<RestrictionRow> rows,
+        Guid storeId,
+        List<Guid> categories,
+        StoreMethodKind kind)
+    {
+        var direct = rows
+            .Where(x => x.Scope == StoreMethodScope.Store && x.ScopeId == storeId && x.Kind == kind)
+            .Select(x => x.MethodId)
+            .ToHashSet();
+
+        HashSet<Guid>? groups = null;
+        if (categories.Count > 0)
+        {
+            groups = [];
+            foreach (Guid category in categories)
+            {
+                Guid[] categoryMethods = rows
+                    .Where(x => x.Scope == StoreMethodScope.StoreCategory && x.ScopeId == category && x.Kind == kind)
+                    .Select(x => x.MethodId)
+                    .ToArray();
+
+                if (categoryMethods.Length == 0)
+                {
+                    groups = null;
+                    break;
+                }
+
+                groups.UnionWith(categoryMethods);
+            }
+        }
+
+        if (direct.Count == 0 && groups is null)
+        {
+            return [];
+        }
+
+        if (direct.Count == 0)
+        {
+            return groups!.Order().ToArray();
+        }
+
+        if (groups is null)
+        {
+            return direct.Order().ToArray();
+        }
+
+        return direct.Intersect(groups).Order().ToArray();
+    }
+
+    private sealed record StoreRow(
+        Guid Id,
+        Guid CustomerId,
+        string Name,
+        string Code,
+        string Phone,
+        string? Fax,
+        string Address,
+        string PostalCode,
+        decimal? Latitude,
+        decimal? Longitude,
+        string TagCode,
+        string NfcTagUid,
+        string VisitQrCode,
+        string Description,
+        decimal DiscountPercent,
+        bool IsActive,
+        DateTime CreatedAt,
+        byte[] RowVersion,
+        int? CityId,
+        string? CityName);
+
+    private sealed record RestrictionRow(
+        StoreMethodScope Scope,
+        Guid ScopeId,
+        StoreMethodKind Kind,
+        Guid MethodId);
+}

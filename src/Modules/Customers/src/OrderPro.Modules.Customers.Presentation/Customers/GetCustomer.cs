@@ -14,7 +14,7 @@ internal sealed class GetCustomer : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("customers/{id}", async (Guid id, ISender sender, ICacheService cacheService, CancellationToken cancellationToken) =>
+        app.MapGet("customers/{id:guid}", async (Guid id, ISender sender, ICacheService cacheService, CancellationToken cancellationToken) =>
         {
             string cacheKey = $"customer:{id}";
             CustomerResponse? customerResponse = await cacheService.GetAsync<CustomerResponse>(cacheKey, cancellationToken);

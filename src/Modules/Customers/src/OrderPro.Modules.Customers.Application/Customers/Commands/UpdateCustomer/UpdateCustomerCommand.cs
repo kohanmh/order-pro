@@ -4,14 +4,17 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustom
 
 public sealed record UpdateCustomerCommand(
     Guid Id,
-    string Code,
     string Name,
-    string FirstName,
-    string LastName,
-    string NationalCode,
-    string EconomicCode,
-    string RegistrationNumber,
-    string Phone,
-    string Address,
-    string PostalCode,
-    decimal CreditLimit) : ICommand;
+    bool IsActive,
+    string RowVersion,
+    string IdempotencyKey,
+    string? FirstName = null,
+    string? LastName = null,
+    string? NationalCode = null,
+    string? EconomicCode = null,
+    string? RegistrationNumber = null,
+    string? Phone = null,
+    string? Address = null,
+    string? PostalCode = null,
+    IReadOnlyList<Guid>? CategoryIds = null,
+    string? Code = null) : ICommand;

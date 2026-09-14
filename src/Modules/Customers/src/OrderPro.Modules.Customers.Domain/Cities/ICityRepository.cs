@@ -7,4 +7,5 @@ public interface ICityRepository
     void Delete(City city);
     Task<bool> HasCitiesInProvinceAsync(int provinceId, CancellationToken cancellationToken = default);
     Task<bool> IsDuplicateAsync(int id, string name, CancellationToken cancellationToken);
+    Task<bool> ExistsAsync(int id, CancellationToken cancellationToken);
 }

@@ -15,35 +15,86 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         const string sql =
-            $"""
-             SELECT
-                 Id AS {nameof(CustomerResponse.Id)},
-                 Code AS {nameof(CustomerResponse.Code)},
-                 Name AS {nameof(CustomerResponse.Name)},
-                 FirstName AS {nameof(CustomerResponse.FirstName)},
-                 LastName AS {nameof(CustomerResponse.LastName)},
-                 NationalCode AS {nameof(CustomerResponse.NationalCode)},
-                 EconomicCode AS {nameof(CustomerResponse.EconomicCode)},
-                 RegistrationNumber AS {nameof(CustomerResponse.RegistrationNumber)},
-                 Phone AS {nameof(CustomerResponse.Phone)},
-                 Address AS {nameof(CustomerResponse.Address)},
-                 PostalCode AS {nameof(CustomerResponse.PostalCode)},
-                 CreditLimit AS {nameof(CustomerResponse.CreditLimit)},
-                 CurrentCredit AS {nameof(CustomerResponse.CurrentCredit)},
-                 IsActive AS {nameof(CustomerResponse.IsActive)},
-                 CreatedAt AS {nameof(CustomerResponse.CreatedAt)},
-                 UpdatedAt AS {nameof(CustomerResponse.UpdatedAt)}
-             FROM [customers].Customers
-             WHERE Id = @CustomerId
-             """;
+            """
+            SELECT
+                c.Id,
+                c.Code,
+                c.Name,
+                c.FirstName,
+                c.LastName,
+                c.NationalCode,
+                c.EconomicCode,
+                c.RegistrationNumber,
+                c.Phone,
+                c.Address,
+                c.PostalCode,
+                c.CreditLimit,
+                c.CurrentCredit,
+                c.IsActive,
+                c.CreatedAt,
+                c.RowVersion
+            FROM [customers].Customers AS c
+            WHERE c.Id = @CustomerId;
 
-        CustomerResponse? customer = await connection.QuerySingleOrDefaultAsync<CustomerResponse>(sql, request);
+            SELECT ccm.CategoryId
+            FROM [customers].CustomerCategoryMemberships AS ccm
+            WHERE ccm.CustomerId = @CustomerId
+            ORDER BY ccm.CategoryId;
 
-        if (customer is null)
+            SELECT COUNT(*)
+            FROM [customers].Stores AS s
+            WHERE s.CustomerId = @CustomerId;
+            """;
+
+        await using SqlMapper.GridReader grid =
+            await connection.QueryMultipleAsync(sql, new { request.CustomerId });
+
+        CustomerRow? row = await grid.ReadSingleOrDefaultAsync<CustomerRow>();
+        if (row is null)
         {
             return Result.Failure<CustomerResponse>(CustomerErrors.NotFound(request.CustomerId));
         }
 
-        return customer;
+        List<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
+        int storeCount = await grid.ReadSingleAsync<int>();
+
+        return new CustomerResponse(
+            row.Id,
+            row.Code,
+            row.Name,
+            row.FirstName,
+            row.LastName,
+            row.NationalCode,
+            row.EconomicCode,
+            row.RegistrationNumber,
+            row.Phone,
+            row.Address,
+            row.PostalCode,
+            row.CreditLimit,
+            row.CurrentCredit,
+            row.CreditLimit - row.CurrentCredit,
+            categoryIds,
+            storeCount,
+            row.IsActive,
+            row.CreatedAt,
+            Convert.ToBase64String(row.RowVersion));
     }
+
+    private sealed record CustomerRow(
+        Guid Id,
+        string Code,
+        string Name,
+        string FirstName,
+        string LastName,
+        string NationalCode,
+        string EconomicCode,
+        string RegistrationNumber,
+        string Phone,
+        string Address,
+        string PostalCode,
+        decimal CreditLimit,
+        decimal CurrentCredit,
+        bool IsActive,
+        DateTime CreatedAt,
+        byte[] RowVersion);
 }

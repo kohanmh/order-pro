@@ -71,4 +71,16 @@ public sealed class CustomerCreditLedger
             createdByUserId,
             createdAtUtc);
     }
+
+    public bool Matches(
+        Guid customerId,
+        CreditChangeType changeType,
+        decimal? amount,
+        decimal? targetBalance,
+        Guid? orderId) =>
+        CustomerId == customerId
+        && ChangeType == changeType
+        && OrderId == orderId
+        && (!amount.HasValue || Amount == amount.Value)
+        && (!targetBalance.HasValue || BalanceAfter == targetBalance.Value);
 }

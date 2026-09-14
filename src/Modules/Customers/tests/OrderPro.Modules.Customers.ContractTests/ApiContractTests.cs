@@ -1,0 +1,159 @@
+using System.Text.Json;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
+using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
+using OrderPro.Modules.Customers.Application.Customers.Commands.ReplaceUserAccess;
+using OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
+using OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetServiceCapabilities;
+using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
+using OrderPro.Modules.Customers.Presentation.Countries;
+using OrderPro.Modules.Customers.Presentation.CustomerCategories;
+using OrderPro.Modules.Customers.Presentation.StoreCategories;
+
+namespace OrderPro.Modules.Customers.ContractTests;
+
+public sealed class ApiContractTests
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public void CapabilityPayloadUsesCamelCaseContract()
+    {
+        var data = new ServiceCapabilityResponse(
+            "Customer",
+            ["sample"],
+            "CustomerDatabase",
+            "eventual");
+
+        string json = JsonSerializer.Serialize(data, SerializerOptions);
+
+        Assert.Contains("\"service\":\"Customer\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"dataOwnership\":\"CustomerDatabase\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"capabilities\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdministrationMutationsExposeConcurrencyAndIdempotencyWithoutTenantInput()
+    {
+        string[] properties = typeof(UpdateCustomerCommand).GetProperties().Select(x => x.Name).ToArray();
+        Assert.Contains(nameof(UpdateCustomerCommand.RowVersion), properties);
+        Assert.Contains(nameof(UpdateCustomerCommand.IdempotencyKey), properties);
+        Assert.DoesNotContain("TenantId", properties);
+        Assert.DoesNotContain("UserId", properties);
+    }
+
+    [Fact]
+    public void DiscountAudienceProjectionDoesNotExposeTenantOrUser()
+    {
+        string[] p = typeof(DiscountAudienceResponse).GetProperties().Select(x => x.Name).ToArray();
+        Assert.DoesNotContain("TenantId", p);
+        Assert.DoesNotContain("UserId", p);
+        Assert.Contains("CustomerCategoryIds", p);
+        Assert.Contains("StoreCategoryIds", p);
+        Assert.Contains("AllowedPaymentMethodIds", p);
+        Assert.Contains("AllowedDeliveryMethodIds", p);
+    }
+
+    [Fact]
+    public void OrderableBranchesProjectionContainsNoCallerIdentity()
+    {
+        string[] p = typeof(OrderableBranchesResponse).GetProperties().Select(x => x.Name).ToArray();
+        Assert.Contains("VendorBranchIds", p);
+        Assert.DoesNotContain("TenantId", p);
+        Assert.DoesNotContain("UserId", p);
+    }
+
+    [Fact]
+    public void AdminLocationAndCategoryMutationsCannotChooseCallerScope()
+    {
+        foreach (Type type in new[] { typeof(CreateCountry.Request), typeof(CreateCustomerCategory.Request) })
+        {
+            string[] p = type.GetProperties().Select(x => x.Name).ToArray();
+            Assert.DoesNotContain("TenantId", p);
+            Assert.DoesNotContain("UserId", p);
+        }
+    }
+
+    [Fact]
+    public void CustomerAdminProjectionContainsEveryProfileAndFinancialField()
+    {
+        var properties = typeof(CustomerResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[]
+                 {
+                     "Code", "Name", "FirstName", "LastName", "NationalCode", "EconomicCode", "RegistrationNumber",
+                     "Phone", "Address", "PostalCode", "CreditLimit", "CurrentCredit", "RemainingCredit", "CategoryIds",
+                     "StoreCount", "IsActive", "CreatedAt", "RowVersion"
+                 })
+        {
+            Assert.Contains(required, properties);
+        }
+    }
+
+    [Fact]
+    public void StoreAdminProjectionContainsContactPresenceGroupingAndMethodRestrictions()
+    {
+        var properties = typeof(StoreResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[]
+                 {
+                     "CustomerId", "Name", "Code", "Phone", "Fax", "Address", "PostalCode", "Latitude", "Longitude",
+                     "City", "TagCode", "NfcTagUid", "VisitQrCode", "Description", "DiscountPercent", "CategoryIds",
+                     "AllowedPaymentMethodIds", "AllowedDeliveryMethodIds", "IsActive", "CreatedAt", "RowVersion"
+                 })
+        {
+            Assert.Contains(required, properties);
+        }
+    }
+
+    [Fact]
+    public void UsedCreditRemainsSeparateFromProfileAndCreditLimitMutations()
+    {
+        Assert.DoesNotContain(
+            typeof(UpdateCustomerCommand).GetProperties(),
+            x => x.Name is "CurrentCredit" or "CreditLimit");
+        Assert.Contains(typeof(SetCustomerCreditLimitCommand).GetProperties(), x => x.Name == "CreditLimit");
+        Assert.Contains(typeof(AdjustCustomerCreditCommand).GetProperties(), x => x.Name == "TargetBalance");
+    }
+
+    [Fact]
+    public void CategoryAdministrationPreservesIdentityAndOrderingFields()
+    {
+        var create = typeof(CreateCustomerCategory.Request).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[] { "Name", "Slug", "Description", "Color", "SortOrder" })
+        {
+            Assert.Contains(required, create);
+        }
+
+        var storeCreate = typeof(CreateStoreCategory.Request).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[] { "Name", "DiscountPercent", "IsDefault", "SortOrder" })
+        {
+            Assert.Contains(required, storeCreate);
+        }
+
+        var customerProjection = typeof(CustomerCategoryItemResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[] { "Name", "Slug", "Color", "SortOrder", "IsActive" })
+        {
+            Assert.Contains(required, customerProjection);
+        }
+
+        var storeProjection = typeof(StoreCategoryItemResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[] { "Name", "DiscountPercent", "IsDefault", "StoreCounts" })
+        {
+            Assert.Contains(required, storeProjection);
+        }
+    }
+
+    [Fact]
+    public void UserAccessReplacementSupportsCustomerAndStoreMembershipsWithoutCallerScope()
+    {
+        var properties = typeof(ReplaceUserAccessCommand).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("CustomerIds", properties);
+        Assert.Contains("StoreIds", properties);
+        Assert.Contains("IdempotencyKey", properties);
+        Assert.DoesNotContain("TenantId", properties);
+        Assert.DoesNotContain("ActorId", properties);
+    }
+}

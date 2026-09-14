@@ -28,7 +28,7 @@ internal sealed class GetCustomerCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .AllowAnonymous()
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }

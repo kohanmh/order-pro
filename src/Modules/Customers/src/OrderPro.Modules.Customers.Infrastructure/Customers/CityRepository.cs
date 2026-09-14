@@ -16,4 +16,7 @@ internal sealed class CityRepository(CustomersDbContext context) : ICityReposito
     }
     public async Task<bool> IsDuplicateAsync(int id, string name, CancellationToken cancellationToken) =>
         await context.Cities.AnyAsync(c => c.Name == name && (id == 0 || c.Id != id), cancellationToken);
+
+    public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) =>
+        context.Cities.AnyAsync(c => c.Id == id, cancellationToken);
 }

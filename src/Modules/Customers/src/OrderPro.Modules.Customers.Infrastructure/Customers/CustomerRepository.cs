@@ -11,6 +11,44 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
     public async Task<Customer?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Customers.FindAsync([id], cancellationToken);
 
-    public void Insert(Customer customer) =>
-        context.Customers.Add(customer);
+    public async Task<Customer?> GetWithCreditAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.Customers
+            .Include(x => x.CreditLedgers)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.Customers
+            .Include(x => x.CategoryMemberships)
+            .Include(x => x.Memberships)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public void Insert(Customer customer) => context.Customers.Add(customer);
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Customers.AnyAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return true;
+        }
+
+        int count = await context.Customers.CountAsync(x => ids.Contains(x.Id), cancellationToken);
+        return count == ids.Count;
+    }
+
+    public Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
+        context.Customers.AnyAsync(
+            x => x.Code == code && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
+
+    public void SetOriginalRowVersion(Customer customer, byte[] rowVersion) =>
+        context.Entry(customer).Property(x => x.RowVersion).OriginalValue = rowVersion;
+
+    public Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(
+        string key,
+        CancellationToken cancellationToken = default) =>
+        context.CustomerCreditLedgers.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
 }

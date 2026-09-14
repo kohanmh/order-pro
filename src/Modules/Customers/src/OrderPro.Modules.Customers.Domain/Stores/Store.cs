@@ -83,85 +83,127 @@ public sealed class Store : Entity
     public IReadOnlyCollection<StoreVendorBranch> VendorBranches => _vendorBranches.AsReadOnly();
     public IReadOnlyCollection<StoreAccessGrant> AccessGrants => _accessGrants.AsReadOnly();
 
-    public static Store Create(
+    public static Result<Store> Create(
         Guid customerId,
         string name,
         string code,
-        string phone,
-        string address,
-        string postalCode,
-        string tagCode,
-        string nfcTagGuid,
-        string visitQrCode,
         DateTime now,
+        string? phone = null,
+        string? address = null,
+        string? postalCode = null,
+        string? tagCode = null,
+        string? nfcTagGuid = null,
+        string? visitQrCode = null,
         int? cityId = null,
         string? fax = null,
         decimal? latitude = null,
         decimal? longitude = null,
-        string description = "",
-        decimal discountPercent = 0)
+        string? description = null,
+        decimal discountPercent = 0,
+        bool isActive = true)
     {
-        return new Store(
+        var store = new Store(
             id: Guid.NewGuid(),
             customerId: customerId,
             name: name.Trim(),
             code: code.Trim(),
-            phone: phone.Trim(),
+            phone: (phone ?? string.Empty).Trim(),
             fax: fax?.Trim(),
-            address: address.Trim(),
-            postalCode: postalCode.Trim(),
+            address: (address ?? string.Empty).Trim(),
+            postalCode: (postalCode ?? string.Empty).Trim(),
             latitude: latitude,
             longitude: longitude,
             cityId: cityId,
-            tagCode: tagCode.Trim(),
-            nfcTagGuid: nfcTagGuid.Trim(),
-            visitQrCode: visitQrCode.Trim(),
-            description: description.Trim(),
-            discountPercent: discountPercent,
-            isActive: true,
+            tagCode: (tagCode ?? string.Empty).Trim(),
+            nfcTagGuid: (nfcTagGuid ?? string.Empty).Trim(),
+            visitQrCode: (visitQrCode ?? string.Empty).Trim(),
+            description: (description ?? string.Empty).Trim(),
+            discountPercent: decimal.Round(discountPercent, 2, MidpointRounding.ToEven),
+            isActive: isActive,
             createdAt: now,
             updatedAt: now);
+
+        Result configured = store.Configure(
+            phone,
+            fax,
+            address,
+            postalCode,
+            latitude,
+            longitude,
+            cityId,
+            tagCode,
+            nfcTagGuid,
+            visitQrCode,
+            description,
+            discountPercent,
+            isActive,
+            now);
+
+        return configured.IsFailure ? Result.Failure<Store>(configured.Error) : store;
     }
 
-    public void Update(
-        string name,
-        string code,
-        string phone,
-        string address,
-        string postalCode,
-        string tagCode,
-        string nfcTagGuid,
-        string visitQrCode,
-        int? cityId,
+    public Result Configure(
+        string? phone,
         string? fax,
+        string? address,
+        string? postalCode,
         decimal? latitude,
         decimal? longitude,
-        string description,
+        int? cityId,
+        string? tagCode,
+        string? nfcTagGuid,
+        string? visitQrCode,
+        string? description,
         decimal discountPercent,
         bool isActive,
         DateTime now)
     {
-        Name = name.Trim();
-        Code = code.Trim();
-        Phone = phone.Trim();
+        if (latitude is < -90 or > 90)
+        {
+            return Result.Failure(StoreErrors.InvalidLatitude);
+        }
+
+        if (longitude is < -180 or > 180)
+        {
+            return Result.Failure(StoreErrors.InvalidLongitude);
+        }
+
+        if (discountPercent is < 0 or > 100)
+        {
+            return Result.Failure(StoreErrors.InvalidDiscountPercent);
+        }
+
+        Phone = (phone ?? string.Empty).Trim();
         Fax = fax?.Trim();
-        Address = address.Trim();
-        PostalCode = postalCode.Trim();
+        Address = (address ?? string.Empty).Trim();
+        PostalCode = (postalCode ?? string.Empty).Trim();
         Latitude = latitude;
         Longitude = longitude;
         CityId = cityId;
-        TagCode = tagCode.Trim();
-        NfcTagGuid = nfcTagGuid.Trim();
-        VisitQrCode = visitQrCode.Trim();
-        Description = description.Trim();
-        DiscountPercent = discountPercent;
+        TagCode = (tagCode ?? string.Empty).Trim();
+        NfcTagGuid = (nfcTagGuid ?? string.Empty).Trim();
+        VisitQrCode = (visitQrCode ?? string.Empty).Trim();
+        Description = (description ?? string.Empty).Trim();
+        DiscountPercent = decimal.Round(discountPercent, 2, MidpointRounding.ToEven);
         IsActive = isActive;
         UpdatedAt = now;
+
+        return Result.Success();
     }
 
-    public void SetActive(bool isActive, DateTime now)
+    public void UpdateIdentity(string name, string code)
     {
-        IsActive = isActive;
-        UpdatedAt = now;
+        Name = name.Trim();
+        Code = code.Trim();
+    }
+
+    public void ReplaceCategories(IReadOnlyList<Guid> categoryIds)
+    {
+        _categoryMemberships.Clear();
+        foreach (Guid categoryId in categoryIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            _categoryMemberships.Add(StoreCategoryMembership.Create(Id, categoryId));
+        }
     }
 }
+

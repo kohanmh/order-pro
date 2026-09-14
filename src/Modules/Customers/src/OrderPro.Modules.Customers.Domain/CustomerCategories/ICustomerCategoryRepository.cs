@@ -6,4 +6,5 @@ public interface ICustomerCategoryRepository
     void Insert(CustomerCategory customerCategory);
     void Delete(CustomerCategory customerCategory);
     Task<bool> IsSlugUniqueAsync(Guid id, string slug, CancellationToken cancellationToken);
+    Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

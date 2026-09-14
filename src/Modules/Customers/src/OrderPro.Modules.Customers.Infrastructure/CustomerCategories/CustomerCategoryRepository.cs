@@ -18,5 +18,18 @@ internal sealed class CustomerCategoryRepository(CustomersDbContext context) : I
         return !await context.CustomerCategories
             .AnyAsync(c => (id == Guid.Empty || c.Id != id) && c.Slug == slug, cancellationToken);
     }
+
+    public async Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return true;
+        }
+
+        int count = await context.CustomerCategories
+            .CountAsync(x => x.IsActive && ids.Contains(x.Id), cancellationToken);
+
+        return count == ids.Count;
+    }
 }
 

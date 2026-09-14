@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Domain.Customers;
@@ -23,8 +24,22 @@ public sealed class StoreVendorBranch
 
     public Store Store { get; private set; } = null!;
 
-    public static StoreVendorBranch Create(Guid storeId, Guid vendorId, Guid vendorBranchId)
+    public static Result<StoreVendorBranch> Create(
+        Guid storeId,
+        Guid vendorId,
+        Guid vendorBranchId,
+        Guid actualBranchVendorId)
     {
+        if (storeId == Guid.Empty || vendorId == Guid.Empty || vendorBranchId == Guid.Empty)
+        {
+            return Result.Failure<StoreVendorBranch>(StoreErrors.VendorIdentifiersRequired);
+        }
+
+        if (vendorId != actualBranchVendorId)
+        {
+            return Result.Failure<StoreVendorBranch>(StoreErrors.VendorBranchMismatch);
+        }
+
         return new StoreVendorBranch(Guid.NewGuid(), storeId, vendorId, vendorBranchId);
     }
 }

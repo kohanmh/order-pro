@@ -3,6 +3,13 @@ namespace OrderPro.Modules.Customers.Domain.Customers;
 public interface ICustomerRepository
 {
     Task<Customer?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Customer?> GetWithCreditAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
     void Insert(Customer customer);
     void Delete(Customer customer);
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+    Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(Customer customer, byte[] rowVersion);
 }

@@ -54,6 +54,8 @@ public static class CustomersModule
         services.AddScoped<ICustomerCategoryRepository, CustomerCategoryRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IStoreCategoryRepository, StoreCategoryRepository>();
+        services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
+        services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
     }
 }
 // => Migration & Update Database

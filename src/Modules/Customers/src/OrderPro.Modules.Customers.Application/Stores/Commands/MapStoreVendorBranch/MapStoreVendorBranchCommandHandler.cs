@@ -1,0 +1,71 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Stores;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
+
+internal sealed class MapStoreVendorBranchCommandHandler(
+    IStoreRepository storeRepository,
+    ICustomerMutationReceiptRepository receiptRepository,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
+{
+    public async Task<Result<Guid>> Handle(MapStoreVendorBranchCommand request, CancellationToken cancellationToken)
+    {
+        string fingerprint = IdempotencyFingerprint.Compute(
+            request.StoreId,
+            request.VendorId,
+            request.VendorBranchId,
+            request.ActualBranchVendorId);
+
+        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            cancellationToken);
+
+        if (replay.Error is not null)
+        {
+            return Result.Failure<Guid>(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            return replay.ResourceId;
+        }
+
+        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        {
+            return Result.Failure<Guid>(StoreErrors.NotFound(request.StoreId));
+        }
+
+        Result<StoreVendorBranch> createResult = StoreVendorBranch.Create(
+            request.StoreId,
+            request.VendorId,
+            request.VendorBranchId,
+            request.ActualBranchVendorId);
+
+        if (createResult.IsFailure)
+        {
+            return Result.Failure<Guid>(createResult.Error);
+        }
+
+        storeRepository.InsertVendorBranch(createResult.Value);
+        receiptRepository.Insert(CustomerMutationReceipt.Create(
+            request.IdempotencyKey.Trim(),
+            fingerprint,
+            createResult.Value.Id,
+            dateTimeProvider.UtcNow));
+
+        Result saveResult = await unitOfWork.SaveAsync(
+            StoreErrors.ConcurrencyConflict,
+            StoreErrors.VendorBranchMismatch,
+            cancellationToken);
+
+        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : createResult.Value.Id;
+    }
+}

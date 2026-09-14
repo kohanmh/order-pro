@@ -1,0 +1,69 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Domain.Customers;
+
+namespace OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
+
+internal sealed class SetCustomerCreditLimitCommandHandler(
+    ICustomerRepository customerRepository,
+    ICustomerMutationReceiptRepository receiptRepository,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler<SetCustomerCreditLimitCommand>
+{
+    public async Task<Result> Handle(SetCustomerCreditLimitCommand request, CancellationToken cancellationToken)
+    {
+        string fingerprint = IdempotencyFingerprint.Compute(request.CustomerId, request.CreditLimit, request.RowVersion);
+        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            cancellationToken);
+
+        if (replay.Error is not null)
+        {
+            return Result.Failure(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            return Result.Success();
+        }
+
+        byte[] rowVersion;
+        try
+        {
+            rowVersion = Convert.FromBase64String(request.RowVersion);
+        }
+        catch (FormatException)
+        {
+            return Result.Failure(CustomerErrors.InvalidRowVersion);
+        }
+
+        Customer? customer = await customerRepository.GetAsync(request.CustomerId, cancellationToken);
+        if (customer is null)
+        {
+            return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
+        }
+
+        customerRepository.SetOriginalRowVersion(customer, rowVersion);
+        Result limitResult = customer.SetCreditLimit(request.CreditLimit);
+        if (limitResult.IsFailure)
+        {
+            return limitResult;
+        }
+
+        receiptRepository.Insert(CustomerMutationReceipt.Create(
+            request.IdempotencyKey.Trim(),
+            fingerprint,
+            customer.Id,
+            dateTimeProvider.UtcNow));
+
+        return await unitOfWork.SaveAsync(
+            CustomerErrors.ConcurrencyConflict,
+            CustomerErrors.ConcurrencyConflict,
+            cancellationToken);
+    }
+}

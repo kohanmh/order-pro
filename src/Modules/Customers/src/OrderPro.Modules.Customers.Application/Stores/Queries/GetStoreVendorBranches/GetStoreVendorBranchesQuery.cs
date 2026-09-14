@@ -1,0 +1,7 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
+
+public sealed record GetStoreVendorBranchesQuery(Guid StoreId) : IQuery<IReadOnlyList<StoreVendorBranchResponse>>;
+
+public sealed record StoreVendorBranchResponse(Guid Id, Guid StoreId, Guid VendorId, Guid VendorBranchId);

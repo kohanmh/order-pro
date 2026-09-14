@@ -24,10 +24,7 @@ internal sealed class CreateCustomerCategory : IEndpoint
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
-            return result.Match(
-                id => Results.Created($"/customer-categories/{id}", new { id }),
-                ApiResults.Problem
-            );
+            return result.Match(id => Results.Created($"/customer-categories/{id}", new { id }), ApiResults.Problem);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)

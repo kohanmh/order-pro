@@ -14,6 +14,9 @@ public sealed record CustomerResponse(
     string PostalCode,
     decimal CreditLimit,
     decimal CurrentCredit,
+    decimal RemainingCredit,
+    IReadOnlyList<Guid> CategoryIds,
+    int StoreCount,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    string RowVersion);

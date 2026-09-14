@@ -16,4 +16,52 @@ public static class CustomerErrors
         Error.Conflict(
             "Customers.CodeAlreadyExists",
             $"The code '{code}' is already in use by another customer");
+
+    public static readonly Error NegativeCreditLimit =
+        Error.Problem("Customers.NegativeCreditLimit", "Credit limit cannot be negative");
+
+    public static readonly Error CreditLimitBelowUsed =
+        Error.Problem("Customers.CreditLimitBelowUsed", "Credit limit cannot be lower than used credit");
+
+    public static readonly Error InsufficientCredit =
+        Error.Problem("Customers.InsufficientCredit", "Insufficient customer credit");
+
+    public static readonly Error ReleasedAmountExceedsUsed =
+        Error.Problem("Customers.ReleasedAmountExceedsUsed", "Released amount exceeds used credit");
+
+    public static readonly Error InvalidCreditMutation =
+        Error.Problem("Customers.InvalidCreditMutation", "Unsupported credit mutation type");
+
+    public static readonly Error AdjustmentDescriptionRequired =
+        Error.Problem("Customers.AdjustmentDescriptionRequired", "A description is required for credit adjustment");
+
+    public static readonly Error CreditMutationAmountMustBePositive =
+        Error.Problem("Customers.CreditMutationAmountMustBePositive", "Credit mutation amount must be positive");
+
+    public static readonly Error CreditBalanceUnchanged =
+        Error.Problem("Customers.CreditBalanceUnchanged", "New credit balance equals the current balance");
+
+    public static readonly Error IdempotencyKeyRequired =
+        Error.Problem("Customers.IdempotencyKeyRequired", "Idempotency key is required");
+
+    public static readonly Error IdempotencyConflict =
+        Error.Conflict("Customers.IdempotencyConflict", "Idempotency key belongs to another payload");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Customers.ConcurrencyConflict", "Customer changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Customers.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error InvalidCategories =
+        Error.Problem("Customers.InvalidCategories", "یک یا چند دسته مشتری معتبر نیستند");
+
+    public static readonly Error InvalidCustomers =
+        Error.Problem("Customers.InvalidCustomers", "یک یا چند مشتری معتبر نیستند");
+
+    public static readonly Error InvalidStoreSelection =
+        Error.Problem("Customers.InvalidStoreSelection", "Selected stores must belong to the selected customers");
+
+    public static readonly Error CreditIdempotencyConflict =
+        Error.Conflict("Customers.CreditIdempotencyConflict", "Idempotency key belongs to another customer");
 }

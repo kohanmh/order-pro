@@ -26,4 +26,15 @@ internal sealed class StoreCategoryRepository(CustomersDbContext dbContext) : IS
 
     public void Delete(StoreCategory storeCategory) =>
         dbContext.StoreCategories.Remove(storeCategory);
+
+    public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return true;
+        }
+
+        int count = await dbContext.StoreCategories.CountAsync(x => ids.Contains(x.Id), cancellationToken);
+        return count == ids.Count;
+    }
 }

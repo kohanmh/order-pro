@@ -6,4 +6,37 @@ public static class StoreErrors
 {
     public static Error NotFound(Guid storeId) =>
         Error.NotFound("Stores.NotFound", $"The store with the identifier {storeId} was not found");
+
+    public static readonly Error CustomerNotFound =
+        Error.NotFound("Stores.CustomerNotFound", "Customer was not found");
+
+    public static readonly Error CityNotFound =
+        Error.NotFound("Stores.CityNotFound", "City was not found");
+
+    public static readonly Error InvalidCategories =
+        Error.Problem("Stores.InvalidCategories", "یک یا چند گروه فروشگاه معتبر نیستند");
+
+    public static readonly Error InvalidDiscountPercent =
+        Error.Problem("Stores.InvalidDiscountPercent", "Discount percent must be between 0 and 100");
+
+    public static readonly Error InvalidLatitude =
+        Error.Problem("Stores.InvalidLatitude", "Latitude must be between -90 and 90");
+
+    public static readonly Error InvalidLongitude =
+        Error.Problem("Stores.InvalidLongitude", "Longitude must be between -180 and 180");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Stores.ConcurrencyConflict", "Store changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Stores.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error CodeAlreadyExists =
+        Error.Conflict("Stores.CodeAlreadyExists", "Store code already exists for this customer");
+
+    public static readonly Error VendorBranchMismatch =
+        Error.Problem("Stores.VendorBranchMismatch", "Vendor branch must belong to the selected vendor");
+
+    public static readonly Error VendorIdentifiersRequired =
+        Error.Problem("Stores.VendorIdentifiersRequired", "Store, vendor and branch identifiers are required");
 }

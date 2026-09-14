@@ -32,6 +32,9 @@
   </Folder>
   <Folder Name="/src/Modules/Customers/tests/">
     <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.ArchitectureTests/OrderPro.Modules.Customers.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.ContractTests/OrderPro.Modules.Customers.ContractTests.csproj" />
+    <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.IntegrationTests/OrderPro.Modules.Customers.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Customers/tests/OrderPro.Modules.Customers.UnitTests/OrderPro.Modules.Customers.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Engagement/" />
   <Folder Name="/src/Modules/Engagement/src/">

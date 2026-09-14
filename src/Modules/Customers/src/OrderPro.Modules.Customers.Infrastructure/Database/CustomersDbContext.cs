@@ -1,6 +1,7 @@
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Domain.Customers;
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.Provinces;
@@ -27,6 +28,26 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     internal DbSet<StoreCategoryMembership> StoreCategoryMemberships { get; set; }
     internal DbSet<StoreMethodRestriction> StoreMethodRestrictions { get; set; }
     internal DbSet<StoreAccessGrant> StoreAccessGrants { get; set; }
+
+    public async Task<Result> SaveAsync(
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

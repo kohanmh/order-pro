@@ -21,8 +21,10 @@ internal sealed class UpdateCustomer : IEndpoint
         {
             var command = new UpdateCustomerCommand(
                 Id: id,
-                Code: request.Code,
                 Name: request.Name,
+                IsActive: request.IsActive,
+                RowVersion: request.RowVersion,
+                IdempotencyKey: request.IdempotencyKey,
                 FirstName: request.FirstName,
                 LastName: request.LastName,
                 NationalCode: request.NationalCode,
@@ -31,7 +33,8 @@ internal sealed class UpdateCustomer : IEndpoint
                 Phone: request.Phone,
                 Address: request.Address,
                 PostalCode: request.PostalCode,
-                CreditLimit: request.CreditLimit);
+                CategoryIds: request.CategoryIds,
+                Code: request.Code);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -44,16 +47,19 @@ internal sealed class UpdateCustomer : IEndpoint
 
     internal sealed class Request
     {
-        public string Code { get; init; } = string.Empty;
         public string Name { get; init; } = string.Empty;
-        public string FirstName { get; init; } = string.Empty;
-        public string LastName { get; init; } = string.Empty;
-        public string NationalCode { get; init; } = string.Empty;
-        public string EconomicCode { get; init; } = string.Empty;
-        public string RegistrationNumber { get; init; } = string.Empty;
-        public string Phone { get; init; } = string.Empty;
-        public string Address { get; init; } = string.Empty;
-        public string PostalCode { get; init; } = string.Empty;
-        public decimal CreditLimit { get; init; }
+        public bool IsActive { get; init; } = true;
+        public string RowVersion { get; init; } = string.Empty;
+        public string IdempotencyKey { get; init; } = string.Empty;
+        public string? FirstName { get; init; }
+        public string? LastName { get; init; }
+        public string? NationalCode { get; init; }
+        public string? EconomicCode { get; init; }
+        public string? RegistrationNumber { get; init; }
+        public string? Phone { get; init; }
+        public string? Address { get; init; }
+        public string? PostalCode { get; init; }
+        public IReadOnlyList<Guid>? CategoryIds { get; init; }
+        public string? Code { get; init; }
     }
 }

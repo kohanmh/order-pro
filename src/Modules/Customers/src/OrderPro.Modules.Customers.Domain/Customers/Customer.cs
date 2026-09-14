@@ -43,7 +43,7 @@ public sealed class Customer : Entity
 
     public static Result<Customer> Create(
         string name,
-        string code,
+        string? code,
         string firstName,
         string lastName,
         string nationalCode,
@@ -55,20 +55,29 @@ public sealed class Customer : Entity
         decimal creditLimit,
         DateTime now)
     {
+        if (creditLimit < 0)
+        {
+            return Result.Failure<Customer>(CustomerErrors.NegativeCreditLimit);
+        }
+
+        string naturalKey = string.IsNullOrWhiteSpace(code)
+            ? $"CUS-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
+            : code.Trim().ToUpperInvariant();
+
         var customer = new Customer
         {
             Id = Guid.NewGuid(),
-            Code = code,
-            Name = name,
-            FirstName = firstName,
-            LastName = lastName,
-            NationalCode = nationalCode,
-            EconomicCode = economicCode,
-            RegistrationNumber = registrationNumber,
-            Phone = phone,
-            Address = address,
-            PostalCode = postalCode,
-            CreditLimit = creditLimit,
+            Code = naturalKey,
+            Name = name.Trim(),
+            FirstName = firstName.Trim(),
+            LastName = lastName.Trim(),
+            NationalCode = nationalCode.Trim(),
+            EconomicCode = economicCode.Trim(),
+            RegistrationNumber = registrationNumber.Trim(),
+            Phone = phone.Trim(),
+            Address = address.Trim(),
+            PostalCode = postalCode.Trim(),
+            CreditLimit = NormalizeCredit(creditLimit),
             CurrentCredit = 0,
             IsActive = true,
             CreatedAt = now,
@@ -80,39 +89,180 @@ public sealed class Customer : Entity
         return customer;
     }
 
-    public Result Update(
-        string code,
+    public Result UpdateProfile(
         string name,
-        string firstName,
-        string lastName,
-        string nationalCode,
-        string economicCode,
-        string registrationNumber,
-        string phone,
-        string address,
-        string postalCode,
-        decimal creditLimit,
+        string? firstName,
+        string? lastName,
+        string? nationalCode,
+        string? economicCode,
+        string? registrationNumber,
+        string? phone,
+        string? address,
+        string? postalCode,
+        bool isActive,
         DateTime updatedAt)
     {
-        Code = code.Trim();
         Name = name.Trim();
-        FirstName = firstName.Trim();
-        LastName = lastName.Trim();
-        NationalCode = nationalCode.Trim();
-        EconomicCode = economicCode?.Trim() ?? string.Empty;
-        RegistrationNumber = registrationNumber?.Trim() ?? string.Empty;
-        Phone = phone.Trim();
-        Address = address?.Trim() ?? string.Empty;
-        PostalCode = postalCode?.Trim() ?? string.Empty;
-        CreditLimit = creditLimit;
+        FirstName = (firstName ?? string.Empty).Trim();
+        LastName = (lastName ?? string.Empty).Trim();
+        NationalCode = (nationalCode ?? string.Empty).Trim();
+        EconomicCode = (economicCode ?? string.Empty).Trim();
+        RegistrationNumber = (registrationNumber ?? string.Empty).Trim();
+        Phone = (phone ?? string.Empty).Trim();
+        Address = (address ?? string.Empty).Trim();
+        PostalCode = (postalCode ?? string.Empty).Trim();
+        IsActive = isActive;
         UpdatedAt = updatedAt;
 
         return Result.Success();
     }
+
+    public void SetCode(string code) => Code = code.Trim().ToUpperInvariant();
 
     public void SetActive(bool isActive, DateTime updatedAt)
     {
         IsActive = isActive;
         UpdatedAt = updatedAt;
     }
+
+    public Result SetCreditLimit(decimal creditLimit)
+    {
+        if (creditLimit < 0)
+        {
+            return Result.Failure(CustomerErrors.NegativeCreditLimit);
+        }
+
+        decimal normalized = NormalizeCredit(creditLimit);
+        if (normalized < CurrentCredit)
+        {
+            return Result.Failure(CustomerErrors.CreditLimitBelowUsed);
+        }
+
+        CreditLimit = normalized;
+        return Result.Success();
+    }
+
+    public Result<CustomerCreditLedger> ApplyCreditMutation(
+        CreditChangeType changeType,
+        decimal value,
+        Guid? orderId,
+        Guid? createdByUserId,
+        string? description,
+        string? idempotencyKey,
+        DateTime now)
+    {
+        decimal before = CurrentCredit;
+        decimal after;
+        decimal amount;
+        string normalizedDescription = (description ?? string.Empty).Trim();
+
+        if (changeType == CreditChangeType.Adjust)
+        {
+            after = NormalizeCredit(value);
+            if (string.IsNullOrWhiteSpace(normalizedDescription))
+            {
+                return Result.Failure<CustomerCreditLedger>(CustomerErrors.AdjustmentDescriptionRequired);
+            }
+
+            if (after == before)
+            {
+                return Result.Failure<CustomerCreditLedger>(CustomerErrors.CreditBalanceUnchanged);
+            }
+
+            amount = Math.Abs(after - before);
+            normalizedDescription =
+                $"{normalizedDescription}\nPrevious used balance: {before:0.00}; new used balance: {after:0.00}";
+        }
+        else
+        {
+            amount = NormalizeCredit(value);
+            if (amount <= 0)
+            {
+                return Result.Failure<CustomerCreditLedger>(CustomerErrors.CreditMutationAmountMustBePositive);
+            }
+
+            after = changeType switch
+            {
+                CreditChangeType.Consume => before + amount,
+                CreditChangeType.Release => before - amount,
+                _ => before
+            };
+
+            if (changeType is not CreditChangeType.Consume and not CreditChangeType.Release)
+            {
+                return Result.Failure<CustomerCreditLedger>(CustomerErrors.InvalidCreditMutation);
+            }
+
+            if (string.IsNullOrWhiteSpace(normalizedDescription))
+            {
+                normalizedDescription = changeType == CreditChangeType.Consume
+                    ? "Customer credit consumed"
+                    : "Customer credit released";
+            }
+        }
+
+        if (after < 0)
+        {
+            return Result.Failure<CustomerCreditLedger>(CustomerErrors.ReleasedAmountExceedsUsed);
+        }
+
+        if (after > CreditLimit)
+        {
+            return Result.Failure<CustomerCreditLedger>(CustomerErrors.InsufficientCredit);
+        }
+
+        string key = (idempotencyKey ?? string.Empty).Trim();
+        if (key.Length > 160)
+        {
+            return Result.Failure<CustomerCreditLedger>(CustomerErrors.IdempotencyKeyRequired);
+        }
+
+        CurrentCredit = after;
+        var ledger = CustomerCreditLedger.Create(
+            Id,
+            changeType,
+            amount,
+            before,
+            after,
+            key,
+            orderId,
+            normalizedDescription,
+            createdByUserId,
+            now);
+
+        _creditLedgers.Add(ledger);
+        Raise(new CustomerCreditChangedDomainEvent(
+            Id,
+            changeType.ToString(),
+            amount,
+            before,
+            after,
+            orderId));
+
+        return ledger;
+    }
+
+    public void ReplaceCategoryMemberships(IReadOnlyList<Guid> categoryIds)
+    {
+        _categoryMemberships.Clear();
+        foreach (Guid categoryId in categoryIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            _categoryMemberships.Add(CustomerCategoryMembership.Create(Id, categoryId));
+        }
+    }
+
+    public void GrantMembership(Guid userId)
+    {
+        if (_memberships.Any(x => x.UserId == userId))
+        {
+            return;
+        }
+
+        _memberships.Add(CustomerMembership.Create(userId, Id));
+    }
+
+    public static decimal NormalizeCredit(decimal value) =>
+        decimal.Round(value, 2, MidpointRounding.ToEven);
+
+    public override string ToString() => Name;
 }
