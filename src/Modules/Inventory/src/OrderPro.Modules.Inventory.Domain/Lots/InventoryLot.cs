@@ -51,6 +51,15 @@ public static class InventoryLotErrors
 
     public static readonly Error FefoScopeRequired =
         Error.Problem("InventoryLots.FefoScopeRequired", "FEFO scope identifiers are required");
+
+    public static Error NotFound(Guid lotId) =>
+        Error.NotFound("InventoryLots.NotFound", $"The lot with the identifier {lotId} was not found");
+
+    public static readonly Error NotQuarantined =
+        Error.Problem("InventoryLots.NotQuarantined", "lot_not_quarantined");
+
+    public static readonly Error InvalidStatus =
+        Error.Problem("InventoryLots.InvalidStatus", "Lot status is invalid.");
 }
 
 public sealed class InventoryLot : Entity
