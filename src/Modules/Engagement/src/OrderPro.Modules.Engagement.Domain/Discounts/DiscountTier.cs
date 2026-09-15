@@ -50,6 +50,27 @@ public sealed class DiscountTier : Entity
         };
     }
 
+    public static DiscountTier Rehydrate(
+        Guid id,
+        Guid discountId,
+        int minQuantity,
+        int maxQuantity,
+        decimal minAmount,
+        decimal maxAmount,
+        decimal value)
+    {
+        return new DiscountTier
+        {
+            Id = id,
+            DiscountId = discountId,
+            MinQuantity = minQuantity,
+            MaxQuantity = maxQuantity,
+            MinAmount = minAmount,
+            MaxAmount = maxAmount,
+            Value = value
+        };
+    }
+
     public bool Qualifies(int quantity, decimal amount) =>
         (MinQuantity == 0 || quantity >= MinQuantity)
         && (MaxQuantity == 0 || quantity <= MaxQuantity)

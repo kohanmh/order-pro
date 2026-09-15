@@ -5,3 +5,7 @@ public sealed record UserModel(
     string Password,
     string FirstName,
     string LastName);
+
+public sealed record ChangePasswordModel(
+    string OldPassword,
+    string NewPassword);

@@ -1,0 +1,82 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
+
+namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
+
+internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetAdminVendorProductsQuery, PaginatedResult<VendorProductAdminResponse>>
+{
+    public async Task<Result<PaginatedResult<VendorProductAdminResponse>>> Handle(
+        GetAdminVendorProductsQuery request,
+        CancellationToken cancellationToken)
+    {
+        (int page, int pageSize, string term) = PricingPaging.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string baseSql =
+            """
+            FROM [pricing].VendorProducts AS p
+            WHERE
+                @Search IS NULL
+                OR @Search = ''
+                OR p.VendorSku LIKE '%' + @Search + '%'
+                OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) {baseSql};",
+            new { Search = term });
+
+        string dataSql =
+            $"""
+            SELECT
+                p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
+                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion
+            {baseSql}
+            ORDER BY p.VendorBranchId, p.VendorSku
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        List<VendorProductRow> rows = (await connection.QueryAsync<VendorProductRow>(
+            dataSql,
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+
+        var items = rows.Select(VendorProductAdminMapping.ToResponse).ToList();
+        return new PaginatedResult<VendorProductAdminResponse>(items, page, pageSize, totalCount);
+    }
+}
+
+internal sealed record VendorProductRow(
+    Guid Id,
+    Guid VendorBranchId,
+    Guid ProductId,
+    string VendorSku,
+    int MinimumQuantity,
+    bool IsActive,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    byte[] RowVersion);
+
+internal static class VendorProductAdminMapping
+{
+    public static VendorProductAdminResponse ToResponse(VendorProductRow row) =>
+        new(
+            row.Id,
+            row.VendorBranchId,
+            row.ProductId,
+            string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku,
+            row.MinimumQuantity,
+            row.IsActive,
+            row.CreatedAtUtc,
+            row.UpdatedAtUtc,
+            Convert.ToBase64String(row.RowVersion));
+}

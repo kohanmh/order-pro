@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 
@@ -13,5 +14,11 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
     public void Insert(User user)
     {
         context.Users.Add(user);
+    }
+    public async Task<User?> GetByIdWithRolesAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return await context.Users
+            .Include(u => u.Roles)
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     }
 }

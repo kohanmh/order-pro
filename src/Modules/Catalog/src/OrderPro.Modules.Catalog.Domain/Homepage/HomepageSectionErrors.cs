@@ -15,4 +15,10 @@ public static class HomepageSectionErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("HomepageSections.ConcurrencyConflict", "Homepage section changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("HomepageSections.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error InvalidDisplayType =
+        Error.Problem("HomepageSections.InvalidDisplayType", "Invalid homepage display type");
 }

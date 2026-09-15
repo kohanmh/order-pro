@@ -15,4 +15,8 @@ public static class UserErrors
 
     public static Error InvalidCredentials =>
         Error.NotFound("Authentication.InvalidCredentials", "Username or password is incorrect.");
+
+    public static Error RoleIsRequired => Error.Problem("Users.RoleIsRequired", "At least one role must be assigned to the user");
+    public static Error RolesNotFound(List<int> roleIds) => Error.NotFound("Users.RolesNotFound", $"The following roles were not found: {string.Join(", ", roleIds)}");
+    public static Error RoleNotFound(int roleId) => Error.NotFound("Users.RoleNotFound", $"The role with the identifier {roleId} was not found");
 }

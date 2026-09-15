@@ -7,9 +7,19 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.Wishlist;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
 using OrderPro.Modules.Catalog.Infrastructure.Catalog;
+using OrderPro.Modules.Catalog.Infrastructure.Categories;
+using OrderPro.Modules.Catalog.Infrastructure.Homepage;
+using OrderPro.Modules.Catalog.Infrastructure.Products;
+using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
+using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -41,6 +51,12 @@ public static class CatalogModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CatalogDbContext>());
 
         services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<ITaxRateRepository, TaxRateRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductImageRepository, ProductImageRepository>();
+        services.AddScoped<IHomepageSectionRepository, HomepageSectionRepository>();
+        services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
     }
 }

@@ -34,6 +34,23 @@ public static class PromotionErrors
 
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Promotions.CodeAlreadyExists", "Promotion code already exists");
+
+    public static Error NotFound(Guid promotionId) =>
+        Error.NotFound("Promotions.NotFound", $"The promotion with the identifier {promotionId} was not found");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Promotions.ConcurrencyConflict", "Promotion changed since it was loaded");
+
+    public static readonly Error CodeNotFound =
+        Error.NotFound("Promotions.CodeNotFound", "Promotion was not found");
+
+    public static Error ReservationNotFound(Guid reservationId) =>
+        Error.NotFound(
+            "Promotions.ReservationNotFound",
+            $"The promotion reservation with the identifier {reservationId} was not found");
+
+    public static readonly Error NotEligible =
+        Error.Problem("Promotions.NotEligible", "Promotion is ineligible or exhausted");
 }
 
 public sealed class Promotion : Entity
@@ -144,4 +161,44 @@ public sealed class Promotion : Entity
         ReservedBudget -= amount;
         return Result.Success();
     }
+
+    public Result Configure(
+        string code,
+        PromotionValueKind kind,
+        decimal value,
+        decimal minimumAmount,
+        int usageLimit,
+        decimal budget,
+        DateTime starts,
+        DateTime ends,
+        bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(code) || value <= 0 || minimumAmount < 0 || usageLimit < 0 || budget < 0 || ends <= starts)
+        {
+            return Result.Failure(PromotionErrors.InvalidConfiguration);
+        }
+
+        if (kind == PromotionValueKind.Percent && value > 100)
+        {
+            return Result.Failure(PromotionErrors.InvalidPercent);
+        }
+
+        if (budget > 0 && budget < ReservedBudget + CommittedBudget)
+        {
+            return Result.Failure(PromotionErrors.ConcurrencyConflict);
+        }
+
+        Code = code.Trim().ToUpperInvariant();
+        ValueKind = kind;
+        Value = value;
+        MinimumAmount = minimumAmount;
+        UsageLimit = usageLimit;
+        Budget = budget;
+        StartsAtUtc = starts;
+        EndsAtUtc = ends;
+        IsActive = isActive;
+        return Result.Success();
+    }
+
+    public void Archive() => IsActive = false;
 }

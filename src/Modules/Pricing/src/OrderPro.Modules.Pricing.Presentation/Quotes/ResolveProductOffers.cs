@@ -1,0 +1,43 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
+
+namespace OrderPro.Modules.Pricing.Presentation.Quotes;
+
+internal sealed class ResolveProductOffers : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("pricing/product-offers/resolve", async (
+            Request request,
+            HttpContext httpContext,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var query = new ResolveProductOffersQuery(
+                CustomerId: request.CustomerId,
+                StoreId: request.StoreId,
+                Lines: request.Lines ?? [],
+                AccessToken: AccessToken.From(httpContext));
+
+            Result<ResolvedProductOffersResponse> result = await sender.Send(query, cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Quotes);
+    }
+
+    internal sealed class Request
+    {
+        public Guid CustomerId { get; init; }
+        public Guid StoreId { get; init; }
+        public IReadOnlyList<ProductOfferLineRequest>? Lines { get; init; }
+    }
+}

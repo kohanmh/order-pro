@@ -102,6 +102,73 @@ public sealed class Discount : Entity
         };
     }
 
+    public static Discount Rehydrate(
+        Guid id,
+        string name,
+        string code,
+        bool requiresCode,
+        DiscountCategory category,
+        PromotionValueKind valueKind,
+        decimal value,
+        decimal minimumCartAmount,
+        decimal maximumDiscountAmount,
+        Guid? paymentMethodId,
+        DiscountQuantityUnit quantityUnit,
+        int minimumQuantity,
+        bool isExclusive,
+        bool isActive,
+        DateTime? startsAtUtc,
+        DateTime? endsAtUtc,
+        int priority,
+        int usageLimit,
+        int usageCount,
+        int reservedUsageCount,
+        int maximumDiscountedQuantity,
+        int discountedQuantity,
+        int reservedDiscountedQuantity,
+        string targetingJson,
+        DateTime createdAtUtc,
+        byte[] rowVersion,
+        IReadOnlyList<DiscountTier>? tiers = null)
+    {
+        var discount = new Discount
+        {
+            Id = id,
+            Name = name,
+            Code = code,
+            RequiresCode = requiresCode,
+            Category = category,
+            ValueKind = valueKind,
+            Value = value,
+            MinimumCartAmount = minimumCartAmount,
+            MaximumDiscountAmount = maximumDiscountAmount,
+            PaymentMethodId = paymentMethodId,
+            QuantityUnit = quantityUnit,
+            MinimumQuantity = minimumQuantity,
+            IsExclusive = isExclusive,
+            IsActive = isActive,
+            StartsAtUtc = startsAtUtc,
+            EndsAtUtc = endsAtUtc,
+            Priority = priority,
+            UsageLimit = usageLimit,
+            UsageCount = usageCount,
+            ReservedUsageCount = reservedUsageCount,
+            MaximumDiscountedQuantity = maximumDiscountedQuantity,
+            DiscountedQuantity = discountedQuantity,
+            ReservedDiscountedQuantity = reservedDiscountedQuantity,
+            TargetingJson = string.IsNullOrWhiteSpace(targetingJson) ? "{}" : targetingJson,
+            CreatedAtUtc = createdAtUtc,
+            RowVersion = rowVersion ?? []
+        };
+
+        if (tiers is not null)
+        {
+            discount._tiers.AddRange(tiers);
+        }
+
+        return discount;
+    }
+
     public void ConfigureMethodAndUnit(Guid? paymentMethodId, DiscountQuantityUnit unit)
     {
         PaymentMethodId = paymentMethodId;
@@ -122,6 +189,66 @@ public sealed class Discount : Entity
     }
 
     public void SetActive(bool active) => IsActive = active;
+
+    public Result Configure(
+        string name,
+        string code,
+        DiscountCategory category,
+        PromotionValueKind valueKind,
+        decimal value,
+        decimal minCart,
+        decimal maxAmount,
+        int minQuantity,
+        bool exclusive,
+        bool requiresCode,
+        int priority,
+        int usageLimit,
+        DateTime? start,
+        DateTime? end,
+        string targeting,
+        bool isActive)
+    {
+        if (value <= 0
+            || valueKind == PromotionValueKind.Percent && value > 100
+            || minCart < 0
+            || maxAmount < 0
+            || minQuantity < 0
+            || usageLimit < 0
+            || end.HasValue && start.HasValue && end <= start)
+        {
+            return Result.Failure(DiscountErrors.InvalidScheme);
+        }
+
+        Result<string> nameText = EngagementText.Required(name, 200, DiscountErrors.InvalidText);
+        if (nameText.IsFailure)
+        {
+            return Result.Failure(nameText.Error);
+        }
+
+        Result<string> codeText = EngagementText.Required(code, 50, DiscountErrors.InvalidText);
+        if (codeText.IsFailure)
+        {
+            return Result.Failure(codeText.Error);
+        }
+
+        Name = nameText.Value;
+        Code = codeText.Value.ToUpperInvariant();
+        Category = category;
+        ValueKind = valueKind;
+        Value = value;
+        MinimumCartAmount = minCart;
+        MaximumDiscountAmount = maxAmount;
+        MinimumQuantity = minQuantity;
+        IsExclusive = exclusive;
+        RequiresCode = requiresCode;
+        Priority = priority;
+        UsageLimit = usageLimit;
+        StartsAtUtc = start;
+        EndsAtUtc = end;
+        TargetingJson = string.IsNullOrWhiteSpace(targeting) ? "{}" : targeting;
+        IsActive = isActive;
+        return Result.Success();
+    }
 
     public bool IsRunning(DateTime now) =>
         IsActive
@@ -185,5 +312,16 @@ public sealed class Discount : Entity
         }
 
         return decimal.Round(Math.Min(amount, eligibleAmount), 2, MidpointRounding.AwayFromZero);
+    }
+
+    public Result ReplaceTiers(IReadOnlyList<DiscountTier> tiers)
+    {
+        _tiers.Clear();
+        foreach (DiscountTier tier in tiers)
+        {
+            _tiers.Add(tier);
+        }
+
+        return Result.Success();
     }
 }

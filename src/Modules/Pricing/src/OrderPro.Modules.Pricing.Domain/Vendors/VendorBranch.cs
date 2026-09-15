@@ -79,5 +79,11 @@ public sealed class VendorBranch : Entity
         }
     }
 
+    public void Rename(string name, string code)
+    {
+        Name = name.Trim();
+        Code = code.Trim().ToUpperInvariant();
+    }
+
     public void Archive() => IsActive = false;
 }

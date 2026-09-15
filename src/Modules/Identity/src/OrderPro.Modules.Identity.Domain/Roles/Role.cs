@@ -18,8 +18,11 @@ public sealed class Role
     public ICollection<User> Users { get; init; } = [];
     public ICollection<Permission> Permissions { get; init; } = [];
 
-    public static Result<Role> Create(string name)
+    public static Result<Role> Create(string name, ICollection<Permission> permissions)
     {
-        return new Role(name);
+        return new Role(name)
+        {
+            Permissions = permissions
+        };
     }
 }

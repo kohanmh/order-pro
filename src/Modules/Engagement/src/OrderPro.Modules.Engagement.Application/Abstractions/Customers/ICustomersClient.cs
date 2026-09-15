@@ -1,0 +1,17 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Engagement.Application.Abstractions.Customers;
+
+public interface ICustomersClient
+{
+    Task<Result> ValidateCampaignCategoriesAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        string accessToken,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record CampaignCategoryValidationResponse(
+    bool IsValid,
+    IReadOnlyCollection<Guid> InvalidCustomerCategoryIds,
+    IReadOnlyCollection<Guid> InvalidStoreCategoryIds);

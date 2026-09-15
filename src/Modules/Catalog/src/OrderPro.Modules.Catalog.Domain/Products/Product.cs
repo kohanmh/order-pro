@@ -95,6 +95,7 @@ public sealed class Product : Entity
 
     public Result Configure(
         string name,
+        string slug,
         string? barcode,
         Guid? brandId,
         Guid? taxRateId,
@@ -118,6 +119,7 @@ public sealed class Product : Entity
         }
 
         Name = name.Trim();
+        Slug = slug.Trim().ToLowerInvariant();
         Barcode = (barcode ?? string.Empty).Trim();
         BrandId = brandId;
         TaxRateId = taxRateId;

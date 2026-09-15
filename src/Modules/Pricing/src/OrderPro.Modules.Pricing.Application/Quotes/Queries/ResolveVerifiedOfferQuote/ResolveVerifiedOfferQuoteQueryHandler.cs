@@ -1,0 +1,124 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Domain.Vendors;
+
+namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
+
+internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICustomersClient customersClient,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<ResolveVerifiedOfferQuoteQuery, VerifiedOfferQuoteResponse>
+{
+    public async Task<Result<VerifiedOfferQuoteResponse>> Handle(
+        ResolveVerifiedOfferQuoteQuery request,
+        CancellationToken cancellationToken)
+    {
+        Result scope = await customersClient.EnsurePricingScopeAsync(
+            request.CustomerId,
+            request.StoreId,
+            request.AccessToken,
+            cancellationToken);
+
+        if (scope.IsFailure)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(scope.Error);
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string offerSql =
+            """
+            SELECT
+                vp.Id,
+                vp.ProductId,
+                vp.VendorBranchId,
+                vp.MinimumQuantity,
+                vb.VendorId,
+                vb.Name AS VendorBranchName,
+                v.Name AS VendorName
+            FROM [pricing].VendorProducts AS vp
+            INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
+            INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
+            WHERE vp.Id = @VendorProductId
+              AND vp.IsActive = 1
+              AND vb.IsActive = 1
+              AND v.IsActive = 1;
+            """;
+
+        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(
+            offerSql,
+            new { request.VendorProductId });
+
+        if (offer is null)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(VendorProductErrors.NotFound(request.VendorProductId));
+        }
+
+        DateTime atUtc = request.AtUtc ?? dateTimeProvider.UtcNow;
+        EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
+            connection,
+            request.VendorProductId,
+            request.Quantity,
+            request.CustomerId,
+            request.StoreId,
+            atUtc);
+
+        if (price is null)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.PriceNotFound);
+        }
+
+        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
+            """
+            SELECT Kind, MethodId
+            FROM [pricing].VendorBranchMethodRestrictions
+            WHERE VendorBranchId = @VendorBranchId
+            """,
+            new { offer.VendorBranchId })).AsList();
+
+        Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
+        Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));
+
+        return new VerifiedOfferQuoteResponse(
+            offer.Id,
+            offer.ProductId,
+            offer.VendorId,
+            offer.VendorBranchId,
+            price.Id,
+            price.Price,
+            price.UnitCost,
+            "vendor_price",
+            $"vendor-price:{price.Id}",
+            offer.VendorName,
+            offer.VendorBranchName,
+            "IRR",
+            atUtc,
+            price.ValidFromUtc,
+            price.ValidUntilUtc,
+            offer.MinimumQuantity,
+            payments.Length == 0 ? null : payments,
+            deliveries.Length == 0 ? null : deliveries);
+    }
+
+    private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>
+        [.. restrictions.Where(x => x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
+
+    private sealed record OfferRow(
+        Guid Id,
+        Guid ProductId,
+        Guid VendorBranchId,
+        int MinimumQuantity,
+        Guid VendorId,
+        string VendorBranchName,
+        string VendorName);
+
+    private sealed record RestrictionRow(string Kind, Guid MethodId);
+}

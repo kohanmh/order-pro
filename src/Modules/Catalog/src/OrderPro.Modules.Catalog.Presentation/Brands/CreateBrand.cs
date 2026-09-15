@@ -33,6 +33,7 @@ internal sealed class CreateBrand : IEndpoint
             return result.Match(id => Results.Created($"/catalog/admin/brands/{id}", new { id }), ApiResults.Problem);
         })
         .RequireAuthorization()
+        .Produces<Result<Guid>>(StatusCodes.Status201Created, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Brands);
     }

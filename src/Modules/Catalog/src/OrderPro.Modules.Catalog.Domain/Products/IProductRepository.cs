@@ -1,0 +1,16 @@
+namespace OrderPro.Modules.Catalog.Domain.Products;
+
+public interface IProductRepository
+{
+    Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Product?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(Product product);
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+    Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<bool> IsSkuTakenAsync(string sku, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Product>> GetActiveWithoutCategoryAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Product>> GetForSearchRebuildAsync(int limit, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(Product product, byte[] rowVersion);
+}

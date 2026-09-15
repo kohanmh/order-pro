@@ -1,0 +1,14 @@
+namespace OrderPro.Modules.Engagement.Domain.Banners;
+
+public interface IBannerRepository
+{
+    Task<Banner?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    void Insert(Banner banner);
+
+    void Delete(Banner banner);
+
+    void SetOriginalRowVersion(Banner banner, byte[] rowVersion);
+
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+}

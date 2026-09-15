@@ -18,4 +18,13 @@ public static class CategoryErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Categories.ConcurrencyConflict", "Category changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Categories.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error ParentNotFound =
+        Error.NotFound("Categories.ParentNotFound", "Parent category was not found");
+
+    public static readonly Error WouldOrphanActiveProduct =
+        Error.Problem("Categories.WouldOrphanActiveProduct", "Category archive would orphan an active product");
 }

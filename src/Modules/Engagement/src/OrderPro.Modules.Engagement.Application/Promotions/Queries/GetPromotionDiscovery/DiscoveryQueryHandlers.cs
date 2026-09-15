@@ -1,0 +1,397 @@
+using System.Globalization;
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
+namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+
+internal sealed class GetPromotionsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetPromotionsQuery, IReadOnlyList<PromotionDiscoveryResponse>>
+{
+    public async Task<Result<IReadOnlyList<PromotionDiscoveryResponse>>> Handle(
+        GetPromotionsQuery request,
+        CancellationToken cancellationToken)
+    {
+        DateTime now = dateTimeProvider.UtcNow;
+        DateTime soon = now.AddDays(3);
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        PromotionDiscoveryResponse[] items = candidates
+            .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
+            .Select(x => new PromotionDiscoveryResponse(
+                x.Scheme.Id,
+                x.Scheme.Name,
+                x.Scheme.Category.ToString(),
+                DiscoveryText.Describe(x.Scheme, x.Tiers),
+                x.Scheme.EndsAtUtc,
+                x.Scheme.EndsAtUtc.HasValue && x.Scheme.EndsAtUtc <= soon,
+                null))
+            .ToArray();
+        return items;
+    }
+}
+
+internal sealed class GetDiscountHintsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetDiscountHintsQuery, IReadOnlyList<DiscountHintResponse>>
+{
+    public async Task<Result<IReadOnlyList<DiscountHintResponse>>> Handle(
+        GetDiscountHintsQuery request,
+        CancellationToken cancellationToken)
+    {
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        long subtotalMinor = Math.Max(0, request.SubtotalMinorUnits);
+        int quantity = Math.Max(0, request.Quantity);
+        decimal subtotal = subtotalMinor / 100m;
+        DiscountHintResponse[] items = candidates
+            .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
+            .Select(x =>
+            {
+                DiscountTier[] ladder = x.Tiers.ToArray();
+                DiscountTier? next = VolumeQuantityPolicy.NextTier(ladder, quantity, subtotal);
+                int missingQuantity = next is null
+                    ? Math.Max(0, x.Scheme.MinimumQuantity - quantity)
+                    : Math.Max(0, next.MinQuantity - quantity);
+                string message = ladder.Length > 0
+                    ? VolumeQuantityPolicy.NextStepHint(x.Scheme, ladder, quantity, subtotal) ?? string.Empty
+                    : DiscoveryText.Hint(x.Scheme, subtotal, quantity);
+                return new DiscountHintResponse(
+                    x.Scheme.Id,
+                    x.Scheme.Name,
+                    message,
+                    Math.Max(0, (long)Math.Ceiling((x.Scheme.MinimumCartAmount - subtotal) * 100m)),
+                    missingQuantity);
+            })
+            .Where(x => x.MissingAmountMinorUnits > 0 || x.MissingQuantity > 0)
+            .Take(6)
+            .ToArray();
+        return items;
+    }
+}
+
+internal sealed class GetProductSchemesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetProductSchemesQuery, IReadOnlyList<PromotionDiscoveryResponse>>
+{
+    public async Task<Result<IReadOnlyList<PromotionDiscoveryResponse>>> Handle(
+        GetProductSchemesQuery request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ProductId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<PromotionDiscoveryResponse>>(DiscountErrors.InvalidPreview);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        var audience = new DiscountAudience(
+            request.CustomerId,
+            (request.CustomerCategoryIds ?? []).ToHashSet(),
+            (request.StoreCategoryIds ?? []).ToHashSet(),
+            null,
+            []);
+        PromotionDiscoveryResponse[] items = DiscountDiscoveryPolicy
+            .ProductSchemes(candidates, request.ProductId, (request.CategoryIds ?? []).ToHashSet(), now)
+            .Where(x => DiscountEngine.AudienceMatches(x, audience))
+            .Select(x =>
+            {
+                LadderProgress? progress = LadderProgressPolicy.Calculate(
+                    x.Scheme,
+                    x.Tiers,
+                    Math.Max(0, request.Quantity),
+                    Math.Max(0, request.PiecesPerCarton));
+                return new PromotionDiscoveryResponse(
+                    x.Scheme.Id,
+                    x.Scheme.Name,
+                    x.Scheme.Category.ToString(),
+                    DiscoveryText.Describe(x.Scheme, x.Tiers),
+                    x.Scheme.EndsAtUtc,
+                    false,
+                    progress is null
+                        ? null
+                        : new LadderProgressResponse(
+                            progress.ShowProgress,
+                            progress.IsActive,
+                            progress.CountedQuantity,
+                            progress.UnitLabel,
+                            progress.TargetQuantity,
+                            progress.TargetLabel,
+                            progress.RemainingQuantity,
+                            progress.ProgressPercent,
+                            progress.ActiveLabel));
+            })
+            .ToArray();
+        return items;
+    }
+}
+
+internal sealed class GetDetailedDiscountHintsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetDetailedDiscountHintsQuery, IReadOnlyList<DiscountHintResponse>>
+{
+    public async Task<Result<IReadOnlyList<DiscountHintResponse>>> Handle(
+        GetDetailedDiscountHintsQuery request,
+        CancellationToken cancellationToken)
+    {
+        QuoteDiscountsInput input = request.Input;
+        IReadOnlyList<QuoteDiscountLine> lines = input.Lines ?? [];
+        if (lines.Count > 500)
+        {
+            return Result.Failure<IReadOnlyList<DiscountHintResponse>>(DiscountErrors.InvalidQuoteSize);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        DiscountLine[] engineLines = lines
+            .Select(x => new DiscountLine(
+                x.ItemId,
+                x.ProductId,
+                x.VendorId,
+                x.Quantity,
+                x.UnitPriceMinorUnits,
+                x.PiecesPerCarton,
+                (x.CategoryIds ?? []).ToHashSet()))
+            .ToArray();
+        var audience = new DiscountAudience(
+            input.CustomerId,
+            (input.CustomerCategoryIds ?? []).ToHashSet(),
+            (input.StoreCategoryIds ?? []).ToHashSet(),
+            null,
+            []);
+        Result<IReadOnlyList<DiscountDiscoveryHint>> hints =
+            DiscountDiscoveryPolicy.Hints(engineLines, audience, candidates, now);
+        if (hints.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<DiscountHintResponse>>(hints.Error);
+        }
+
+        return hints.Value
+            .Select(x => new DiscountHintResponse(
+                x.DiscountId,
+                x.Name,
+                x.Message,
+                x.MissingAmountMinorUnits,
+                x.MissingQuantity))
+            .ToArray();
+    }
+}
+
+internal sealed class PreviewProductPriceQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<PreviewProductPriceQuery, ProductPricePreviewResponse>
+{
+    public async Task<Result<ProductPricePreviewResponse>> Handle(
+        PreviewProductPriceQuery request,
+        CancellationToken cancellationToken)
+    {
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        var audience = new DiscountAudience(
+            request.CustomerId,
+            (request.CustomerCategoryIds ?? []).ToHashSet(),
+            (request.StoreCategoryIds ?? []).ToHashSet(),
+            null,
+            []);
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            request.ProductId,
+            request.UnitPriceMinorUnits,
+            request.Quantity,
+            request.PiecesPerCarton,
+            (request.CategoryIds ?? []).ToHashSet(),
+            audience,
+            candidates,
+            now);
+        if (preview.IsFailure)
+        {
+            return Result.Failure<ProductPricePreviewResponse>(preview.Error);
+        }
+
+        ProductPricePreview value = preview.Value;
+        return new ProductPricePreviewResponse(
+            value.HasDiscount,
+            value.OriginalPriceMinorUnits,
+            value.FinalPriceMinorUnits,
+            value.DiscountAmountMinorUnits,
+            value.DiscountPercent,
+            value.Quantity,
+            value.HasTimedDiscount,
+            value.ExpiresAtUtc,
+            value.AppliedDiscountNames);
+    }
+}
+
+internal sealed class GetAmazingProductCandidatesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetAmazingProductCandidatesQuery, AmazingProductCandidatesResponse>
+{
+    public async Task<Result<AmazingProductCandidatesResponse>> Handle(
+        GetAmazingProductCandidatesQuery request,
+        CancellationToken cancellationToken)
+    {
+        if (request.CustomerId == Guid.Empty)
+        {
+            return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.InvalidPreview);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        var audience = new DiscountAudience(
+            request.CustomerId,
+            (request.CustomerCategoryIds ?? []).ToHashSet(),
+            (request.StoreCategoryIds ?? []).ToHashSet(),
+            null,
+            []);
+        Guid[] ids = candidates
+            .Where(x => x.Scheme.Category == DiscountCategory.Product)
+            .Where(x => DiscountEngine.AudienceMatches(x, audience))
+            .SelectMany(x => x.ProductIds)
+            .Distinct()
+            .OrderBy(x => x)
+            .Take(500)
+            .ToArray();
+        return new AmazingProductCandidatesResponse(ids);
+    }
+}
+
+internal sealed class ValidateCouponQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<ValidateCouponQuery, CouponValidationResponse>
+{
+    public async Task<Result<CouponValidationResponse>> Handle(
+        ValidateCouponQuery request,
+        CancellationToken cancellationToken)
+    {
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        string sql =
+            $"""
+            SELECT {DiscountSchemeLoader.DiscountColumns}
+            FROM [engagement].Discounts AS d;
+            """;
+        List<DiscountDataRow> rows = (await connection.QueryAsync<DiscountDataRow>(sql)).AsList();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.AttachCandidatesAsync(connection, rows);
+        CouponValidation value = CouponValidationPolicy.Validate(
+            request.Code,
+            candidates.Select(x => x.Scheme),
+            now);
+        return new CouponValidationResponse(value.Valid, value.DiscountId, value.Message);
+    }
+}
+
+internal sealed class GetUpsellPitchesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetUpsellPitchesQuery, IReadOnlyList<UpsellPitchResponse>>
+{
+    public async Task<Result<IReadOnlyList<UpsellPitchResponse>>> Handle(
+        GetUpsellPitchesQuery request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<UpsellPitchLineInput> lines = request.Lines ?? [];
+        if (lines.Count is 0 or > 500
+            || lines.Any(x => x.ProductId == Guid.Empty
+                || string.IsNullOrWhiteSpace(x.ProductName)
+                || x.Quantity <= 0
+                || x.UnitPriceMinorUnits < 0))
+        {
+            return Result.Failure<IReadOnlyList<UpsellPitchResponse>>(DiscountErrors.InvalidLines);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        UpsellScheme[] schemes = candidates
+            .Where(x => x.Scheme.Category == DiscountCategory.Volume)
+            .Select(x => new UpsellScheme(
+                x.Scheme.Id,
+                x.Scheme.Name,
+                x.Scheme.Category,
+                x.Scheme.ValueKind,
+                x.Scheme.Value,
+                checked((long)x.Scheme.MaximumDiscountAmount),
+                x.Scheme.MinimumQuantity,
+                x.ProductIds,
+                x.Tiers.Select(t => new UpsellTier(t.MinQuantity, t.Value)).ToArray(),
+                x.Scheme.EndsAtUtc))
+            .ToArray();
+        UpsellPitch[] pitches = UpsellPitchCalculator.Calculate(
+            lines.Select(x => new UpsellLine(x.ProductId, x.ProductName, x.Quantity, x.UnitPriceMinorUnits)),
+            schemes,
+            now)
+            .ToArray();
+        return pitches
+            .Select(x => new UpsellPitchResponse(
+                x.ProductId,
+                x.ProductName,
+                x.UsualQuantity,
+                x.TargetQuantity,
+                x.AdditionalQuantity,
+                x.CurrentReward,
+                x.TargetReward,
+                x.EstimatedSavingMinorUnits,
+                x.ExpiresAtUtc))
+            .ToArray();
+    }
+}
+
+internal static class DiscoveryText
+{
+    public static string Describe(Discount discount, IReadOnlyList<DiscountTier>? tiers = null) =>
+        discount.Category switch
+        {
+            DiscountCategory.Payment => $"{FormatRate(discount.Value)}{Unit(discount)} discount for the selected payment method",
+            DiscountCategory.Volume => VolumeQuantityPolicy.Describe(discount, tiers ?? []),
+            DiscountCategory.Combo => $"Bundle discount: {FormatRate(discount.Value)}{Unit(discount)}",
+            _ => $"{FormatRate(discount.Value)}{Unit(discount)} discount"
+        };
+
+    public static string Hint(Discount discount, decimal subtotal, int quantity)
+    {
+        if (discount.MinimumCartAmount > subtotal)
+        {
+            return $"Add {FormatRate(discount.MinimumCartAmount - subtotal)} more to unlock {discount.Name}";
+        }
+
+        if (discount.MinimumQuantity > quantity)
+        {
+            return $"Add {discount.MinimumQuantity - quantity} more units to unlock {discount.Name}";
+        }
+
+        return string.Empty;
+    }
+
+    private static string FormatRate(decimal value) =>
+        value.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    private static string Unit(Discount discount) =>
+        discount.ValueKind == PromotionValueKind.Percent ? "%" : " currency units";
+}

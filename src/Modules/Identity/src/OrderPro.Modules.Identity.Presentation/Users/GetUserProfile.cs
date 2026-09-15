@@ -18,11 +18,11 @@ internal sealed class GetUserProfile : IEndpoint
         app.MapGet("users/profile", async (ClaimsPrincipal claims, ISender sender) =>
         {
             Result<UserResponse> result = await sender.Send(new GetUserQuery(claims.GetUserId()));
-
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetUser)
         .HasApiVersion(ApiVersions.V1)
+        .Produces<Result<UserResponse>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Identity);
     }
 }

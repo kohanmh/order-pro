@@ -1,0 +1,10 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
+
+public sealed record SearchProductByBarcodeQuery(
+    string Barcode,
+    Guid CustomerId,
+    Guid StoreId,
+    Guid UserId) : IQuery<ProductCardResponse>;

@@ -120,6 +120,24 @@ public static class CampaignErrors
 
     public static readonly Error InvalidPoster =
         Error.Problem("Campaigns.InvalidPoster", "Video poster must be a valid JPG, PNG or WebP file up to 8 MB");
+
+    public static Error NotFound(Guid campaignId) =>
+        Error.NotFound("Campaigns.NotFound", $"The campaign with the identifier {campaignId} was not found");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Campaigns.ConcurrencyConflict", "Campaign changed since it was loaded");
+
+    public static readonly Error CategoryValidationFailed =
+        Error.Problem("Campaigns.CategoryValidationFailed", "A selected campaign category is inactive or does not exist");
+
+    public static readonly Error SegmentRequired =
+        Error.Problem("Campaigns.SegmentRequired", "A segment audience requires a valid segment identifier");
+
+    public static readonly Error OperationConflict =
+        Error.Conflict("Campaigns.OperationConflict", "Campaign mutation conflicted with another request");
+
+    public static Error NotificationNotFound(Guid campaignId) =>
+        Error.NotFound("Campaigns.NotificationNotFound", $"The notification with the identifier {campaignId} was not found");
 }
 
 public static class PushCampaignAdminAuthorization

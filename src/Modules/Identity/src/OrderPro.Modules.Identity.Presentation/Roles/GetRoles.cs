@@ -28,8 +28,9 @@ internal sealed class GetRoles : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .AllowAnonymous()
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
+        .Produces<Result<PaginatedResult<RoleItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Roles);
     }
 }

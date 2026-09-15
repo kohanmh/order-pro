@@ -1,0 +1,32 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrderItemDiscount;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrderItemDiscounts;
+
+namespace OrderPro.Modules.Engagement.Presentation.Discounts;
+
+internal sealed class GetAdminOrderItemDiscount : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("engagement/admin/order-item-discounts/{id:guid}", async (
+            Guid id,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<OrderItemDiscountAdminResponse> result =
+                await sender.Send(new GetAdminOrderItemDiscountQuery(id), cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<OrderItemDiscountAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Discounts);
+    }
+}

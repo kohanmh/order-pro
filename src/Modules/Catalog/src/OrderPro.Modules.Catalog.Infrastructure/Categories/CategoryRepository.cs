@@ -1,0 +1,104 @@
+using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Infrastructure.Database;
+
+namespace OrderPro.Modules.Catalog.Infrastructure.Categories;
+
+internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepository
+{
+    public async Task<Category?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.Categories.FindAsync([id], cancellationToken);
+
+    public Task<Category?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Categories
+            .Include(x => x.MethodRestrictions)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public void Insert(Category category) => context.Categories.Add(category);
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Categories.AnyAsync(x => x.Id == id, cancellationToken);
+
+    public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Categories.AnyAsync(x => x.Id == id && x.IsActive, cancellationToken);
+
+    public Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default) =>
+        context.Categories.AnyAsync(
+            x => x.Slug == slug && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> GetDescendantIdsAsync(
+        Guid categoryId,
+        CancellationToken cancellationToken = default)
+    {
+        List<CategoryLink> rows = await context.Categories
+            .AsNoTracking()
+            .Select(x => new CategoryLink(x.Id, x.ParentId))
+            .ToListAsync(cancellationToken);
+
+        var found = new HashSet<Guid>();
+        var queue = new Queue<Guid>();
+        queue.Enqueue(categoryId);
+        while (queue.TryDequeue(out Guid parent))
+        {
+            foreach (CategoryLink child in rows.Where(x => x.ParentId == parent && found.Add(x.Id)))
+            {
+                queue.Enqueue(child.Id);
+            }
+        }
+
+        return found;
+    }
+
+    public async Task<bool> WouldArchiveOrphanActiveProductsAsync(
+        Guid categoryId,
+        CancellationToken cancellationToken = default)
+    {
+        List<CategoryLink> categories = await context.Categories
+            .AsNoTracking()
+            .Where(x => x.IsActive)
+            .Select(x => new CategoryLink(x.Id, x.ParentId))
+            .ToListAsync(cancellationToken);
+
+        if (categories.All(x => x.Id != categoryId))
+        {
+            return true;
+        }
+
+        var removed = new HashSet<Guid> { categoryId };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(categoryId);
+        while (queue.TryDequeue(out Guid parent))
+        {
+            foreach (CategoryLink child in categories.Where(x => x.ParentId == parent && removed.Add(x.Id)))
+            {
+                queue.Enqueue(child.Id);
+            }
+        }
+
+        Guid[] activeProducts = await context.Products
+            .AsNoTracking()
+            .Where(x => x.IsActive)
+            .Select(x => x.Id)
+            .ToArrayAsync(cancellationToken);
+
+        List<ProductCategoryLink> links = await context.ProductCategories
+            .AsNoTracking()
+            .Where(x => activeProducts.Contains(x.ProductId))
+            .Select(x => new ProductCategoryLink(x.ProductId, x.CategoryId))
+            .ToListAsync(cancellationToken);
+
+        var activeCategoryIds = categories.Select(x => x.Id).ToHashSet();
+
+        return !links.GroupBy(x => x.ProductId).All(group =>
+            !group.Any(link => removed.Contains(link.CategoryId))
+            || group.Any(link => activeCategoryIds.Contains(link.CategoryId) && !removed.Contains(link.CategoryId)));
+    }
+
+    public void SetOriginalRowVersion(Category category, byte[] rowVersion) =>
+        context.Entry(category).Property(x => x.RowVersion).OriginalValue = rowVersion;
+
+    private sealed record CategoryLink(Guid Id, Guid? ParentId);
+
+    private sealed record ProductCategoryLink(Guid ProductId, Guid CategoryId);
+}

@@ -21,6 +21,23 @@ public static class DiscountReservationErrors
 
     public static readonly Error InvalidEntry =
         Error.Problem("DiscountReservations.InvalidEntry", "Reservation entry is invalid");
+
+    public static Error NotFound(Guid reservationId) =>
+        Error.NotFound(
+            "DiscountReservations.NotFound",
+            $"The discount reservation with the identifier {reservationId} was not found");
+
+    public static readonly Error OrderAlreadyReserved =
+        Error.Conflict("DiscountReservations.OrderAlreadyReserved", "order_discount_reservation_exists");
+
+    public static readonly Error SchemeChanged =
+        Error.Problem("DiscountReservations.SchemeChanged", "discount_changed_during_reservation");
+
+    public static readonly Error ReservedDiscountMissing =
+        Error.Problem("DiscountReservations.ReservedDiscountMissing", "reserved_discount_missing");
+
+    public static readonly Error QuoteSnapshotInvalid =
+        Error.Problem("DiscountReservations.QuoteSnapshotInvalid", "discount_quote_snapshot_invalid");
 }
 
 public sealed class DiscountReservation : Entity

@@ -4,8 +4,14 @@ namespace OrderPro.Modules.Engagement.Domain.Banners;
 
 public static class BannerErrors
 {
+    public static Error NotFound(Guid bannerId) =>
+        Error.NotFound("Banners.NotFound", $"The banner with the identifier {bannerId} was not found");
+
     public static readonly Error InvalidBanner =
         Error.Problem("Banners.InvalidBanner", "Banner is invalid");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Banners.ConcurrencyConflict", "Banner changed since it was loaded");
 }
 
 public sealed class Banner : Entity
@@ -56,4 +62,30 @@ public sealed class Banner : Entity
         IsActive
         && (!StartsAtUtc.HasValue || StartsAtUtc <= now)
         && (!EndsAtUtc.HasValue || EndsAtUtc >= now);
+
+    public Result Configure(
+        string title,
+        string objectKey,
+        string targetPath,
+        int sort,
+        DateTime? start,
+        DateTime? end,
+        bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
+        {
+            return Result.Failure(BannerErrors.InvalidBanner);
+        }
+
+        Title = (title ?? string.Empty).Trim();
+        MediaObjectKey = objectKey.Trim();
+        TargetPath = (targetPath ?? string.Empty).Trim();
+        SortOrder = sort;
+        StartsAtUtc = start;
+        EndsAtUtc = end;
+        IsActive = isActive;
+        return Result.Success();
+    }
+
+    public void Archive() => IsActive = false;
 }

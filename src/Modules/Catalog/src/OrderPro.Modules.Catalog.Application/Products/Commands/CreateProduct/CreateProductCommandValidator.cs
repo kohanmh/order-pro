@@ -1,0 +1,17 @@
+using FluentValidation;
+
+namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
+
+internal sealed class CreateProductCommandValidator : AbstractValidator<CreateProductCommand>
+{
+    public CreateProductCommandValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(300);
+        RuleFor(x => x.Slug).NotEmpty().MaximumLength(350);
+        RuleFor(x => x.Sku).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Unit).NotEmpty().MaximumLength(20);
+        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.Barcode).MaximumLength(100);
+        RuleFor(x => x.OutsourceId).MaximumLength(500);
+    }
+}

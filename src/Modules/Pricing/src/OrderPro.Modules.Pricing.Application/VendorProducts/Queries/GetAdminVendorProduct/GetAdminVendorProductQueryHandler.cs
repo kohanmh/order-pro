@@ -1,0 +1,33 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
+
+namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProduct;
+
+internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetAdminVendorProductQuery, VendorProductAdminResponse>
+{
+    public async Task<Result<VendorProductAdminResponse>> Handle(
+        GetAdminVendorProductQuery request,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string sql =
+            """
+            SELECT
+                p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
+                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion
+            FROM [pricing].VendorProducts AS p
+            WHERE p.Id = @Id;
+            """;
+
+        VendorProductRow? row = await connection.QuerySingleOrDefaultAsync<VendorProductRow>(sql, new { request.Id });
+        return row is null
+            ? Result.Failure<VendorProductAdminResponse>(VendorProductErrors.NotFound(request.Id))
+            : VendorProductAdminMapping.ToResponse(row);
+    }
+}

@@ -55,5 +55,11 @@ public sealed class Vendor : Entity
         IsActive = isActive;
     }
 
+    public void Rename(string name, string code)
+    {
+        Name = name.Trim();
+        Code = code.Trim().ToUpperInvariant();
+    }
+
     public void Archive() => IsActive = false;
 }

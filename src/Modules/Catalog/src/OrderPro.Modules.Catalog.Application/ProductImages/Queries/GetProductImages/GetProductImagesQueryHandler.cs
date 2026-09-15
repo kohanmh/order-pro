@@ -1,0 +1,91 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImages;
+using OrderPro.Modules.Catalog.Application.ProductImages.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.Products;
+
+namespace OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetProductImages;
+
+internal sealed class GetProductImagesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetProductImagesQuery, PaginatedResult<ProductImageAdminResponse>>
+{
+    public async Task<Result<PaginatedResult<ProductImageAdminResponse>>> Handle(
+        GetProductImagesQuery request,
+        CancellationToken cancellationToken)
+    {
+        (int page, int pageSize, string term) = CatalogPaging.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+
+        const string existsSql =
+            """
+            SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM [catalog].Products WHERE Id = @ProductId
+            ) THEN 1 ELSE 0 END;
+            """;
+
+        bool exists = await connection.ExecuteScalarAsync<bool>(existsSql, new { request.ProductId });
+        if (!exists)
+        {
+            return Result.Failure<PaginatedResult<ProductImageAdminResponse>>(
+                ProductErrors.NotFound(request.ProductId));
+        }
+
+        const string baseSql =
+            """
+            FROM [catalog].ProductImages AS i
+            WHERE
+                i.ProductId = @ProductId
+                AND i.IsArchived = 0
+                AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR i.ImagePath LIKE '%' + @Search + '%'
+                    OR i.AltText LIKE '%' + @Search + '%')
+            """;
+
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            countSql,
+            new { request.ProductId, Search = term });
+
+        string dataSql =
+            $"""
+            SELECT
+                i.Id,
+                i.ProductId,
+                i.ImagePath,
+                i.AltText,
+                i.IsPrimary,
+                i.SortOrder,
+                i.RowVersion
+            {baseSql}
+            ORDER BY i.ProductId ASC, i.SortOrder ASC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        var parameters = new
+        {
+            request.ProductId,
+            Search = term,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        List<ProductImageAdminRow> rows =
+            (await connection.QueryAsync<ProductImageAdminRow>(dataSql, parameters)).AsList();
+
+        var items = rows.Select(ProductImageAdminMapping.Map).ToList();
+
+        return new PaginatedResult<ProductImageAdminResponse>(items, page, pageSize, totalCount);
+    }
+}

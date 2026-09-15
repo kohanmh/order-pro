@@ -30,6 +30,7 @@ internal sealed class GetBrands : IEndpoint
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
+        .Produces<Result<PaginatedResult<BrandItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Brands);
     }
 }

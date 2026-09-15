@@ -1,0 +1,178 @@
+using System.Text.Json;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
+namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
+
+internal sealed class CreateDiscountCommandHandler(
+    IDiscountRepository discountRepository,
+    ICampaignMutationReceiptRepository receiptRepository,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler<CreateDiscountCommand, Guid>
+{
+    public async Task<Result<Guid>> Handle(CreateDiscountCommand request, CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
+            || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
+            || !Enum.TryParse(request.QuantityUnit, true, out DiscountQuantityUnit unit))
+        {
+            return Result.Failure<Guid>(DiscountErrors.InvalidScheme);
+        }
+
+        string targeting = CanonicalTargeting.Serialize(
+            request.CategoryIds,
+            request.ProductIds,
+            request.CustomerIds,
+            request.CustomerCategoryIds,
+            request.StoreCategoryIds,
+            request.VendorIds,
+            request.TargetingJson);
+        if (!CanonicalTargeting.TryParseObject(targeting, out _))
+        {
+            return Result.Failure<Guid>(DiscountErrors.InvalidTargeting);
+        }
+
+        Result configuration = DiscountConfigurationPolicy.Validate(
+            category,
+            request.PaymentMethodId,
+            request.MaximumDiscountedQuantity);
+        if (configuration.IsFailure)
+        {
+            return Result.Failure<Guid>(configuration.Error);
+        }
+
+        string fingerprint = IdempotencyFingerprint.Compute(
+            request.Name,
+            request.Code,
+            category,
+            valueKind,
+            request.Value,
+            request.MinimumCartAmount,
+            request.MaximumDiscountAmount,
+            request.MinimumQuantity,
+            request.IsExclusive,
+            request.RequiresCode,
+            request.Priority,
+            request.UsageLimit,
+            request.MaximumDiscountedQuantity,
+            unit,
+            request.PaymentMethodId,
+            request.StartsAtUtc,
+            request.EndsAtUtc,
+            targeting,
+            JsonSerializer.Serialize(request.Tiers ?? []),
+            request.IsActive);
+
+        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            cancellationToken);
+        if (replay.Error is not null)
+        {
+            return Result.Failure<Guid>(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            return replay.ResourceId;
+        }
+
+        Result<Discount> created = Discount.Create(
+            request.Name,
+            request.Code,
+            category,
+            valueKind,
+            request.Value,
+            request.MinimumCartAmount,
+            request.MaximumDiscountAmount,
+            request.MinimumQuantity,
+            request.IsExclusive,
+            request.RequiresCode,
+            request.Priority,
+            request.UsageLimit,
+            request.StartsAtUtc,
+            request.EndsAtUtc,
+            targeting,
+            dateTimeProvider.UtcNow);
+        if (created.IsFailure)
+        {
+            return Result.Failure<Guid>(created.Error);
+        }
+
+        Discount discount = created.Value;
+        discount.ConfigureMethodAndUnit(request.PaymentMethodId, unit);
+        Result capacity = discount.ConfigureCapacity(request.MaximumDiscountedQuantity);
+        if (capacity.IsFailure)
+        {
+            return Result.Failure<Guid>(capacity.Error);
+        }
+
+        discount.SetActive(request.IsActive);
+
+        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);
+        if (tiers.IsFailure)
+        {
+            return Result.Failure<Guid>(tiers.Error);
+        }
+
+        if (await discountRepository.IsCodeTakenAsync(discount.Code, null, cancellationToken))
+        {
+            return Result.Failure<Guid>(DiscountErrors.CodeAlreadyExists);
+        }
+
+        Result receipt = MutationReceiptWriter.Insert(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            discount.Id,
+            "discount-create",
+            dateTimeProvider.UtcNow);
+        if (receipt.IsFailure)
+        {
+            return Result.Failure<Guid>(receipt.Error);
+        }
+
+        discountRepository.Insert(discount);
+        Result saveResult = await unitOfWork.SaveAsync(
+            DiscountErrors.ConcurrencyConflict,
+            DiscountErrors.CodeAlreadyExists,
+            cancellationToken);
+        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : discount.Id;
+    }
+
+    internal static Result ReplaceTiers(Discount discount, IReadOnlyList<DiscountTierInput>? tiers)
+    {
+        if (tiers is null)
+        {
+            return Result.Success();
+        }
+
+        var created = new List<DiscountTier>();
+        foreach (DiscountTierInput tier in tiers)
+        {
+            Result<DiscountTier> value = DiscountTier.Create(
+                discount.Id,
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinAmount,
+                tier.MaxAmount,
+                tier.Value);
+            if (value.IsFailure)
+            {
+                return Result.Failure(value.Error);
+            }
+
+            created.Add(value.Value);
+        }
+
+        return discount.ReplaceTiers(created);
+    }
+}

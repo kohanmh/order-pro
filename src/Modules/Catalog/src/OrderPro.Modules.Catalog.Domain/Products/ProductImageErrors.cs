@@ -12,4 +12,7 @@ public static class ProductImageErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("ProductImages.ConcurrencyConflict", "Product image changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("ProductImages.InvalidRowVersion", "Invalid row version");
 }

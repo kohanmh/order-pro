@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Domain.Receipts;
@@ -16,6 +17,26 @@ public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options)
     internal DbSet<VendorProduct> VendorProducts { get; set; }
     internal DbSet<VendorPrice> VendorPrices { get; set; }
     internal DbSet<PricingMutationReceipt> MutationReceipts { get; set; }
+
+    public async Task<Result> SaveAsync(
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

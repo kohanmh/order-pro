@@ -1,0 +1,11 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+
+namespace OrderPro.Modules.Engagement.Application.Engagement.Queries.GetServiceCapabilities;
+
+public sealed record GetServiceCapabilitiesQuery() : IQuery<ServiceCapabilityResponse>;
+
+public sealed record ServiceCapabilityResponse(
+    string Service,
+    IReadOnlyList<string> Capabilities,
+    string DataOwnership,
+    string ConsistencyModel);

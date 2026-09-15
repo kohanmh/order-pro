@@ -1,13 +1,22 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
+using OrderPro.Modules.Pricing.Domain.Receipts;
+using OrderPro.Modules.Pricing.Domain.VendorPrices;
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Domain.Vendors;
+using OrderPro.Modules.Pricing.Infrastructure.Customers;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
+using OrderPro.Modules.Pricing.Infrastructure.Receipts;
+using OrderPro.Modules.Pricing.Infrastructure.VendorPrices;
+using OrderPro.Modules.Pricing.Infrastructure.VendorProducts;
+using OrderPro.Modules.Pricing.Infrastructure.Vendors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Pricing.Domain.Vendors;
-using OrderPro.Modules.Pricing.Infrastructure.Vendors;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 
@@ -28,7 +37,27 @@ public static class PricingModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
+        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
+        services
+            .AddHttpClient<ICustomersClient, CustomersHttpClient>("Pricing.Customers", (serviceProvider, httpClient) =>
+            {
+                CustomersClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("Pricing:Customers:BaseUrl is required.");
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(5);
+            });
+
         services.AddDbContext<PricingDbContext>(options =>
             options
                 .UseSqlServer(
@@ -37,10 +66,10 @@ public static class PricingModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Pricing)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<PricingDbContext>());
-
         services.AddScoped<IVendorRepository, VendorRepository>();
+        services.AddScoped<IVendorBranchRepository, VendorBranchRepository>();
+        services.AddScoped<IVendorProductRepository, VendorProductRepository>();
+        services.AddScoped<IVendorPriceRepository, VendorPriceRepository>();
+        services.AddScoped<IPricingMutationReceiptRepository, PricingMutationReceiptRepository>();
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context PricingDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context PricingDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

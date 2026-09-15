@@ -1,0 +1,45 @@
+namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
+
+public sealed record DiscountTierInput(
+    int MinQuantity,
+    int MaxQuantity,
+    decimal MinAmount,
+    decimal MaxAmount,
+    decimal Value);
+
+public sealed record DiscountTierAdminResponse(
+    int MinQuantity,
+    int MaxQuantity,
+    decimal MinAmount,
+    decimal MaxAmount,
+    decimal Value);
+
+public sealed record DiscountAdminResponse(
+    Guid Id,
+    string Name,
+    bool IsActive,
+    string RowVersion,
+    DateTime CreatedAtUtc,
+    string Code,
+    string Category,
+    string ValueKind,
+    decimal Value,
+    string ValueDisplay,
+    string ValueTooltip,
+    decimal MinimumCartAmount,
+    decimal MaximumDiscountAmount,
+    int MinimumQuantity,
+    bool IsExclusive,
+    bool RequiresCode,
+    int Priority,
+    int UsageLimit,
+    int UsageCount,
+    int ReservedUsageCount,
+    int MaximumDiscountedQuantity,
+    int DiscountedQuantity,
+    string QuantityUnit,
+    Guid? PaymentMethodId,
+    DateTime? StartsAtUtc,
+    DateTime? EndsAtUtc,
+    string TargetingJson,
+    IReadOnlyList<DiscountTierAdminResponse> Tiers);

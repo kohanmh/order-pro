@@ -48,4 +48,25 @@ public static class ProductErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Products.ConcurrencyConflict", "Product changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Products.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error InvalidUnit =
+        Error.Problem("Products.InvalidUnit", "Invalid product unit");
+
+    public static readonly Error InvalidProductIds =
+        Error.Problem("Products.InvalidProductIds", "Product id list is invalid");
+
+    public static readonly Error BarcodeRequired =
+        Error.Problem("Products.BarcodeRequired", "Barcode is required");
+
+    public static readonly Error BarcodeNotFound =
+        Error.NotFound("Products.NotFound", "The product with the given barcode was not found");
+
+    public static readonly Error MaintenanceSnapshotChanged =
+        Error.Conflict("Products.MaintenanceSnapshotChanged", "Product category maintenance snapshot changed");
+
+    public static readonly Error AssignCategoryNotFound =
+        Error.NotFound("Products.AssignCategoryNotFound", "Assign category was not found");
 }

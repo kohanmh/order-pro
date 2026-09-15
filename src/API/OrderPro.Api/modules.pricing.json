@@ -1,3 +1,7 @@
 {
-  "Pricing": {}
+  "Pricing": {
+    "Customers": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
 }

@@ -1,4 +1,7 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Domain.Banners;
@@ -23,13 +26,48 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
     internal DbSet<PushCampaignRecipient> PushCampaignRecipients { get; set; }
     internal DbSet<CampaignMutationReceipt> CampaignMutationReceipts { get; set; }
 
+    public async Task<Result> SaveAsync(
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
+
+    public async Task<IEngagementTransaction?> BeginSerializableTransactionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (!Database.IsRelational())
+        {
+            return null;
+        }
+
+        IDbContextTransaction transaction =
+            await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        return new EngagementTransaction(transaction);
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureImmutableLedgers();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
     {
         EnsureImmutableLedgers();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -50,4 +88,12 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
             throw new InvalidOperationException("Discount attribution ledgers are append-only.");
         }
     }
+}
+
+internal sealed class EngagementTransaction(IDbContextTransaction transaction) : IEngagementTransaction
+{
+    public Task CommitAsync(CancellationToken cancellationToken = default) =>
+        transaction.CommitAsync(cancellationToken);
+
+    public ValueTask DisposeAsync() => transaction.DisposeAsync();
 }

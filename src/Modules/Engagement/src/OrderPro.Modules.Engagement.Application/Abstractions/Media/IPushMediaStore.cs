@@ -1,0 +1,27 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
+
+namespace OrderPro.Modules.Engagement.Application.Abstractions.Media;
+
+public interface IPushMediaStore
+{
+    Task<Result<PushMediaSaveResult>> SaveAsync(
+        PushMediaKind kind,
+        byte[] content,
+        string fileName,
+        byte[] poster,
+        string? posterName,
+        CancellationToken cancellationToken = default);
+
+    MediaAsset? TryOpen(string key);
+
+    bool Exists(string key);
+}
+
+public sealed record MediaAsset(Stream Content, string ContentType);
+
+public sealed record PushMediaSaveResult(
+    string MediaObjectKey,
+    string? PosterObjectKey,
+    string MediaType,
+    string PublicAssetWarning);

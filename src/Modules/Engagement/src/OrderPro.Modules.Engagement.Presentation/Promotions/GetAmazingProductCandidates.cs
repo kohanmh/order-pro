@@ -1,0 +1,41 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+
+namespace OrderPro.Modules.Engagement.Presentation.Promotions;
+
+internal sealed class GetAmazingProductCandidates : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("engagement/promotions/amazing-candidates", async (
+            Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<AmazingProductCandidatesResponse> result = await sender.Send(
+                new GetAmazingProductCandidatesQuery(
+                    request.CustomerId,
+                    request.CustomerCategoryIds ?? [],
+                    request.StoreCategoryIds ?? []),
+                cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Promotions);
+    }
+
+    internal sealed class Request
+    {
+        public Guid CustomerId { get; init; }
+        public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
+        public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+    }
+}

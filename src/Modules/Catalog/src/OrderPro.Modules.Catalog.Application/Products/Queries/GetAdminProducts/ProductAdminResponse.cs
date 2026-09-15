@@ -1,0 +1,27 @@
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
+
+public sealed record ProductAdminResponse(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Sku,
+    string Barcode,
+    Guid? BrandId,
+    Guid? TaxRateId,
+    string Description,
+    string Unit,
+    int MinOrderQuantity,
+    int MaxOrderQuantity,
+    int PackSize,
+    int PiecesPerCarton,
+    decimal Price,
+    bool IsActive,
+    bool IsFeatured,
+    int SortOrder,
+    string? OutsourceId,
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    string RowVersion);

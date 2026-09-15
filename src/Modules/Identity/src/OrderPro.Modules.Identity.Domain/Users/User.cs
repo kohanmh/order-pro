@@ -23,7 +23,7 @@ public sealed class User : Entity
     public byte[] RowVersion { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-    public IReadOnlyCollection<Role> Roles => [.. _roles];
+    public IReadOnlyCollection<Role> Roles => _roles.AsReadOnly();
 
     public static User Create(string firstName, string lastName, string email, string mobile, string identityId)
     {
@@ -53,5 +53,29 @@ public sealed class User : Entity
 
         Raise(new UserProfileUpdatedDomainEvent(Id, FirstName, LastName));
     }
+    public Result AddRole(Role role)
+    {
+        if (role is null)
+        {
+            return Result.Failure(UserErrors.RoleIsRequired);
+        }
+        if (_roles.Any(r => r.Id == role.Id))
+        {
+            return Result.Success();
+        }
 
+        _roles.Add(role);
+        return Result.Success();
+    }
+
+    public Result RemoveRole(int roleId)
+    {
+        Role role = _roles.FirstOrDefault(r => r.Id == roleId);
+        if (role is null)
+        {
+            return Result.Failure(UserErrors.RoleNotFound(roleId));
+        }
+        _roles.Remove(role);
+        return Result.Success();
+    }
 }

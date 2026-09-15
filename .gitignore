@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 **/bin/
 **/obj/
+
+# Local codegen scratch files — never commit
+_gen_catalog_apis.py
+**/_gen_catalog_apis.py

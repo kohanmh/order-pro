@@ -18,4 +18,7 @@ public static class TaxRateErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("TaxRates.ConcurrencyConflict", "Tax rate changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("TaxRates.InvalidRowVersion", "Invalid row version");
 }

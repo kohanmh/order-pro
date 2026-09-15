@@ -1,0 +1,8 @@
+namespace OrderPro.Modules.Catalog.Domain.Wishlist;
+
+public interface IWishlistItemRepository
+{
+    Task<WishlistItem?> GetAsync(Guid userId, Guid productId, CancellationToken cancellationToken = default);
+    void Insert(WishlistItem item);
+    void Delete(WishlistItem item);
+}

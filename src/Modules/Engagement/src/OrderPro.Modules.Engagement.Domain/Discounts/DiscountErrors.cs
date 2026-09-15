@@ -45,4 +45,31 @@ public static class DiscountErrors
 
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Discounts.CodeAlreadyExists", "Discount code already exists");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Discounts.ConcurrencyConflict", "Discount changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("Discounts.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error InvalidQuoteSize =
+        Error.Problem("Discounts.InvalidQuoteSize", "Discount quote size is invalid");
+
+    public static readonly Error InvalidTargeting =
+        Error.Problem("Discounts.InvalidTargeting", "Targeting must be a JSON object");
+
+    public static readonly Error InvalidAllocation =
+        Error.Problem("Discounts.InvalidAllocation", "Discount allocation is invalid");
+
+    public static Error UsageNotFound(Guid usageId) =>
+        Error.NotFound("Discounts.UsageNotFound", $"The discount usage with the identifier {usageId} was not found");
+
+    public static readonly Error AllocationConflict =
+        Error.Conflict("Discounts.AllocationConflict", "Discount allocation conflicted with an existing ledger");
+
+    public static readonly Error AllocationDoesNotReconcile =
+        Error.Problem("Discounts.AllocationDoesNotReconcile", "Discount allocation does not reconcile");
+
+    public static readonly Error UsageSourceMissing =
+        Error.Problem("Discounts.UsageSourceMissing", "Discount usage source is missing");
 }

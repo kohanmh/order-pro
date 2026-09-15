@@ -1,0 +1,96 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+
+namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+
+public sealed record LadderProgressResponse(
+    bool ShowProgress,
+    bool IsActive,
+    int CountedQuantity,
+    string UnitLabel,
+    int? TargetQuantity,
+    string TargetLabel,
+    int RemainingQuantity,
+    int ProgressPercent,
+    string ActiveLabel);
+
+public sealed record PromotionDiscoveryResponse(
+    Guid Id,
+    string Name,
+    string Category,
+    string Description,
+    DateTime? EndsAtUtc,
+    bool EndingSoon,
+    LadderProgressResponse? Progress);
+
+public sealed record DiscountHintResponse(
+    Guid DiscountId,
+    string Name,
+    string Message,
+    long MissingAmountMinorUnits,
+    int MissingQuantity);
+
+public sealed record GetPromotionsQuery() : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
+
+public sealed record GetDiscountHintsQuery(long SubtotalMinorUnits, int Quantity)
+    : IQuery<IReadOnlyList<DiscountHintResponse>>;
+
+public sealed record GetProductSchemesQuery(
+    Guid ProductId,
+    IReadOnlyList<Guid> CategoryIds,
+    int Quantity,
+    int PiecesPerCarton,
+    Guid? CustomerId,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
+
+public sealed record GetDetailedDiscountHintsQuery(QuoteDiscountsInput Input)
+    : IQuery<IReadOnlyList<DiscountHintResponse>>;
+
+public sealed record PreviewProductPriceQuery(
+    Guid ProductId,
+    long UnitPriceMinorUnits,
+    int Quantity,
+    int PiecesPerCarton,
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? CustomerId,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<ProductPricePreviewResponse>;
+
+public sealed record ProductPricePreviewResponse(
+    bool HasDiscount,
+    long OriginalPriceMinorUnits,
+    long FinalPriceMinorUnits,
+    long DiscountAmountMinorUnits,
+    decimal DiscountPercent,
+    int Quantity,
+    bool HasTimedDiscount,
+    DateTime? ExpiresAtUtc,
+    IReadOnlyList<string> AppliedDiscountNames);
+
+public sealed record GetAmazingProductCandidatesQuery(
+    Guid CustomerId,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<AmazingProductCandidatesResponse>;
+
+public sealed record AmazingProductCandidatesResponse(IReadOnlyList<Guid> ProductIds);
+
+public sealed record ValidateCouponQuery(string Code) : IQuery<CouponValidationResponse>;
+
+public sealed record CouponValidationResponse(bool Valid, Guid? DiscountId, string Message);
+
+public sealed record UpsellPitchLineInput(Guid ProductId, string ProductName, int Quantity, long UnitPriceMinorUnits);
+
+public sealed record GetUpsellPitchesQuery(IReadOnlyList<UpsellPitchLineInput> Lines)
+    : IQuery<IReadOnlyList<UpsellPitchResponse>>;
+
+public sealed record UpsellPitchResponse(
+    Guid ProductId,
+    string ProductName,
+    int UsualQuantity,
+    int TargetQuantity,
+    int AdditionalQuantity,
+    string CurrentReward,
+    string TargetReward,
+    long EstimatedSavingMinorUnits,
+    DateTime ExpiresAtUtc);

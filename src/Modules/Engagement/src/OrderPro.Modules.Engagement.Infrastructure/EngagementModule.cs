@@ -1,13 +1,25 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Media;
+using OrderPro.Modules.Engagement.Domain.Banners;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Promotions;
+using OrderPro.Modules.Engagement.Infrastructure.Banners;
+using OrderPro.Modules.Engagement.Infrastructure.Campaigns;
+using OrderPro.Modules.Engagement.Infrastructure.Customers;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
+using OrderPro.Modules.Engagement.Infrastructure.Discounts;
+using OrderPro.Modules.Engagement.Infrastructure.Media;
+using OrderPro.Modules.Engagement.Infrastructure.Promotions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Infrastructure.Discounts;
 
 namespace OrderPro.Modules.Engagement.Infrastructure;
 
@@ -28,7 +40,38 @@ public static class EngagementModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
+        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
+        services
+            .AddHttpClient<ICustomersClient, CustomersHttpClient>("Engagement.Customers", (serviceProvider, httpClient) =>
+            {
+                CustomersClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("Engagement:Customers:BaseUrl is required.");
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(5);
+            });
+
+        services.AddSingleton<IPushMediaStore>(serviceProvider =>
+        {
+            IHostEnvironment environment = serviceProvider.GetRequiredService<IHostEnvironment>();
+            IConfiguration config = serviceProvider.GetRequiredService<IConfiguration>();
+            string? configured = config["Engagement:PublicMediaRoot"];
+            string root = string.IsNullOrWhiteSpace(configured)
+                ? Path.Combine(environment.ContentRootPath, "public-media")
+                : configured;
+            return new PushMediaStore(root);
+        });
+
         services.AddDbContext<EngagementDbContext>(options =>
             options
                 .UseSqlServer(
@@ -37,10 +80,13 @@ public static class EngagementModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Engagement)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<EngagementDbContext>());
-
         services.AddScoped<IDiscountRepository, DiscountRepository>();
+        services.AddScoped<IDiscountReservationRepository, DiscountReservationRepository>();
+        services.AddScoped<IDiscountUsageRepository, DiscountUsageRepository>();
+        services.AddScoped<IBannerRepository, BannerRepository>();
+        services.AddScoped<IPromotionRepository, PromotionRepository>();
+        services.AddScoped<IPromotionReservationRepository, PromotionReservationRepository>();
+        services.AddScoped<IPushCampaignRepository, PushCampaignRepository>();
+        services.AddScoped<ICampaignMutationReceiptRepository, CampaignMutationReceiptRepository>();
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context EngagementDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context EngagementDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

@@ -116,3 +116,4 @@ app.MapHealthChecks("health", new HealthCheckOptions
 });
 
 await app.RunAsync();
+

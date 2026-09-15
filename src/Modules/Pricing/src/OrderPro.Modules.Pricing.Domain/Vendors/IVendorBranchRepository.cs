@@ -1,0 +1,12 @@
+namespace OrderPro.Modules.Pricing.Domain.Vendors;
+
+public interface IVendorBranchRepository
+{
+    Task<VendorBranch?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<VendorBranch?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(VendorBranch branch);
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> IsCodeTakenAsync(Guid vendorId, string code, Guid? excludeId, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(VendorBranch branch, byte[] rowVersion);
+}

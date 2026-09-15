@@ -15,6 +15,8 @@ using OrderPro.Modules.Identity.Infrastructure.Authorization;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Infrastructure.Roles;
+using OrderPro.Modules.Identity.Domain.Permissions;
+using OrderPro.Modules.Identity.Infrastructure.Permissions;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
 
@@ -69,6 +71,9 @@ public static class IdentityModule
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IPermissionRepository, PermissionRepository>();
+
+        services.AddScoped<IPermissionService, PermissionService>();
     }
 }
 // => Migration & Update Database

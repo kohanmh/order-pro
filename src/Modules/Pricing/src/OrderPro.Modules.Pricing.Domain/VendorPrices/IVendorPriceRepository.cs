@@ -1,0 +1,8 @@
+namespace OrderPro.Modules.Pricing.Domain.VendorPrices;
+
+public interface IVendorPriceRepository
+{
+    Task<VendorPrice?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(VendorPrice vendorPrice);
+    void SetOriginalRowVersion(VendorPrice vendorPrice, byte[] rowVersion);
+}

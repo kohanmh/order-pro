@@ -154,4 +154,5 @@ internal sealed class IdentityProviderService(
             return Result.Failure<UserLoginResponse>(IdentityProviderErrors.IdentityProviderUnavailable);
         }
     }
+
 }
