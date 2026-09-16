@@ -1,0 +1,29 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Finance.Domain.Invoices;
+
+namespace OrderPro.Modules.Finance.Application.Invoices.Queries.GetPayment;
+
+internal sealed class GetPaymentQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetPaymentQuery, PaymentResponse>
+{
+    public async Task<Result<PaymentResponse>> Handle(
+        GetPaymentQuery request,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string sql =
+            """
+            SELECT Id, InvoiceId, ParentPaymentId, Type, AmountMinorUnits, Method, Reference, OccurredAtUtc
+            FROM [finance].PaymentLedger
+            WHERE Id = @Id
+            """;
+        PaymentResponse? row = await connection.QuerySingleOrDefaultAsync<PaymentResponse>(sql, new { request.Id });
+        return row is null
+            ? Result.Failure<PaymentResponse>(InvoiceErrors.PaymentNotFound)
+            : row;
+    }
+}

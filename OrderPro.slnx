@@ -55,9 +55,15 @@
   </Folder>
   <Folder Name="/src/Modules/FieldSales/tests/">
     <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ArchitectureTests/OrderPro.Modules.FieldSales.ArchitectureTests.csproj" />
-    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ContractTests/OrderPro.Modules.FieldSales.ContractTests.csproj" />
-    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.IntegrationTests/OrderPro.Modules.FieldSales.IntegrationTests.csproj" />
-    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.UnitTests/OrderPro.Modules.FieldSales.UnitTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ContractTests/OrderPro.Modules.FieldSales.ContractTests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.IntegrationTests/OrderPro.Modules.FieldSales.IntegrationTests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.UnitTests/OrderPro.Modules.FieldSales.UnitTests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/src/Modules/Finance/" />
   <Folder Name="/src/Modules/Finance/src/">
@@ -68,6 +74,9 @@
   </Folder>
   <Folder Name="/src/Modules/Finance/tests/">
     <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.ArchitectureTests/OrderPro.Modules.Finance.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.ContractTests/OrderPro.Modules.Finance.ContractTests.csproj" />
+    <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.IntegrationTests/OrderPro.Modules.Finance.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.UnitTests/OrderPro.Modules.Finance.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Identity/" />
   <Folder Name="/src/Modules/Identity/src/">

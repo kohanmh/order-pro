@@ -28,6 +28,24 @@ public static class WalletTopUpErrors
 
     public static readonly Error InvalidTransaction =
         Error.Problem("WalletTransactions.InvalidValues", "Wallet transaction values are invalid");
+
+    public static readonly Error NotFound =
+        Error.NotFound("WalletTopUps.NotFound", "Wallet top-up was not found");
+
+    public static readonly Error ReceiptNotFound =
+        Error.NotFound("WalletTopUps.ReceiptNotFound", "Receipt was not found");
+
+    public static readonly Error IdempotencyConflict =
+        Error.Conflict("WalletTopUps.IdempotencyConflict", "The idempotency key belongs to another top-up operation");
+
+    public static readonly Error WriteConflict =
+        Error.Conflict("WalletTopUps.WriteConflict", "A concurrent finance write was detected");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Problem("WalletTopUps.ConcurrencyConflict", "Row version changed");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("WalletTopUps.InvalidRowVersion", "Invalid row version");
 }
 
 public sealed class WalletTopUpRequest : Entity

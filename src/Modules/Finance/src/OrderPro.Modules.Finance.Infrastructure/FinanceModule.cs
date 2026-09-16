@@ -1,13 +1,21 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
+using OrderPro.Modules.Finance.Domain.CreditNotes;
+using OrderPro.Modules.Finance.Domain.Credits;
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Mutations;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Infrastructure.Customers;
 using OrderPro.Modules.Finance.Infrastructure.Database;
+using OrderPro.Modules.Finance.Infrastructure.Finance;
+using OrderPro.Modules.Finance.Infrastructure.Invoices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Infrastructure.Invoices;
 
 namespace OrderPro.Modules.Finance.Infrastructure;
 
@@ -28,7 +36,29 @@ public static class FinanceModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
+        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
+        services
+            .AddHttpClient<ICustomerFinancialAccessClient, CustomerFinancialAccessClient>(
+                "Finance.Customers",
+                (serviceProvider, httpClient) =>
+                {
+                    CustomersClientOptions options = serviceProvider
+                        .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
+                    if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                    {
+                        throw new InvalidOperationException("Finance:Customers:BaseUrl is required.");
+                    }
+
+                    string absolute = baseAddress.AbsoluteUri;
+                    if (!absolute.EndsWith('/'))
+                    {
+                        absolute += "/";
+                    }
+
+                    httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                    httpClient.Timeout = TimeSpan.FromSeconds(5);
+                });
+
         services.AddDbContext<FinanceDbContext>(options =>
             options
                 .UseSqlServer(
@@ -37,10 +67,16 @@ public static class FinanceModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Finance)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FinanceDbContext>());
-
+        services.AddScoped<ICreditAccountRepository, CreditAccountRepository>();
+        services.AddScoped<ICreditReservationRepository, CreditReservationRepository>();
+        services.AddScoped<ICreditLedgerRepository, CreditLedgerRepository>();
+        services.AddScoped<IWalletRepository, WalletRepository>();
+        services.AddScoped<IWalletLedgerRepository, WalletLedgerRepository>();
+        services.AddScoped<IWalletTopUpRepository, WalletTopUpRepository>();
+        services.AddScoped<IWalletTransactionRepository, WalletTransactionRepository>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<IPaymentEntryRepository, PaymentEntryRepository>();
+        services.AddScoped<ICreditNoteRepository, CreditNoteRepository>();
+        services.AddScoped<IFinanceMutationReceiptRepository, FinanceMutationReceiptRepository>();
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context FinanceDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context FinanceDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
