@@ -23,6 +23,49 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("OccurredOnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ProcessedOnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InboxMessages", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessageConsumer", b =>
+                {
+                    b.Property<Guid>("InboxMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("InboxMessageId", "Name");
+
+                    b.ToTable("InboxMessageConsumers", "identity");
+                });
+
             modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -51,28 +94,24 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
 
                     b.HasIndex("ProcessedOnUtc");
 
-                    b.ToTable("OutboxMessage", "identity");
+                    b.ToTable("OutboxMessages", "identity");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.Permission", b =>
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessageConsumer", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<Guid>("OutboxMessageId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(250)
-                        .HasColumnType("nvarchar(250)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
-                    b.HasKey("Id");
+                    b.HasKey("OutboxMessageId", "Name");
 
-                    b.ToTable("Permissions", "identity");
+                    b.ToTable("OutboxMessageConsumers", "identity");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.Role", b =>
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Roles.Role", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -91,6 +130,33 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Roles", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.Permission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Permissions", "identity");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.User", b =>
@@ -212,7 +278,7 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("OrderPro.Modules.Identity.Domain.Users.Role", null)
+                    b.HasOne("OrderPro.Modules.Identity.Domain.Roles.Role", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -221,7 +287,7 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
 
             modelBuilder.Entity("UserRoles", b =>
                 {
-                    b.HasOne("OrderPro.Modules.Identity.Domain.Users.Role", null)
+                    b.HasOne("OrderPro.Modules.Identity.Domain.Roles.Role", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)

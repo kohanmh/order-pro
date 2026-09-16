@@ -30,6 +30,7 @@ internal sealed class GetCustomers : IEndpoint
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
+        .Produces<Result<PaginatedResult<CustomerItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Customers);
     }
 }

@@ -30,8 +30,10 @@ public sealed class Customer : Entity
     public decimal CreditLimit { get; private set; }
     public decimal CurrentCredit { get; private set; }
     public decimal RemainingCredit => CreditLimit - CurrentCredit;
+    public bool IsDeleted { get; private set; }
+    public DateTime? DeletedAt { get; private set; }
     public bool IsActive { get; private set; }
-    public byte[] RowVersion { get; private set; } = [];
+    public byte[] RowVersion { get; private set; } = null!;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -123,6 +125,16 @@ public sealed class Customer : Entity
     {
         IsActive = isActive;
         UpdatedAt = updatedAt;
+    }
+    public void Delete()
+    {
+        if (IsDeleted)
+        {
+            return;
+        }
+        IsDeleted = true;
+        DeletedAt = DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
     }
 
     public Result SetCreditLimit(decimal creditLimit)

@@ -8,6 +8,8 @@ using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.Modules.Customers.Domain.Cities;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 
@@ -39,8 +41,9 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
             await SaveChangesAsync(cancellationToken);
             return Result.Success();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
+            Console.WriteLine(ex);
             return Result.Failure(concurrencyError);
         }
         catch (DbUpdateException)
@@ -53,5 +56,11 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     {
         modelBuilder.HasDefaultSchema(Schemas.Customers);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConsumerConfiguration).Assembly);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
     }
 }

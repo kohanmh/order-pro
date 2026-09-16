@@ -25,7 +25,7 @@ public sealed class User : Entity
     public DateTime UpdatedAt { get; private set; }
     public IReadOnlyCollection<Role> Roles => _roles.AsReadOnly();
 
-    public static User Create(string firstName, string lastName, string email, string mobile, string identityId)
+    public static User Create(string firstName, string lastName, string email, string mobile, string identityId, DateTime now)
     {
         var user = new User()
         {
@@ -34,7 +34,9 @@ public sealed class User : Entity
             LastName = lastName,
             Email = email,
             Mobile = mobile,
-            IdentityId = identityId
+            IdentityId = identityId,
+            CreatedAt = now,
+            UpdatedAt = now
         };
 
         user.Raise(new UserRegisteredDomainEvent(user.Id));

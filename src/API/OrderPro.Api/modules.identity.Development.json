@@ -1,5 +1,13 @@
 {
   "Identity": {
+    "Outbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
     "KeyCloak": {
       "AdminUrl": "http://172.24.16.81:18080/admin/realms/orderpro/",
       "TokenUrl": "http://172.24.16.81:18080/realms/orderpro/",

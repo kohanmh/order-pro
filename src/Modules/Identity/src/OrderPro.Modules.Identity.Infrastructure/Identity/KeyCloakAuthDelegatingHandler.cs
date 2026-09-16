@@ -36,7 +36,7 @@ internal sealed class KeyCloakAuthDelegatingHandler(IOptions<KeyCloakOptions> op
 
         using var authRequestContent = new FormUrlEncodedContent(authRequestParameters);
 
-        using var authRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(_options.TokenUrl));
+        using var authRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(_options.TokenUrl + "protocol/openid-connect/token"));
 
         authRequest.Content = authRequestContent;
 

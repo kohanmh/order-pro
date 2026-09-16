@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OrderPro.Api.Extensions;
 using OrderPro.Api.Middleware;
-using OrderPro.Api.OpenApi;
+using OrderPro.Api.Configurations;
 using OrderPro.BuildingBlocks.Application;
 using OrderPro.BuildingBlocks.Infrastructure;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
@@ -50,7 +50,10 @@ builder.Services.AddApplication([
 string databaseConnectionString = builder.Configuration.GetConnectionString("Database")!;
 string redisConnectionString = builder.Configuration.GetConnectionString("Cache")!;
 
-builder.Services.AddInfrastructure(databaseConnectionString, redisConnectionString);
+builder.Services.AddInfrastructure(
+    [CustomersModule.ConfigureConsumers],
+    databaseConnectionString,
+    redisConnectionString);
 
 builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement"]);
 
@@ -69,15 +72,8 @@ builder.Services.AddFinanceModule(builder.Configuration);
 builder.Services.AddFieldSalesModule(builder.Configuration);
 builder.Services.AddEngagementModule(builder.Configuration);
 
-string[] allowedOrigins = ["http://localhost:5173", "http://localhost:3000", "http://localhost:5000"];
+builder.Services.AddCorsConfiguration(builder.Configuration);
 
-CorsPolicyBuilder corsBuilder = new CorsPolicyBuilder()
-    .WithOrigins(allowedOrigins)
-    .AllowAnyHeader()
-    .AllowAnyMethod()
-    .AllowCredentials();
-
-builder.Services.AddCors(options => { options.AddPolicy("SiteCorsPolicy", corsBuilder.Build()); });
 builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
 WebApplication app = builder.Build();
@@ -92,7 +88,7 @@ app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
 
-app.UseCors("SiteCorsPolicy");
+app.UseCors("Default");
 
 app.UseAuthentication();
 

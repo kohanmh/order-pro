@@ -3,6 +3,7 @@ using OrderPro.Modules.Identity.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Database;
 
@@ -16,6 +17,11 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     {
         modelBuilder.HasDefaultSchema(Schemas.Identity);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConsumerConfiguration).Assembly);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
     }
 }

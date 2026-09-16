@@ -26,17 +26,19 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         const string baseSql =
             """
             FROM [customers].Customers AS c
-            WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR c.Name LIKE '%' + @Search + '%'
-                OR c.Code LIKE '%' + @Search + '%'
-                OR c.Phone LIKE '%' + @Search + '%'
-                OR c.FirstName LIKE '%' + @Search + '%'
-                OR c.LastName LIKE '%' + @Search + '%'
-                OR c.NationalCode LIKE '%' + @Search + '%'
-                OR c.EconomicCode LIKE '%' + @Search + '%'
-                OR c.RegistrationNumber LIKE '%' + @Search + '%'
+            WHERE c.IsDeleted = 0
+            AND (
+                @Search IS NULL 
+                OR @Search = '' 
+                OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.Phone) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.NationalCode) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.EconomicCode) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(c.RegistrationNumber) LIKE '%' + LOWER(@Search) + '%'
+            )
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";

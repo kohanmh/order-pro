@@ -4,4 +4,5 @@ public sealed record UserResponse(
     Guid Id,
     string FirstName,
     string LastName,
-    string Mobile);
+    string Mobile,
+    string Email);

@@ -24,8 +24,8 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
 
     public void Insert(Customer customer) => context.Customers.Add(customer);
 
-    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        context.Customers.AnyAsync(x => x.Id == id, cancellationToken);
+    public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.Customers.AnyAsync(x => x.Id == id, cancellationToken);
 
     public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
     {
@@ -38,17 +38,13 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
         return count == ids.Count;
     }
 
-    public Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.Customers.AnyAsync(
-            x => x.Code == code && (excludeId == null || x.Id != excludeId),
-            cancellationToken);
+    public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
+        await context.Customers.AnyAsync(x => x.Code == code && (excludeId == null || x.Id != excludeId), cancellationToken);
 
     public void SetOriginalRowVersion(Customer customer, byte[] rowVersion) =>
         context.Entry(customer).Property(x => x.RowVersion).OriginalValue = rowVersion;
 
-    public Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(
-        string key,
-        CancellationToken cancellationToken = default) =>
-        context.CustomerCreditLedgers.AsNoTracking()
+    public async Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default) =>
+        await context.CustomerCreditLedgers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
 }

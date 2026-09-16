@@ -1,6 +1,8 @@
-﻿namespace OrderPro.BuildingBlocks.Domain;
+﻿using MediatR;
 
-public interface IDomainEvent
+namespace OrderPro.BuildingBlocks.Domain;
+
+public interface IDomainEvent : INotification
 {
     Guid Id { get; }
 

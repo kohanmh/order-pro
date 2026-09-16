@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
@@ -9,6 +10,7 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.RegisterUser;
 internal sealed class RegisterUserCommandHandler(
     IIdentityProviderService identityProviderService,
     IUserRepository userRepository,
+    IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork)
     : ICommandHandler<RegisterUserCommand, Guid>
 {
@@ -21,7 +23,7 @@ internal sealed class RegisterUserCommandHandler(
             return Result.Failure<Guid>(result.Error);
         }
 
-        var user = User.Create(request.FirstName, request.LastName, request.Email, request.Mobile, identityId: result.Value);
+        var user = User.Create(request.FirstName, request.LastName, request.Email, request.Mobile, identityId: result.Value, dateTimeProvider.UtcNow);
 
         userRepository.Insert(user);
 

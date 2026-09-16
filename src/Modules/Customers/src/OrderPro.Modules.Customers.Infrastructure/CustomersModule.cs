@@ -17,6 +17,12 @@ using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Infrastructure.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using MassTransit;
+using OrderPro.Modules.Customers.Presentation.Customers.Events;
+using OrderPro.Modules.Customers.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -26,6 +32,7 @@ public static class CustomersModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddDomainEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -33,17 +40,23 @@ public static class CustomersModule
         return services;
     }
 
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator)
+    {
+        registrationConfigurator.AddConsumer<UserRegisteredIntegrationEventConsumer>();
+    }
+
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
         // EF Core - Write
-        services.AddDbContext<CustomersDbContext>(options =>
+        services.AddDbContext<CustomersDbContext>((sp, options) =>
             options
                 .UseSqlServer(
                     databaseConnectionString,
                     sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Customers)));
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Customers))
+                        .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CustomersDbContext>());
 
@@ -56,6 +69,31 @@ public static class CustomersModule
         services.AddScoped<IStoreCategoryRepository, StoreCategoryRepository>();
         services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
+
+        services.Configure<OutboxOptions>(configuration.GetSection("Customers:Outbox"));
+        services.ConfigureOptions<ConfigureProcessOutboxJob>();
+    }
+    private static void AddDomainEventHandlers(this IServiceCollection services)
+    {
+        Type[] domainEventHandlers = Application.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
+            .ToArray();
+
+        foreach (Type domainEventHandler in domainEventHandlers)
+        {
+            services.TryAddScoped(domainEventHandler);
+
+            Type domainEvent = domainEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
+
+            services.Decorate(domainEventHandler, closedIdempotentHandler);
+        }
     }
 }
 // => Migration & Update Database

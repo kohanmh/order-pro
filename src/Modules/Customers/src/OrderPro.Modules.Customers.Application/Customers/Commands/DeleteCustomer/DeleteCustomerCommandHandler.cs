@@ -18,9 +18,7 @@ internal sealed class DeleteCustomerCommandHandler(
             return Result.Failure(CustomerErrors.NotFound(request.Id));
         }
 
-        //check if this customer has store
-
-        customerRepository.Delete(customer);
+        customer.Delete();
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

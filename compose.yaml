@@ -42,6 +42,20 @@ services:
     restart: always
     ports:
       - 6379:6379
+  orderpro.queue:
+    image: rabbitmq:management
+    container_name: OrderPro.Queue
+    hostname: orderpro-queue
+    volumes:
+      - ./.containers/queue/data/:/var/lib/rabbitmq
+      - ./.containers/queue/log/:/var/log/rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    restart: always
+    ports:
+      - 5672:5672
+      - 15672:15672
 
 volumes:
   orderpro_seq_data:

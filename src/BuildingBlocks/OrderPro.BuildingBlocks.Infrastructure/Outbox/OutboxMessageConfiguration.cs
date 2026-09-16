@@ -7,8 +7,9 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
 {
     public void Configure(EntityTypeBuilder<OutboxMessage> builder)
     {
-        builder.HasKey(o => o.Id);
+        builder.ToTable("OutboxMessages");
 
+        builder.HasKey(o => o.Id);
         builder.Property(x => x.Type).HasMaxLength(500).IsRequired();
         builder.Property(x => x.Content).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.OccurredOnUtc).IsRequired();

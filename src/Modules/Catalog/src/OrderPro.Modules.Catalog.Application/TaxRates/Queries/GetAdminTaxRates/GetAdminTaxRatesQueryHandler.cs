@@ -36,13 +36,13 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
         string dataSql =
             $"""
             SELECT
-                t.Id,
-                t.Name,
-                t.Percent,
-                t.IsDefault,
-                t.IsActive,
-                t.CreatedAtUtc,
-                t.RowVersion
+                t.[Id],
+                t.[Name],
+                t.[Percent],
+                t.[IsDefault],
+                t.[IsActive],
+                t.[CreatedAtUtc],
+                t.[RowVersion]
             {baseSql}
             ORDER BY t.Name ASC
             OFFSET @Offset ROWS
