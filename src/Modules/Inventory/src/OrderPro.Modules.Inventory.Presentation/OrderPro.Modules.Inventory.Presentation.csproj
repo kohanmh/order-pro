@@ -4,5 +4,7 @@
     <ProjectReference Include="..\OrderPro.Modules.Inventory.Application\OrderPro.Modules.Inventory.Application.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
   </ItemGroup>
-
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Inventory.ContractTests" />
+  </ItemGroup>
 </Project>

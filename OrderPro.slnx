@@ -86,6 +86,9 @@
   </Folder>
   <Folder Name="/src/Modules/Inventory/tests/">
     <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ArchitectureTests/OrderPro.Modules.Inventory.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ContractTests/OrderPro.Modules.Inventory.ContractTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.IntegrationTests/OrderPro.Modules.Inventory.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.UnitTests/OrderPro.Modules.Inventory.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Ordering/" />
   <Folder Name="/src/Modules/Ordering/src/">
