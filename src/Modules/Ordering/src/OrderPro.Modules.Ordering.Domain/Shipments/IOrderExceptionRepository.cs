@@ -1,0 +1,8 @@
+namespace OrderPro.Modules.Ordering.Domain.Shipments;
+
+public interface IOrderExceptionRepository
+{
+    Task<IReadOnlyList<OrderException>> ListAsync(CancellationToken cancellationToken = default);
+
+    void Insert(OrderException exception);
+}

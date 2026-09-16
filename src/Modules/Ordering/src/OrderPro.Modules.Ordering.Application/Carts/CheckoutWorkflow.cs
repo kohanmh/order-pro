@@ -1,0 +1,189 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Checkout;
+using OrderPro.Modules.Ordering.Domain.Methods;
+
+namespace OrderPro.Modules.Ordering.Application.Carts;
+
+internal static class CheckoutWorkflow
+{
+    public static Result<IReadOnlyList<CartItem>> SelectItems(IEnumerable<CartItem> items, Guid? vendorId)
+    {
+        IReadOnlyList<CartItem> ordered = items.OrderBy(x => x.Id).ToArray();
+        Result<IReadOnlyList<CartItem>> scoped = CheckoutScope.Select(ordered, x => x.VendorId, vendorId);
+        return scoped;
+    }
+
+    public static async Task<Result<CheckoutContext>> PrepareAsync(
+        Cart cart,
+        IReadOnlyList<CartItem> items,
+        ICustomerRuleClient customerRules,
+        ICatalogRuleClient catalogRules,
+        IPricingQuoteClient pricing,
+        string bearer,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        Result itemsValid = CartPricing.ValidateItems(items, now);
+        if (itemsValid.IsFailure)
+        {
+            return Result.Failure<CheckoutContext>(itemsValid.Error);
+        }
+
+        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+            cart.CustomerId,
+            cart.StoreId,
+            bearer,
+            cancellationToken);
+
+        if (audience.IsFailure)
+        {
+            return Result.Failure<CheckoutContext>(audience.Error);
+        }
+
+        Result<CatalogDiscountFacts>[] factResults = await Task.WhenAll(
+            items.Select(x => catalogRules.GetAsync(
+                x.ProductId,
+                cart.CustomerId,
+                cart.StoreId,
+                bearer,
+                cancellationToken)));
+
+        if (factResults.FirstOrDefault(x => x.IsFailure) is { IsFailure: true } failedFact)
+        {
+            return Result.Failure<CheckoutContext>(failedFact.Error);
+        }
+
+        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> facts = CheckoutPreflightPolicy.IndexComplete(
+            items.Select(x => x.ProductId),
+            factResults.Select(x => x.Value),
+            x => x.ProductId);
+
+        if (facts.IsFailure)
+        {
+            return Result.Failure<CheckoutContext>(facts.Error);
+        }
+
+        Result<VerifiedQuote>[] quoteResults = await Task.WhenAll(
+            items.Select(x => pricing.ResolveAsync(
+                x.VendorProductId,
+                x.Quantity,
+                cart.CustomerId,
+                cart.StoreId,
+                bearer,
+                cancellationToken)));
+
+        if (quoteResults.FirstOrDefault(x => x.IsFailure) is { IsFailure: true } failedQuote)
+        {
+            return Result.Failure<CheckoutContext>(failedQuote.Error);
+        }
+
+        VerifiedQuote[] liveQuotes = quoteResults.Select(x => x.Value).ToArray();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Result live = CartPricing.ValidateLiveQuote(items[i], liveQuotes[i]);
+            if (live.IsFailure)
+            {
+                return Result.Failure<CheckoutContext>(live.Error);
+            }
+        }
+
+        Result<IReadOnlyDictionary<Guid, VerifiedQuote>> quoteMap = CheckoutPreflightPolicy.IndexComplete(
+            items.Select(x => x.VendorProductId),
+            liveQuotes,
+            x => x.VendorProductId);
+
+        if (quoteMap.IsFailure)
+        {
+            return Result.Failure<CheckoutContext>(quoteMap.Error);
+        }
+
+        DiscountQuoteLine[] quoteLines = items.Select(x =>
+        {
+            CatalogDiscountFacts fact = facts.Value[x.ProductId];
+            return new DiscountQuoteLine(
+                x.Id,
+                x.ProductId,
+                x.VendorId,
+                x.Quantity,
+                x.UnitPriceMinorUnits,
+                fact.PiecesPerCarton,
+                fact.CategoryIds);
+        }).ToArray();
+
+        return new CheckoutContext
+        {
+            Cart = cart,
+            Items = items,
+            Audience = audience.Value,
+            Facts = facts.Value,
+            LiveQuotes = liveQuotes,
+            QuotesByVendorProduct = quoteMap.Value,
+            QuoteLines = quoteLines,
+            SnapshotFingerprint = CartPricing.ItemsFingerprint(items)
+        };
+    }
+
+    public static Result ValidateOptionalMethods(
+        CheckoutContext context,
+        IReadOnlyList<PaymentMethod> payments,
+        IReadOnlyList<DeliveryMethod> deliveries,
+        Guid? paymentMethodId,
+        Guid? deliveryMethodId)
+    {
+        if (paymentMethodId.HasValue && deliveryMethodId.HasValue)
+        {
+            Result<Guid> payment = CheckoutMethodResolver.ResolvePayment(payments, paymentMethodId);
+            if (payment.IsFailure)
+            {
+                return Result.Failure(payment.Error);
+            }
+
+            Result<Guid> delivery = CheckoutMethodResolver.ResolveDelivery(deliveries, deliveryMethodId);
+            if (delivery.IsFailure)
+            {
+                return Result.Failure(delivery.Error);
+            }
+
+            Result products = CartPricing.ValidateMethodRestrictions(context.Facts.Values, payment.Value, delivery.Value);
+            if (products.IsFailure)
+            {
+                return products;
+            }
+
+            Result audience = CartPricing.ValidateAudienceMethodRestrictions(
+                context.Audience,
+                payment.Value,
+                delivery.Value);
+
+            if (audience.IsFailure)
+            {
+                return audience;
+            }
+
+            return CartPricing.ValidateVendorMethodRestrictions(context.LiveQuotes, payment.Value, delivery.Value);
+        }
+
+        if (paymentMethodId.HasValue)
+        {
+            Result<Guid> payment = CheckoutMethodResolver.ResolvePayment(payments, paymentMethodId);
+            return payment.IsFailure
+                ? Result.Failure(payment.Error)
+                : CartPricing.ValidatePaymentOnly(context.Audience, context.Facts.Values.ToArray(), context.LiveQuotes, payment.Value);
+        }
+
+        if (deliveryMethodId.HasValue)
+        {
+            Result<Guid> delivery = CheckoutMethodResolver.ResolveDelivery(deliveries, deliveryMethodId);
+            return delivery.IsFailure
+                ? Result.Failure(delivery.Error)
+                : CartPricing.ValidateDeliveryOnly(context.Audience, context.Facts.Values.ToArray(), context.LiveQuotes, delivery.Value);
+        }
+
+        return Result.Success();
+    }
+}

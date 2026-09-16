@@ -1,0 +1,74 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain.Carts;
+
+namespace OrderPro.Modules.Ordering.Application.Carts;
+
+internal static class CartQuoteApplier
+{
+    public static Result<CartItem> Apply(
+        ICartRepository carts,
+        Cart cart,
+        CartItem? existing,
+        VerifiedQuote quote,
+        CatalogDiscountFacts facts,
+        int quantity)
+    {
+        Result<long> minor = CartPricing.ToMinorUnits(quote.SellPrice, quote.Currency);
+        if (minor.IsFailure)
+        {
+            return Result.Failure<CartItem>(minor.Error);
+        }
+
+        if (existing is null)
+        {
+            Result<CartItem> created = CartItem.Create(
+                cart.Id,
+                quote.ProductId,
+                quote.VendorProductId,
+                quote.VendorId,
+                quote.VendorBranchId,
+                quote.PriceId,
+                quantity,
+                minor.Value,
+                quote.Currency,
+                quote.PricedAtUtc,
+                quote.ValidFromUtc,
+                quote.ValidUntilUtc,
+                facts.MinOrderQuantity,
+                facts.MaxOrderQuantity,
+                facts.PackSize,
+                quote.OfferMinimumQuantity);
+
+            if (created.IsFailure)
+            {
+                return created;
+            }
+
+            carts.InsertItem(created.Value);
+            cart.AddItem(created.Value);
+            return created.Value;
+        }
+
+        if (existing.VendorId != quote.VendorId)
+        {
+            return Result.Failure<CartItem>(CartErrors.VendorChanged);
+        }
+
+        Result replaced = existing.ReplaceQuote(
+            quantity,
+            quote.PriceId,
+            minor.Value,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            quote.OfferMinimumQuantity);
+
+        return replaced.IsFailure ? Result.Failure<CartItem>(replaced.Error) : existing;
+    }
+}

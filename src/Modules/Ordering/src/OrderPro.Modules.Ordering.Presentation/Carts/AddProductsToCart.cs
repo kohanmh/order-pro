@@ -1,0 +1,59 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
+
+namespace OrderPro.Modules.Ordering.Presentation.Carts;
+
+internal sealed class AddProductsToCart : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("ordering/carts/add-products", async (
+            Request request,
+            ClaimsPrincipal claims,
+            HttpRequest httpRequest,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<ReorderResultResponse> result = await sender.Send(
+                new AddProductsToCartCommand(
+                    userId,
+                    bearer,
+                    request.CustomerId,
+                    request.StoreId,
+                    request.Lines,
+                    request.IdempotencyKey),
+                cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Carts);
+    }
+
+    internal sealed class Request
+    {
+        public Guid CustomerId { get; init; }
+        public Guid StoreId { get; init; }
+        public IReadOnlyList<ProductCartLine> Lines { get; init; } = [];
+        public string IdempotencyKey { get; init; } = string.Empty;
+    }
+}

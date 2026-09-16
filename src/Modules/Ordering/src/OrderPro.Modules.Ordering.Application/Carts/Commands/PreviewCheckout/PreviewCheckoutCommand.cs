@@ -1,0 +1,11 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+
+namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
+
+public sealed record PreviewCheckoutCommand(
+    Guid ActorUserId,
+    string BearerToken,
+    Guid CartId,
+    Guid? VendorId,
+    Guid? PaymentMethodId,
+    Guid? DeliveryMethodId) : ICommand<CheckoutPreviewResponse>;

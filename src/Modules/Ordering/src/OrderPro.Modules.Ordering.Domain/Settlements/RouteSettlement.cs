@@ -20,6 +20,18 @@ public static class SettlementErrors
 
     public static readonly Error InvalidLineOutcome =
         Error.Problem("Settlements.InvalidLineOutcome", "order_line_settlement_outcome_invalid");
+
+    public static readonly Error ActorRequired =
+        Error.Problem("Settlements.ActorRequired", "Settlement actor is required.");
+
+    public static readonly Error OutcomesInvalid =
+        Error.Problem("Settlements.OutcomesInvalid", "Settlement outcomes are invalid.");
+
+    public static readonly Error OutcomeNotOnRoute =
+        Error.Problem("Settlements.OutcomeNotOnRoute", "Settlement outcome does not belong to a shipped item on this route.");
+
+    public static readonly Error CustomerDamageExceedsDelivered =
+        Error.Problem("Settlements.CustomerDamageExceedsDelivered", "settlement_customer_damage_exceeds_delivered");
 }
 
 public sealed record RouteSettlementSplit(int Delivered, int SellableReturn, int DamagedReturn, int Refused)

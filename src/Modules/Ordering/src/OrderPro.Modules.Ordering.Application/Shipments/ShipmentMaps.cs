@@ -1,0 +1,63 @@
+using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+
+namespace OrderPro.Modules.Ordering.Application.Shipments;
+
+internal static class ShipmentMaps
+{
+    public static ShipmentResponse Shipment(
+        Domain.Shipments.Shipment shipment,
+        IReadOnlyList<ShipmentItem> items,
+        IReadOnlyList<ShipmentAllocation> allocations,
+        bool replayed)
+    {
+        ILookup<Guid, ShipmentAllocation> grouped = allocations.ToLookup(x => x.ShipmentItemId);
+        return new ShipmentResponse(
+            shipment.Id,
+            shipment.ShipmentNumber,
+            shipment.OrderId,
+            shipment.RouteStopId,
+            shipment.WarehouseId,
+            shipment.WarehouseCode,
+            shipment.Status.ToString(),
+            shipment.PackedAtUtc,
+            shipment.ShippedAtUtc,
+            shipment.DeliveredAtUtc,
+            RowVersionParser.ToBase64(shipment.RowVersion),
+            replayed,
+            items.Select(item => Item(item, grouped[item.Id].ToArray())).ToArray());
+    }
+
+    public static ShipmentItemResponse Item(
+        ShipmentItem item,
+        IReadOnlyList<ShipmentAllocation> allocations) =>
+        new(
+            item.Id,
+            item.OrderLineId,
+            item.SubstitutionId,
+            item.Quantity,
+            item.DeliveredQuantity,
+            item.ShortQuantity,
+            item.DamagedQuantity,
+            allocations.Select(Allocation).ToArray());
+
+    public static ShipmentAllocationResponse Allocation(ShipmentAllocation allocation) =>
+        new(
+            allocation.Id,
+            allocation.ReservationId,
+            allocation.Quantity,
+            allocation.LotNumberSnapshot,
+            allocation.ExpiresAtSnapshot,
+            allocation.UnitCostMinorUnitsSnapshot,
+            allocation.CommittedAtUtc);
+
+    public static ProductSubstitutionResponse Substitution(ProductSubstitution value) =>
+        new(
+            value.Id,
+            value.OrderLineId,
+            value.SubstituteProductId,
+            value.Quantity,
+            value.UnitPriceMinorUnits,
+            value.Status.ToString(),
+            value.Reason);
+}

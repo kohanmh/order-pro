@@ -152,6 +152,75 @@ public sealed class Order : Entity
         return Result.Success();
     }
 
+    public Result AddQuotedLine(
+        Guid productId,
+        Guid vendorProductId,
+        Guid priceId,
+        int quantity,
+        long unitPriceMinorUnits,
+        string currency,
+        DateTime pricedAtUtc,
+        DateTime validFromUtc,
+        DateTime? validUntilUtc,
+        Guid? vendorBranchId,
+        long unitCostMinorUnits,
+        string pricingSource,
+        string pricingReference,
+        string productNameSnapshot,
+        string productSkuSnapshot,
+        string unitSnapshot,
+        string vendorNameSnapshot,
+        long discountMinorUnits,
+        decimal taxPercent,
+        long taxMinorUnits)
+    {
+        Result<OrderLine> line = OrderLine.Create(
+            Id,
+            productId,
+            vendorProductId,
+            priceId,
+            quantity,
+            unitPriceMinorUnits,
+            currency,
+            pricedAtUtc,
+            validFromUtc,
+            validUntilUtc,
+            vendorBranchId,
+            unitCostMinorUnits,
+            pricingSource,
+            pricingReference,
+            productNameSnapshot,
+            productSkuSnapshot,
+            unitSnapshot,
+            vendorNameSnapshot,
+            discountMinorUnits,
+            taxPercent,
+            taxMinorUnits);
+
+        if (line.IsFailure)
+        {
+            return line;
+        }
+
+        if (_lines.Count > 0 && !string.Equals(Currency, line.Value.Currency, StringComparison.Ordinal))
+        {
+            return Result.Failure(OrderErrors.CurrencyMismatch);
+        }
+
+        _lines.Add(line.Value);
+        Currency = line.Value.Currency;
+        RecalculateTotals();
+        return Result.Success();
+    }
+
+    public void AttachDiscountReservation(Guid reservationId) => DiscountReservationId = reservationId;
+
+    public void RecordHistory(OrderStatusHistory history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        _statusHistory.Add(history);
+    }
+
     public Result Submit()
     {
         if (_lines.Count == 0)

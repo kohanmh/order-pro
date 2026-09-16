@@ -28,6 +28,18 @@ public static class MethodErrors
 
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("OrderMethods.CodeAlreadyExists", "Method code already exists");
+
+    public static readonly Error KindInvalid =
+        Error.Problem("OrderMethods.KindInvalid", "Method kind is invalid");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("OrderMethods.ConcurrencyConflict", "Method changed since it was loaded");
+
+    public static readonly Error Conflict =
+        Error.Conflict("OrderMethods.Conflict", "Method could not be saved");
+
+    public static readonly Error CodeImmutable =
+        Error.Problem("OrderMethods.CodeImmutable", "method_code_is_immutable");
 }
 
 internal static partial class MethodRules

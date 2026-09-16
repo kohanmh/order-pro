@@ -1,0 +1,42 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+
+namespace OrderPro.Modules.Ordering.Presentation;
+
+internal static class CurrentUser
+{
+    public static bool TryGetId(ClaimsPrincipal claims, out Guid userId)
+    {
+        string? raw = claims.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? claims.FindFirst("sub")?.Value;
+        return Guid.TryParse(raw, out userId) && userId != Guid.Empty;
+    }
+
+    public static bool TryGetTrustedId(ClaimsPrincipal claims, out Guid userId)
+    {
+        string[] values = claims.FindAll("sub").Select(x => x.Value).ToArray();
+        if (values.Length != 1 || !Guid.TryParse(values[0], out userId) || userId == Guid.Empty)
+        {
+            userId = Guid.Empty;
+            return false;
+        }
+
+        return true;
+    }
+
+    public static bool TryGetBearer(HttpRequest request, out string token)
+    {
+        string value = request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        if (!value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || value.Length <= prefix.Length)
+        {
+            token = string.Empty;
+            return false;
+        }
+
+        token = value[prefix.Length..].Trim();
+        return token.Length > 0;
+    }
+
+    public static bool IsOrderingAdmin(ClaimsPrincipal claims) =>
+        claims.IsInRole("ordering-admin");
+}

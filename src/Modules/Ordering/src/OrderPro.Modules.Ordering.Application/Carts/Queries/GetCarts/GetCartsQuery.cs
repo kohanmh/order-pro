@@ -1,0 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+
+namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
+
+public sealed record GetCartsQuery(Guid ActorUserId) : IQuery<IReadOnlyList<CartResponse>>;

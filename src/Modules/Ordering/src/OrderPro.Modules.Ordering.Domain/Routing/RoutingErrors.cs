@@ -60,4 +60,61 @@ public static class RoutingErrors
 
     public static readonly Error InvalidFailureReason =
         Error.Problem("Routing.InvalidFailureReason", "Failure reason is invalid");
+
+    public static Error SlotNotFound(Guid id) =>
+        Error.NotFound("Routing.SlotNotFound", $"The delivery slot with the identifier {id} was not found");
+
+    public static Error RouteNotFound(Guid id) =>
+        Error.NotFound("Routing.RouteNotFound", $"The route with the identifier {id} was not found");
+
+    public static Error StopNotFound(Guid id) =>
+        Error.NotFound("Routing.StopNotFound", $"The route stop with the identifier {id} was not found");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Routing.ConcurrencyConflict", "Route changed since it was loaded");
+
+    public static readonly Error Conflict =
+        Error.Conflict("Routing.Conflict", "Routing operation could not be saved");
+
+    public static readonly Error InvalidStops =
+        Error.Problem("Routing.InvalidStops", "Route stops are invalid.");
+
+    public static readonly Error InvalidSequences =
+        Error.Problem("Routing.InvalidSequences", "Route stop sequences are invalid.");
+
+    public static readonly Error SequenceConflict =
+        Error.Problem("Routing.SequenceConflict", "route_sequence_conflict");
+
+    public static readonly Error OrderNotLoadable =
+        Error.Problem("Routing.OrderNotLoadable", "order_not_loadable");
+
+    public static readonly Error OrderBranchNotLoadable =
+        Error.Problem("Routing.OrderBranchNotLoadable", "order_branch_not_loadable");
+
+    public static readonly Error AddressSnapshotMissing =
+        Error.Problem("Routing.AddressSnapshotMissing", "delivery_address_snapshot_missing");
+
+    public static readonly Error OrderAlreadyOnRoute =
+        Error.Problem("Routing.OrderAlreadyOnRoute", "order_already_on_route");
+
+    public static Error OrderAlreadyOnRouteNumber(string routeNumber) =>
+        Error.Problem("Routing.OrderAlreadyOnRoute", $"order_already_on_route:{routeNumber}");
+
+    public static readonly Error RouteHasNoStops =
+        Error.Problem("Routing.RouteHasNoStops", "route_has_no_stops");
+
+    public static readonly Error DispatchForbidden =
+        Error.Failure("Routing.DispatchForbidden", "route_dispatch_forbidden");
+
+    public static readonly Error InvalidAction =
+        Error.Problem("Routing.InvalidAction", "Route action is invalid.");
+
+    public static readonly Error InvalidStopAction =
+        Error.Problem("Routing.InvalidStopAction", "Stop action is invalid.");
+
+    public static readonly Error StopHasOutcome =
+        Error.Problem("Routing.StopHasOutcome", "route_stop_has_outcome");
+
+    public static readonly Error TooManyStops =
+        Error.Problem("Routing.TooManyStops", "Route stops are invalid.");
 }

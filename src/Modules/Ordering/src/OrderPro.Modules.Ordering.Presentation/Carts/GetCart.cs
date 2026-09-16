@@ -1,0 +1,39 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+
+namespace OrderPro.Modules.Ordering.Presentation.Carts;
+
+internal sealed class GetCart : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("ordering/carts/{id:guid}", async (
+            Guid id,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<CartResponse> result =
+                await sender.Send(new GetCartQuery(userId, id), cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<CartResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Carts);
+    }
+}

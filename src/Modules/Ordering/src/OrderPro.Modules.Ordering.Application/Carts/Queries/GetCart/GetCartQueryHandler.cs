@@ -1,0 +1,71 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts;
+
+namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+
+internal sealed class GetCartQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetCartQuery, CartResponse>
+{
+    public async Task<Result<CartResponse>> Handle(GetCartQuery request, CancellationToken cancellationToken)
+    {
+        if (request.ActorUserId == Guid.Empty)
+        {
+            return Result.Failure<CartResponse>(OrderingErrors.ActorRequired);
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+
+        const string sql =
+            """
+            SELECT
+                c.Id,
+                c.CustomerId,
+                c.StoreId,
+                c.CouponCodes,
+                c.RowVersion
+            FROM [ordering].Carts AS c
+            WHERE c.Id = @CartId AND c.UserId = @ActorUserId;
+
+            SELECT
+                i.Id,
+                i.CartId,
+                i.ProductId,
+                i.VendorProductId,
+                i.VendorId,
+                i.VendorBranchId,
+                i.PriceId,
+                i.Quantity,
+                i.ProductMinimumQuantity,
+                i.ProductMaximumQuantity,
+                i.PackSize,
+                i.OfferMinimumQuantity,
+                i.UnitPriceMinorUnits,
+                i.Currency,
+                i.PricedAtUtc,
+                i.PriceValidFromUtc,
+                i.PriceValidUntilUtc,
+                i.RowVersion
+            FROM [ordering].CartItems AS i
+            WHERE i.CartId = @CartId
+            ORDER BY i.Id;
+            """;
+
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+            sql,
+            new { request.CartId, request.ActorUserId });
+
+        CartReadRow? cart = await grid.ReadSingleOrDefaultAsync<CartReadRow>();
+        if (cart is null)
+        {
+            return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+        }
+
+        List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
+        return CartReadMapper.Map(cart, items.Select(CartReadMapper.MapItem), false);
+    }
+}
