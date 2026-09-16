@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackage>false</IsPackage>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.FieldSales.Application\OrderPro.Modules.FieldSales.Application.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.FieldSales.Presentation\OrderPro.Modules.FieldSales.Presentation.csproj" />
+  </ItemGroup>
+</Project>

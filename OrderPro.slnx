@@ -55,6 +55,9 @@
   </Folder>
   <Folder Name="/src/Modules/FieldSales/tests/">
     <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ArchitectureTests/OrderPro.Modules.FieldSales.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ContractTests/OrderPro.Modules.FieldSales.ContractTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.IntegrationTests/OrderPro.Modules.FieldSales.IntegrationTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.UnitTests/OrderPro.Modules.FieldSales.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Finance/" />
   <Folder Name="/src/Modules/Finance/src/">

@@ -21,6 +21,15 @@ public static class VerificationErrors
 
     public static readonly Error NameAlreadyExists =
         Error.Conflict("Verification.NameAlreadyExists", "Verification policy name already exists");
+
+    public static Error NotFound(Guid policyId) =>
+        Error.NotFound("Verification.NotFound", $"The verification policy with the identifier {policyId} was not found");
+
+    public static readonly Error OverrideNotAllowed =
+        Error.Conflict("Verification.OverrideNotAllowed", "Supervisor override is not allowed");
+
+    public static readonly Error InvalidMode =
+        Error.Problem("Verification.InvalidMode", "Verification mode is invalid");
 }
 
 public sealed class VisitVerificationPolicy : Entity

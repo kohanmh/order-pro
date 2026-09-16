@@ -1,0 +1,181 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.FieldSales.Application.Visitors;
+
+namespace OrderPro.Modules.FieldSales.Presentation.Visitors;
+
+internal sealed class GetVisitorProfile : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("fieldsales/profile", async (
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetId(claims, out Guid subjectId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<VisitorMeResponse> result =
+                await sender.Send(new GetVisitorProfileQuery(subjectId), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<VisitorMeResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+}
+
+internal sealed class GetVisitorAccessScope : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("fieldsales/access-scope", async (
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetId(claims, out Guid subjectId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<VisitorAccessScopeResponse> result =
+                await sender.Send(new GetVisitorAccessScopeQuery(subjectId), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<VisitorAccessScopeResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+}
+
+internal sealed class GetSalesLineScope : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("fieldsales/sales-line-scope", async (
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetId(claims, out Guid subjectId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<SalesLineScopeResponse> result =
+                await sender.Send(new GetSalesLineScopeQuery(subjectId), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<SalesLineScopeResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+}
+
+internal sealed class GetVisitorProfiles : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("fieldsales/admin/profiles", async (ISender sender, CancellationToken cancellationToken) =>
+        {
+            Result<IReadOnlyList<VisitorProfileResponse>> result =
+                await sender.Send(new GetVisitorProfilesQuery(), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<IReadOnlyList<VisitorProfileResponse>>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+}
+
+internal sealed class CreateVisitorProfile : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("fieldsales/admin/profiles", async (
+            Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<VisitorProfileResponse> result = await sender.Send(
+                new CreateVisitorProfileCommand(
+                    request.UserId,
+                    request.Code,
+                    request.SupervisorId,
+                    request.SalesLineId,
+                    request.VendorBranchId,
+                    request.IsActive),
+                cancellationToken);
+            return result.Match(
+                profile => Results.Created($"/fieldsales/admin/profiles/{profile.Id}", profile),
+                ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+
+    internal sealed class Request
+    {
+        public Guid UserId { get; init; }
+        public string Code { get; init; } = string.Empty;
+        public Guid? SupervisorId { get; init; }
+        public Guid? SalesLineId { get; init; }
+        public Guid? VendorBranchId { get; init; }
+        public bool IsActive { get; init; } = true;
+    }
+}
+
+internal sealed class UpdateVisitorProfile : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPut("fieldsales/admin/profiles/{id:guid}", async (
+            Guid id,
+            Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<VisitorProfileResponse> result = await sender.Send(
+                new UpdateVisitorProfileCommand(
+                    id,
+                    request.UserId,
+                    request.Code,
+                    request.SupervisorId,
+                    request.SalesLineId,
+                    request.VendorBranchId,
+                    request.IsActive,
+                    request.RowVersion),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+
+    internal sealed class Request
+    {
+        public Guid UserId { get; init; }
+        public string Code { get; init; } = string.Empty;
+        public Guid? SupervisorId { get; init; }
+        public Guid? SalesLineId { get; init; }
+        public Guid? VendorBranchId { get; init; }
+        public bool IsActive { get; init; } = true;
+        public string RowVersion { get; init; } = string.Empty;
+    }
+}
