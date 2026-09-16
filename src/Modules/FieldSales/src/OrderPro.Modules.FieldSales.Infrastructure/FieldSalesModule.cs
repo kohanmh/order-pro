@@ -6,7 +6,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.FieldSales.Domain.SalesLines;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using OrderPro.Modules.FieldSales.Domain.Verification;
+using OrderPro.Modules.FieldSales.Domain.Visitors;
+using OrderPro.Modules.FieldSales.Infrastructure.FieldSales;
 using OrderPro.Modules.FieldSales.Infrastructure.SalesRoutes;
 
 namespace OrderPro.Modules.FieldSales.Infrastructure;
@@ -28,7 +32,6 @@ public static class FieldSalesModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
         services.AddDbContext<FieldSalesDbContext>(options =>
             options
                 .UseSqlServer(
@@ -37,8 +40,15 @@ public static class FieldSalesModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.FieldSales)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FieldSalesDbContext>());
-
         services.AddScoped<ISalesRouteRepository, SalesRouteRepository>();
+        services.AddScoped<ISalesLineRepository, SalesLineRepository>();
+        services.AddScoped<IVisitVerificationPolicyRepository, VisitVerificationPolicyRepository>();
+        services.AddScoped<IVisitorProfileRepository, VisitorProfileRepository>();
+        services.AddScoped<IRouteStoreRepository, RouteStoreRepository>();
+        services.AddScoped<IRouteScheduleRepository, RouteScheduleRepository>();
+        services.AddScoped<IScheduleExceptionRepository, ScheduleExceptionRepository>();
+        services.AddScoped<IRouteVisitRepository, RouteVisitRepository>();
+        services.AddScoped<IAssistedOrderRepository, AssistedOrderRepository>();
     }
 }
 // => Migration & Update Database

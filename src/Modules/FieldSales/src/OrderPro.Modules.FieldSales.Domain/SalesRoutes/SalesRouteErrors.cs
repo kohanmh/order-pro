@@ -60,4 +60,22 @@ public static class SalesRouteErrors
 
     public static readonly Error ReasonTooLong =
         Error.Problem("ScheduleExceptions.ReasonTooLong", "Reason is too long");
+
+    public static Error VisitNotFound(Guid visitId) =>
+        Error.NotFound("RouteVisits.NotFound", $"The visit with the identifier {visitId} was not found");
+
+    public static Error RouteStoreNotFound(Guid id) =>
+        Error.NotFound("RouteStores.NotFound", $"The route store with the identifier {id} was not found");
+
+    public static Error ScheduleNotFound(Guid id) =>
+        Error.NotFound("RouteSchedules.NotFound", $"The route schedule with the identifier {id} was not found");
+
+    public static Error ExceptionNotFound(Guid id) =>
+        Error.NotFound("ScheduleExceptions.NotFound", $"The schedule exception with the identifier {id} was not found");
+
+    public static readonly Error TrustedStoreMissing =
+        Error.Problem("RouteVisits.TrustedStoreMissing", "trusted_store_projection_missing");
+
+    public static readonly Error InvalidAction =
+        Error.Problem("ScheduleExceptions.InvalidAction", "Schedule exception action is invalid");
 }
