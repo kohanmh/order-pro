@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Domain.CreditNotes;
@@ -25,6 +27,52 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     internal DbSet<CreditNoteLine> CreditNoteLines { get; set; }
     internal DbSet<FinanceMutationReceipt> FinanceMutationReceipts { get; set; }
 
+    public async Task<Result> SaveAsync(
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(conflictError);
+        }
+    }
+
+    public Task<Result<T>> ExecuteSerializableAsync<T>(
+        Func<CancellationToken, Task<Result<T>>> action,
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(action, concurrencyError, conflictError, cancellationToken);
+
+    public async Task<Result> ExecuteSerializableAsync(
+        Func<CancellationToken, Task<Result>> action,
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken = default)
+    {
+        Result<bool> result = await ExecuteAsync(
+            async ct =>
+            {
+                Result inner = await action(ct);
+                return inner.IsFailure ? Result.Failure<bool>(inner.Error) : Result.Success(true);
+            },
+            concurrencyError,
+            conflictError,
+            cancellationToken);
+
+        return result.IsFailure ? Result.Failure(result.Error) : Result.Success();
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureLedgerIsAppendOnly();
@@ -42,6 +90,37 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
         modelBuilder.HasDefaultSchema(Schemas.Finance);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinanceDbContext).Assembly);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+    }
+
+    private async Task<Result<T>> ExecuteAsync<T>(
+        Func<CancellationToken, Task<Result<T>>> action,
+        Error concurrencyError,
+        Error conflictError,
+        CancellationToken cancellationToken)
+    {
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+            await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+        try
+        {
+            Result<T> result = await action(cancellationToken);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+
+            await SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure<T>(concurrencyError);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure<T>(conflictError);
+        }
     }
 
     private void EnsureLedgerIsAppendOnly()
