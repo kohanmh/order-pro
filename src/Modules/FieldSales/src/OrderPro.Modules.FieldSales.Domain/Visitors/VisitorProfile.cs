@@ -16,6 +16,12 @@ public static class VisitorErrors
 
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Visitors.CodeAlreadyExists", "Visitor code already exists");
+
+    public static Error NotFound(Guid visitorId) =>
+        Error.NotFound("Visitors.NotFound", $"The visitor with the identifier {visitorId} was not found");
+
+    public static readonly Error NotActive =
+        Error.NotFound("Visitors.NotActive", "Active visitor profile was not found.");
 }
 
 public sealed class VisitorProfile : Entity

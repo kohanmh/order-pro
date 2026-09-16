@@ -55,6 +55,9 @@
   </Folder>
   <Folder Name="/src/Modules/FieldSales/tests/">
     <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ArchitectureTests/OrderPro.Modules.FieldSales.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ContractTests/OrderPro.Modules.FieldSales.ContractTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.IntegrationTests/OrderPro.Modules.FieldSales.IntegrationTests.csproj" />
+    <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.UnitTests/OrderPro.Modules.FieldSales.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Finance/" />
   <Folder Name="/src/Modules/Finance/src/">
@@ -86,6 +89,9 @@
   </Folder>
   <Folder Name="/src/Modules/Inventory/tests/">
     <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ArchitectureTests/OrderPro.Modules.Inventory.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ContractTests/OrderPro.Modules.Inventory.ContractTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.IntegrationTests/OrderPro.Modules.Inventory.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.UnitTests/OrderPro.Modules.Inventory.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Ordering/" />
   <Folder Name="/src/Modules/Ordering/src/">
