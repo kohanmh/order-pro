@@ -4,4 +4,8 @@
     <ProjectReference Include="..\OrderPro.Modules.Ordering.IntegrationEvents\OrderPro.Modules.Ordering.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Ordering.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Ordering.IntegrationTests" />
+  </ItemGroup>
 </Project>

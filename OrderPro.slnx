@@ -103,6 +103,9 @@
   </Folder>
   <Folder Name="/src/Modules/Ordering/tests/">
     <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.ArchitectureTests/OrderPro.Modules.Ordering.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.ContractTests/OrderPro.Modules.Ordering.ContractTests.csproj" />
+    <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.IntegrationTests/OrderPro.Modules.Ordering.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.UnitTests/OrderPro.Modules.Ordering.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Pricing/" />
   <Folder Name="/src/Modules/Pricing/src/">
