@@ -50,6 +50,27 @@ public static class InventoryDocumentErrors
 
     public static readonly Error InvalidOperationText =
         Error.Problem("InventoryOperations.InvalidText", "Workflow receipt value is invalid");
+
+    public static Error ReceiptNotFound(Guid receiptId) =>
+        Error.NotFound("PurchaseReceipts.NotFound", $"The purchase receipt with the identifier {receiptId} was not found");
+
+    public static Error TransferNotFound(Guid transferId) =>
+        Error.NotFound("StockTransfers.NotFound", $"The transfer with the identifier {transferId} was not found");
+
+    public static Error CycleCountNotFound(Guid cycleCountId) =>
+        Error.NotFound("CycleCounts.NotFound", $"The cycle count with the identifier {cycleCountId} was not found");
+
+    public static readonly Error InvalidLineCount =
+        Error.Problem("InventoryDocuments.InvalidLineCount", "Document requires a valid number of lines.");
+
+    public static readonly Error SourceStockNotFound =
+        Error.NotFound("StockTransfers.SourceStockNotFound", "Source stock was not found.");
+
+    public static readonly Error TransferLotWrongWarehouse =
+        Error.Problem("StockTransfers.LotWrongWarehouse", "transfer_lot_wrong_source_warehouse");
+
+    public static readonly Error CountLotWrongWarehouse =
+        Error.Problem("CycleCounts.LotWrongWarehouse", "count_lot_wrong_warehouse");
 }
 
 public sealed class PurchaseReceipt : Entity

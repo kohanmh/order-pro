@@ -1,0 +1,438 @@
+using System.Data.Common;
+using Dapper;
+using FluentValidation;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Domain;
+using OrderPro.Modules.Inventory.Domain.Documents;
+using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
+
+namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts;
+
+public sealed record PurchaseReceiptResponse(
+    Guid Id,
+    string ReceiptNumber,
+    Guid WarehouseId,
+    Guid VendorBranchId,
+    string Status,
+    DateTime ReceivedAtUtc,
+    DateTime? PostedAtUtc,
+    int LineCount,
+    string RowVersion,
+    bool Replayed);
+
+public sealed record PurchaseReceiptLineResponse(
+    Guid Id,
+    Guid ProductId,
+    decimal Quantity,
+    string LotNumber,
+    DateOnly? ManufacturedAt,
+    DateOnly? ExpiresAt,
+    decimal UnitCost);
+
+public sealed record PurchaseReceiptDetailResponse(
+    PurchaseReceiptResponse Header,
+    IReadOnlyList<PurchaseReceiptLineResponse> Lines);
+
+public sealed record PurchaseReceiptLineRequest(
+    Guid ProductId,
+    decimal Quantity,
+    string LotNumber,
+    DateOnly? ManufacturedAt,
+    DateOnly? ExpiresAt,
+    decimal UnitCost);
+
+public sealed record GetPurchaseReceiptsQuery(string? Status) : IQuery<IReadOnlyList<PurchaseReceiptResponse>>;
+
+internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetPurchaseReceiptsQuery, IReadOnlyList<PurchaseReceiptResponse>>
+{
+    public async Task<Result<IReadOnlyList<PurchaseReceiptResponse>>> Handle(
+        GetPurchaseReceiptsQuery request,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string sql =
+            """
+            SELECT TOP (250)
+                r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
+                r.PostedAtUtc,
+                (SELECT COUNT(*) FROM [inventory].PurchaseReceiptLines l WHERE l.ReceiptId = r.Id) AS LineCount,
+                r.RowVersion
+            FROM [inventory].PurchaseReceipts AS r
+            WHERE (@Status IS NULL OR r.Status = @Status)
+            ORDER BY r.CreatedAtUtc DESC;
+            """;
+
+        List<ReceiptRow> rows = (await connection.QueryAsync<ReceiptRow>(sql, new { request.Status })).AsList();
+        return rows.Select(row => Map(row)).ToList();
+    }
+
+    internal static PurchaseReceiptResponse Map(ReceiptRow row, bool replayed = false) =>
+        new(
+            row.Id,
+            row.ReceiptNumber,
+            row.WarehouseId,
+            row.VendorBranchId,
+            row.Status,
+            row.ReceivedAtUtc,
+            row.PostedAtUtc,
+            row.LineCount,
+            Convert.ToBase64String(row.RowVersion),
+            replayed);
+
+    internal static PurchaseReceiptResponse Map(PurchaseReceipt receipt, int lineCount, bool replayed) =>
+        new(
+            receipt.Id,
+            receipt.ReceiptNumber,
+            receipt.WarehouseId,
+            receipt.VendorBranchId,
+            receipt.Status.ToString(),
+            receipt.ReceivedAtUtc,
+            receipt.PostedAtUtc,
+            lineCount,
+            Convert.ToBase64String(receipt.RowVersion ?? []),
+            replayed);
+
+    internal sealed record ReceiptRow(
+        Guid Id,
+        string ReceiptNumber,
+        Guid WarehouseId,
+        Guid VendorBranchId,
+        string Status,
+        DateTime ReceivedAtUtc,
+        DateTime? PostedAtUtc,
+        int LineCount,
+        byte[] RowVersion);
+}
+
+public sealed record GetPurchaseReceiptQuery(Guid ReceiptId) : IQuery<PurchaseReceiptDetailResponse>;
+
+internal sealed class GetPurchaseReceiptQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetPurchaseReceiptQuery, PurchaseReceiptDetailResponse>
+{
+    public async Task<Result<PurchaseReceiptDetailResponse>> Handle(
+        GetPurchaseReceiptQuery request,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string headerSql =
+            """
+            SELECT
+                r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
+                r.PostedAtUtc,
+                (SELECT COUNT(*) FROM [inventory].PurchaseReceiptLines l WHERE l.ReceiptId = r.Id) AS LineCount,
+                r.RowVersion
+            FROM [inventory].PurchaseReceipts AS r
+            WHERE r.Id = @ReceiptId;
+            """;
+
+        GetPurchaseReceiptsQueryHandler.ReceiptRow? header =
+            await connection.QuerySingleOrDefaultAsync<GetPurchaseReceiptsQueryHandler.ReceiptRow>(
+                headerSql,
+                new { request.ReceiptId });
+
+        if (header is null)
+        {
+            return Result.Failure<PurchaseReceiptDetailResponse>(InventoryDocumentErrors.ReceiptNotFound(request.ReceiptId));
+        }
+
+        const string lineSql =
+            """
+            SELECT l.Id, l.ProductId, l.Quantity, l.LotNumber, l.ManufacturedAt, l.ExpiresAt, l.UnitCost
+            FROM [inventory].PurchaseReceiptLines AS l
+            WHERE l.ReceiptId = @ReceiptId;
+            """;
+
+        List<PurchaseReceiptLineResponse> lines =
+            (await connection.QueryAsync<PurchaseReceiptLineResponse>(lineSql, new { request.ReceiptId })).AsList();
+
+        return new PurchaseReceiptDetailResponse(GetPurchaseReceiptsQueryHandler.Map(header), lines);
+    }
+}
+
+public sealed record CreatePurchaseReceiptCommand(
+    Guid ActorUserId,
+    string ReceiptNumber,
+    Guid WarehouseId,
+    Guid VendorBranchId,
+    string SupplierDocumentNumber,
+    DateTime ReceivedAtUtc,
+    IReadOnlyList<PurchaseReceiptLineRequest> Lines,
+    string IdempotencyKey) : ICommand<PurchaseReceiptResponse>;
+
+internal sealed class CreatePurchaseReceiptCommandValidator : AbstractValidator<CreatePurchaseReceiptCommand>
+{
+    public CreatePurchaseReceiptCommandValidator()
+    {
+        RuleFor(x => x.ActorUserId).NotEmpty();
+        RuleFor(x => x.ReceiptNumber).NotEmpty().MaximumLength(60);
+        RuleFor(x => x.WarehouseId).NotEmpty();
+        RuleFor(x => x.VendorBranchId).NotEmpty();
+        RuleFor(x => x.Lines).NotEmpty();
+        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+    }
+}
+
+internal sealed class CreatePurchaseReceiptCommandHandler(
+    IWarehouseRepository warehouses,
+    IPurchaseReceiptRepository receipts,
+    IInventoryOperationRepository operations,
+    IDateTimeProvider clock,
+    IUnitOfWork unitOfWork) : ICommandHandler<CreatePurchaseReceiptCommand, PurchaseReceiptResponse>
+{
+    public async Task<Result<PurchaseReceiptResponse>> Handle(
+        CreatePurchaseReceiptCommand request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Lines.Count is 0 or > 500)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.InvalidLineCount);
+        }
+
+        string fingerprint = IdempotencyFingerprint.Compute(
+            request.ReceiptNumber,
+            request.WarehouseId,
+            request.VendorBranchId,
+            request.SupplierDocumentNumber,
+            request.ReceivedAtUtc,
+            string.Join(';', request.Lines.Select(x => $"{x.ProductId}:{x.LotNumber}:{x.Quantity}")));
+
+        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+            operations, "create_receipt", request.IdempotencyKey, fingerprint, cancellationToken);
+        if (replay.Error is not null)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            PurchaseReceipt? existing = await receipts.GetWithLinesAsync(replay.ResourceId, cancellationToken);
+            return existing is null
+                ? Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.ReceiptNotFound(replay.ResourceId))
+                : GetPurchaseReceiptsQueryHandler.Map(existing, existing.Lines.Count, true);
+        }
+
+        if (!await warehouses.IsActiveAsync(request.WarehouseId, cancellationToken))
+        {
+            return Result.Failure<PurchaseReceiptResponse>(WarehouseErrors.NotFound(request.WarehouseId));
+        }
+
+        Result<PurchaseReceipt> create = PurchaseReceipt.Create(
+            request.ReceiptNumber,
+            request.WarehouseId,
+            request.VendorBranchId,
+            request.SupplierDocumentNumber,
+            request.ReceivedAtUtc,
+            request.ActorUserId);
+
+        if (create.IsFailure)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(create.Error);
+        }
+
+        receipts.Insert(create.Value);
+        foreach (PurchaseReceiptLineRequest line in request.Lines)
+        {
+            Result<PurchaseReceiptLine> createdLine = PurchaseReceiptLine.Create(
+                create.Value.Id,
+                line.ProductId,
+                line.Quantity,
+                line.LotNumber,
+                line.ManufacturedAt,
+                line.ExpiresAt,
+                line.UnitCost);
+
+            if (createdLine.IsFailure)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(createdLine.Error);
+            }
+
+            receipts.InsertLine(createdLine.Value);
+        }
+
+        DateTime now = clock.UtcNow;
+        Result<InventoryOperation> claim = InventoryOperation.Create(
+            "create_receipt",
+            request.IdempotencyKey,
+            fingerprint,
+            create.Value.Id,
+            now);
+
+        if (claim.IsFailure)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(claim.Error);
+        }
+
+        operations.Insert(claim.Value);
+        Result save = await unitOfWork.SaveAsync(
+            InventoryErrors.ConcurrencyConflict,
+            InventoryErrors.IdempotencyConflict,
+            cancellationToken);
+
+        return save.IsFailure
+            ? Result.Failure<PurchaseReceiptResponse>(save.Error)
+            : GetPurchaseReceiptsQueryHandler.Map(create.Value, request.Lines.Count, false);
+    }
+}
+
+public sealed record PostPurchaseReceiptCommand(
+    Guid ActorUserId,
+    Guid ReceiptId,
+    string RowVersion,
+    string IdempotencyKey) : ICommand<PurchaseReceiptResponse>;
+
+internal sealed class PostPurchaseReceiptCommandValidator : AbstractValidator<PostPurchaseReceiptCommand>
+{
+    public PostPurchaseReceiptCommandValidator()
+    {
+        RuleFor(x => x.ActorUserId).NotEmpty();
+        RuleFor(x => x.ReceiptId).NotEmpty();
+        RuleFor(x => x.RowVersion).NotEmpty();
+        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+    }
+}
+
+internal sealed class PostPurchaseReceiptCommandHandler(
+    IPurchaseReceiptRepository receipts,
+    IInventoryLotRepository lots,
+    IStockRepository stocks,
+    IStockMovementRepository movements,
+    IInventoryOperationRepository operations,
+    IDateTimeProvider clock,
+    IUnitOfWork unitOfWork) : ICommandHandler<PostPurchaseReceiptCommand, PurchaseReceiptResponse>
+{
+    public Task<Result<PurchaseReceiptResponse>> Handle(
+        PostPurchaseReceiptCommand request,
+        CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(async ct =>
+        {
+            string fingerprint = IdempotencyFingerprint.Compute(request.ReceiptId);
+            IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+                operations, "post_receipt", request.IdempotencyKey, fingerprint, ct);
+            if (replay.Error is not null)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(replay.Error);
+            }
+
+            PurchaseReceipt? receipt = await receipts.GetWithLinesAsync(request.ReceiptId, ct);
+            if (receipt is null)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.ReceiptNotFound(request.ReceiptId));
+            }
+
+            if (replay.ShouldReplay)
+            {
+                return GetPurchaseReceiptsQueryHandler.Map(receipt, receipt.Lines.Count, true);
+            }
+
+            Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);
+            if (version.IsFailure)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(version.Error);
+            }
+
+            receipts.SetOriginalRowVersion(receipt, version.Value);
+            DateTime now = clock.UtcNow;
+            foreach (PurchaseReceiptLine line in receipt.Lines)
+            {
+                InventoryLot? lot = await lots.GetByIdentityAsync(
+                    receipt.WarehouseId,
+                    line.ProductId,
+                    line.LotNumber,
+                    ct);
+
+                if (lot is null)
+                {
+                    Result<InventoryLot> createdLot = InventoryLot.Create(
+                        line.ProductId,
+                        receipt.WarehouseId,
+                        line.LotNumber,
+                        line.ManufacturedAt,
+                        line.ExpiresAt,
+                        0,
+                        line.UnitCost,
+                        receipt.SupplierDocumentNumber,
+                        now);
+
+                    if (createdLot.IsFailure)
+                    {
+                        return Result.Failure<PurchaseReceiptResponse>(createdLot.Error);
+                    }
+
+                    lot = createdLot.Value;
+                    lots.Insert(lot);
+                }
+
+                Result receiveLot = lot.Receive(line.Quantity, now);
+                if (receiveLot.IsFailure)
+                {
+                    return Result.Failure<PurchaseReceiptResponse>(receiveLot.Error);
+                }
+
+                Stock? stock = await stocks.GetByProductWarehouseAsync(line.ProductId, receipt.WarehouseId, ct);
+                if (stock is null)
+                {
+                    Result<Stock> createdStock = Stock.Create(line.ProductId, receipt.WarehouseId, 0, 0, now);
+                    if (createdStock.IsFailure)
+                    {
+                        return Result.Failure<PurchaseReceiptResponse>(createdStock.Error);
+                    }
+
+                    stock = createdStock.Value;
+                    stocks.Insert(stock);
+                }
+
+                Result change = stock.ChangeOnHand(line.Quantity, now);
+                if (change.IsFailure)
+                {
+                    return Result.Failure<PurchaseReceiptResponse>(change.Error);
+                }
+
+                Result<StockMovement> movement = StockMovement.Create(
+                    stock,
+                    line.Quantity,
+                    "receipt",
+                    "purchase-receipt:" + request.ReceiptId + ":" + line.Id,
+                    request.ReceiptId,
+                    now);
+
+                if (movement.IsFailure)
+                {
+                    return Result.Failure<PurchaseReceiptResponse>(movement.Error);
+                }
+
+                movements.Insert(movement.Value);
+            }
+
+            Result post = receipt.Post(now);
+            if (post.IsFailure)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(post.Error);
+            }
+
+            Result<InventoryOperation> claim = InventoryOperation.Create(
+                "post_receipt",
+                request.IdempotencyKey,
+                fingerprint,
+                request.ReceiptId,
+                now);
+
+            if (claim.IsFailure)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(claim.Error);
+            }
+
+            operations.Insert(claim.Value);
+            return GetPurchaseReceiptsQueryHandler.Map(receipt, receipt.Lines.Count, false);
+        },
+        InventoryErrors.ConcurrencyConflict,
+        InventoryErrors.IdempotencyConflict,
+        cancellationToken);
+}

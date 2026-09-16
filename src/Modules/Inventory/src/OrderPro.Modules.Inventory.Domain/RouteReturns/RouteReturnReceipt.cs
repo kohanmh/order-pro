@@ -14,6 +14,21 @@ public static class RouteReturnErrors
 
     public static readonly Error InvalidText =
         Error.Problem("RouteReturns.InvalidText", "Route-return text is invalid");
+
+    public static readonly Error RequiresCommittedReservation =
+        Error.Problem("RouteReturns.RequiresCommittedReservation", "route_return_requires_committed_reservation");
+
+    public static readonly Error OriginalLotNotFound =
+        Error.Problem("RouteReturns.OriginalLotNotFound", "route_return_original_lot_not_found");
+
+    public static readonly Error ExceedsAllocation =
+        Error.Problem("RouteReturns.ExceedsAllocation", "route_return_exceeds_committed_lot_allocation");
+
+    public static readonly Error StockLotMismatch =
+        Error.Problem("RouteReturns.StockLotMismatch", "route_return_stock_lot_mismatch");
+
+    public static readonly Error DamagedLotNotQuarantined =
+        Error.Problem("RouteReturns.DamagedLotNotQuarantined", "route_return_damaged_lot_not_quarantined");
 }
 
 public sealed class RouteReturnReceipt : Entity

@@ -6,7 +6,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Inventory.Domain.Documents;
+using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.RouteReturns;
+using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
+using OrderPro.Modules.Inventory.Infrastructure.Inventory;
 using OrderPro.Modules.Inventory.Infrastructure.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Infrastructure;
@@ -28,7 +33,6 @@ public static class InventoryModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
         services.AddDbContext<InventoryDbContext>(options =>
             options
                 .UseSqlServer(
@@ -39,8 +43,16 @@ public static class InventoryModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<InventoryDbContext>());
 
         services.AddScoped<IWarehouseRepository, WarehouseRepository>();
+        services.AddScoped<IStockRepository, StockRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<IStockReservationRepository, StockReservationRepository>();
+        services.AddScoped<IStockReservationLotAllocationRepository, StockReservationLotAllocationRepository>();
+        services.AddScoped<IInventoryLotRepository, InventoryLotRepository>();
+        services.AddScoped<IPurchaseReceiptRepository, PurchaseReceiptRepository>();
+        services.AddScoped<IStockTransferRepository, StockTransferRepository>();
+        services.AddScoped<ICycleCountRepository, CycleCountRepository>();
+        services.AddScoped<IInventoryOperationRepository, InventoryOperationRepository>();
+        services.AddScoped<IRouteReturnReceiptRepository, RouteReturnReceiptRepository>();
+        services.AddScoped<OrderPro.Modules.Inventory.Application.Transfers.StockTransferWorkflow>();
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context InventoryDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context InventoryDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

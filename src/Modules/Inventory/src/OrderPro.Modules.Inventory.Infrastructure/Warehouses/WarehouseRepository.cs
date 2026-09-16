@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 using OrderPro.Modules.Inventory.Infrastructure.Database;
 
@@ -6,7 +7,15 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Warehouses;
 internal sealed class WarehouseRepository(InventoryDbContext context) : IWarehouseRepository
 {
     public async Task<Warehouse?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Warehouses.FindAsync([id], cancellationToken);
+        await context.Warehouses.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Warehouses.AnyAsync(x => x.Id == id && x.IsActive, cancellationToken);
+
+    public Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
+        context.Warehouses.AnyAsync(
+            x => x.Code == code && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
 
     public void Insert(Warehouse warehouse) => context.Warehouses.Add(warehouse);
 
