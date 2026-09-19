@@ -1,3 +1,19 @@
 {
-  "Ordering": {}
+  "Ordering": {
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Customers": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Engagement": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Proofs": {
+      "StorageRoot": "proofs"
+    }
+  }
 }

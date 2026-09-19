@@ -45,4 +45,13 @@ public static class OrderErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Orders.ConcurrencyConflict", "Order changed since it was loaded");
+
+    public static readonly Error Conflict =
+        Error.Conflict("Orders.Conflict", "Order could not be saved");
+
+    public static readonly Error StoreRequired =
+        Error.Problem("Orders.StoreRequired", "An active store is required.");
+
+    public static readonly Error NotesTooLong =
+        Error.Problem("Orders.NotesTooLong", "Order notes are too long.");
 }

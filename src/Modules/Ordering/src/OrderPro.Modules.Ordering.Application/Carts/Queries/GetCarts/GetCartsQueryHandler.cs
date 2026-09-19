@@ -1,0 +1,73 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain;
+
+namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
+
+internal sealed class GetCartsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetCartsQuery, IReadOnlyList<CartResponse>>
+{
+    public async Task<Result<IReadOnlyList<CartResponse>>> Handle(
+        GetCartsQuery request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ActorUserId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<CartResponse>>(OrderingErrors.ActorRequired);
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+
+        const string sql =
+            """
+            SELECT
+                c.Id,
+                c.CustomerId,
+                c.StoreId,
+                c.CouponCodes,
+                c.RowVersion
+            FROM [ordering].Carts AS c
+            WHERE c.UserId = @ActorUserId
+            ORDER BY c.UpdatedAtUtc DESC;
+
+            SELECT
+                i.Id,
+                i.CartId,
+                i.ProductId,
+                i.VendorProductId,
+                i.VendorId,
+                i.VendorBranchId,
+                i.PriceId,
+                i.Quantity,
+                i.ProductMinimumQuantity,
+                i.ProductMaximumQuantity,
+                i.PackSize,
+                i.OfferMinimumQuantity,
+                i.UnitPriceMinorUnits,
+                i.Currency,
+                i.PricedAtUtc,
+                i.PriceValidFromUtc,
+                i.PriceValidUntilUtc,
+                i.RowVersion
+            FROM [ordering].CartItems AS i
+            INNER JOIN [ordering].Carts AS c ON c.Id = i.CartId
+            WHERE c.UserId = @ActorUserId
+            ORDER BY i.Id;
+            """;
+
+        await using SqlMapper.GridReader grid =
+            await connection.QueryMultipleAsync(sql, new { request.ActorUserId });
+
+        List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
+        List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
+        ILookup<Guid, CartItemReadRow> grouped = items.ToLookup(x => x.CartId);
+
+        return carts.Select(cart => CartReadMapper.Map(
+            cart,
+            grouped[cart.Id].Select(CartReadMapper.MapItem),
+            false)).ToArray();
+    }
+}

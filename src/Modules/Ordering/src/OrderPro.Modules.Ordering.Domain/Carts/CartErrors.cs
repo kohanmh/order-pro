@@ -24,4 +24,43 @@ public static class CartErrors
 
     public static readonly Error InvalidQuantity =
         Error.Problem("Carts.InvalidQuantity", "order_quantity_invalid");
+
+    public static Error NotFound(Guid cartId) =>
+        Error.NotFound("Carts.NotFound", $"The cart with the identifier {cartId} was not found");
+
+    public static readonly Error ItemNotFound =
+        Error.NotFound("Carts.ItemNotFound", "Cart item was not found");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("Carts.ConcurrencyConflict", "Cart changed since it was loaded");
+
+    public static readonly Error Conflict =
+        Error.Conflict("Carts.Conflict", "Cart could not be saved");
+
+    public static readonly Error Empty =
+        Error.Problem("Carts.Empty", "cart_is_empty");
+
+    public static readonly Error OfferSnapshotIncomplete =
+        Error.Problem("Carts.OfferSnapshotIncomplete", "cart_offer_snapshot_incomplete");
+
+    public static readonly Error PriceExpired =
+        Error.Problem("Carts.PriceExpired", "cart_price_expired");
+
+    public static readonly Error CartCurrencyMismatch =
+        Error.Problem("Carts.CurrencyMismatch", "cart_currency_mismatch");
+
+    public static readonly Error PriceChanged =
+        Error.Problem("Carts.PriceChanged", "cart_price_changed");
+
+    public static readonly Error VendorChanged =
+        Error.Problem("Carts.VendorChanged", "offer_vendor_changed");
+
+    public static readonly Error UnsupportedCurrency =
+        Error.Problem("Carts.UnsupportedCurrency", "unsupported_cart_currency");
+
+    public static readonly Error AmountNotRepresentable =
+        Error.Problem("Carts.AmountNotRepresentable", "pricing_amount_not_representable");
+
+    public static readonly Error VendorBranchRequired =
+        Error.Problem("Carts.VendorBranchRequired", "Vendor branch is invalid.");
 }

@@ -1,0 +1,315 @@
+using System.Text.Json;
+using OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapabilities;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
+using OrderPro.Modules.Ordering.Application.Routing;
+using OrderPro.Modules.Ordering.Presentation.Carts;
+using OrderPro.Modules.Ordering.Presentation.Driver;
+using OrderPro.Modules.Ordering.Presentation.Orders;
+using OrderPro.Modules.Ordering.Presentation.Returns;
+using OrderPro.Modules.Ordering.Presentation.Routing;
+using OrderPro.Modules.Ordering.Presentation.Shipments;
+
+namespace OrderPro.Modules.Ordering.ContractTests;
+
+public sealed class ApiContractTests
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public void UnifiedEnvelopeUsesCamelCaseContract()
+    {
+        var data = new ServiceCapabilityResponse(
+            "Ordering",
+            ["sample"],
+            "OrderingDatabase",
+            "eventual");
+
+        string json = JsonSerializer.Serialize(data, SerializerOptions);
+
+        Assert.Contains("\"service\":\"Ordering\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"dataOwnership\":\"OrderingDatabase\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"capabilities\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CreateOrderLineCarriesPricingSnapshotWithoutInventoryDatabaseFields()
+    {
+        var pricedAt = new DateTime(2026, 8, 18, 10, 0, 0, DateTimeKind.Utc);
+        var line = new CartItemResponse(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            4,
+            1,
+            0,
+            1,
+            1,
+            125_000,
+            500_000,
+            "IRR",
+            pricedAt,
+            pricedAt.AddMinutes(-5),
+            pricedAt.AddMinutes(5),
+            "AQID");
+
+        string json = JsonSerializer.Serialize(line, SerializerOptions);
+
+        Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"priceId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"pricedAtUtc\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("stockId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reservationId", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CreateOrderDoesNotAcceptTenantFromJson()
+    {
+        var request = new CheckoutCart.Request
+        {
+            PaymentMethodId = Guid.NewGuid(),
+            DeliveryMethodId = Guid.NewGuid(),
+            CartRowVersion = "AQID",
+            IdempotencyKey = "checkout-1"
+        };
+
+        string json = JsonSerializer.Serialize(request, SerializerOptions);
+
+        Assert.DoesNotContain("tenantId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TenantId", typeof(CheckoutCart.Request).GetProperties().Select(x => x.Name));
+        Assert.DoesNotContain("TenantId", typeof(CheckoutCartCommand).GetProperties().Select(x => x.Name));
+    }
+
+    [Fact]
+    public void StateContractCarriesConcurrencyAndReplay()
+    {
+        string json = JsonSerializer.Serialize(
+            new OrderStateResponse(Guid.NewGuid(), "Confirmed", "AQID", true),
+            SerializerOptions);
+        Assert.Contains("\"rowVersion\":\"AQID\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"isReplay\":true", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RoutingMutationIsTenantFreeAndIdempotent()
+    {
+        var request = new CreateDeliveryRoute.Request(
+            "RT-1",
+            Guid.NewGuid(),
+            new DateOnly(2026, 8, 20),
+            Guid.NewGuid(),
+            "VAN",
+            [new RouteStopRequest(Guid.NewGuid(), 1)],
+            "client-op");
+        string json = JsonSerializer.Serialize(request, SerializerOptions);
+        Assert.DoesNotContain("tenantId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("createdBy", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("address", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("recipient", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"idempotencyKey\":\"client-op\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShipmentCarriesAllocationSnapshotsWithoutTenant()
+    {
+        var request = new CreateShipment.Request
+        {
+            ShipmentNumber = "SH-1",
+            OrderId = Guid.NewGuid(),
+            RouteStopId = null,
+            WarehouseId = Guid.NewGuid(),
+            WarehouseCode = "WH",
+            Items =
+            [
+                new CreateShipment.Item
+                {
+                    OrderLineId = Guid.NewGuid(),
+                    SubstitutionId = null,
+                    Quantity = 2,
+                    Allocations =
+                    [
+                        new CreateShipment.Allocation
+                        {
+                            ReservationId = Guid.NewGuid(),
+                            Quantity = 2,
+                            LotNumber = "LOT",
+                            ExpiresAt = null,
+                            UnitCostMinorUnits = 100
+                        }
+                    ]
+                }
+            ],
+            IdempotencyKey = "op"
+        };
+        string json = JsonSerializer.Serialize(request, SerializerOptions);
+        Assert.DoesNotContain("tenantId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"lotNumber\":\"LOT\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"unitCostMinorUnits\":100", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReturnReceiptUsesOpaqueInventoryLotReferencesAndNoTenant()
+    {
+        var request = new CreateReturnReceipt.Request
+        {
+            ReceiptNumber = "RR-1",
+            WarehouseId = Guid.NewGuid(),
+            Lines =
+            [
+                new CreateReturnReceipt.Line
+                {
+                    ReturnItemId = Guid.NewGuid(),
+                    Quantity = 1,
+                    InspectedCondition = "Sellable",
+                    OriginalLotId = Guid.NewGuid(),
+                    ReceivedLotId = Guid.NewGuid(),
+                    Notes = ""
+                }
+            ],
+            IdempotencyKey = "op"
+        };
+        string json = JsonSerializer.Serialize(request, SerializerOptions);
+        Assert.DoesNotContain("tenantId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"originalLotId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"receivedLotId\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CartItemRequestCannotSupplyPrice()
+    {
+        string json = JsonSerializer.Serialize(
+            new UpsertCartItem.Request { VendorProductId = Guid.NewGuid(), Quantity = 2, IdempotencyKey = "op" },
+            SerializerOptions);
+        Assert.DoesNotContain("price", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CartMutationContractsAreTenantFreeAndIdempotent()
+    {
+        string add = JsonSerializer.Serialize(
+            new AddCartItem.Request { VendorProductId = Guid.NewGuid(), Quantity = 6, IdempotencyKey = "add-1" },
+            SerializerOptions);
+        string operation = JsonSerializer.Serialize(
+            new ClearCart.Request { IdempotencyKey = "clear-1" },
+            SerializerOptions);
+        string group = JsonSerializer.Serialize(
+            new ClearCartGroup.Request { VendorBranchId = Guid.NewGuid(), IdempotencyKey = "group-1" },
+            SerializerOptions);
+        Assert.DoesNotContain("tenant", add, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenant", operation, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenant", group, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"idempotencyKey\":\"add-1\"", add, StringComparison.Ordinal);
+        Assert.Contains("\"idempotencyKey\":\"clear-1\"", operation, StringComparison.Ordinal);
+        Assert.Contains("\"vendorBranchId\":", group, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CartItemResponseExposesTrustedQuantityRuleSnapshots()
+    {
+        var dto = new CartItemResponse(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            12,
+            6,
+            48,
+            6,
+            10,
+            100,
+            1200,
+            "IRR",
+            DateTime.UtcNow,
+            DateTime.UtcNow.AddMinutes(-1),
+            null,
+            "AQID");
+        string json = JsonSerializer.Serialize(dto, SerializerOptions);
+        Assert.Contains("\"productMinimumQuantity\":6", json, StringComparison.Ordinal);
+        Assert.Contains("\"productMaximumQuantity\":48", json, StringComparison.Ordinal);
+        Assert.Contains("\"packSize\":6", json, StringComparison.Ordinal);
+        Assert.Contains("\"offerMinimumQuantity\":10", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReorderAcceptsOnlyStoreAndIdempotencyContext()
+    {
+        string json = JsonSerializer.Serialize(
+            new ReorderOrder.Request { StoreId = Guid.NewGuid(), IdempotencyKey = "reorder-1" },
+            SerializerOptions);
+        Assert.Contains("\"storeId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"idempotencyKey\":\"reorder-1\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("user", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("price", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("quantity", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CouponValidationCannotSupplyDiscountOrAudienceFacts()
+    {
+        string json = JsonSerializer.Serialize(
+            new ValidateCartCoupon.Request { Code = "SAVE", CartRowVersion = "AQID", IdempotencyKey = "coupon-1" },
+            SerializerOptions);
+        Assert.Contains("\"code\":\"SAVE\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("customer", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("discount", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("amount", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DriverStopOutcomeCannotChooseActionOrIdentity()
+    {
+        var request = new DriverStopOutcomeRequest("sig/key", null, 35.7m, 51.4m, null, "AQID", "stop-1");
+        string json = JsonSerializer.Serialize(request, SerializerOptions);
+        Assert.DoesNotContain("action", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("driver", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"idempotencyKey\":\"stop-1\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Action", typeof(DriverStopOutcomeRequest).GetProperties().Select(x => x.Name));
+        Assert.DoesNotContain("DriverId", typeof(DriverStopOutcomeRequest).GetProperties().Select(x => x.Name));
+        Assert.Contains(nameof(CompleteRouteStop.Request.Action), typeof(CompleteRouteStop.Request).GetProperties().Select(x => x.Name));
+    }
+
+    [Fact]
+    public void AddProductsCannotChooseOfferPriceOrTenant()
+    {
+        string json = JsonSerializer.Serialize(
+            new AddProductsToCart.Request
+            {
+                CustomerId = Guid.NewGuid(),
+                StoreId = Guid.NewGuid(),
+                Lines = [new ProductCartLine(Guid.NewGuid(), 7)],
+                IdempotencyKey = "usual-1"
+            },
+            SerializerOptions);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("vendor", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("price", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"quantity\":7", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckoutRequestCannotSupplyDiscountOrAudienceFacts()
+    {
+        string json = JsonSerializer.Serialize(
+            new CheckoutCart.Request
+            {
+                CartRowVersion = "AQID",
+                IdempotencyKey = "checkout-1"
+            },
+            SerializerOptions);
+        Assert.DoesNotContain("discount", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("category", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+    }
+}

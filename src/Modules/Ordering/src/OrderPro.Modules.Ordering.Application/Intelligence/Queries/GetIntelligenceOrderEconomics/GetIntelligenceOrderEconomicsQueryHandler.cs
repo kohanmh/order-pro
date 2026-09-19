@@ -1,0 +1,39 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
+
+namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrderEconomics;
+
+internal sealed class GetIntelligenceOrderEconomicsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetIntelligenceOrderEconomicsQuery, IntelligenceOrderEconomicsResponse>
+{
+    public async Task<Result<IntelligenceOrderEconomicsResponse>> Handle(
+        GetIntelligenceOrderEconomicsQuery request,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+
+        const string sql =
+            """
+            SELECT
+                o.Id AS OrderId,
+                o.SubtotalMinorUnits AS GrossMinorUnits,
+                o.DiscountMinorUnits,
+                o.TaxMinorUnits,
+                o.TotalMinorUnits AS NetMinorUnits,
+                o.Currency
+            FROM [ordering].Orders AS o
+            WHERE o.Id = @OrderId;
+            """;
+
+        IntelligenceOrderEconomicsResponse? row =
+            await connection.QuerySingleOrDefaultAsync<IntelligenceOrderEconomicsResponse>(sql, new { request.OrderId });
+
+        return row is null
+            ? Result.Failure<IntelligenceOrderEconomicsResponse>(OrderErrors.NotFound(request.OrderId))
+            : row;
+    }
+}

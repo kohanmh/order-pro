@@ -40,6 +40,20 @@ public sealed class Cart : Entity
         };
     }
 
+    public void AddItem(CartItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        _items.Add(item);
+    }
+
+    public void RemoveItem(CartItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        _items.Remove(item);
+    }
+
+    public CartItem? FindItem(Guid itemId) => _items.FirstOrDefault(x => x.Id == itemId);
+
     public Result SetCoupons(IEnumerable<string> codes, DateTime now)
     {
         string[] normalized = codes

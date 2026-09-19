@@ -1,0 +1,63 @@
+using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Infrastructure.Database;
+
+namespace OrderPro.Modules.Ordering.Infrastructure.Carts;
+
+internal sealed class CartRepository(OrderingDbContext context) : ICartRepository
+{
+    public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.Carts.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
+        context.Carts.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, cancellationToken);
+
+    public Task<Cart?> GetByOwnerScopeAsync(
+        Guid userId,
+        Guid customerId,
+        Guid? storeId,
+        CancellationToken cancellationToken = default) =>
+        context.Carts.FirstOrDefaultAsync(
+            x => x.UserId == userId && x.CustomerId == customerId && x.StoreId == storeId,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<Cart>> ListOwnedAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        await context.Carts.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .OrderByDescending(x => x.UpdatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+    public Task<CartItem?> GetItemAsync(Guid cartId, Guid itemId, CancellationToken cancellationToken = default) =>
+        context.CartItems.FirstOrDefaultAsync(x => x.CartId == cartId && x.Id == itemId, cancellationToken);
+
+    public Task<CartItem?> GetItemByOfferAsync(
+        Guid cartId,
+        Guid productId,
+        Guid? vendorBranchId,
+        CancellationToken cancellationToken = default) =>
+        context.CartItems.FirstOrDefaultAsync(
+            x => x.CartId == cartId && x.ProductId == productId && x.VendorBranchId == vendorBranchId,
+            cancellationToken);
+
+    public Task<CartItem?> GetItemByVendorProductAsync(
+        Guid cartId,
+        Guid vendorProductId,
+        CancellationToken cancellationToken = default) =>
+        context.CartItems.FirstOrDefaultAsync(
+            x => x.CartId == cartId && x.VendorProductId == vendorProductId,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId, CancellationToken cancellationToken = default) =>
+        await context.CartItems.AsNoTracking()
+            .Where(x => x.CartId == cartId)
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+    public void Insert(Cart cart) => context.Carts.Add(cart);
+
+    public void InsertItem(CartItem item) => context.CartItems.Add(item);
+
+    public void RemoveItem(CartItem item) => context.CartItems.Remove(item);
+
+    public void RemoveItems(IEnumerable<CartItem> items) => context.CartItems.RemoveRange(items);
+}

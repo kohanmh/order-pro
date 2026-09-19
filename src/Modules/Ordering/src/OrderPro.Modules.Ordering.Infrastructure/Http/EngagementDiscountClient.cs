@@ -1,0 +1,107 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Domain;
+
+namespace OrderPro.Modules.Ordering.Infrastructure.Http;
+
+internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDiscountClient
+{
+    public async Task<Result<CheckoutDiscountQuote>> QuoteAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<DiscountQuoteLine> lines,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid? paymentMethodId = null)
+    {
+        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/engagement/discounts/quote", bearer);
+        request.Content = JsonContent.Create(new
+        {
+            CustomerId = (Guid?)customerId,
+            CustomerCategoryIds = customerCategories,
+            StoreCategoryIds = storeCategories,
+            PaymentMethodId = paymentMethodId,
+            CouponCodes = coupons,
+            Lines = lines
+        });
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        CheckoutDiscountQuote? quote =
+            await response.Content.ReadFromJsonAsync<CheckoutDiscountQuote>(cancellationToken);
+        return !response.IsSuccessStatusCode || quote is null
+            ? Result.Failure<CheckoutDiscountQuote>(OrderingErrors.DiscountQuoteFailed)
+            : quote;
+    }
+
+    public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
+        Guid orderId,
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        Guid paymentMethodId,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<DiscountQuoteLine> lines,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/engagement/discounts/reserve", bearer);
+        request.Content = JsonContent.Create(new
+        {
+            OrderId = orderId,
+            IdempotencyKey = $"order:{orderId:N}:discount-reserve",
+            Quote = new
+            {
+                CustomerId = (Guid?)customerId,
+                CustomerCategoryIds = customerCategories,
+                StoreCategoryIds = storeCategories,
+                PaymentMethodId = (Guid?)paymentMethodId,
+                CouponCodes = coupons,
+                Lines = lines
+            }
+        });
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        CheckoutDiscountReservation? reservation =
+            await response.Content.ReadFromJsonAsync<CheckoutDiscountReservation>(cancellationToken);
+        return !response.IsSuccessStatusCode || reservation is null
+            ? Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed)
+            : reservation;
+    }
+
+    public async Task<Result> ReleaseAsync(
+        Guid reservationId,
+        Guid orderId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/engagement/discounts/release", bearer);
+        request.Content = JsonContent.Create(new
+        {
+            ReservationId = reservationId,
+            IdempotencyKey = $"order:{orderId:N}:discount-release"
+        });
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        return response.IsSuccessStatusCode ? Result.Success() : Result.Failure(OrderingErrors.DiscountReleaseFailed);
+    }
+
+    private static HttpRequestMessage Authorized(HttpMethod method, string path, string bearer)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        return request;
+    }
+}

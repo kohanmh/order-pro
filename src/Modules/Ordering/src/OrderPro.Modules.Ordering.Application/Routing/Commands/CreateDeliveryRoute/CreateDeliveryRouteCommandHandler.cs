@@ -1,0 +1,162 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Routing;
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Routing;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
+
+namespace OrderPro.Modules.Ordering.Application.Routing.Commands.CreateDeliveryRoute;
+
+internal sealed class CreateDeliveryRouteCommandHandler(
+    IDeliveryRouteRepository routes,
+    IRouteStopRepository stops,
+    IOrderRepository orders,
+    IVendorOrderRepository vendorOrders,
+    IRoutingOperationRepository operations,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<CreateDeliveryRouteCommand, DeliveryRouteResponse>
+{
+    public Task<Result<DeliveryRouteResponse>> Handle(
+        CreateDeliveryRouteCommand request,
+        CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(
+            async token =>
+            {
+                IReadOnlyList<RouteStopRequest> requestedStops = request.Stops ?? [];
+                if (requestedStops.Count > 500
+                    || requestedStops.Any(x => x.OrderId == Guid.Empty)
+                    || requestedStops.Select(x => x.OrderId).Distinct().Count() != requestedStops.Count)
+                {
+                    return Result.Failure<DeliveryRouteResponse>(RoutingErrors.InvalidStops);
+                }
+
+                (Guid OrderId, int Sequence)[] normalized = requestedStops
+                    .Select((x, index) => (x.OrderId, Sequence: x.Sequence ?? index + 1))
+                    .ToArray();
+                if (normalized.Any(x => x.Sequence <= 0)
+                    || normalized.Select(x => x.Sequence).Distinct().Count() != normalized.Length)
+                {
+                    return Result.Failure<DeliveryRouteResponse>(RoutingErrors.InvalidSequences);
+                }
+
+                Result<string> key = RoutingOperationGuard.NormalizeKey(request.IdempotencyKey);
+                if (key.IsFailure)
+                {
+                    return Result.Failure<DeliveryRouteResponse>(key.Error);
+                }
+
+                string fingerprint = IdempotencyFingerprint.Compute(new
+                {
+                    Number = request.RouteNumber.Trim().ToUpperInvariant(),
+                    request.VendorBranchId,
+                    request.ServiceDate,
+                    request.DriverId,
+                    Vehicle = (request.VehicleNumber ?? string.Empty).Trim(),
+                    Stops = normalized.OrderBy(x => x.Sequence)
+                });
+                IdempotencyDecision decision = await RoutingOperationGuard.EvaluateAsync(
+                    operations,
+                    "create_route",
+                    key.Value,
+                    fingerprint,
+                    token);
+                if (decision.Error is not null)
+                {
+                    return Result.Failure<DeliveryRouteResponse>(decision.Error);
+                }
+
+                if (decision.ShouldReplay)
+                {
+                    return await LoadRouteAsync(decision.ResourceId, true, token);
+                }
+
+                Result<DeliveryRoute> created = DeliveryRoute.Create(
+                    request.RouteNumber,
+                    request.VendorBranchId,
+                    request.ServiceDate,
+                    request.DriverId,
+                    request.VehicleNumber ?? string.Empty,
+                    clock.UtcNow);
+                if (created.IsFailure)
+                {
+                    return Result.Failure<DeliveryRouteResponse>(created.Error);
+                }
+
+                List<RouteStop> routeStops = [];
+                foreach ((Guid orderId, int sequence) in normalized)
+                {
+                    Result<Order> order = await RouteOrderLoader.LoadAsync(
+                        orders,
+                        vendorOrders,
+                        orderId,
+                        created.Value.VendorBranchId,
+                        token);
+                    if (order.IsFailure)
+                    {
+                        return Result.Failure<DeliveryRouteResponse>(order.Error);
+                    }
+
+                    RouteStop? existing = await stops.GetByOrderIdAsync(order.Value.Id, token);
+                    if (existing is not null)
+                    {
+                        return Result.Failure<DeliveryRouteResponse>(
+                            await AlreadyAssignedAsync(existing, created.Value.Id, token));
+                    }
+
+                    Result<RouteStop> stop = RouteAssignmentPolicy.CreateStop(created.Value.Id, sequence, order.Value);
+                    if (stop.IsFailure)
+                    {
+                        return Result.Failure<DeliveryRouteResponse>(stop.Error);
+                    }
+
+                    stops.Insert(stop.Value);
+                    routeStops.Add(stop.Value);
+                }
+
+                routes.Insert(created.Value);
+                operations.Insert(RoutingOperation.Create(
+                    "create_route",
+                    key.Value,
+                    fingerprint,
+                    created.Value.Id,
+                    clock.UtcNow));
+                return RoutingMaps.Route(created.Value, routeStops, false);
+            },
+            RoutingErrors.ConcurrencyConflict,
+            RoutingErrors.Conflict,
+            cancellationToken);
+
+    private async Task<Result<DeliveryRouteResponse>> LoadRouteAsync(
+        Guid routeId,
+        bool replayed,
+        CancellationToken cancellationToken)
+    {
+        DeliveryRoute? route = await routes.GetAsync(routeId, cancellationToken);
+        if (route is null)
+        {
+            return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNotFound(routeId));
+        }
+
+        IReadOnlyList<RouteStop> routeStops = await stops.ListByRouteAsync(routeId, cancellationToken);
+        return RoutingMaps.Route(route, routeStops, replayed);
+    }
+
+    private async Task<Error> AlreadyAssignedAsync(
+        RouteStop existing,
+        Guid requestedRouteId,
+        CancellationToken cancellationToken)
+    {
+        if (RouteAssignmentPolicy.IsSameRoute(existing.RouteId, requestedRouteId))
+        {
+            return RoutingErrors.OrderAlreadyOnRoute;
+        }
+
+        DeliveryRoute? route = await routes.GetAsync(existing.RouteId, cancellationToken);
+        return route is null
+            ? RoutingErrors.OrderAlreadyOnRoute
+            : RoutingErrors.OrderAlreadyOnRouteNumber(route.RouteNumber);
+    }
+}

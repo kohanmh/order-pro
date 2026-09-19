@@ -1,13 +1,36 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Delivery;
+using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Returns;
+using OrderPro.Modules.Ordering.Domain.Routing;
+using OrderPro.Modules.Ordering.Domain.Settlements;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
+using OrderPro.Modules.Ordering.Infrastructure.Delivery;
+using OrderPro.Modules.Ordering.Infrastructure.Http;
+using OrderPro.Modules.Ordering.Infrastructure.Methods;
+using OrderPro.Modules.Ordering.Infrastructure.Orders;
+using OrderPro.Modules.Ordering.Infrastructure.Proofs;
+using OrderPro.Modules.Ordering.Infrastructure.Returns;
+using OrderPro.Modules.Ordering.Infrastructure.Routing;
+using OrderPro.Modules.Ordering.Infrastructure.Settlements;
+using OrderPro.Modules.Ordering.Infrastructure.Shipments;
+using OrderPro.Modules.Ordering.Infrastructure.VendorOrders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Infrastructure.Orders;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
 
@@ -28,7 +51,6 @@ public static class OrderingModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        // EF Core - Write
         services.AddDbContext<OrderingDbContext>(options =>
             options
                 .UseSqlServer(
@@ -37,10 +59,71 @@ public static class OrderingModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Ordering)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OrderingDbContext>());
-
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<ICartRepository, CartRepository>();
+        services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();
+        services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
+        services.AddScoped<IDeliveryMethodRepository, DeliveryMethodRepository>();
+        services.AddScoped<IVendorOrderRepository, VendorOrderRepository>();
+        services.AddScoped<IDeliveryAssignmentRepository, DeliveryAssignmentRepository>();
+        services.AddScoped<IDeliveryStatusHistoryRepository, DeliveryStatusHistoryRepository>();
+        services.AddScoped<IDeliverySlotRepository, DeliverySlotRepository>();
+        services.AddScoped<IDeliveryRouteRepository, DeliveryRouteRepository>();
+        services.AddScoped<IRouteStopRepository, RouteStopRepository>();
+        services.AddScoped<IShipmentRepository, ShipmentRepository>();
+        services.AddScoped<IProductSubstitutionRepository, ProductSubstitutionRepository>();
+        services.AddScoped<IOrderExceptionRepository, OrderExceptionRepository>();
+        services.AddScoped<IReturnRequestRepository, ReturnRequestRepository>();
+        services.AddScoped<IReturnItemRepository, ReturnItemRepository>();
+        services.AddScoped<IReturnReceiptRepository, ReturnReceiptRepository>();
+        services.AddScoped<IDriverLiabilityRepository, DriverLiabilityRepository>();
+        services.AddScoped<IRouteSettlementLineRepository, RouteSettlementLineRepository>();
+
+        AddHttpClients(services, configuration);
+        AddProofStorage(services, configuration);
+    }
+
+    private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
+    {
+        AddClient<IPricingQuoteClient, PricingQuoteClient>(services, configuration, "Ordering:Pricing:BaseUrl");
+        AddClient<ICatalogRuleClient, CatalogRuleClient>(services, configuration, "Ordering:Catalog:BaseUrl");
+        AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
+        AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
+            services,
+            configuration,
+            "Ordering:Engagement:BaseUrl");
+    }
+
+    private static void AddClient<TClient, TImplementation>(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string key)
+        where TClient : class
+        where TImplementation : class, TClient
+    {
+        Uri baseAddress = configuration.GetValue<Uri>(key)
+            ?? throw new InvalidOperationException($"{key} is required.");
+        if (!baseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException($"{key} must be an absolute URI.");
+        }
+
+        services.AddHttpClient<TClient, TImplementation>(client =>
+        {
+            client.BaseAddress = baseAddress;
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+    }
+
+    private static void AddProofStorage(IServiceCollection services, IConfiguration configuration)
+    {
+        string? storageRoot = configuration["Ordering:Proofs:StorageRoot"]?.Trim();
+        if (string.IsNullOrWhiteSpace(storageRoot))
+        {
+            return;
+        }
+
+        services.AddSingleton(new ProofStorageOptions(storageRoot));
+        services.AddSingleton<IProofObjectStore, FileSystemProofObjectStore>();
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context OrderingDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context OrderingDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
