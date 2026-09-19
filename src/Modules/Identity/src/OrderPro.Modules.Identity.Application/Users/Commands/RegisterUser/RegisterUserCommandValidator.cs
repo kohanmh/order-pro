@@ -10,5 +10,10 @@ internal sealed class RegisterUserCommandValidator : AbstractValidator<RegisterU
         RuleFor(c => c.LastName).NotEmpty();
         RuleFor(c => c.Mobile).NotEmpty();
         RuleFor(c => c.Email).NotEmpty();
+
+        RuleFor(c => c.ConfirmPassword)
+                .NotEmpty()
+                .Equal(c => c.Password)
+                .WithMessage("Passwords do not match.");
     }
 }
