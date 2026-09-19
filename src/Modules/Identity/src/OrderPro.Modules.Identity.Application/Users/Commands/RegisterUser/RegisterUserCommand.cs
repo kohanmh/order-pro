@@ -6,4 +6,6 @@ public sealed record RegisterUserCommand(
     string FirstName,
     string LastName,
     string Email,
-    string Mobile) : ICommand<Guid>;
+    string Mobile,
+    string Password,
+    string ConfirmPassword) : ICommand<Guid>;

@@ -12,11 +12,20 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
     };
     internal async Task<string> RegisterUserAsync(UserRepresentation user, CancellationToken cancellationToken = default)
     {
-        HttpResponseMessage httpResponseMessage = await httpClient.PostAsJsonAsync("users", user, cancellationToken);
+        try
+        {
+            HttpResponseMessage httpResponseMessage = await httpClient.PostAsJsonAsync("users", user, cancellationToken);
 
-        httpResponseMessage.EnsureSuccessStatusCode();
+            httpResponseMessage.EnsureSuccessStatusCode();
 
-        return ExtractIdentityIdFromLocationHeader(httpResponseMessage);
+            return ExtractIdentityIdFromLocationHeader(httpResponseMessage);
+        }
+        catch (Exception e)
+        {
+          throw new Exception(e.Message);
+            
+        }
+     
     }
 
     internal async Task<KeycloakTokenResponse> LoginUserAsync(
