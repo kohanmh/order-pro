@@ -10,6 +10,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Authorization;
 using OrderPro.BuildingBlocks.Infrastructure.Caching;
 using OrderPro.BuildingBlocks.Infrastructure.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using Quartz;
 using StackExchange.Redis;
@@ -20,7 +21,9 @@ public static class InfrastructureConfiguration
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        Action<IRegistrationConfigurator>[] moduleConfigureConsumers,
+        string serviceName,
+        Action<IRegistrationConfigurator, string>[] moduleConfigureConsumers,
+        RabbitMqSettings rabbitMqSettings,
         string databaseConnectionString,
         string redisConnectionString)
     {
@@ -34,7 +37,12 @@ public static class InfrastructureConfiguration
         // Dapper - Read
         services.AddScoped<IDbConnectionFactory>(_ => new DbConnectionFactory(databaseConnectionString));
         //Quartz
-        services.AddQuartz();
+        services.AddQuartz(configurator =>
+        {
+            var scheduler = Guid.NewGuid();
+            configurator.SchedulerId = $"default-id-{scheduler}";
+            configurator.SchedulerName = $"default-name-{scheduler}";
+        });
         services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
         //Redis
         try
@@ -54,15 +62,21 @@ public static class InfrastructureConfiguration
 
         services.AddMassTransit(configure =>
         {
-            foreach (Action<IRegistrationConfigurator> configureConsumers in moduleConfigureConsumers)
+            string instanceId = serviceName.ToLowerInvariant().Replace(".", "-");
+            foreach (Action<IRegistrationConfigurator, string> configureConsumers in moduleConfigureConsumers)
             {
-                configureConsumers(configure);
+                configureConsumers(configure, instanceId);
             }
 
             configure.SetKebabCaseEndpointNameFormatter();
 
-            configure.UsingInMemory((context, cfg) =>
+            configure.UsingRabbitMq((context, cfg) =>
             {
+                cfg.Host(new Uri(rabbitMqSettings.Host), h =>
+                {
+                    h.Username(rabbitMqSettings.Username);
+                    h.Password(rabbitMqSettings.Password);
+                });
                 cfg.ConfigureEndpoints(context);
             });
         });

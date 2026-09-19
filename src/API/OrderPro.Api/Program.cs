@@ -1,7 +1,6 @@
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using HealthChecks.UI.Client;
-using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OrderPro.Api.Extensions;
 using OrderPro.Api.Middleware;
@@ -19,6 +18,8 @@ using OrderPro.Modules.Inventory.Infrastructure;
 using OrderPro.Modules.Ordering.Infrastructure;
 using OrderPro.Modules.Pricing.Infrastructure;
 using Serilog;
+using OrderPro.Api.OpenTelemetry;
+using OrderPro.BuildingBlocks.Infrastructure.EventBus;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -49,18 +50,23 @@ builder.Services.AddApplication([
 
 string databaseConnectionString = builder.Configuration.GetConnectionString("Database")!;
 string redisConnectionString = builder.Configuration.GetConnectionString("Cache")!;
+string rabbitMqConnectionString = builder.Configuration.GetConnectionString("Queue")!;
+var rabbitMqSettings = new RabbitMqSettings(rabbitMqConnectionString);
 
 builder.Services.AddInfrastructure(
+    DiagnosticsConfig.ServiceName,
     [CustomersModule.ConfigureConsumers],
+    rabbitMqSettings,
     databaseConnectionString,
     redisConnectionString);
 
 builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement"]);
 
+Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
 builder.Services.AddHealthChecks()
     .AddSqlServer(databaseConnectionString)
     .AddRedis(redisConnectionString)
-    .AddUrlGroup(new Uri(builder.Configuration.GetValue<string>("KeyCloak:HealthUrl")!), HttpMethod.Get, "keycloak");
+    .AddUrlGroup(keyCloakHealthUri);
 
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddCustomersModule(builder.Configuration);

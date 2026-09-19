@@ -23,6 +23,9 @@ using MassTransit;
 using OrderPro.Modules.Customers.Presentation.Customers.Events;
 using OrderPro.Modules.Customers.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Customers.Infrastructure.Inbox;
+using OrderPro.Modules.Identity.IntegrationEvents;
+using OrderPro.BuildingBlocks.Application.EventBus;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -32,7 +35,7 @@ public static class CustomersModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddDomainEventHandlers();
+        services.AddIntegrationEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -40,9 +43,10 @@ public static class CustomersModule
         return services;
     }
 
-    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator)
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
     {
-        registrationConfigurator.AddConsumer<UserRegisteredIntegrationEventConsumer>();
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<UserRegisteredIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -70,29 +74,30 @@ public static class CustomersModule
         services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
 
-        services.Configure<OutboxOptions>(configuration.GetSection("Customers:Outbox"));
-        services.ConfigureOptions<ConfigureProcessOutboxJob>();
+        services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
+        services.ConfigureOptions<ConfigureProcessInboxJob>();
     }
-    private static void AddDomainEventHandlers(this IServiceCollection services)
+    private static void AddIntegrationEventHandlers(this IServiceCollection services)
     {
-        Type[] domainEventHandlers = Application.AssemblyReference.Assembly
+        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
             .GetTypes()
-            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
             .ToArray();
 
-        foreach (Type domainEventHandler in domainEventHandlers)
+        foreach (Type integrationEventHandler in integrationEventHandlers)
         {
-            services.TryAddScoped(domainEventHandler);
+            services.TryAddScoped(integrationEventHandler);
 
-            Type domainEvent = domainEventHandler
+            Type integrationEvent = integrationEventHandler
                 .GetInterfaces()
                 .Single(i => i.IsGenericType)
                 .GetGenericArguments()
                 .Single();
 
-            Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
+            Type closedIdempotentHandler =
+                typeof(IdempotentIntegrationEventHandler<>).MakeGenericType(integrationEvent);
 
-            services.Decorate(domainEventHandler, closedIdempotentHandler);
+            services.Decorate(integrationEventHandler, closedIdempotentHandler);
         }
     }
 }

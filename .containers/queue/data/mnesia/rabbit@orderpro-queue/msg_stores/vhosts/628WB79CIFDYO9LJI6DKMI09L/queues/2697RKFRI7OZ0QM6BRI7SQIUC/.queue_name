@@ -1,0 +1,3 @@
+VHOST: /
+QUEUE: user-registered-integration-event-orderpro-api
+INDEX: v2

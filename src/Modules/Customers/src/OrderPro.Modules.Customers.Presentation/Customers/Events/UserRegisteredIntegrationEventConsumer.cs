@@ -1,5 +1,6 @@
 using MassTransit;
 using MediatR;
+using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
@@ -7,20 +8,20 @@ using OrderPro.Modules.Identity.IntegrationEvents;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers.Events;
 
-public sealed class UserRegisteredIntegrationEventConsumer(ISender sender)
-    : IConsumer<UserRegisteredIntegrationEvent>
+internal sealed class UserRegisteredIntegrationEventHandler(ISender sender)
+    : IntegrationEventHandler<UserRegisteredIntegrationEvent>
 {
-    public async Task Consume(ConsumeContext<UserRegisteredIntegrationEvent> context)
+    public override async Task Handle(UserRegisteredIntegrationEvent integrationEvent, CancellationToken cancellationToken = default)
     {
         var command = new CreateCustomerCommand(
-                context.Message.UserId,
-                "123",
-                context.Message.FirstName,
-                Guid.NewGuid().ToString(),
-                context.Message.FirstName,
-                context.Message.LastName, "", "", "", "", "", "", 0, null, true);
+            integrationEvent.UserId,
+            "123",
+            integrationEvent.FirstName,
+            Guid.NewGuid().ToString(),
+            integrationEvent.FirstName,
+            integrationEvent.LastName, "", "", "", "", "", "", 0, null, true);
 
-        Result result = await sender.Send(command, context.CancellationToken);
+        Result result = await sender.Send(command, cancellationToken);
 
         if (result.IsFailure)
         {
