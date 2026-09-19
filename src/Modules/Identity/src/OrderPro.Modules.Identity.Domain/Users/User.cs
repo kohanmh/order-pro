@@ -39,8 +39,6 @@ public sealed class User : Entity
             UpdatedAt = now
         };
 
-        user.Raise(new UserRegisteredDomainEvent(user.Id));
-
         return user;
     }
     public void Update(string firstName, string lastName)
