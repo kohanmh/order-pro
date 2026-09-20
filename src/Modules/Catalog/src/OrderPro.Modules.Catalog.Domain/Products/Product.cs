@@ -161,10 +161,22 @@ public sealed class Product : Entity
 
     public void ReplaceCategoryMemberships(IReadOnlyList<Guid> categoryIds)
     {
-        _categoryMemberships.Clear();
-        foreach (Guid categoryId in categoryIds.Where(x => x != Guid.Empty).Distinct())
+        var desired = categoryIds
+        .Where(x => x != Guid.Empty)
+        .ToHashSet();
+
+        _categoryMemberships.RemoveAll(x => !desired.Contains(x.CategoryId));
+
+        var existing = _categoryMemberships
+            .Select(x => x.CategoryId)
+            .ToHashSet();
+
+        foreach (Guid categoryId in desired)
         {
-            _categoryMemberships.Add(ProductCategoryMembership.Create(Id, categoryId));
+            if (existing.Add(categoryId))
+            {
+                _categoryMemberships.Add(ProductCategoryMembership.Create(Id, categoryId));
+            }
         }
     }
 
@@ -172,17 +184,30 @@ public sealed class Product : Entity
         IReadOnlyList<Guid> customerCategoryIds,
         IReadOnlyList<Guid> storeCategoryIds)
     {
-        _audienceRestrictions.Clear();
-        foreach (Guid audienceId in customerCategoryIds.Where(x => x != Guid.Empty).Distinct())
+        HashSet<(CatalogAudienceKind Kind, Guid AudienceId)> desired = [];
+
+        foreach (Guid id in customerCategoryIds.Where(x => x != Guid.Empty).Distinct())
         {
-            _audienceRestrictions.Add(
-                ProductAudienceRestriction.Create(Id, CatalogAudienceKind.CustomerCategory, audienceId));
+            desired.Add((CatalogAudienceKind.CustomerCategory, id));
         }
 
-        foreach (Guid audienceId in storeCategoryIds.Where(x => x != Guid.Empty).Distinct())
+        foreach (Guid id in storeCategoryIds.Where(x => x != Guid.Empty).Distinct())
         {
-            _audienceRestrictions.Add(
-                ProductAudienceRestriction.Create(Id, CatalogAudienceKind.StoreCategory, audienceId));
+            desired.Add((CatalogAudienceKind.StoreCategory, id));
+        }
+
+        _audienceRestrictions.RemoveAll(x => !desired.Contains((x.Kind, x.AudienceId)));
+
+        var existing = _audienceRestrictions
+            .Select(x => (x.Kind, x.AudienceId))
+            .ToHashSet();
+
+        foreach ((CatalogAudienceKind kind, Guid audienceId) in desired)
+        {
+            if (existing.Add((kind, audienceId)))
+            {
+                _audienceRestrictions.Add(ProductAudienceRestriction.Create(Id, kind, audienceId));
+            }
         }
     }
 

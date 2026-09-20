@@ -44,11 +44,11 @@ internal sealed class GetLotsQueryHandler(IDbConnectionFactory dbConnectionFacto
         const string sql =
             """
             SELECT
-                l.Id, l.ProductId, l.WarehouseId, l.LotNumber, l.ManufacturedAt, l.ExpiresAt,
-                l.Quantity, l.ReservedQuantity,
-                CASE WHEN l.Quantity - l.ReservedQuantity < 0 THEN CAST(0 AS decimal(12,2))
-                     ELSE l.Quantity - l.ReservedQuantity END AS AvailableQuantity,
-                l.UnitCost, l.Status, l.SupplierReference, l.QuarantineReason, l.RowVersion
+                l.[Id], l.[ProductId], l.[WarehouseId], l.[LotNumber], l.[ManufacturedAt], l.[ExpiresAt],
+                l.[Quantity], l.[ReservedQuantity],
+                CASE WHEN l.[Quantity] - l.[ReservedQuantity] < 0 THEN CAST(0 AS decimal(12,2))
+                     ELSE l.[Quantity] - l.[ReservedQuantity] END AS AvailableQuantity,
+                l.[UnitCost], l.[Status], l.[SupplierReference], l.[QuarantineReason], l.[RowVersion]
             FROM [inventory].InventoryLots AS l
             WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR l.ProductId = @ProductId)
@@ -89,8 +89,8 @@ internal sealed class GetLotsQueryHandler(IDbConnectionFactory dbConnectionFacto
             row.ProductId,
             row.WarehouseId,
             row.LotNumber,
-            row.ManufacturedAt,
-            row.ExpiresAt,
+            row.ManufacturedAt.HasValue ? DateOnly.FromDateTime(row.ManufacturedAt.Value) : null,
+            row.ExpiresAt.HasValue ? DateOnly.FromDateTime(row.ExpiresAt.Value) : null,
             row.Quantity,
             row.ReservedQuantity,
             row.AvailableQuantity,
@@ -100,21 +100,23 @@ internal sealed class GetLotsQueryHandler(IDbConnectionFactory dbConnectionFacto
             row.QuarantineReason,
             Convert.ToBase64String(row.RowVersion));
 
-    internal sealed record LotRow(
-        Guid Id,
-        Guid ProductId,
-        Guid WarehouseId,
-        string LotNumber,
-        DateOnly? ManufacturedAt,
-        DateOnly? ExpiresAt,
-        decimal Quantity,
-        decimal ReservedQuantity,
-        decimal AvailableQuantity,
-        decimal UnitCost,
-        string Status,
-        string SupplierReference,
-        string QuarantineReason,
-        byte[] RowVersion);
+    internal sealed class LotRow
+    {
+        public Guid Id { get; init; }
+        public Guid ProductId { get; init; }
+        public Guid WarehouseId { get; init; }
+        public string LotNumber { get; init; } = string.Empty;
+        public DateTime? ManufacturedAt { get; init; }
+        public DateTime? ExpiresAt { get; init; }
+        public decimal Quantity { get; init; }
+        public decimal ReservedQuantity { get; init; }
+        public decimal AvailableQuantity { get; init; }
+        public decimal UnitCost { get; init; }
+        public string Status { get; init; } = string.Empty;
+        public string SupplierReference { get; init; } = string.Empty;
+        public string QuarantineReason { get; init; } = string.Empty;
+        public byte[] RowVersion { get; init; } = [];
+    }
 }
 
 public sealed record GetLotQuery(Guid LotId) : IQuery<InventoryLotResponse>;
