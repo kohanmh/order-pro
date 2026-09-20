@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Common;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.All;
 
@@ -21,7 +22,7 @@ internal sealed class GetAllRolesQueryHandler(IDbConnectionFactory dbConnectionF
                 SELECT
                 Id AS  {nameof(AllRoleItemResponse.Id)},
                 Name AS  {nameof(AllRoleItemResponse.Name)}
-                FROM [identity].Roles
+                FROM {DatabaseObjects.RolesTable}
                 WHERE IsActive = 1
             """;
 

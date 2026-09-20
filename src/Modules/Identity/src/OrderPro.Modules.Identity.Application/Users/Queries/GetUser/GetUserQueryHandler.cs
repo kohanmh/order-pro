@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Common;
 using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUser;
@@ -22,7 +23,7 @@ internal sealed class GetUserQueryHandler(IDbConnectionFactory dbConnectionFacto
                  LastName AS {nameof(UserResponse.LastName)},
                  Mobile AS {nameof(UserResponse.Mobile)},
                  Email AS {nameof(UserResponse.Email)}
-             FROM [identity].Users
+             FROM {DatabaseObjects.UsersTable}
              WHERE id = @UserId
              """;
 
