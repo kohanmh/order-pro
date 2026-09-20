@@ -1,29 +1,24 @@
 ﻿using MediatR;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Identity.Application.Permissions.Queries.List;
-using OrderPro.Modules.Identity.Presentation.Permissions;
+using OrderPro.Modules.Identity.Application.Permissions.Queries.ListPermissionsGrouped;
+using OrderPro.Modules.Identity.Presentation.Roles;
 
 namespace OrderPro.Modules.Identity.Presentation.Permissions.Queries;
 
-internal sealed class GetPermissions : IEndpoint
+internal sealed class GetPermissionsGroupedQuerys : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPermissionApi().MapGet("", async (
-            int page,
-            int pageSize,
-            string? searchTerm,
+        app.MapPermissionApi().MapGet("GetPermissionsGrouped", async (
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetPermissionsQuery(page, pageSize, searchTerm);
 
-            Result<PaginatedResult<PermissionItemResponse>> result =
-                await sender.Send(query, cancellationToken);
+            Result<List<PermissionModuleResponse>> result =
+                await sender.Send(new GetPermissionsGroupedQuery(), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .Produces<Result<PaginatedResult<PermissionItemResponse>>>(StatusCodes.Status200OK, "application/json");
+        .Produces<Result<List<PermissionModuleResponse>>>(StatusCodes.Status200OK, "application/json");
     }
 }

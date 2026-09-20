@@ -5,7 +5,7 @@ internal static class PermissionEndpoints
     public static RouteGroupBuilder MapPermissionApi(this IEndpointRouteBuilder app)
     {
         return app.MapGroup("permissions")
-            .AllowAnonymous()
+            .RequireAuthorization()
             .HasApiVersion(ApiVersions.V1)
             .WithTags(Tags.Permissions);
     }
