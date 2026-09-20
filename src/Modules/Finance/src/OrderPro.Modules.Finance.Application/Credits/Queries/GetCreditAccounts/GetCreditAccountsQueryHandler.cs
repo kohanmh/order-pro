@@ -24,9 +24,8 @@ internal sealed class GetCreditAccountsQueryHandler(IDbConnectionFactory dbConne
             WHERE Id > @After AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
             ORDER BY Id
             """;
-        List<Row> rows = (await connection.QueryAsync<Row>(
-            sql,
-            new { Take = limit + 1, After = after, request.CustomerId })).AsList();
+        List<Row> rows = (await connection.QueryAsync<Row>(sql, new { Take = limit + 1, After = after, request.CustomerId })).AsList();
+
         return FinancePage.Create(rows.Select(Map).ToList(), limit, x => x.Id);
     }
 

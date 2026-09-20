@@ -8,8 +8,5 @@ internal sealed class StoreActivationCommandValidator : AbstractValidator<StoreA
     {
         RuleFor(x => x.StoreId)
             .NotEmpty();
-        RuleFor(x => x.RowVersion).NotEmpty();
-
-        RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
     }
 }

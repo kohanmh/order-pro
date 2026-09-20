@@ -17,7 +17,7 @@ public sealed class RouteVisit : Entity
     public Guid VisitorId { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid CustomerId { get; private set; }
-    public DateOnly VisitDate { get; private set; }
+    public DateTime VisitDate { get; private set; }
     public int Sequence { get; private set; }
     public string Status { get; private set; } = "planned";
     public string Outcome { get; private set; } = string.Empty;
@@ -44,7 +44,7 @@ public sealed class RouteVisit : Entity
         Guid visitorId,
         Guid storeId,
         Guid customerId,
-        DateOnly date,
+        DateTime date,
         int sequence,
         string clientKey,
         DateTime now)

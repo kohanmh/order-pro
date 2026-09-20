@@ -153,7 +153,7 @@ internal sealed class PlanVisit : IEndpoint
         public Guid RouteId { get; init; }
         public Guid StoreId { get; init; }
         public Guid CustomerId { get; init; }
-        public DateOnly VisitDate { get; init; }
+        public DateTime VisitDate { get; init; }
         public int Sequence { get; init; }
         public string ClientOperationId { get; init; } = string.Empty;
     }
@@ -295,28 +295,6 @@ internal sealed class SubmitAssistedOrder : IEndpoint
     {
         public Guid VisitId { get; init; }
         public string ClientOperationId { get; init; } = string.Empty;
-    }
-}
-
-internal sealed class GetAdminVisits : IEndpoint
-{
-    public void MapEndpoint(IEndpointRouteBuilder app)
-    {
-        app.MapGet("fieldsales/admin/visits", async (
-            DateOnly? day,
-            string? status,
-            Guid? visitorId,
-            ISender sender,
-            CancellationToken cancellationToken) =>
-        {
-            Result<IReadOnlyList<AdminRouteVisitResponse>> result =
-                await sender.Send(new GetAdminVisitsQuery(day, status, visitorId), cancellationToken);
-            return result.Match(Results.Ok, ApiResults.Problem);
-        })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminRouteVisitResponse>>>(StatusCodes.Status200OK, "application/json")
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Visits);
     }
 }
 

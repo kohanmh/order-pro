@@ -65,7 +65,7 @@ public sealed record AdminRouteVisitResponse(
     Guid VisitorId,
     Guid StoreId,
     Guid CustomerId,
-    DateOnly VisitDate,
+    DateTime VisitDate,
     int Sequence,
     string Status,
     string Outcome,
@@ -351,9 +351,10 @@ internal sealed class GetAdminVisitsQueryHandler(IDbConnectionFactory dbConnecti
             """;
 
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status;
+        var day = request.Day?.ToDateTime(TimeOnly.MinValue);
         List<AdminRouteVisitResponse> rows = (await connection.QueryAsync<AdminRouteVisitResponse>(
             sql,
-            new { request.Day, request.VisitorId, Status = status })).AsList();
+            new { Day = day, request.VisitorId, Status = status })).AsList();
         return rows;
     }
 }
@@ -363,7 +364,7 @@ public sealed record PlanVisitCommand(
     Guid RouteId,
     Guid StoreId,
     Guid CustomerId,
-    DateOnly VisitDate,
+    DateTime VisitDate,
     int Sequence,
     string ClientOperationId) : ICommand<FieldSalesResourceResponse>;
 
