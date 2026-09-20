@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
@@ -13,7 +8,7 @@ internal sealed class MapStoreVendorBranch : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("stores/{storeId:guid}/vendor-branches", async (
+        app.MapStoreApi().MapPost("{storeId:guid}/vendor-branches", async (
             Guid storeId,
             Request request,
             ISender sender,
@@ -31,10 +26,7 @@ internal sealed class MapStoreVendorBranch : IEndpoint
             return result.Match(
                 id => Results.Created($"/stores/{storeId}/vendor-branches/{id}", new { id }),
                 ApiResults.Problem);
-        })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Stores);
+        });
     }
 
     internal sealed class Request

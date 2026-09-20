@@ -52,22 +52,35 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken = default)
     {
-        List<StoreMethodRestriction> old = await context.StoreMethodRestrictions
+        HashSet<(StoreMethodKind Kind, Guid MethodId)> desired = [];
+        foreach (Guid id in paymentMethodIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            desired.Add((StoreMethodKind.Payment, id));
+        }
+        foreach (Guid id in deliveryMethodIds.Where(x => x != Guid.Empty).Distinct())
+        {
+            desired.Add((StoreMethodKind.Delivery, id));
+        }
+        List<StoreMethodRestriction> current = await context.StoreMethodRestrictions
             .Where(x => x.Scope == StoreMethodScope.Store && x.ScopeId == storeId)
             .ToListAsync(cancellationToken);
 
-        context.StoreMethodRestrictions.RemoveRange(old);
+        var toRemove = current
+            .Where(x => !desired.Contains((x.Kind, x.MethodId)))
+            .ToList();
+        context.StoreMethodRestrictions.RemoveRange(toRemove);
 
-        foreach (Guid methodId in paymentMethodIds.Where(x => x != Guid.Empty).Distinct())
-        {
-            context.StoreMethodRestrictions.Add(
-                StoreMethodRestriction.Create(StoreMethodScope.Store, storeId, StoreMethodKind.Payment, methodId));
-        }
+        var existing = current
+            .Select(x => (x.Kind, x.MethodId))
+            .ToHashSet();
 
-        foreach (Guid methodId in deliveryMethodIds.Where(x => x != Guid.Empty).Distinct())
+        foreach ((StoreMethodKind kind, Guid methodId) in desired)
         {
-            context.StoreMethodRestrictions.Add(
-                StoreMethodRestriction.Create(StoreMethodScope.Store, storeId, StoreMethodKind.Delivery, methodId));
+            if (existing.Add((kind, methodId)))
+            {
+                context.StoreMethodRestrictions.Add(
+                    StoreMethodRestriction.Create(StoreMethodScope.Store, storeId, kind, methodId));
+            }
         }
     }
 }

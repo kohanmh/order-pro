@@ -199,10 +199,23 @@ public sealed class Store : Entity
 
     public void ReplaceCategories(IReadOnlyList<Guid> categoryIds)
     {
-        _categoryMemberships.Clear();
-        foreach (Guid categoryId in categoryIds.Where(x => x != Guid.Empty).Distinct())
+        var desired = categoryIds
+        .Where(x => x != Guid.Empty)
+        .Distinct()
+        .ToHashSet();
+
+        _categoryMemberships.RemoveAll(x => !desired.Contains(x.CategoryId));
+
+        var existing = _categoryMemberships
+            .Select(x => x.CategoryId)
+            .ToHashSet();
+
+        foreach (Guid categoryId in desired)
         {
-            _categoryMemberships.Add(StoreCategoryMembership.Create(Id, categoryId));
+            if (existing.Add(categoryId))
+            {
+                _categoryMemberships.Add(StoreCategoryMembership.Create(Id, categoryId));
+            }
         }
     }
 }

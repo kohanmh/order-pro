@@ -24,19 +24,25 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
             FROM [customers].Stores AS s
             INNER JOIN [customers].Customers AS c ON s.CustomerId = c.Id
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(s.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(s.Code) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(s.Phone) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
+                (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
+                AND (
+                    @Search IS NULL
+                    OR @Search = N''
+                    OR s.Name  LIKE N'%' + @Search + N'%'
+                    OR s.Code  LIKE N'%' + @Search + N'%'
+                    OR s.Phone LIKE N'%' + @Search + N'%'
+                    OR c.Name  LIKE N'%' + @Search + N'%'
+                )
             """;
+        var parameters = new StoreQueryParameters(
+            CustomerId: request.CustomerId,
+            Search: request.SearchTerm,
+            Offset: (page - 1) * pageSize,
+            PageSize: pageSize);
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            countSql,
-            new { Search = request.SearchTerm });
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
 
         string dataSql =
             $"""
@@ -49,17 +55,12 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
                 s.Phone AS Phone,
                 s.IsActive AS IsActive
             {baseSql}
-            ORDER BY s.Name ASC
+            ORDER BY s.Name ASC, s.Id ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new
-        {
-            Search = request.SearchTerm,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
+
 
         List<StoreItemResponse> items =
             (await connection.QueryAsync<StoreItemResponse>(dataSql, parameters)).AsList();
@@ -67,3 +68,9 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
         return new PaginatedResult<StoreItemResponse>(items, page, pageSize, totalCount);
     }
 }
+
+internal sealed record StoreQueryParameters(
+    Guid? CustomerId,
+    string Search,
+    int Offset,
+    int PageSize);

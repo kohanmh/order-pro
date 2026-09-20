@@ -1,11 +1,6 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Stores.Commands.CreateStore;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
@@ -14,8 +9,7 @@ internal sealed class CreateStore : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("customers/{customerId:guid}/stores", async (
-            Guid customerId,
+        app.MapStoreApi().MapPost("", async (
             Request request,
             ClaimsPrincipal claims,
             ISender sender,
@@ -28,7 +22,7 @@ internal sealed class CreateStore : IEndpoint
 
             var command = new CreateStoreCommand(
                 ActorUserId: userId,
-                CustomerId: customerId,
+                CustomerId: request.CustomerId,
                 Name: request.Name,
                 Code: request.Code,
                 IdempotencyKey: request.IdempotencyKey,
@@ -54,14 +48,12 @@ internal sealed class CreateStore : IEndpoint
             return result.Match(
                 id => Results.Created($"/stores/{id}", new { id }),
                 ApiResults.Problem);
-        })
-        .AllowAnonymous()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Stores);
+        });
     }
 
     internal sealed class Request
     {
+        public Guid CustomerId { get; init; }
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
         public string IdempotencyKey { get; init; } = string.Empty;

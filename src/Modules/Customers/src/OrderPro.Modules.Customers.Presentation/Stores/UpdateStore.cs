@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
@@ -13,7 +8,7 @@ internal sealed class UpdateStore : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPut("stores/{id:guid}", async (
+        app.MapStoreApi().MapPut("{id:guid}", async (
             Guid id,
             Request request,
             ISender sender,
@@ -45,10 +40,7 @@ internal sealed class UpdateStore : IEndpoint
             Result result = await sender.Send(command, cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Stores);
+        });
     }
 
     internal sealed class Request
