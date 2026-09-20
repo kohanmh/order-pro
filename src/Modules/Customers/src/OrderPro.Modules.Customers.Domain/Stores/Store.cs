@@ -218,5 +218,17 @@ public sealed class Store : Entity
             }
         }
     }
+
+    public Result SetActive(bool isActive, DateTime now)
+    {
+        if (IsActive == isActive)
+        {
+            return Result.Success();
+        }
+
+        IsActive = isActive;
+        UpdatedAt = now;
+        return Result.Success();
+    }
 }
 
