@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Common;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.List;
 
@@ -20,9 +21,9 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         const string baseSql =
-             """
-            FROM [identity].Roles AS r
-            LEFT JOIN [identity].UserRoles AS ur ON r.Id = ur.RoleId
+             $"""
+            FROM {DatabaseObjects.RolesTable} AS r
+            LEFT JOIN {DatabaseObjects.UserRolesTable} AS ur ON r.Id = ur.RoleId
             WHERE (@Search IS NULL OR @Search = '' OR LOWER(r.Name) LIKE '%' + LOWER(@Search) + '%')
             """;
 
