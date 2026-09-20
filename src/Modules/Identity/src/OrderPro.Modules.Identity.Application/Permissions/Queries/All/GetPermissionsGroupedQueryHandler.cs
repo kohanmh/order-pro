@@ -5,7 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Common;
 
-namespace OrderPro.Modules.Identity.Application.Permissions.Queries.ListPermissionsGrouped;
+namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
 
 internal sealed class GetPermissionsGroupedQueryHandler(
     IDbConnectionFactory dbConnectionFactory)
@@ -23,14 +23,12 @@ internal sealed class GetPermissionsGroupedQueryHandler(
         const string sql =
             $"""
             SELECT
-                p.Module,
                 p.Id,
                 p.Name,
                 p.Resource
             FROM {DatabaseObjects.PermissionsTable} p
             ORDER BY
-                p.Module,
-                p.Id;
+                p.Resource;
             """;
 
         List<PermissionQueryItem> permissions =
@@ -39,13 +37,12 @@ internal sealed class GetPermissionsGroupedQueryHandler(
 
         IReadOnlyList<PermissionModuleResponse> result =
             permissions
-                .GroupBy(x => x.Module)
+                .GroupBy(x => x.Resource)
                 .Select(group => new PermissionModuleResponse(
                     group.Key,
                     group.Select(x => new PermissionItemResponse(
                         x.Id,
-                        x.Name,
-                        x.Resource))
+                        x.Name))
                     .ToList()))
                 .ToList();
 
@@ -53,7 +50,6 @@ internal sealed class GetPermissionsGroupedQueryHandler(
     }
 
     private sealed record PermissionQueryItem(
-        string Module,
         int Id,
         string Name,
         string Resource);

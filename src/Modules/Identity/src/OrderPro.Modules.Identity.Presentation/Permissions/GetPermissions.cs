@@ -1,15 +1,15 @@
 ﻿using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Identity.Application.Permissions.Queries.ListPermissionsGrouped;
+using OrderPro.Modules.Identity.Application.Permissions.Queries.All;
 using OrderPro.Modules.Identity.Presentation.Roles;
 
-namespace OrderPro.Modules.Identity.Presentation.Permissions.Queries;
+namespace OrderPro.Modules.Identity.Presentation.Permissions;
 
 internal sealed class GetPermissionsGroupedQuerys : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPermissionApi().MapGet("GetPermissionsGrouped", async (
+        app.MapPermissionApi().MapGet("all", async (
             ISender sender,
             CancellationToken cancellationToken) =>
         {
