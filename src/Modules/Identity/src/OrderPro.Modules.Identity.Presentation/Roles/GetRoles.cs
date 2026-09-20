@@ -14,7 +14,7 @@ internal sealed class GetRoles : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("roles", async (
+        app.MapRoleApi().MapGet("", async (
             int page,
             int pageSize,
             string? searchTerm,
@@ -28,9 +28,6 @@ internal sealed class GetRoles : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .Produces<Result<PaginatedResult<RoleItemResponse>>>(StatusCodes.Status200OK, "application/json")
-        .WithTags(Tags.Roles);
+        .Produces<Result<PaginatedResult<RoleItemResponse>>>(StatusCodes.Status200OK, "application/json");
     }
 }

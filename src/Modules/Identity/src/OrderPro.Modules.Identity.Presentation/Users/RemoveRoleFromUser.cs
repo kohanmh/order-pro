@@ -13,7 +13,7 @@ internal sealed class RemoveRoleFromUser : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapDelete("users/{userId:guid}/roles/{roleId:guid}", async (
+        app.MapUserApi().MapDelete("{userId:guid}/roles/{roleId:guid}", async (
             Guid userId,
             int roleId,
             ISender sender,
@@ -24,8 +24,6 @@ internal sealed class RemoveRoleFromUser : IEndpoint
             Result result = await sender.Send(command, cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        })
-        .AllowAnonymous()
-        .WithTags(Tags.Identity);
+        });
     }
 }

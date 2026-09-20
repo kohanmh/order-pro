@@ -13,20 +13,14 @@ internal sealed class UpdateProvince : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPut("provinces/{id}", async (int id, Request request, ISender sender, CancellationToken cancellationToken) =>
+        app.MapProvinceApi().MapPut("{id:int}", async (int id, Request request, ISender sender, CancellationToken cancellationToken) =>
         {
             var command = new UpdateProvinceCommand(id, request.CountryId, request.Name, request.Code);
 
             Result result = await sender.Send(command, cancellationToken);
 
-            return result.Match(
-                () => Results.NoContent(),
-                ApiResults.Problem
-            );
-        })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Provinces);
+            return result.Match(() => Results.NoContent(), ApiResults.Problem);
+        });
     }
 
     internal sealed class Request
