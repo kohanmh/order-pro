@@ -3,15 +3,12 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Application.Common;
 
 namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
 
 internal sealed class GetPermissionsGroupedQueryHandler(
     IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<
-        GetPermissionsGroupedQuery,
-        List<PermissionModuleResponse>>
+    : IQueryHandler<GetPermissionsGroupedQuery, List<PermissionModuleResponse>>
 {
     public async Task<Result<List<PermissionModuleResponse>>> Handle(
         GetPermissionsGroupedQuery request,
@@ -26,7 +23,7 @@ internal sealed class GetPermissionsGroupedQueryHandler(
                 p.Id,
                 p.Name,
                 p.Resource
-            FROM {DatabaseObjects.PermissionsTable} p
+            FROM [identity].Permissions p
             ORDER BY
                 p.Resource;
             """;

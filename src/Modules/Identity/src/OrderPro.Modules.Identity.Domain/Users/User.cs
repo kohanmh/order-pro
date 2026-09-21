@@ -32,6 +32,7 @@ public sealed class User : Entity
             Id = Guid.NewGuid(),
             FirstName = firstName,
             LastName = lastName,
+            Username = email,
             Email = email,
             Mobile = mobile,
             IdentityId = identityId,

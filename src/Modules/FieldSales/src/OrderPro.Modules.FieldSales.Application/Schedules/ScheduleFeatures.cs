@@ -24,7 +24,7 @@ public sealed record RouteScheduleResponse(
 
 public sealed record ScheduleExceptionResponse(
     Guid Id,
-    DateOnly Date,
+    DateTime Date,
     Guid? RouteId,
     Guid? VisitorId,
     string Action,
@@ -59,7 +59,7 @@ internal static class ScheduleMapper
     internal static ScheduleExceptionResponse Map(ScheduleException exception) =>
         new(
             exception.Id,
-            exception.Date,
+            exception.Date.ToDateTime(TimeOnly.MinValue),
             exception.RouteId,
             exception.VisitorId,
             exception.Action.ToString(),
@@ -183,17 +183,16 @@ internal sealed class GetScheduleExceptionsQueryHandler(IDbConnectionFactory dbC
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
-            """
+        """
             SELECT TOP (250) e.Id, e.Date, e.RouteId, e.VisitorId, e.Action, e.ReplacementVisitorId,
                    e.Reason, e.CreatedAtUtc
             FROM [fieldsales].ScheduleExceptions AS e
             WHERE (@Day IS NULL OR e.Date = @Day)
             ORDER BY e.Date DESC, e.Id;
-            """;
+        """;
+        var day = request.Day?.ToDateTime(TimeOnly.MinValue);
+        List<ScheduleExceptionResponse> rows = (await connection.QueryAsync<ScheduleExceptionResponse>(sql, new { day })).AsList();
 
-        List<ScheduleExceptionResponse> rows = (await connection.QueryAsync<ScheduleExceptionResponse>(
-            sql,
-            new { request.Day })).AsList();
         return rows;
     }
 }

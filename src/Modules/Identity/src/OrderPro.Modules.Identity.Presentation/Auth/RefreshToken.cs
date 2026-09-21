@@ -1,14 +1,9 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Application.Users.Commands.RefreshToken;
 
-namespace OrderPro.Modules.Identity.Presentation.Accounts;
+namespace OrderPro.Modules.Identity.Presentation.Auth;
 
 internal sealed class RefreshToken : IEndpoint
 {
@@ -27,8 +22,5 @@ internal sealed class RefreshToken : IEndpoint
         .WithTags(Tags.Auth);
     }
 
-    internal sealed class Request
-    {
-        public string RefreshToken { get; init; }
-    }
+    internal sealed record Request(string RefreshToken);
 }

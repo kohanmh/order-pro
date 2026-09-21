@@ -4,7 +4,6 @@ using OrderPro.BuildingBlocks.Application.Authorization;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Application.Common;
 using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUserPermissions;
@@ -23,10 +22,10 @@ internal sealed class GetUserPermissionsQueryHandler(IDbConnectionFactory dbConn
              SELECT DISTINCT
                  u.Id AS {nameof(UserPermission.UserId)},
                  p.Name AS {nameof(UserPermission.Permission)}
-             FROM {DatabaseObjects.UsersTable} u
-             JOIN {DatabaseObjects.UserRolesTable} ur ON ur.UserId = u.Id
-             JOIN {DatabaseObjects.RolePermissionsTable} rp ON rp.RoleId = ur.RoleId
-             JOIN {DatabaseObjects.PermissionsTable} p ON p.Id = rp.PermissionId
+             FROM [identity].Users u
+             JOIN [identity].UserRoles ur ON ur.UserId = u.Id
+             JOIN [identity].RolePermissions rp ON rp.RoleId = ur.RoleId
+             JOIN [identity].Permissions p ON p.Id = rp.PermissionId
              WHERE u.IdentityId = @IdentityId
              """;
 

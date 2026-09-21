@@ -3,7 +3,6 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Application.Common;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.All;
 
@@ -15,19 +14,18 @@ internal sealed class GetAllRolesQueryHandler(IDbConnectionFactory dbConnectionF
     CancellationToken cancellationToken)
     {
         await using DbConnection connection =
-            await dbConnectionFactory.OpenConnectionAsync();     
+            await dbConnectionFactory.OpenConnectionAsync();
 
         const string sql =
             $"""
                 SELECT
-                Id AS  {nameof(AllRoleItemResponse.Id)},
-                Name AS  {nameof(AllRoleItemResponse.Name)}
-                FROM {DatabaseObjects.RolesTable}
+                    Id AS  {nameof(AllRoleItemResponse.Id)},
+                    Name AS  {nameof(AllRoleItemResponse.Name)}
+                FROM [identity].Roles
                 WHERE IsActive = 1
             """;
 
-        List<AllRoleItemResponse> roles = (await connection.QueryAsync<AllRoleItemResponse>(
-            sql)).AsList();
+        List<AllRoleItemResponse> roles = (await connection.QueryAsync<AllRoleItemResponse>(sql)).AsList();
 
         return roles;
     }

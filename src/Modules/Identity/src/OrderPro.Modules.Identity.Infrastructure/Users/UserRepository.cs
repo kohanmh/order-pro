@@ -21,4 +21,15 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
             .Include(u => u.Roles)
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     }
+    public async Task<bool> IsEmailTakenAsync(string email, Guid? excludeUserId = null, CancellationToken cancellationToken = default)
+    {
+        return await context.Users
+            .AnyAsync(u => EF.Functions.Like(u.Email, email) && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
+    }
+
+    public async Task<bool> IsMobileTakenAsync(string mobile, Guid? excludeUserId = null, CancellationToken cancellationToken = default)
+    {
+        return await context.Users
+            .AnyAsync(u => u.Mobile == mobile && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
+    }
 }

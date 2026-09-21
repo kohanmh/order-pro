@@ -16,6 +16,14 @@ internal sealed class RegisterUserCommandHandler(
 {
     public async Task<Result<Guid>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
     {
+        if (await userRepository.IsEmailTakenAsync(request.Email, null, cancellationToken))
+        {
+            return Result.Failure<Guid>(UserErrors.EmailAlreadyExists(request.Email));
+        }
+        if (await userRepository.IsMobileTakenAsync(request.Mobile, null, cancellationToken))
+        {
+            return Result.Failure<Guid>(UserErrors.MobileAlreadyExists(request.Mobile));
+        }
         Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
 
         if (result.IsFailure)

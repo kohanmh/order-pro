@@ -1,13 +1,8 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 
-namespace OrderPro.Modules.Identity.Presentation.Accounts;
+namespace OrderPro.Modules.Identity.Presentation.Auth;
 
 internal sealed class LoginUser : IEndpoint
 {

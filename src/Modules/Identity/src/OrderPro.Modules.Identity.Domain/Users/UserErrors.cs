@@ -10,6 +10,12 @@ public static class UserErrors
     public static Error NotFound(string identityId) =>
         Error.NotFound("Users.NotFound", $"The user with the IDP identifier {identityId} not found");
 
+    public static Error EmailAlreadyExists(string email) =>
+        Error.Conflict("Users.EmailAlreadyExists", $"The user with the email '{email}' already exists");
+
+    public static Error MobileAlreadyExists(string mobile) =>
+        Error.Conflict("Users.MobileAlreadyExists", $"The user with the mobile '{mobile}' already exists");
+
     public static Error EmptyUsernameOrPassword =>
         Error.NotFound("Authentication.EmptyCredentials", "Username or password nannot be empty");
 
