@@ -20,9 +20,10 @@ internal sealed class GetDeliverySlots : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<DeliverySlotResponse>> result = await sender.Send(
-                new GetDeliverySlotsQuery(serviceDate, vendorBranchId),
-                cancellationToken);
+            var command = new GetDeliverySlotsQuery(serviceDate, vendorBranchId);
+
+            Result<IReadOnlyList<DeliverySlotResponse>> result = await sender.Send(command, cancellationToken);
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

@@ -1,8 +1,8 @@
-using MassTransit;
+using System.Globalization;
+using System.Security.Cryptography;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 using OrderPro.Modules.Identity.IntegrationEvents;
 
@@ -13,9 +13,11 @@ internal sealed class UserRegisteredIntegrationEventHandler(ISender sender)
 {
     public override async Task Handle(UserRegisteredIntegrationEvent integrationEvent, CancellationToken cancellationToken = default)
     {
+        int number = RandomNumberGenerator.GetInt32(1, 999_999);
+
         var command = new CreateCustomerCommand(
             integrationEvent.UserId,
-            "123",
+            Convert.ToString(number, CultureInfo.InvariantCulture),
             integrationEvent.FirstName,
             Guid.NewGuid().ToString(),
             integrationEvent.FirstName,

@@ -34,7 +34,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
 
         const string customerSql =
             """
-            SELECT Id, Name, IsActive, Phone, Address, PostalCode, NationalCode, EconomicCode
+            SELECT Id, Name, IsActive, Phone, [Address], [PostalCode], NationalCode, EconomicCode
             FROM [customers].Customers
             WHERE Id = @CustomerId;
             """;
@@ -59,7 +59,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         {
             const string storeSql =
                 """
-                SELECT Id, CustomerId, Name, IsActive, Phone, Address
+                SELECT Id, [CustomerId], [Name], [IsActive], [Phone], [Address]
                 FROM [customers].Stores
                 WHERE Id = @StoreId;
                 """;
@@ -69,12 +69,12 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
             const string grantSql =
                 """
                 SELECT
-                    CASE WHEN EXISTS (
+                    CAST(CASE WHEN EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants
-                        WHERE UserId = @UserId AND CustomerId = @CustomerId) THEN 1 ELSE 0 END AS Restricted,
-                    CASE WHEN EXISTS (
+                        WHERE UserId = @UserId AND CustomerId = @CustomerId) THEN 1 ELSE 0 END AS bit) AS Restricted,
+                    CAST(CASE WHEN EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants
-                        WHERE UserId = @UserId AND StoreId = @StoreId) THEN 1 ELSE 0 END AS Assigned;
+                        WHERE UserId = @UserId AND StoreId = @StoreId) THEN 1 ELSE 0 END AS bit) AS Assigned;
                 """;
 
             GrantRow grants = await connection.QuerySingleAsync<GrantRow>(
@@ -202,7 +202,10 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
 
     private sealed record StoreRow(Guid Id, Guid CustomerId, string Name, bool IsActive, string Phone, string Address);
 
-    private sealed record GrantRow(bool Restricted, bool Assigned);
-
+    internal sealed class GrantRow
+    {
+        public bool Restricted { get; init; }
+        public bool Assigned { get; init; }
+    }
     private sealed record RestrictionRow(StoreMethodScope Scope, Guid ScopeId, StoreMethodKind Kind, Guid MethodId);
 }

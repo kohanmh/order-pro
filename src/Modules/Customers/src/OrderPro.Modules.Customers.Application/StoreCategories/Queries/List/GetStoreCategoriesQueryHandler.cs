@@ -18,41 +18,52 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
         int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string whereClause =
+        """
+            WHERE (@Search IS NULL OR @Search = '' OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%')
+        """;
+        string countSql =
+        $"""
+        SELECT COUNT(sc.Id)
+        FROM customers.StoreCategories AS sc
+        {whereClause};
+        """;
 
-        const string baseSql =
-            """
-            FROM customers.StoreCategories AS sc
-            LEFT JOIN customers.StoreCategoryMemberships AS scm ON sc.Id = scm.CategoryId
-            WHERE
-                (@Search IS NULL OR @Search = '')
-                OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%'
-            """;
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+        countSql,
+        new { Search = request.SearchTerm });
 
-        string countSql = $"""SELECT COUNT(DISTINCT sc.Id) {baseSql};""";
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = request.SearchTerm });
 
         string dataSql =
-            $"""
-                SELECT
-                    sc.Id AS Id,
-                    sc.Name AS Name,
-                    sc.DiscountPercent AS DiscountPercent,
-                    0 AS StoreCounts,
-                    sc.IsDefault AS IsDefault
-                {baseSql}
-                ORDER BY sc.SortOrder ASC, sc.Name ASC
-                OFFSET @Offset ROWS
-                FETCH NEXT @PageSize ROWS ONLY;
-             """;
+        $"""
+            SELECT
+                sc.Id AS Id,
+                sc.Name AS Name,
+                sc.DiscountPercent AS DiscountPercent,
+                COUNT(scm.StoreId) AS StoreCounts,
+                sc.IsDefault AS IsDefault
+            FROM customers.StoreCategories AS sc
+            LEFT JOIN customers.StoreCategoryMemberships AS scm ON sc.Id = scm.CategoryId
+            {whereClause}
+            GROUP BY sc.Id, sc.Name, sc.DiscountPercent, sc.IsDefault, sc.SortOrder
+            ORDER BY sc.SortOrder ASC, sc.Name ASC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+        """;
 
-        var parameters = new { Search = request.SearchTerm, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        var parameters = new
+        {
+            Search = request.SearchTerm,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         List<StoreCategoryItemResponse> items =
             (await connection.QueryAsync<StoreCategoryItemResponse>(dataSql, parameters))
             .AsList();
 
-        var pagedData = new PaginatedResult<StoreCategoryItemResponse>(items, page, pageSize, totalCount);
+        var pagedData = new PaginatedResult<StoreCategoryItemResponse>(
+            items, page, pageSize, totalCount);
 
         return pagedData;
     }

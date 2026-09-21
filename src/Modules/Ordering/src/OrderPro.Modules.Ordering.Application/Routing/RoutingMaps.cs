@@ -61,7 +61,7 @@ internal static class RoutingMaps
             route.Id,
             route.RouteNumber,
             route.VendorBranchId,
-            route.ServiceDate,
+            DateOnly.FromDateTime(route.ServiceDate),
             route.DriverId,
             route.VehicleNumber,
             route.Status,
@@ -91,9 +91,9 @@ internal static class RoutingMaps
         new(
             slot.Id,
             slot.VendorBranchId,
-            slot.ServiceDate,
-            slot.StartsAt,
-            slot.EndsAt,
+            DateOnly.FromDateTime(slot.ServiceDate),      // ← DateTime → DateOnly
+            TimeOnly.FromTimeSpan(slot.StartsAt),          // ← TimeSpan → TimeOnly
+            TimeOnly.FromTimeSpan(slot.EndsAt),
             slot.CapacityOrders,
             slot.ReservedOrders,
             Math.Max(0, slot.CapacityOrders - slot.ReservedOrders),

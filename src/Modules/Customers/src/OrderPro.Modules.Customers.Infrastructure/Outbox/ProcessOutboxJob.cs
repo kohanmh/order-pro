@@ -84,7 +84,7 @@ internal sealed class ProcessOutboxJob(
             SELECT TOP (@BatchSize)
                 Id AS {nameof(OutboxMessageResponse.Id)},
                 Content AS {nameof(OutboxMessageResponse.Content)}
-            FROM [identity].OutboxMessages WITH (UPDLOCK, READPAST, ROWLOCK)
+            FROM [customers].OutboxMessages WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE ProcessedOnUtc IS NULL
             ORDER BY OccurredOnUtc
         """;
@@ -105,7 +105,7 @@ internal sealed class ProcessOutboxJob(
     {
         const string sql =
         """
-            UPDATE [identity].[OutboxMessages]
+            UPDATE [customers].[OutboxMessages]
             SET ProcessedOnUtc = @ProcessedOnUtc,
                 Error = @Error
             WHERE Id = @Id

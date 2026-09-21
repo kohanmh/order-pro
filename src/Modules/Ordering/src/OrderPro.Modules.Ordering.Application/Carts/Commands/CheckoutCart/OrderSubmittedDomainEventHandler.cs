@@ -1,0 +1,63 @@
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Application.Exceptions;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.Events;
+using OrderPro.Modules.Ordering.IntegrationEvents;
+
+namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+
+internal sealed class OrderSubmittedDomainEventHandler(
+    IOrderRepository orders,
+    IEventBus bus) : DomainEventHandler<OrderSubmittedDomainEvent>
+{
+    public override async Task Handle(
+        OrderSubmittedDomainEvent domainEvent,
+        CancellationToken cancellationToken = default)
+    {
+        Order? order = await orders.GetAsync(domainEvent.OrderId, cancellationToken);
+        if (order is null)
+        {
+            throw new OrderProException(nameof(OrderSubmittedDomainEvent), OrderErrors.NotFound(domainEvent.OrderId));
+        }
+
+        await bus.PublishAsync(
+            new OrderSubmittedIntegrationEvent(
+                domainEvent.Id,
+                domainEvent.OccurredOnUtc,
+                order.Id,
+                order.UserId,
+                order.CustomerId,
+                order.StoreId,
+                order.CustomerNameSnapshot,
+                order.StoreNameSnapshot,
+                order.VendorNameSnapshot,
+                order.CustomerNationalCodeSnapshot,
+                order.CustomerEconomicCodeSnapshot,
+                order.CustomerAddressSnapshot,
+                order.CustomerPostalCodeSnapshot,
+                order.StoreAddressSnapshot,
+                order.SubtotalMinorUnits,
+                order.DiscountMinorUnits,
+                order.TaxMinorUnits,
+                order.TotalMinorUnits,
+                order.Currency,
+                order.DiscountReservationId,
+                order.Lines.Select(line => new OrderSubmittedLine(
+                    line.Id,
+                    line.ProductId,
+                    line.Quantity,
+                    line.UnitPriceMinorUnits,
+                    line.UnitCostMinorUnits,
+                    line.PricingSource,
+                    line.PricingReference,
+                    line.ProductNameSnapshot,
+                    line.ProductSkuSnapshot,
+                    line.UnitSnapshot,
+                    line.VendorNameSnapshot,
+                    line.DiscountMinorUnits,
+                    line.TaxPercent,
+                    line.TaxMinorUnits)).ToArray()),
+            cancellationToken);
+    }
+}

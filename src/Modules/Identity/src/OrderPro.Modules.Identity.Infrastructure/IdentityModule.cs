@@ -99,7 +99,6 @@ public static class IdentityModule
             services.Decorate(domainEventHandler, closedIdempotentHandler);
         }
     }
-
 }
 // => Migration & Update Database
 //dotnet ef migrations add "Create Database" --context IdentityDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

@@ -27,9 +27,10 @@ public sealed class User : Entity
 
     public static User Create(string firstName, string lastName, string email, string mobile, string identityId, DateTime now)
     {
+        Guid identityGuid = !string.IsNullOrEmpty(identityId) ? Guid.Parse(identityId) : Guid.NewGuid();
         var user = new User()
         {
-            Id = Guid.NewGuid(),
+            Id = identityGuid,
             FirstName = firstName,
             LastName = lastName,
             Username = email,
@@ -39,6 +40,8 @@ public sealed class User : Entity
             CreatedAt = now,
             UpdatedAt = now
         };
+
+        user.Raise(new UserRegisteredDomainEvent(user.Id));
 
         return user;
     }

@@ -31,6 +31,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.Modules.Ordering.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
 
@@ -40,6 +44,7 @@ public static class OrderingModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddDomainEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -51,12 +56,13 @@ public static class OrderingModule
     {
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
-        services.AddDbContext<OrderingDbContext>(options =>
+        services.AddDbContext<OrderingDbContext>((sp, options) =>
             options
                 .UseSqlServer(
                     databaseConnectionString,
                     sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Ordering)));
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Ordering))
+                        .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OrderingDbContext>());
         services.AddScoped<IOrderRepository, OrderRepository>();
@@ -81,6 +87,9 @@ public static class OrderingModule
 
         AddHttpClients(services, configuration);
         AddProofStorage(services, configuration);
+
+        services.Configure<OutboxOptions>(configuration.GetSection("Ordering:Outbox"));
+        services.ConfigureOptions<ConfigureProcessOutboxJob>();
     }
 
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
@@ -125,5 +134,28 @@ public static class OrderingModule
 
         services.AddSingleton(new ProofStorageOptions(storageRoot));
         services.AddSingleton<IProofObjectStore, FileSystemProofObjectStore>();
+    }
+
+    private static void AddDomainEventHandlers(this IServiceCollection services)
+    {
+        Type[] domainEventHandlers = Application.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
+            .ToArray();
+
+        foreach (Type domainEventHandler in domainEventHandlers)
+        {
+            services.TryAddScoped(domainEventHandler);
+
+            Type domainEvent = domainEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
+
+            services.Decorate(domainEventHandler, closedIdempotentHandler);
+        }
     }
 }

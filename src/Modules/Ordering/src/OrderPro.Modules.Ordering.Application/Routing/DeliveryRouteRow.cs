@@ -4,7 +4,7 @@ internal sealed record DeliveryRouteRow(
     Guid Id,
     string RouteNumber,
     Guid VendorBranchId,
-    DateOnly ServiceDate,
+    DateTime ServiceDate,
     Guid DriverId,
     string VehicleNumber,
     string Status,

@@ -33,10 +33,12 @@ internal sealed class GetDeliverySlotsQueryHandler(IDbConnectionFactory dbConnec
               AND (@VendorBranchId IS NULL OR s.VendorBranchId = @VendorBranchId)
             ORDER BY s.ServiceDate, s.StartsAt
             """;
-
-        List<DeliverySlotRow> rows = (await connection.QueryAsync<DeliverySlotRow>(
-            sql,
-            new { request.ServiceDate, request.VendorBranchId })).AsList();
+        var parameters = new
+        {
+            ServiceDate = request.ServiceDate?.ToDateTime(TimeOnly.MinValue),
+            request.VendorBranchId
+        };
+        List<DeliverySlotRow> rows = (await connection.QueryAsync<DeliverySlotRow>(sql, parameters)).AsList();
         return rows.Select(RoutingMaps.Slot).ToArray();
     }
 }

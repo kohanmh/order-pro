@@ -72,13 +72,18 @@ internal static class RowVersionParser
 
     public static Result EnsureMatch(byte[] current, string? supplied)
     {
+        if (string.IsNullOrWhiteSpace(supplied))
+        {
+            return Result.Failure(OrderingErrors.ConcurrencyConflict);
+        }
+
         Result<byte[]> parsed = Parse(supplied);
         if (parsed.IsFailure)
         {
             return Result.Failure(parsed.Error);
         }
 
-        return Convert.ToBase64String(current).Equals(supplied, StringComparison.Ordinal)
+        return current.AsSpan().SequenceEqual(parsed.Value)
             ? Result.Success()
             : Result.Failure(OrderingErrors.ConcurrencyConflict);
     }

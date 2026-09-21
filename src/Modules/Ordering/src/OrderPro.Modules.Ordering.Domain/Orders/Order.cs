@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.Delivery;
+using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.Domain.Returns;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
@@ -234,6 +235,9 @@ public sealed class Order : Entity
         }
 
         Status = OrderStatus.Submitted;
+
+        Raise(new OrderSubmittedDomainEvent(Id));
+
         return Result.Success();
     }
 

@@ -1,5 +1,13 @@
 {
   "Ordering": {
+    "Outbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
     "Pricing": {
       "BaseUrl": "http://localhost:5000/"
     },
