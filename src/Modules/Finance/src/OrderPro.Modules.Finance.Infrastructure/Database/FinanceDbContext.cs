@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Domain.CreditNotes;
@@ -89,7 +90,12 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     {
         modelBuilder.HasDefaultSchema(Schemas.Finance);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinanceDbContext).Assembly);
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConsumerConfiguration).Assembly);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
     }
 
     private async Task<Result<T>> ExecuteAsync<T>(

@@ -9,7 +9,7 @@ internal sealed class GetCities : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapCityApi().MapGet("", async (ISender sender, ICacheService cacheService, CancellationToken cancellationToken) =>
+        app.MapCityApi().MapGet("", async (ISender sender, CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<CityResponse>> result = await sender.Send(new GetCitiesQuery(CountryId: 1), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

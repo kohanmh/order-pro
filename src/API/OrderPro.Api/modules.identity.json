@@ -13,7 +13,8 @@
       "TokenUrl": "",
       "ConfidentialClientId": "",
       "ConfidentialClientSecret": "",
-      "PublicClientId": ""
+      "PublicClientId": "",
+      "CustomerClientId": ""
     }
   }
 }

@@ -12,9 +12,11 @@ internal sealed class LoginUserCommandHandler(IIdentityProviderService identityP
         LoginUserCommand request,
         CancellationToken cancellationToken)
     {
+
         string cleanUsername = request.Username.Trim();
 
         Result<UserLoginResponse> result = await identityProviderService.LoginUserAsync(
+            request.ClientId,
             cleanUsername,
             request.Password,
             cancellationToken);

@@ -6,6 +6,6 @@ namespace OrderPro.Modules.Identity.Application.Abstractions.Identity;
 public interface IIdentityProviderService
 {
     Task<Result<string>> RegisterUserAsync(UserModel user, CancellationToken cancellationToken = default);
-    Task<Result<UserLoginResponse>> LoginUserAsync(string username, string password, CancellationToken cancellationToken = default);
+    Task<Result<UserLoginResponse>> LoginUserAsync(string clientId, string username, string password, CancellationToken cancellationToken = default);
     Task<Result<UserLoginResponse>> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default);
 }

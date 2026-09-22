@@ -8,9 +8,18 @@ internal sealed class LoginUser : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("auth/login", async (Request request, ISender sender) =>
+        app.MapPost("auth/login", async (Request request, HttpRequest httpRequest, ISender sender) =>
         {
-            var command = new LoginUserCommand(request.Username, request.Password);
+            string? clientId = httpRequest.Headers["clientId"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(clientId) || clientId != "admin" && clientId != "customer")
+            {
+                return Results.BadRequest(new
+                {
+                    Code = "Identity.InvalidClientId",
+                    Message = "clientId is required or is invalid."
+                });
+            }
+            var command = new LoginUserCommand(clientId, request.Username, request.Password);
             Result<UserLoginResponse> result = await sender.Send(command);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

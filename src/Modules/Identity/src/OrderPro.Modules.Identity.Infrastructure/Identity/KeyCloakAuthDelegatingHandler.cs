@@ -47,9 +47,7 @@ internal sealed class KeyCloakAuthDelegatingHandler(IOptions<KeyCloakOptions> op
         return await authorizationResponse.Content.ReadFromJsonAsync<AuthToken>(cancellationToken);
     }
 
-    internal sealed class AuthToken
-    {
-        [JsonPropertyName("access_token")]
-        public string AccessToken { get; init; }
-    }
+    private sealed record AuthToken(
+        [property: JsonPropertyName("access_token")] string AccessToken,
+        [property: JsonPropertyName("expires_in")] int ExpiresIn);
 }

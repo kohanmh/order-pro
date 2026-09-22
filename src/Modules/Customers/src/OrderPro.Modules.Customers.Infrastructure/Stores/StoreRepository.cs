@@ -52,6 +52,10 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken = default)
     {
+        List<StoreMethodRestriction> current = await context.StoreMethodRestrictions
+        .Where(x => x.Scope == StoreMethodScope.Store && x.ScopeId == storeId)
+        .ToListAsync(cancellationToken);
+
         HashSet<(StoreMethodKind Kind, Guid MethodId)> desired = [];
         foreach (Guid id in paymentMethodIds.Where(x => x != Guid.Empty).Distinct())
         {
@@ -61,10 +65,6 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
         {
             desired.Add((StoreMethodKind.Delivery, id));
         }
-        List<StoreMethodRestriction> current = await context.StoreMethodRestrictions
-            .Where(x => x.Scope == StoreMethodScope.Store && x.ScopeId == storeId)
-            .ToListAsync(cancellationToken);
-
         var toRemove = current
             .Where(x => !desired.Contains((x.Kind, x.MethodId)))
             .ToList();

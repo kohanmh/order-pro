@@ -15,6 +15,36 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                 name: "inventory");
 
             migrationBuilder.CreateTable(
+                name: "InboxMessageConsumers",
+                schema: "inventory",
+                columns: table => new
+                {
+                    InboxMessageId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InboxMessageConsumers", x => new { x.InboxMessageId, x.Name });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "InboxMessages",
+                schema: "inventory",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Type = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    OccurredOnUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ProcessedOnUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    Error = table.Column<string>(type: "nvarchar(max)", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InboxMessages", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "InventoryOperations",
                 schema: "inventory",
                 columns: table => new
@@ -32,7 +62,20 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "OutboxMessage",
+                name: "OutboxMessageConsumers",
+                schema: "inventory",
+                columns: table => new
+                {
+                    OutboxMessageId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OutboxMessageConsumers", x => new { x.OutboxMessageId, x.Name });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OutboxMessages",
                 schema: "inventory",
                 columns: table => new
                 {
@@ -45,7 +88,7 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_OutboxMessage", x => x.Id);
+                    table.PrimaryKey("PK_OutboxMessages", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -470,9 +513,9 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_OutboxMessage_ProcessedOnUtc",
+                name: "IX_OutboxMessages_ProcessedOnUtc",
                 schema: "inventory",
-                table: "OutboxMessage",
+                table: "OutboxMessages",
                 column: "ProcessedOnUtc");
 
             migrationBuilder.CreateIndex(
@@ -621,11 +664,23 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                 schema: "inventory");
 
             migrationBuilder.DropTable(
+                name: "InboxMessageConsumers",
+                schema: "inventory");
+
+            migrationBuilder.DropTable(
+                name: "InboxMessages",
+                schema: "inventory");
+
+            migrationBuilder.DropTable(
                 name: "InventoryOperations",
                 schema: "inventory");
 
             migrationBuilder.DropTable(
-                name: "OutboxMessage",
+                name: "OutboxMessageConsumers",
+                schema: "inventory");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMessages",
                 schema: "inventory");
 
             migrationBuilder.DropTable(

@@ -46,6 +46,7 @@ internal sealed class IdentityProviderService(
 
     // POST /realms/orderpro/protocol/openid-connect/token
     public async Task<Result<UserLoginResponse>> LoginUserAsync(
+        string clientId,
         string username,
         string password,
         CancellationToken cancellationToken = default)
@@ -54,10 +55,12 @@ internal sealed class IdentityProviderService(
 
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
+        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+
         var formData = new Dictionary<string, string>
         {
             ["grant_type"] = "password",
-            ["client_id"] = keyCloakOptions.PublicClientId,
+            ["client_id"] = identityClientId,
             ["scope"] = "openid email",
             ["username"] = username,
             ["password"] = password
