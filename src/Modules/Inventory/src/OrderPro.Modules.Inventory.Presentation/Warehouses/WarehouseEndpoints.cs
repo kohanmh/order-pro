@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,14 +18,19 @@ internal sealed class GetWarehouses : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("inventory/admin/warehouses", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("inventory/admin/warehouses", async (
+            int page,
+            int pageSize,
+            string? searchTerm,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<WarehouseResponse>> result =
-                await sender.Send(new GetWarehousesQuery(), cancellationToken);
+            Result<PaginatedResult<WarehouseResponse>> result =
+                await sender.Send(new GetWarehousesQuery(page, pageSize, searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<WarehouseResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<WarehouseResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Warehouses);
     }

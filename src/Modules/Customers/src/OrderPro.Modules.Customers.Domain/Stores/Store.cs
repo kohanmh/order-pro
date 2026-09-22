@@ -75,7 +75,7 @@ public sealed class Store : Entity
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-    public byte[] RowVersion { get; private set; } = [];
+    public byte[] RowVersion { get; private set; } = null!;
 
     public Customer Customer { get; private set; } = null!;
     public City? City { get; private set; }

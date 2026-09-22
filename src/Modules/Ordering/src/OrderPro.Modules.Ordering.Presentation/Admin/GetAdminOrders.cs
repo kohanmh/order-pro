@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,18 +16,19 @@ internal sealed class GetAdminOrders : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/orders", async (
+            int page,
+            int pageSize,
             string? status,
             Guid? customerId,
-            int? limit,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<AdminOrderListItemResponse>> result =
-                await sender.Send(new GetAdminOrdersQuery(status, customerId, limit), cancellationToken);
+            Result<PaginatedResult<AdminOrderListItemResponse>> result =
+                await sender.Send(new GetAdminOrdersQuery(page, pageSize, status, customerId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<AdminOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
     }

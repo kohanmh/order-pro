@@ -42,10 +42,6 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             .Select(x => new StoreCustomerLink(x.Id, x.CustomerId))
             .ToListAsync(cancellationToken);
     }
-
-    public void SetOriginalRowVersion(Store store, byte[] rowVersion) =>
-        context.Entry(store).Property(x => x.RowVersion).OriginalValue = rowVersion;
-
     public async Task ReplaceMethodRestrictionsAsync(
         Guid storeId,
         IReadOnlyList<Guid> paymentMethodIds,

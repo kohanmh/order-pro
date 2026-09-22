@@ -2,22 +2,23 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrders;
 
 internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetAdminOrdersQuery, IReadOnlyList<AdminOrderListItemResponse>>
+    : IQueryHandler<GetAdminOrdersQuery, PaginatedResult<AdminOrderListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<AdminOrderListItemResponse>>> Handle(
+    public async Task<Result<PaginatedResult<AdminOrderListItemResponse>>> Handle(
         GetAdminOrdersQuery request,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        int limit = OrderingLimit.Clamp(request.Limit);
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
             && Enum.TryParse(request.Status, true, out OrderStatus parsed))
@@ -26,9 +27,20 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string baseSql =
             """
-            SELECT TOP (@Limit)
+            FROM [ordering].Orders AS o
+            WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
+              AND (@Status IS NULL OR o.Status = @Status)
+            """;
+
+        var filter = new { request.CustomerId, Status = status };
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+
+        string dataSql =
+            $"""
+            SELECT
                 o.Id,
                 o.CustomerId,
                 o.UserId,
@@ -39,15 +51,22 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
                 o.TotalMinorUnits,
                 o.Currency,
                 o.CreatedAtUtc
-            FROM [ordering].Orders AS o
-            WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@Status IS NULL OR o.Status = @Status)
-            ORDER BY o.CreatedAtUtc DESC, o.Id DESC;
+            {baseSql}
+            ORDER BY o.CreatedAtUtc DESC, o.Id DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<AdminOrderListItemResponse> rows = (await connection.QueryAsync<AdminOrderListItemResponse>(
-            sql,
-            new { Limit = limit, request.CustomerId, Status = status })).AsList();
-        return rows;
+        var parameters = new
+        {
+            request.CustomerId,
+            Status = status,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        List<AdminOrderListItemResponse> items =
+            (await connection.QueryAsync<AdminOrderListItemResponse>(dataSql, parameters)).AsList();
+        return new PaginatedResult<AdminOrderListItemResponse>(items, page, pageSize, totalCount);
     }
 }

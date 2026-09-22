@@ -15,7 +15,6 @@ public interface IStoreRepository
     Task<IReadOnlyList<StoreCustomerLink>> GetLinksAsync(
         IReadOnlyCollection<Guid> storeIds,
         CancellationToken cancellationToken = default);
-    void SetOriginalRowVersion(Store store, byte[] rowVersion);
     Task ReplaceMethodRestrictionsAsync(
         Guid storeId,
         IReadOnlyList<Guid> paymentMethodIds,

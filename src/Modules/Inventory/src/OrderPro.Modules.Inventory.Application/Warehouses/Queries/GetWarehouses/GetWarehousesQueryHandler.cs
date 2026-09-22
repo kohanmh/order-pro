@@ -2,26 +2,54 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
 internal sealed class GetWarehousesQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetWarehousesQuery, IReadOnlyList<WarehouseResponse>>
+    : IQueryHandler<GetWarehousesQuery, PaginatedResult<WarehouseResponse>>
 {
-    public async Task<Result<IReadOnlyList<WarehouseResponse>>> Handle(
+    public async Task<Result<PaginatedResult<WarehouseResponse>>> Handle(
         GetWarehousesQuery request,
         CancellationToken cancellationToken)
     {
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+        string term = (request.SearchTerm ?? string.Empty).Trim();
+        if (term.Length > 100)
+        {
+            term = term[..100];
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string baseSql =
             """
-            SELECT w.Id, w.Name, w.Code, w.IsActive
             FROM [inventory].Warehouses AS w
-            ORDER BY w.Code;
+            WHERE (
+                @Search IS NULL
+                OR @Search = N''
+                OR LOWER(w.Name) LIKE N'%' + LOWER(@Search) + N'%'
+                OR LOWER(w.Code) LIKE N'%' + LOWER(@Search) + N'%'
+            )
             """;
 
-        List<WarehouseResponse> rows = (await connection.QueryAsync<WarehouseResponse>(sql)).AsList();
-        return rows;
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+
+        string dataSql =
+            $"""
+            SELECT w.Id, w.Name, w.Code, w.IsActive
+            {baseSql}
+            ORDER BY w.Code ASC, w.Id ASC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        List<WarehouseResponse> items =
+            (await connection.QueryAsync<WarehouseResponse>(dataSql, parameters)).AsList();
+
+        return new PaginatedResult<WarehouseResponse>(items, page, pageSize, totalCount);
     }
 }

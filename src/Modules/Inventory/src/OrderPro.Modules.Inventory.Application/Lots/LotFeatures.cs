@@ -4,6 +4,7 @@ using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
@@ -30,40 +31,65 @@ public sealed record InventoryLotResponse(
     string QuarantineReason,
     string RowVersion);
 
-public sealed record GetLotsQuery(Guid? WarehouseId, Guid? ProductId, string? Status)
-    : IQuery<IReadOnlyList<InventoryLotResponse>>;
+public sealed record GetLotsQuery(
+    int Page,
+    int PageSize,
+    Guid? WarehouseId,
+    Guid? ProductId,
+    string? Status) : IQuery<PaginatedResult<InventoryLotResponse>>;
 
 internal sealed class GetLotsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetLotsQuery, IReadOnlyList<InventoryLotResponse>>
+    : IQueryHandler<GetLotsQuery, PaginatedResult<InventoryLotResponse>>
 {
-    public async Task<Result<IReadOnlyList<InventoryLotResponse>>> Handle(
+    public async Task<Result<PaginatedResult<InventoryLotResponse>>> Handle(
         GetLotsQuery request,
         CancellationToken cancellationToken)
     {
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string baseSql =
             """
+            FROM [inventory].InventoryLots AS l
+            WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
+              AND (@ProductId IS NULL OR l.ProductId = @ProductId)
+              AND (@Status IS NULL OR l.Status = @Status)
+            """;
+
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new
+        {
+            request.WarehouseId,
+            request.ProductId,
+            request.Status
+        });
+
+        string dataSql =
+            $"""
             SELECT
                 l.[Id], l.[ProductId], l.[WarehouseId], l.[LotNumber], l.[ManufacturedAt], l.[ExpiresAt],
                 l.[Quantity], l.[ReservedQuantity],
                 CASE WHEN l.[Quantity] - l.[ReservedQuantity] < 0 THEN CAST(0 AS decimal(12,2))
                      ELSE l.[Quantity] - l.[ReservedQuantity] END AS AvailableQuantity,
                 l.[UnitCost], l.[Status], l.[SupplierReference], l.[QuarantineReason], l.[RowVersion]
-            FROM [inventory].InventoryLots AS l
-            WHERE (@WarehouseId IS NULL OR l.WarehouseId = @WarehouseId)
-              AND (@ProductId IS NULL OR l.ProductId = @ProductId)
-              AND (@Status IS NULL OR l.Status = @Status)
-            ORDER BY l.ExpiresAt, l.ReceivedAtUtc, l.Id;
+            {baseSql}
+            ORDER BY l.ExpiresAt, l.ReceivedAtUtc, l.Id
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<LotRow> rows = (await connection.QueryAsync<LotRow>(sql, new
+        List<LotRow> rows = (await connection.QueryAsync<LotRow>(dataSql, new
         {
             request.WarehouseId,
             request.ProductId,
-            request.Status
+            request.Status,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
         })).AsList();
 
-        return rows.Select(Map).ToList();
+        var items = rows.Select(Map).ToList();
+        return new PaginatedResult<InventoryLotResponse>(items, page, pageSize, totalCount);
     }
 
     internal static InventoryLotResponse Map(InventoryLot lot) =>
