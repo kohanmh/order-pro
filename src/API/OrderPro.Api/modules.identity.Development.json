@@ -9,10 +9,10 @@
       "BatchSize": 20
     },
     "KeyCloak": {
-      "AdminUrl": "http://172.24.16.81:18080/admin/realms/orderpro/",
-      "TokenUrl": "http://172.24.16.81:18080/realms/orderpro/",
-      // "AdminUrl": "http://OrderPro.KeyCloak:8080/admin/realms/orderpro/",
-      // "TokenUrl": "http://OrderPro.KeyCloak:8080/realms/orderpro/",
+      // "AdminUrl": "http://172.24.16.81:18080/admin/realms/orderpro/",
+      // "TokenUrl": "http://172.24.16.81:18080/realms/orderpro/",
+      "AdminUrl": "http://OrderPro.KeyCloak:8080/admin/realms/orderpro/",
+      "TokenUrl": "http://OrderPro.KeyCloak:8080/realms/orderpro/",
       "ConfidentialClientId": "orderpro-confidential-client",
       "ConfidentialClientSecret": "KDZEqQG1OgdaiRCu6fldyb1uvotS3Qenj5gyuJzFt1dnqK0wEcWWUkeYAPBqdfvfUiI6XtmzdpCHkyotK3QlZm",
       "PublicClientId": "orderpro-admin-client",
