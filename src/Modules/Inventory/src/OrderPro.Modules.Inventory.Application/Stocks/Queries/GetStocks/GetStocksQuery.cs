@@ -1,6 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
-public sealed record GetStocksQuery(Guid? WarehouseId, Guid? ProductId) : IQuery<IReadOnlyList<StockAdminResponse>>;
+public sealed record GetStocksQuery(
+    int Page,
+    int PageSize,
+    Guid? WarehouseId,
+    Guid? ProductId) : IQuery<PaginatedResult<StockAdminResponse>>;

@@ -72,15 +72,7 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Failure(StoreErrors.InvalidCategories);
         }
 
-        byte[] rowVersion;
-        try
-        {
-            rowVersion = Convert.FromBase64String(request.RowVersion);
-        }
-        catch (FormatException)
-        {
-            return Result.Failure(StoreErrors.InvalidRowVersion);
-        }
+
 
         Store? store = await storeRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (store is null)
@@ -88,7 +80,6 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Failure(StoreErrors.NotFound(request.Id));
         }
 
-        storeRepository.SetOriginalRowVersion(store, rowVersion);
 
         if (!string.IsNullOrWhiteSpace(request.Name) && !string.IsNullOrWhiteSpace(request.Code))
         {

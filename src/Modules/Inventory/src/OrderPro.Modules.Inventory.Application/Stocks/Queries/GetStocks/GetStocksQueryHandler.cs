@@ -2,20 +2,35 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
 internal sealed class GetStocksQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetStocksQuery, IReadOnlyList<StockAdminResponse>>
+    : IQueryHandler<GetStocksQuery, PaginatedResult<StockAdminResponse>>
 {
-    public async Task<Result<IReadOnlyList<StockAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<StockAdminResponse>>> Handle(
         GetStocksQuery request,
         CancellationToken cancellationToken)
     {
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string baseSql =
             """
+            FROM [inventory].Stocks AS s
+            WHERE (@WarehouseId IS NULL OR s.WarehouseId = @WarehouseId)
+              AND (@ProductId IS NULL OR s.ProductId = @ProductId)
+            """;
+
+        string countSql = $"SELECT COUNT(*) {baseSql};";
+        var filter = new { request.WarehouseId, request.ProductId };
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+
+        string dataSql =
+            $"""
             SELECT
                 s.Id,
                 s.ProductId,
@@ -29,19 +44,24 @@ internal sealed class GetStocksQueryHandler(IDbConnectionFactory dbConnectionFac
                 END AS Available,
                 s.IsActive,
                 s.RowVersion
-            FROM [inventory].Stocks AS s
-            WHERE (@WarehouseId IS NULL OR s.WarehouseId = @WarehouseId)
-              AND (@ProductId IS NULL OR s.ProductId = @ProductId)
-            ORDER BY s.WarehouseId, s.ProductId;
+            {baseSql}
+            ORDER BY s.WarehouseId, s.ProductId, s.Id
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<StockRow> rows = (await connection.QueryAsync<StockRow>(sql, new
+        var parameters = new
         {
             request.WarehouseId,
-            request.ProductId
-        })).AsList();
+            request.ProductId,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
-        return rows.Select(Map).ToList();
+        List<StockRow> rows = (await connection.QueryAsync<StockRow>(dataSql, parameters)).AsList();
+        var items = rows.Select(Map).ToList();
+
+        return new PaginatedResult<StockAdminResponse>(items, page, pageSize, totalCount);
     }
 
     internal static StockAdminResponse Map(StockRow row) =>

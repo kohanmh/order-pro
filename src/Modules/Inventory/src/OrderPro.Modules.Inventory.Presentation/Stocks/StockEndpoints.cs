@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -25,17 +26,19 @@ internal sealed class GetStocks : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/stocks", async (
+            int page,
+            int pageSize,
             Guid? warehouseId,
             Guid? productId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<StockAdminResponse>> result =
-                await sender.Send(new GetStocksQuery(warehouseId, productId), cancellationToken);
+            Result<PaginatedResult<StockAdminResponse>> result =
+                await sender.Send(new GetStocksQuery(page, pageSize, warehouseId, productId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<StockAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<StockAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
