@@ -52,7 +52,7 @@ internal sealed class GetProductSubstitutesQueryHandler(IDbConnectionFactory dbC
                         )
                     )
                 )
-            ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.SortOrder ASC, p.Name ASC
+            ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.Name ASC
             OFFSET 0 ROWS FETCH NEXT @Limit ROWS ONLY;
             """;
 

@@ -41,7 +41,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
                  cc.SortOrder AS SortOrder,
                  cc.IsActive AS IsActive
              {baseSql}
-             ORDER BY cc.SortOrder ASC, cc.Name ASC
+             ORDER BY cc.Name ASC
              OFFSET @Offset ROWS
              FETCH NEXT @PageSize ROWS ONLY;
              """;

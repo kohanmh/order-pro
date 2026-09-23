@@ -34,7 +34,6 @@ internal static class HomepageSectionAdminMapper
             SELECT SectionId, ProductId, SortOrder
             FROM [catalog].HomepageSectionProducts
             WHERE SectionId IN @Ids
-            ORDER BY SortOrder ASC
             """;
         List<ProductLink> products =
             (await connection.QueryAsync<ProductLink>(productSql, new { Ids = ids })).AsList();

@@ -106,7 +106,7 @@ internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionF
             SELECT
                 {CatalogProductComposer.CardColumns}
             {baseSql}
-            ORDER BY p.SortOrder ASC, p.Name ASC
+            ORDER BY p.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

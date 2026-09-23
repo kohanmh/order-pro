@@ -50,7 +50,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
                 s.UpdatedAtUtc,
                 s.RowVersion
             {baseSql}
-            ORDER BY s.SortOrder ASC, s.Title ASC
+            ORDER BY s.Title ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

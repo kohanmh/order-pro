@@ -10,13 +10,14 @@ internal sealed class GetCategories : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("catalog/categories", async (
-            int page,
-            int pageSize,
-            string? searchTerm,
+            [AsParameters] GetCategoriesRequest request,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetCategoriesQuery(Page: page, PageSize: pageSize, searchTerm ?? string.Empty);
+            var query = new GetCategoriesQuery(
+                Page: request.Page,
+                PageSize: request.PageSize ?? 10,
+                SearchTerm: request.SearchTerm ?? "");
 
             Result<PaginatedResult<CategoryItemResponse>> result =
                 await sender.Send(query, cancellationToken);
@@ -28,4 +29,11 @@ internal sealed class GetCategories : IEndpoint
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Categories);
     }
+}
+
+internal sealed class GetCategoriesRequest
+{
+    public int Page { get; init; } = 1;
+    public int? PageSize { get; init; } = 10;
+    public string? SearchTerm { get; init; }
 }

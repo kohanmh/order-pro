@@ -27,7 +27,7 @@ internal sealed class GetHomepageQueryHandler(
             WHERE IsActive = 1
                 AND (StartsAtUtc IS NULL OR StartsAtUtc <= @Now)
                 AND (EndsAtUtc IS NULL OR EndsAtUtc >= @Now)
-            ORDER BY SortOrder ASC, Title ASC;
+            ORDER BY Title ASC;
             """;
 
         List<SectionRow> sections = (await connection.QueryAsync<SectionRow>(sectionSql, new { Now = now })).AsList();
@@ -73,7 +73,6 @@ internal sealed class GetHomepageQueryHandler(
             SELECT SectionId, ProductId, SortOrder
             FROM [catalog].HomepageSectionProducts
             WHERE SectionId IN @Ids
-            ORDER BY SortOrder ASC
             """;
         List<CuratedRow> curated =
             (await connection.QueryAsync<CuratedRow>(curatedSql, new { Ids = sectionIds })).AsList();

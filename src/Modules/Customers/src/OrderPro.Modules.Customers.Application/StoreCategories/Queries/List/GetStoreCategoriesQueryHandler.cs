@@ -46,7 +46,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
             LEFT JOIN customers.StoreCategoryMemberships AS scm ON sc.Id = scm.CategoryId
             {whereClause}
             GROUP BY sc.Id, sc.Name, sc.DiscountPercent, sc.IsDefault, sc.SortOrder
-            ORDER BY sc.SortOrder ASC, sc.Name ASC
+            ORDER BY sc.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
         """;

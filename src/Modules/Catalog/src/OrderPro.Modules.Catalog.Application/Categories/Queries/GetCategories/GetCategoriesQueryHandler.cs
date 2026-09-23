@@ -46,18 +46,18 @@ internal sealed class GetCategoriesQueryHandler(IDbConnectionFactory dbConnectio
         string dataSql =
             $"""
             SELECT
-                c.Id,
-                c.Name,
-                c.Slug,
-                c.ParentId,
-                c.ImagePath,
-                c.SortOrder,
-                c.TaxRateId,
-                c.IsActive,
-                c.CreatedAtUtc,
-                c.RowVersion
+                c.[Id],
+                c.[Name],
+                c.[Slug],
+                c.[ParentId],
+                c.[ImagePath],
+                c.[SortOrder],
+                c.[TaxRateId],
+                c.[IsActive],
+                c.[CreatedAtUtc],
+                c.[RowVersion]
             {baseSql}
-            ORDER BY c.SortOrder ASC, c.Name ASC
+            ORDER BY c.[Name] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -76,7 +76,7 @@ internal sealed class GetCategoriesQueryHandler(IDbConnectionFactory dbConnectio
         {
             const string restrictionSql =
                 """
-                SELECT CategoryId, Kind, MethodId
+                SELECT [CategoryId], [Kind], [MethodId]
                 FROM [catalog].CategoryMethodRestrictions
                 WHERE CategoryId IN @Ids
                 """;

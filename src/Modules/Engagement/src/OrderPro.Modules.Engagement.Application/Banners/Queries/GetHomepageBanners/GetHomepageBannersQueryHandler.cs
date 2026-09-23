@@ -27,7 +27,7 @@ internal sealed class GetHomepageBannersQueryHandler(
             WHERE b.IsActive = 1
               AND (b.StartsAtUtc IS NULL OR b.StartsAtUtc <= @Now)
               AND (b.EndsAtUtc IS NULL OR b.EndsAtUtc >= @Now)
-            ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC;
+            ORDER BY b.CreatedAtUtc DESC;
             """;
 
         List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(

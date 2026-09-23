@@ -68,7 +68,7 @@ internal sealed class GetProductImagesQueryHandler(IDbConnectionFactory dbConnec
                 i.SortOrder,
                 i.RowVersion
             {baseSql}
-            ORDER BY i.ProductId ASC, i.SortOrder ASC
+            ORDER BY i.ProductId ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

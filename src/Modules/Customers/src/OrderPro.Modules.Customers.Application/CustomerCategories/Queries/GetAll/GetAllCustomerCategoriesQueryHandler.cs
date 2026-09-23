@@ -22,7 +22,7 @@ internal sealed class GetAllCustomerCategoriesQueryHandler(IDbConnectionFactory 
                 cc.Name AS {nameof(CustomerCategoryLookupResponse.Name)}
             FROM customers.CustomerCategories AS cc
             WHERE (@OnlyActive = 0 OR cc.IsActive = 1)
-            ORDER BY cc.SortOrder ASC, cc.Name ASC;
+            ORDER cc.Name ASC;
             """;
 
         var parameters = new { OnlyActive = request.OnlyActive ? 1 : 0 };

@@ -55,7 +55,7 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
                 c.CreatedAtUtc,
                 c.RowVersion
             {baseSql}
-            ORDER BY c.SortOrder ASC, c.Name ASC
+            ORDER BY c.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
