@@ -19,15 +19,15 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
         const string sql =
             """
             SELECT
-                t.Id,
-                t.Name,
-                t.Percent,
-                t.IsDefault,
-                t.IsActive,
-                t.CreatedAtUtc,
-                t.RowVersion
+                t.[Id],
+                t.[Name],
+                t.[Percent],
+                t.[IsDefault],
+                t.[IsActive],
+                t.[CreatedAtUtc],
+                t.[RowVersion]
             FROM [catalog].TaxRates AS t
-            WHERE t.Id = @Id;
+            WHERE t.[Id] = @Id;
             """;
 
         TaxRateRow? row = await connection.QuerySingleOrDefaultAsync<TaxRateRow>(sql, new { request.Id });
