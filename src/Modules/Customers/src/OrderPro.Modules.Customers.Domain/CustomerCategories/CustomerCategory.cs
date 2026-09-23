@@ -19,7 +19,7 @@ public sealed class CustomerCategory : Entity
     public int SortOrder { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }
-    public byte[] RowVersion { get; private set; } = [];
+    public byte[] RowVersion { get; private set; } = null!;
 
     public IReadOnlyCollection<CustomerCategoryMembership> Memberships => _memberships.AsReadOnly();
 

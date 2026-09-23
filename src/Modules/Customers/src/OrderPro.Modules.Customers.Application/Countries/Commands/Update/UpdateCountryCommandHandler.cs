@@ -18,6 +18,17 @@ internal sealed class UpdateCountryCommandHandler(
             return Result.Failure(CountryErrors.NotFound(request.CountryId));
         }
 
+        bool isNameUnique = await countryRepository.IsNameUniqueAsync(request.CountryId, request.Name, cancellationToken);
+        if (!isNameUnique)
+        {
+            return Result.Failure<int>(CountryErrors.NameAlreadyExists(request.Name));
+        }
+        bool isCodeUnique = await countryRepository.IsCodeUniqueAsync(request.CountryId, request.Code, cancellationToken);
+        if (!isCodeUnique)
+        {
+            return Result.Failure<int>(CountryErrors.CodeAlreadyExists(request.Code));
+        }
+
         country.Update(request.Name, request.Code);
 
         await uow.SaveChangesAsync(cancellationToken);

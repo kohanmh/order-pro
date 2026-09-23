@@ -11,6 +11,16 @@ internal sealed class CreateCountryCommandHandler(
 {
     public async Task<Result<int>> Handle(CreateCountryCommand request, CancellationToken cancellationToken)
     {
+        bool isNameUnique = await countryRepository.IsNameUniqueAsync(0, request.Name, cancellationToken);
+        if (!isNameUnique)
+        {
+            return Result.Failure<int>(CountryErrors.NameAlreadyExists(request.Name));
+        }
+        bool isCodeUnique = await countryRepository.IsCodeUniqueAsync(0, request.Code, cancellationToken);
+        if (!isCodeUnique)
+        {
+            return Result.Failure<int>(CountryErrors.CodeAlreadyExists(request.Code));
+        }
         var country = Country.Create(request.Name, request.Code);
 
         countryRepository.Insert(country);

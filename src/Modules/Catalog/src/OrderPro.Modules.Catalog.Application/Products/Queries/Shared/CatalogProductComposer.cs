@@ -61,24 +61,24 @@ internal static class CatalogProductComposer
 {
     internal const string CardColumns =
         """
-        p.Id,
-        p.Name,
-        p.Slug,
-        p.Sku,
-        p.Barcode,
-        p.BrandId,
-        p.TaxRateId,
-        p.Description,
-        p.Unit,
-        p.MinOrderQuantity,
-        p.MaxOrderQuantity,
-        p.PackSize,
-        p.PiecesPerCarton,
-        p.BasePrice,
-        p.IsActive,
-        p.IsFeatured,
-        p.SortOrder,
-        p.UpdatedAtUtc
+        p.[Id],
+        p.[Name],
+        p.[Slug],
+        p.[Sku],
+        p.[Barcode],
+        p.[BrandId],
+        p.[TaxRateId],
+        p.[Description],
+        p.[Unit],
+        p.[MinOrderQuantity],
+        p.[MaxOrderQuantity],
+        p.[PackSize],
+        p.[PiecesPerCarton],
+        p.[BasePrice],
+        p.[IsActive],
+        p.[IsFeatured],
+        p.[SortOrder],
+        p.[UpdatedAtUtc]
         """;
 
     public static async Task<IReadOnlyList<ProductCardRow>> LoadActiveByIdsAsync(
@@ -119,7 +119,7 @@ internal static class CatalogProductComposer
         {
             const string brandSql =
                 """
-                SELECT Id, Name, Slug, LatinName, ImagePath, Priority, IsActive, IsFavourite
+                SELECT [Id], [Name], [Slug], [LatinName], [ImagePath], [Priority], [IsActive], [IsFavourite]
                 FROM [catalog].Brands
                 WHERE Id IN @Ids
                 """;
@@ -145,19 +145,19 @@ internal static class CatalogProductComposer
 
         const string taxSql =
             """
-            SELECT Id, Percent, IsDefault, CreatedAtUtc
+            SELECT [Id], [Percent], [IsDefault], [CreatedAtUtc]
             FROM [catalog].TaxRates
-            WHERE IsActive = 1
+            WHERE [IsActive] = 1
             """;
         List<TaxCardRow> taxes = (await connection.QueryAsync<TaxCardRow>(taxSql)).AsList();
         var taxMap = taxes.ToDictionary(x => x.Id);
 
         const string imageSql =
             """
-            SELECT Id, ProductId, ImagePath, AltText, IsPrimary, SortOrder
+            SELECT [Id], [ProductId], [ImagePath], [AltText], [IsPrimary], [SortOrder]
             FROM [catalog].ProductImages
-            WHERE ProductId IN @Ids AND IsArchived = 0
-            ORDER BY SortOrder ASC
+            WHERE [ProductId] IN @Ids AND [IsArchived] = 0
+            ORDER BY [SortOrder] ASC
             """;
         List<ImageCardRow> images = (await connection.QueryAsync<ImageCardRow>(imageSql, new { Ids = ids })).AsList();
 

@@ -18,6 +18,16 @@ internal sealed class UpdateProvinceCommandHandler(
             return Result.Failure(ProvinceErrors.NotFound(request.ProvinceId));
         }
 
+        bool isNameUnique = await provinceRepository.IsNameUniqueAsync(request.CountryId, request.ProvinceId, request.Name, cancellationToken);
+        if (!isNameUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.NameAlreadyExists(request.Name));
+        }
+        bool isCodeUnique = await provinceRepository.IsCodeUniqueAsync(request.CountryId, request.ProvinceId, request.Code, cancellationToken);
+        if (!isCodeUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.CodeAlreadyExists(request.Code));
+        }
         province.Update(request.CountryId, request.Name, request.Code);
 
         await uow.SaveChangesAsync(cancellationToken);

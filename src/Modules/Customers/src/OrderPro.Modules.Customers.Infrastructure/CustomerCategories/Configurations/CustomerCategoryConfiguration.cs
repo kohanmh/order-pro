@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-namespace OrderPro.Modules.Customers.Infrastructure.Customers.Configurations;
+namespace OrderPro.Modules.Customers.Infrastructure.CustomerCategories.Configurations;
 
 internal sealed class CustomerCategoryConfiguration : IEntityTypeConfiguration<CustomerCategory>
 {

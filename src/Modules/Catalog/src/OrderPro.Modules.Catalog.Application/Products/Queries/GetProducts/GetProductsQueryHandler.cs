@@ -20,7 +20,7 @@ internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionF
             request.Page,
             request.PageSize,
             request.SearchTerm,
-            defaultPageSize: 24);
+            defaultPageSize: 10);
 
         string normalized = CatalogProductComposer.SearchName(term);
         if (normalized.Length == 1)
@@ -64,7 +64,7 @@ internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionF
                     OR p.Sku LIKE @SkuPrefix + '%'
                     OR p.Barcode LIKE @BarcodePrefix + '%'
                     OR p.SearchName LIKE @Normalized + '%'
-                    OR (@Contains = 1 AND p.SearchName LIKE '%' + @Normalized + '%')
+                    OR (@UseContains = 1 AND p.SearchName LIKE '%' + @Normalized + '%')
                 )
                 AND (
                     @HasCategory = 0
@@ -90,7 +90,7 @@ internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionF
             SkuPrefix = skuPrefix,
             BarcodePrefix = normalized,
             Normalized = normalized,
-            Contains = contains ? 1 : 0,
+            UseContains = contains ? 1 : 0,
             HasCategory = categoryIds is not null ? 1 : 0,
             CategoryIds = categoryIds ?? [Guid.Empty],
             HasBrand = brandSlug is not null ? 1 : 0,

@@ -11,6 +11,16 @@ internal sealed class CreateProvinceCommandHandler(
 {
     public async Task<Result<int>> Handle(CreateProvinceCommand request, CancellationToken cancellationToken)
     {
+        bool isNameUnique = await provinceRepository.IsNameUniqueAsync(request.CountryId, 0, request.Name, cancellationToken);
+        if (!isNameUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.NameAlreadyExists(request.Name));
+        }
+        bool isCodeUnique = await provinceRepository.IsCodeUniqueAsync(request.CountryId, 0, request.Code, cancellationToken);
+        if (!isCodeUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.CodeAlreadyExists(request.Code));
+        }
         var province = Province.Create(request.CountryId, request.Name, request.Code);
 
         provinceRepository.Insert(province);

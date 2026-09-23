@@ -15,7 +15,12 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         CancellationToken cancellationToken)
     {
         int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+        int pageSize = request.PageSize switch
+        {
+            < 1 => 10,
+            > 100 => 100,
+            _ => request.PageSize
+        };
         string term = (request.SearchTerm ?? string.Empty).Trim();
         if (term.Length > 100)
         {
