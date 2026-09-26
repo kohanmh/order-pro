@@ -36,11 +36,6 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             FROM [customers].Customers AS c
             WHERE c.Id = @CustomerId;
 
-            SELECT ccm.CategoryId
-            FROM [customers].CustomerCategoryMemberships AS ccm
-            WHERE ccm.CustomerId = @CustomerId
-            ORDER BY ccm.CategoryId;
-
             SELECT COUNT(*)
             FROM [customers].Stores AS s
             WHERE s.CustomerId = @CustomerId;
@@ -55,7 +50,6 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             return Result.Failure<CustomerResponse>(CustomerErrors.NotFound(request.CustomerId));
         }
 
-        List<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
         int storeCount = await grid.ReadSingleAsync<int>();
 
         return new CustomerResponse(
@@ -73,7 +67,6 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             row.CreditLimit,
             row.CurrentCredit,
             row.CreditLimit - row.CurrentCredit,
-            categoryIds,
             storeCount,
             row.IsActive,
             row.CreatedAt,
