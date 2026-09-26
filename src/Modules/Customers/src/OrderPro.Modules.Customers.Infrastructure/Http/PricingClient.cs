@@ -1,8 +1,7 @@
 using System.Net.Http.Json;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 
-namespace OrderPro.Modules.Identity.Infrastructure.Http;
+namespace OrderPro.Modules.Customers.Infrastructure.Http;
 
 internal sealed class PricingClient : IPricingClient
 {
@@ -15,11 +14,10 @@ internal sealed class PricingClient : IPricingClient
 
     public async Task<IReadOnlyList<VendorResponse>> GetVendorsAsync(IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default)
     {
-        HttpResponseMessage response = await _httpClient.GetAsync(
-            $"api/v1/organizations",
+        HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
+            "v1/pricing/admin/vendors/lookup",
+            new { ids = vendorIds },
             cancellationToken);
-
-
 
         IReadOnlyList<VendorResponse> vendors = await response.Content.ReadFromJsonAsync<IReadOnlyList<VendorResponse>>(cancellationToken);
 

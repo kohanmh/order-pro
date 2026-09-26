@@ -23,6 +23,8 @@ using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Infrastructure.Http;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -73,6 +75,16 @@ public static class CustomersModule
 
         services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
+
+        //HttpClient
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
+
+        services.AddHttpClient().ConfigureHttpClientDefaults(b => b.AddStandardHedgingHandler());
+        services.AddHttpClient<IPricingClient, PricingClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["Customers:Vendors:BaseUrl"]!);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
     }
     private static void AddIntegrationEventHandlers(this IServiceCollection services)
     {

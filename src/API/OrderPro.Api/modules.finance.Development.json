@@ -1,7 +1,7 @@
 {
   "Finance": {
     "Customers": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

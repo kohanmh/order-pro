@@ -7,6 +7,9 @@
     "Inbox": {
       "IntervalInSeconds": 15,
       "BatchSize": 20
+    },
+    "Vendors": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

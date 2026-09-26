@@ -10,7 +10,7 @@ public interface IPricingClient
 }
 
 public sealed record VendorResponse(
-    Guid Id,
-    string Name,
-    Guid VendorBranchId,
-    string Branch);
+    Guid VendorId,
+    string VendorName,
+    Guid BranchId,
+    string BranchName);
