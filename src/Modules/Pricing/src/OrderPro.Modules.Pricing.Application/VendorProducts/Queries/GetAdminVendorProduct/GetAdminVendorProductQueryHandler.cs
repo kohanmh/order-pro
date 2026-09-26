@@ -28,6 +28,6 @@ internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbC
         VendorProductRow? row = await connection.QuerySingleOrDefaultAsync<VendorProductRow>(sql, new { request.Id });
         return row is null
             ? Result.Failure<VendorProductAdminResponse>(VendorProductErrors.NotFound(request.Id))
-            : VendorProductAdminMapping.ToResponse(row);
+            : VendorProductAdminMapping.ToResponse(row, "");
     }
 }

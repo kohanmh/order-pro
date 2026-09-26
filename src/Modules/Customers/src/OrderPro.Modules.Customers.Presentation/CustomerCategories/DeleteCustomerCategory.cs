@@ -27,7 +27,7 @@ internal sealed class DeleteCustomerCategory : IEndpoint
                 ApiResults.Problem
             );
         })
-        .AllowAnonymous()
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }

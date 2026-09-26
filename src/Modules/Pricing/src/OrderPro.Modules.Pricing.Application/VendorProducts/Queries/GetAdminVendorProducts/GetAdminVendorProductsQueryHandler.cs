@@ -4,11 +4,12 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 
-internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory, ICatalogClient catalogClient)
     : IQueryHandler<GetAdminVendorProductsQuery, PaginatedResult<VendorProductAdminResponse>>
 {
     public async Task<Result<PaginatedResult<VendorProductAdminResponse>>> Handle(
@@ -50,7 +51,19 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             dataSql,
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
-        var items = rows.Select(VendorProductAdminMapping.ToResponse).ToList();
+        if (rows.Count == 0)
+        {
+            return new PaginatedResult<VendorProductAdminResponse>([], page, pageSize, totalCount);
+        }
+
+        Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
+        IReadOnlyList<ProductLookupDto> products = await catalogClient.GetProductsAsync(productIds, cancellationToken);
+        var productNames = products.ToDictionary(p => p.Id, p => p.Name);
+
+        var items = rows
+           .Select(r => VendorProductAdminMapping.ToResponse(r, productNames.GetValueOrDefault(r.ProductId)))
+           .ToList();
+
         return new PaginatedResult<VendorProductAdminResponse>(items, page, pageSize, totalCount);
     }
 }
@@ -68,7 +81,7 @@ internal sealed record VendorProductRow(
 
 internal static class VendorProductAdminMapping
 {
-    public static VendorProductAdminResponse ToResponse(VendorProductRow row) =>
+    public static VendorProductAdminResponse ToResponse(VendorProductRow row, string? productName) =>
         new(
             row.Id,
             row.VendorBranchId,
@@ -78,5 +91,6 @@ internal static class VendorProductAdminMapping
             row.IsActive,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            Convert.ToBase64String(row.RowVersion));
+            Convert.ToBase64String(row.RowVersion),
+            productName);
 }

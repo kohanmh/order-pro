@@ -17,6 +17,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Pricing.Infrastructure.Http;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 
@@ -71,5 +73,15 @@ public static class PricingModule
         services.AddScoped<IVendorProductRepository, VendorProductRepository>();
         services.AddScoped<IVendorPriceRepository, VendorPriceRepository>();
         services.AddScoped<IPricingMutationReceiptRepository, PricingMutationReceiptRepository>();
+
+        //HttpClient
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
+
+        services.AddHttpClient().ConfigureHttpClientDefaults(b => b.AddStandardHedgingHandler());
+        services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["Pricing:Catalog:BaseUrl"]!);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 }

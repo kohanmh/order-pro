@@ -25,7 +25,7 @@ internal sealed class SearchVendors : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .WithName("SearchVendors")
-        .AllowAnonymous()
+        .RequireAuthorization()
         .Produces<Result<IReadOnlyList<SearchVendorResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);

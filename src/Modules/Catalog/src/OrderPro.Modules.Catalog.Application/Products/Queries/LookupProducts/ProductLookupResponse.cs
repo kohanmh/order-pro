@@ -1,0 +1,3 @@
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
+
+public sealed record ProductLookupResponse(Guid Id, string Name);
