@@ -33,7 +33,6 @@ internal sealed class UpdateCustomer : IEndpoint
                 Phone: request.Phone,
                 Address: request.Address,
                 PostalCode: request.PostalCode,
-                CategoryIds: request.CategoryIds,
                 Code: request.Code);
 
             Result result = await sender.Send(command, cancellationToken);
@@ -59,7 +58,6 @@ internal sealed class UpdateCustomer : IEndpoint
         public string? Phone { get; init; }
         public string? Address { get; init; }
         public string? PostalCode { get; init; }
-        public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public string? Code { get; init; }
     }
 }

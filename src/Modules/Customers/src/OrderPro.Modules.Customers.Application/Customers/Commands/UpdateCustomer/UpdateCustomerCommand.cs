@@ -16,5 +16,4 @@ public sealed record UpdateCustomerCommand(
     string? Phone = null,
     string? Address = null,
     string? PostalCode = null,
-    IReadOnlyList<Guid>? CategoryIds = null,
     string? Code = null) : ICommand;

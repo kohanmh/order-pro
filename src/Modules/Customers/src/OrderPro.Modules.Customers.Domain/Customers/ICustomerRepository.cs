@@ -12,4 +12,11 @@ public interface ICustomerRepository
     Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
     Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(Customer customer, byte[] rowVersion);
+    Task<bool> HasCategoryMembershipAsync(Guid customerId, Guid categoryId, CancellationToken cancellationToken = default);
+    void AddCategoryMembership(CustomerCategoryMembership membership);
+    void RemoveCategoryMembership(CustomerCategoryMembership membership);
+    Task<CustomerCategoryMembership?> GetCategoryMembershipAsync(
+        Guid customerId,
+        Guid categoryId,
+        CancellationToken cancellationToken = default);
 }

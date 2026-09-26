@@ -56,6 +56,12 @@ public static class CustomerErrors
     public static readonly Error InvalidCategories =
         Error.Problem("Customers.InvalidCategories", "یک یا چند دسته مشتری معتبر نیستند");
 
+    public static readonly Error CategoryAlreadyAssigned =
+        Error.Conflict("Customers.CategoryAlreadyAssigned", "This category is already assigned to the customer");
+
+    public static readonly Error CategoryNotAssigned =
+        Error.NotFound("Customers.CategoryNotAssigned", "This category is not assigned to the customer");
+
     public static readonly Error InvalidCustomers =
         Error.Problem("Customers.InvalidCustomers", "یک یا چند مشتری معتبر نیستند");
 

@@ -47,4 +47,21 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
     public async Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default) =>
         await context.CustomerCreditLedgers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+
+    public Task<bool> HasCategoryMembershipAsync(
+        Guid customerId,
+        Guid categoryId,
+        CancellationToken cancellationToken = default) =>
+        context.CustomerCategoryMemberships.AnyAsync(
+            x => x.CustomerId == customerId && x.CategoryId == categoryId,
+            cancellationToken);
+
+    public void AddCategoryMembership(CustomerCategoryMembership membership) =>
+        context.CustomerCategoryMemberships.Add(membership);
+
+    public void RemoveCategoryMembership(CustomerCategoryMembership membership) =>
+        context.CustomerCategoryMemberships.Remove(membership);
+
+    public Task<CustomerCategoryMembership?> GetCategoryMembershipAsync(Guid customerId, Guid categoryId, CancellationToken cancellationToken = default) =>
+        context.CustomerCategoryMemberships.FirstOrDefaultAsync(x => x.CustomerId == customerId && x.CategoryId == categoryId, cancellationToken);
 }
