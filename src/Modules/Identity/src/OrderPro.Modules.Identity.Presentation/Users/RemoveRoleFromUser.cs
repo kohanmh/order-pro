@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Identity.Application.Users.Commands.RemoveRole;
 
 namespace OrderPro.Modules.Identity.Presentation.Users;
@@ -13,7 +8,7 @@ internal sealed class RemoveRoleFromUser : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapUserApi().MapDelete("{userId:guid}/roles/{roleId:guid}", async (
+        app.MapUserApi().MapDelete("{userId:guid}/roles/{roleId:int}", async (
             Guid userId,
             int roleId,
             ISender sender,
