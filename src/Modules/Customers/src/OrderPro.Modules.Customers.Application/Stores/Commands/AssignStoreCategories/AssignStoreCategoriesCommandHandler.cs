@@ -1,0 +1,50 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Commands.AssignStoreCategories;
+
+internal sealed class AssignStoreCategoriesCommandHandler(
+    IStoreRepository storeRepository,
+    IStoreCategoryRepository storeCategoryRepository,
+    IUnitOfWork unitOfWork) : ICommandHandler<AssignStoreCategoriesCommand>
+{
+    public async Task<Result> Handle(AssignStoreCategoriesCommand request, CancellationToken cancellationToken)
+    {
+        Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
+        if (categoryIds.Length == 0)
+        {
+            return Result.Failure(StoreErrors.InvalidCategories);
+        }
+
+        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        {
+            return Result.Failure(StoreErrors.NotFound(request.StoreId));
+        }
+
+        if (!await storeCategoryRepository.ExistAllAsync(categoryIds, cancellationToken))
+        {
+            return Result.Failure(StoreErrors.InvalidCategories);
+        }
+
+        var assigned = (await storeRepository.GetAssignedCategoryIdsAsync(request.StoreId, cancellationToken))
+            .ToHashSet();
+
+        foreach (Guid categoryId in categoryIds)
+        {
+            if (assigned.Add(categoryId))
+            {
+                storeRepository.AddCategoryMembership(
+                    StoreCategoryMembership.Create(request.StoreId, categoryId));
+            }
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

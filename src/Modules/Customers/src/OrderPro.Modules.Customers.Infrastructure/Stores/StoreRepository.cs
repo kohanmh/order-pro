@@ -79,4 +79,26 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             }
         }
     }
+
+    public Task<StoreCategoryMembership?> GetCategoryMembershipAsync(
+        Guid storeId,
+        Guid categoryId,
+        CancellationToken cancellationToken = default) =>
+        context.StoreCategoryMemberships.FirstOrDefaultAsync(
+            x => x.StoreId == storeId && x.CategoryId == categoryId,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> GetAssignedCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        await context.StoreCategoryMemberships
+            .Where(x => x.StoreId == storeId)
+            .Select(x => x.CategoryId)
+            .ToListAsync(cancellationToken);
+
+    public void AddCategoryMembership(StoreCategoryMembership membership) =>
+        context.StoreCategoryMemberships.Add(membership);
+
+    public void RemoveCategoryMembership(StoreCategoryMembership membership) =>
+        context.StoreCategoryMemberships.Remove(membership);
 }

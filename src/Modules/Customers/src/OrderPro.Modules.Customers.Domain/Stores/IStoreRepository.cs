@@ -20,4 +20,13 @@ public interface IStoreRepository
         IReadOnlyList<Guid> paymentMethodIds,
         IReadOnlyList<Guid> deliveryMethodIds,
         CancellationToken cancellationToken = default);
+    Task<StoreCategoryMembership?> GetCategoryMembershipAsync(
+        Guid storeId,
+        Guid categoryId,
+        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Guid>> GetAssignedCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+    void AddCategoryMembership(StoreCategoryMembership membership);
+    void RemoveCategoryMembership(StoreCategoryMembership membership);
 }

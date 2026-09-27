@@ -16,6 +16,9 @@ public static class StoreErrors
     public static readonly Error InvalidCategories =
         Error.Problem("Stores.InvalidCategories", "یک یا چند گروه فروشگاه معتبر نیستند");
 
+    public static readonly Error CategoryNotAssigned =
+        Error.NotFound("Stores.CategoryNotAssigned", "This category is not assigned to the store");
+
     public static readonly Error InvalidDiscountPercent =
         Error.Problem("Stores.InvalidDiscountPercent", "Discount percent must be between 0 and 100");
 

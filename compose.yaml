@@ -56,6 +56,13 @@ services:
     ports:
       - 5672:5672
       - 15672:15672
+  orderpro.jaeger:
+    image: docker.arvancloud.ir/jaegertracing/all-in-one:latest
+    container_name: OrderPro.Jaeger
+    ports:
+      - 4317:4317
+      - 4318:4318
+      - 16686:16686
 
 volumes:
   orderpro_seq_data:
