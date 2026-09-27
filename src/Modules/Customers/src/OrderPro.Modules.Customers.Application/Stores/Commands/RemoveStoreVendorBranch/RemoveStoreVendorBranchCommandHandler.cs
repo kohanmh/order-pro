@@ -1,0 +1,36 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Stores;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Commands.RemoveStoreVendorBranch;
+
+internal sealed class RemoveStoreVendorBranchCommandHandler(
+    IStoreRepository storeRepository,
+    IUnitOfWork unitOfWork) : ICommandHandler<RemoveStoreVendorBranchCommand>
+{
+    public async Task<Result> Handle(RemoveStoreVendorBranchCommand request, CancellationToken cancellationToken)
+    {
+        if (!await storeRepository.ExistsAsync(request.StoreId, cancellationToken))
+        {
+            return Result.Failure(StoreErrors.NotFound(request.StoreId));
+        }
+
+        StoreVendorBranch? mapping = await storeRepository.GetVendorBranchAsync(
+            request.StoreId,
+            request.Id,
+            cancellationToken);
+
+        if (mapping is null)
+        {
+            return Result.Failure(StoreErrors.VendorBranchMappingNotFound);
+        }
+
+        storeRepository.RemoveVendorBranch(mapping);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

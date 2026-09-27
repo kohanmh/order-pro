@@ -23,7 +23,7 @@ internal sealed class SearchProducts : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .WithName("SearchProducts")
-        .AllowAnonymous()
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<SearchProductsResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Products);

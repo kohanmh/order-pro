@@ -21,6 +21,17 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
     public void InsertVendorBranch(StoreVendorBranch branch) =>
         context.StoreVendorBranches.Add(branch);
 
+    public Task<StoreVendorBranch?> GetVendorBranchAsync(
+        Guid storeId,
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        context.StoreVendorBranches.SingleOrDefaultAsync(
+            x => x.Id == id && x.StoreId == storeId,
+            cancellationToken);
+
+    public void RemoveVendorBranch(StoreVendorBranch branch) =>
+        context.StoreVendorBranches.Remove(branch);
+
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Stores.AnyAsync(x => x.Id == id, cancellationToken);
 

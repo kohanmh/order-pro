@@ -42,4 +42,7 @@ public static class StoreErrors
 
     public static readonly Error VendorIdentifiersRequired =
         Error.Problem("Stores.VendorIdentifiersRequired", "Store, vendor and branch identifiers are required");
+
+    public static readonly Error VendorBranchMappingNotFound =
+        Error.NotFound("Stores.VendorBranchMappingNotFound", "Vendor branch mapping was not found for this store");
 }

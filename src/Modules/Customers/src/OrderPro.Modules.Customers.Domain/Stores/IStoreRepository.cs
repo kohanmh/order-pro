@@ -10,6 +10,11 @@ public interface IStoreRepository
     Task<Store?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
     void Insert(Store store);
     void InsertVendorBranch(StoreVendorBranch branch);
+    Task<StoreVendorBranch?> GetVendorBranchAsync(
+        Guid storeId,
+        Guid id,
+        CancellationToken cancellationToken = default);
+    void RemoveVendorBranch(StoreVendorBranch branch);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StoreCustomerLink>> GetLinksAsync(

@@ -80,7 +80,6 @@ internal sealed class GetStoreVendorsQueryHandler(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))
             .AsList();
 
-        // ─── اگه صفحه خالی بود، برگردون ───
         if (rows.Count == 0)
         {
             return Result.Success(new PaginatedResult<StoreVendorResponse>(

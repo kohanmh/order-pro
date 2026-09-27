@@ -1,9 +1,4 @@
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAllTaxRates;
 
@@ -24,7 +19,7 @@ internal sealed class GetAllTaxRates : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .AllowAnonymous()
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Catalog);
     }
