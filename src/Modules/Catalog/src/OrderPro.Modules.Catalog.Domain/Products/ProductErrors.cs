@@ -15,6 +15,8 @@ public static class ProductErrors
 
     public static readonly Error InvalidPackSize =
         Error.Problem("Products.InvalidPackSize", "Pack size must be at least 1");
+    public static readonly Error InvalidCursor =
+        Error.Problem("Products.InvalidCursor", "Cursor value is invalid.");
 
     public static readonly Error InvalidPiecesPerCarton =
         Error.Problem("Products.InvalidPiecesPerCarton", "Pieces per carton cannot be negative");

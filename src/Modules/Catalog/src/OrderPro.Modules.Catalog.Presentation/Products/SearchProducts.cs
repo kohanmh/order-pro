@@ -9,20 +9,28 @@ internal sealed class SearchProducts : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("catalog/products/search", async (
-            string? query,
-            int? limit,
+            [AsParameters] Request request,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<SearchProductResponse>> result =
-                await sender.Send(new SearchProductsQuery(query ?? string.Empty, limit ?? 20), cancellationToken);
+            var query = new SearchProductsQuery(
+                request.Q ?? "",
+                request.All,
+                request.Limit ?? 20,
+                request.Cursor);
+            Result<SearchProductsResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .WithName("SearchProducts")
-        .RequireAuthorization()
+        .AllowAnonymous()
         .HasApiVersion(ApiVersions.V1)
-        .Produces<Result<IReadOnlyList<SearchProductResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<SearchProductsResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Products);
     }
+    internal sealed record Request(
+     string? Q = null,
+     bool All = false,
+     int? Limit = null,
+     string? Cursor = null);
 }

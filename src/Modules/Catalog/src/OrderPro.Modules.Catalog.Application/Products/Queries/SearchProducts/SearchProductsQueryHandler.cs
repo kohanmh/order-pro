@@ -3,68 +3,102 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
 internal sealed class SearchProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<SearchProductsQuery, IReadOnlyList<SearchProductResponse>>
+    : IQueryHandler<SearchProductsQuery, SearchProductsResponse>
 {
-    private const int MaxLimit = 50;
     private const int DefaultLimit = 20;
+    private const int MaxLimit = 100;
 
-    public async Task<Result<IReadOnlyList<SearchProductResponse>>> Handle(
+    public async Task<Result<SearchProductsResponse>> Handle(
         SearchProductsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit switch
-        {
-            < 1 => DefaultLimit,
-            > MaxLimit => MaxLimit,
-            _ => request.Limit
-        };
+        int limit = request.Limit <= 0
+            ? DefaultLimit
+            : Math.Min(request.Limit, MaxLimit);
 
-        string term = (request.Term ?? string.Empty).Trim();
-        if (term.Length > 100)
+        var cursor = ProductSearchCursor.Decode(request.Cursor);
+
+        if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
         {
-            term = term[..100];
+            return Result.Failure<SearchProductsResponse>(
+                ProductErrors.InvalidCursor);
         }
 
-        string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
+        const string sql = """
+            SELECT
+                p.[Id],
+                p.[Name],
+                p.[CreatedAtUtc]
+            FROM [catalog].Products AS p
+            WHERE
+                (@Search IS NULL OR p.Name LIKE '%' + @Search + '%')
+            AND
+                (
+                    @CreatedAt IS NULL
+                    OR p.CreatedAtUtc < @CreatedAt
+                    OR (
+                        p.CreatedAtUtc = @CreatedAt
+                        AND p.Id < @Id
+                    )
+                )
+            ORDER BY
+                p.CreatedAtUtc DESC,
+                p.Id DESC
+            OFFSET 0 ROWS
+            FETCH NEXT @Take ROWS ONLY;
+            """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        const string sql =
-            """
-            SELECT TOP (@Limit)
-                p.[Id],
-                p.[Name]
-            FROM [catalog].Products AS p
-            WHERE p.[IsActive] = 1
-              AND (
-                    @Search = N''
-                    OR LOWER(p.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(p.[Sku]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR LOWER(p.[Barcode]) LIKE N'%' + LOWER(@Search) + N'%'
-                    OR (@Normalized <> N'' AND p.[SearchName] LIKE N'%' + @Normalized + N'%')
-                  )
-            ORDER BY
-                CASE
-                    WHEN LOWER(p.[Name]) LIKE LOWER(@Search) + N'%' THEN 0
-                    WHEN LOWER(p.[Sku]) LIKE LOWER(@Search) + N'%' THEN 0
-                    ELSE 1
-                END,
-                p.[Name] ASC,
-                p.[Id] ASC;
-            """;
 
-        List<SearchProductResponse> items = (await connection.QueryAsync<SearchProductResponse>(
+        IEnumerable<ProductRow> rows = await connection.QueryAsync<ProductRow>(
             new CommandDefinition(
                 sql,
-                new { Search = term, Normalized = normalized, Limit = limit },
-                cancellationToken: cancellationToken)))
-            .AsList();
+                new
+                {
+                    Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(),
+                    CreatedAt = request.All ? null : cursor?.CreatedAt,
+                    Id = request.All ? null : cursor?.Id,
+                    Take = request.All ? MaxLimit : limit + 1
+                },
+                cancellationToken: cancellationToken));
 
-        return items;
+        var products = rows.ToList();
+
+        if (request.All)
+        {
+            return Result.Success(
+                new SearchProductsResponse(products.Select(Map).ToList(), null, false));
+        }
+
+        bool hasNextPage = products.Count > limit;
+
+        if (hasNextPage)
+        {
+            products.RemoveAt(products.Count - 1);
+        }
+
+        ProductRow? lastProduct = products.LastOrDefault();
+
+        string? nextCursor = hasNextPage && lastProduct is not null
+            ? new ProductSearchCursor(
+                lastProduct.CreatedAtUtc,
+                lastProduct.Id)
+                .Encode()
+            : null;
+
+        return Result.Success(
+            new SearchProductsResponse(
+                products.Select(Map).ToList(),
+                nextCursor,
+                hasNextPage));
     }
+
+    private static ProductResponse Map(ProductRow product) => new(product.Id, product.Name);
+    private sealed record ProductRow(Guid Id, string Name, DateTime CreatedAtUtc);
 }

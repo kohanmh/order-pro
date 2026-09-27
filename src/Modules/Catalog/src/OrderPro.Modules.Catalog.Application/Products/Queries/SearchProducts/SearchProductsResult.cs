@@ -1,0 +1,10 @@
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
+
+public sealed record SearchProductsResponse(
+    IReadOnlyList<ProductResponse> Items,
+    string? NextCursor,
+    bool HasNextPage);
+
+public sealed record ProductResponse(
+    Guid Id,
+    string Name);
