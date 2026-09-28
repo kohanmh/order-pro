@@ -2,8 +2,6 @@ using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
-public sealed record StoreCustomerLink(Guid StoreId, Guid CustomerId);
-
 public interface IStoreRepository
 {
     Task<Store?> GetAsync(Guid id, CancellationToken cancellationToken = default);
@@ -17,9 +15,6 @@ public interface IStoreRepository
     void RemoveVendorBranch(StoreVendorBranch branch);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<StoreCustomerLink>> GetLinksAsync(
-        IReadOnlyCollection<Guid> storeIds,
-        CancellationToken cancellationToken = default);
     Task ReplaceMethodRestrictionsAsync(
         Guid storeId,
         IReadOnlyList<Guid> paymentMethodIds,

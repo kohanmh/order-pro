@@ -62,11 +62,10 @@ public static class CustomerErrors
     public static readonly Error CategoryNotAssigned =
         Error.NotFound("Customers.CategoryNotAssigned", "This category is not assigned to the customer");
 
-    public static readonly Error InvalidCustomers =
-        Error.Problem("Customers.InvalidCustomers", "یک یا چند مشتری معتبر نیستند");
-
-    public static readonly Error InvalidStoreSelection =
-        Error.Problem("Customers.InvalidStoreSelection", "Selected stores must belong to the selected customers");
+    public static Error StoreAccessGrantNotFound(Guid grantId) =>
+        Error.NotFound(
+            "Customers.StoreAccessGrantNotFound",
+            $"The store access grant with the identifier {grantId} was not found");
 
     public static readonly Error CreditIdempotencyConflict =
         Error.Conflict("Customers.CreditIdempotencyConflict", "Idempotency key belongs to another customer");

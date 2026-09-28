@@ -27,17 +27,6 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
     public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Customers.AnyAsync(x => x.Id == id, cancellationToken);
 
-    public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
-    {
-        if (ids.Count == 0)
-        {
-            return true;
-        }
-
-        int count = await context.Customers.CountAsync(x => ids.Contains(x.Id), cancellationToken);
-        return count == ids.Count;
-    }
-
     public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
         await context.Customers.AnyAsync(x => x.Code == code && (excludeId == null || x.Id != excludeId), cancellationToken);
 

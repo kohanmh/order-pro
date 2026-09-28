@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Stores;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;
@@ -36,21 +35,19 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
         }
     }
 
-    public async Task<IReadOnlyList<Guid>> GetCustomerIdsAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        await context.CustomerMemberships
-            .AsNoTracking()
-            .Where(x => x.UserId == userId)
-            .OrderBy(x => x.CustomerId)
-            .Select(x => x.CustomerId)
-            .ToListAsync(cancellationToken);
+    public async Task<bool> RevokeStoreAccessAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        StoreAccessGrant? grant = await context.StoreAccessGrants
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Guid>> GetStoreIdsAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        await context.StoreAccessGrants
-            .AsNoTracking()
-            .Where(x => x.UserId == userId)
-            .OrderBy(x => x.StoreId)
-            .Select(x => x.StoreId)
-            .ToListAsync(cancellationToken);
+        if (grant is null)
+        {
+            return false;
+        }
+
+        context.StoreAccessGrants.Remove(grant);
+        return true;
+    }
 
     public async Task<IReadOnlyList<Guid>> GetStoreGrantIdsAsync(
         Guid userId,
@@ -61,32 +58,4 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
             .Where(x => x.UserId == userId && x.CustomerId == customerId)
             .Select(x => x.StoreId)
             .ToListAsync(cancellationToken);
-
-    public async Task ReplaceAsync(
-        Guid userId,
-        IReadOnlyList<Guid> customerIds,
-        IReadOnlyList<StoreCustomerLink> stores,
-        CancellationToken cancellationToken = default)
-    {
-        List<CustomerMembership> oldMemberships = await context.CustomerMemberships
-            .Where(x => x.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        List<StoreAccessGrant> oldGrants = await context.StoreAccessGrants
-            .Where(x => x.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        context.CustomerMemberships.RemoveRange(oldMemberships);
-        context.StoreAccessGrants.RemoveRange(oldGrants);
-
-        foreach (Guid customerId in customerIds)
-        {
-            context.CustomerMemberships.Add(CustomerMembership.Create(userId, customerId));
-        }
-
-        foreach (StoreCustomerLink store in stores)
-        {
-            context.StoreAccessGrants.Add(StoreAccessGrant.Create(userId, store.CustomerId, store.StoreId));
-        }
-    }
 }

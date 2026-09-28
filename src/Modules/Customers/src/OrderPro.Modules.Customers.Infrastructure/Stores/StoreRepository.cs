@@ -38,21 +38,6 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
     public Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default) =>
         context.Stores.AnyAsync(x => x.Id == storeId && x.CustomerId == customerId, cancellationToken);
 
-    public async Task<IReadOnlyList<StoreCustomerLink>> GetLinksAsync(
-        IReadOnlyCollection<Guid> storeIds,
-        CancellationToken cancellationToken = default)
-    {
-        if (storeIds.Count == 0)
-        {
-            return [];
-        }
-
-        return await context.Stores
-            .AsNoTracking()
-            .Where(x => storeIds.Contains(x.Id))
-            .Select(x => new StoreCustomerLink(x.Id, x.CustomerId))
-            .ToListAsync(cancellationToken);
-    }
     public async Task ReplaceMethodRestrictionsAsync(
         Guid storeId,
         IReadOnlyList<Guid> paymentMethodIds,

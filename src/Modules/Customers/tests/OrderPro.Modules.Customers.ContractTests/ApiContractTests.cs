@@ -1,7 +1,7 @@
 using System.Text.Json;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
-using OrderPro.Modules.Customers.Application.Customers.Commands.ReplaceUserAccess;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
 using OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
 using OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
@@ -147,13 +147,27 @@ public sealed class ApiContractTests
     }
 
     [Fact]
-    public void UserAccessReplacementSupportsCustomerAndStoreMembershipsWithoutCallerScope()
+    public void StoreAccessGrantListGroupsStoresUnderCustomer()
     {
-        var properties = typeof(ReplaceUserAccessCommand).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("CustomerIds", properties);
-        Assert.Contains("StoreIds", properties);
-        Assert.Contains("IdempotencyKey", properties);
-        Assert.DoesNotContain("TenantId", properties);
-        Assert.DoesNotContain("ActorId", properties);
+        var customer = typeof(StoreAccessGrantCustomerResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string required in new[] { "Id", "CustomerId", "CustomerName", "Stores" })
+        {
+            Assert.Contains(required, customer);
+        }
+
+        var store = typeof(StoreAccessGrantStoreResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Id", store);
+        Assert.Contains("Name", store);
+
+        string json = JsonSerializer.Serialize(
+            new StoreAccessGrantCustomerResponse(
+                Guid.Empty,
+                Guid.Empty,
+                "customer",
+                [new StoreAccessGrantStoreResponse(Guid.Empty, "store")]),
+            SerializerOptions);
+
+        Assert.Contains("\"stores\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"customerName\"", json, StringComparison.Ordinal);
     }
 }

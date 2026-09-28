@@ -5,22 +5,21 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Customers.Application.Customers.Commands.ReplaceUserAccess;
-using OrderPro.Modules.Customers.Application.Customers.Queries.GetUserAccess;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 
-internal sealed class GetUserAccess : IEndpoint
+internal sealed class GetStoreAccessGrants : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("user-access/{userId:guid}", async (
+        app.MapGet("store-access-grants", async (
             Guid userId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<UserAccessResponse> result =
-                await sender.Send(new GetUserAccessQuery(userId), cancellationToken);
+            Result<IReadOnlyList<StoreAccessGrantCustomerResponse>> result =
+                await sender.Send(new GetStoreAccessGrantsQuery(userId), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
