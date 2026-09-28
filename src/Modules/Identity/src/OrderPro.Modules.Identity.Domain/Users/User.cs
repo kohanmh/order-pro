@@ -12,7 +12,7 @@ public sealed class User : Entity
     public Guid Id { get; private set; }
     public string FirstName { get; private set; }
     public string LastName { get; private set; }
-    public string Username { get; private set; }
+    public string? Username { get; private set; }
     public string? Email { get; private set; }
     public string Mobile { get; private set; }
     public string? Position { get; private set; }
@@ -20,6 +20,9 @@ public sealed class User : Entity
     public bool MobileVerified { get; private set; }
     public UserStatus Status { get; private set; }
     public string IdentityId { get; private set; }
+    public bool IsApprover { get; private set; }
+    public bool IsAdmin { get; private set; }
+    public bool IsSuperuser { get; private set; }
     public byte[] RowVersion { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -45,17 +48,72 @@ public sealed class User : Entity
 
         return user;
     }
-    public void Update(string firstName, string lastName)
+    public void Update(
+        string firstName,
+        string lastName,
+        string? username,
+        string? email,
+        string mobile,
+        string? position,
+        bool emailVerified,
+        bool mobileVerified,
+        UserStatus status,
+        bool isApprover,
+        bool isAdmin,
+        bool isSuperuser,
+        DateTime now)
     {
-        if (FirstName == firstName && LastName == lastName)
+        string normalizedFirstName = firstName.Trim();
+        string normalizedLastName = lastName.Trim();
+        string? normalizedUsername = NormalizeOptional(username, 150);
+        string? normalizedEmail = NormalizeOptional(email, 250);
+        string normalizedMobile = mobile.Trim();
+        string? normalizedPosition = NormalizeOptional(position, 100);
+        bool nameChanged = FirstName != normalizedFirstName || LastName != normalizedLastName;
+        bool unchanged = !nameChanged
+            && Username == normalizedUsername
+            && Email == normalizedEmail
+            && Mobile == normalizedMobile
+            && Position == normalizedPosition
+            && EmailVerified == emailVerified
+            && MobileVerified == mobileVerified
+            && Status == status
+            && IsApprover == isApprover
+            && IsAdmin == isAdmin
+            && IsSuperuser == isSuperuser;
+        if (unchanged)
         {
             return;
         }
 
-        FirstName = firstName;
-        LastName = lastName;
+        FirstName = normalizedFirstName;
+        LastName = normalizedLastName;
+        Username = normalizedUsername;
+        Email = normalizedEmail;
+        Mobile = normalizedMobile;
+        Position = normalizedPosition;
+        EmailVerified = emailVerified;
+        MobileVerified = mobileVerified;
+        Status = status;
+        IsApprover = isApprover;
+        IsAdmin = isAdmin;
+        IsSuperuser = isSuperuser;
+        UpdatedAt = now;
+        if (nameChanged)
+        {
+            Raise(new UserProfileUpdatedDomainEvent(Id, FirstName, LastName));
+        }
+    }
 
-        Raise(new UserProfileUpdatedDomainEvent(Id, FirstName, LastName));
+    private static string? NormalizeOptional(string? value, int maxLength)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        return text.Length <= maxLength ? text : text[..maxLength];
     }
     public Result AddRole(Role role)
     {

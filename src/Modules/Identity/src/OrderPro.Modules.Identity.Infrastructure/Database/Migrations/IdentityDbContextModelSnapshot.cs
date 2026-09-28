@@ -111,6 +111,63 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.ToTable("OutboxMessageConsumers", "identity");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Devices.Device", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovalRequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastSeen")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserAgent")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Devices_User_Device");
+
+                    b.HasIndex("UserId", "IsActive", "IsApproved")
+                        .HasDatabaseName("IX_Devices_User_State");
+
+                    b.ToTable("Devices", "identity");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Roles.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -183,6 +240,15 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.Property<string>("IdentityId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsApprover")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSuperuser")
+                        .HasColumnType("bit");
 
                     b.Property<string>("LastName")
                         .IsRequired()

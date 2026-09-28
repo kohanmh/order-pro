@@ -32,4 +32,10 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
         return await context.Users
             .AnyAsync(u => u.Mobile == mobile && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
     }
+
+    public async Task<bool> IsUsernameTakenAsync(string username, Guid? excludeUserId = null, CancellationToken cancellationToken = default)
+    {
+        return await context.Users
+            .AnyAsync(u => u.Username == username && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
+    }
 }

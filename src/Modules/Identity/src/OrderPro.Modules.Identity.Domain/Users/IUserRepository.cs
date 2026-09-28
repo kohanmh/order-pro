@@ -7,4 +7,5 @@ public interface IUserRepository
     Task<User?> GetByIdWithRolesAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> IsEmailTakenAsync(string email, Guid? excludeUserId = null, CancellationToken cancellationToken = default);
     Task<bool> IsMobileTakenAsync(string mobile, Guid? excludeUserId = null, CancellationToken cancellationToken = default);
+    Task<bool> IsUsernameTakenAsync(string username, Guid? excludeUserId = null, CancellationToken cancellationToken = default);
 }

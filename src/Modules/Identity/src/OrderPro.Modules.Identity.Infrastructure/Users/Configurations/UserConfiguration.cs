@@ -17,6 +17,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Position).IsRequired(false).HasMaxLength(100);
         builder.Property(u => u.RowVersion).IsRowVersion();
         builder.Property(u => u.Status).IsRequired().HasConversion<int>();
+        builder.Property(u => u.IsApprover).IsRequired();
+        builder.Property(u => u.IsAdmin).IsRequired();
+        builder.Property(u => u.IsSuperuser).IsRequired();
 
         builder.HasIndex(u => u.IdentityId).IsUnique().HasDatabaseName("IX_Users_IdentityId");
         builder.HasIndex(u => u.Mobile).IsUnique().HasDatabaseName("IX_Users_Mobile");

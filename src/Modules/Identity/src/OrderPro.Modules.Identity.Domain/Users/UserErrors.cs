@@ -16,6 +16,9 @@ public static class UserErrors
     public static Error MobileAlreadyExists(string mobile) =>
         Error.Conflict("Users.MobileAlreadyExists", $"The user with the mobile '{mobile}' already exists");
 
+    public static Error UsernameAlreadyExists(string username) =>
+        Error.Conflict("Users.UsernameAlreadyExists", $"The user with the username '{username}' already exists");
+
     public static Error EmptyUsernameOrPassword =>
         Error.NotFound("Authentication.EmptyCredentials", "Username or password nannot be empty");
 

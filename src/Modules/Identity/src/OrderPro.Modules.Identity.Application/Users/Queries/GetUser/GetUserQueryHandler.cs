@@ -21,7 +21,10 @@ internal sealed class GetUserQueryHandler(IDbConnectionFactory dbConnectionFacto
                  FirstName AS {nameof(UserResponse.FirstName)},
                  LastName AS {nameof(UserResponse.LastName)},
                  Mobile AS {nameof(UserResponse.Mobile)},
-                 Email AS {nameof(UserResponse.Email)}
+                 Email AS {nameof(UserResponse.Email)},
+                 IsApprover AS {nameof(UserResponse.IsApprover)},
+                 IsAdmin AS {nameof(UserResponse.IsAdmin)},
+                 IsSuperuser AS {nameof(UserResponse.IsSuperuser)}
              FROM [identity].Users
              WHERE id = @UserId
              """;
