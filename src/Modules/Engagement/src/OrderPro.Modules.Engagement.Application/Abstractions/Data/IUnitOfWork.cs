@@ -13,6 +13,8 @@ public interface IUnitOfWork
 
     Task<IEngagementTransaction?> BeginSerializableTransactionAsync(
         CancellationToken cancellationToken = default);
+
+    Task<bool> TryLockDiscountReservationsAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IEngagementTransaction : IAsyncDisposable

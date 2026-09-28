@@ -15,7 +15,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using Polly;
+using Polly.Hedging;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Pricing.Infrastructure.Http;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
@@ -78,10 +81,31 @@ public static class PricingModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
 
-        services.AddHttpClient().ConfigureHttpClientDefaults(b => b.AddStandardHedgingHandler());
+        services.AddHttpClient().ConfigureHttpClientDefaults(AddIdempotentRequestHedging);
         services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
         {
             client.BaseAddress = new Uri(configuration["Pricing:Catalog:BaseUrl"]!);
         }).AddHttpMessageHandler<AuthTokenHandler>();
+    }
+
+    private static void AddIdempotentRequestHedging(IHttpClientBuilder builder)
+    {
+        builder.AddStandardHedgingHandler().Configure(static options =>
+        {
+            Func<HedgingPredicateArguments<HttpResponseMessage>, ValueTask<bool>> previous =
+                options.Hedging.ShouldHandle;
+            options.Hedging.ShouldHandle = arguments =>
+            {
+                HttpRequestMessage? request = arguments.Context.GetRequestMessage();
+                if (request is not null
+                    && request.Method != HttpMethod.Get
+                    && request.Method != HttpMethod.Head)
+                {
+                    return ValueTask.FromResult(false);
+                }
+
+                return previous(arguments);
+            };
+        });
     }
 }

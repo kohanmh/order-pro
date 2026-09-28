@@ -38,6 +38,11 @@ internal sealed class ReserveDiscountsCommandHandler(
             await unitOfWork.BeginSerializableTransactionAsync(cancellationToken);
         try
         {
+            if (!await unitOfWork.TryLockDiscountReservationsAsync(cancellationToken))
+            {
+                return Result.Failure<DiscountReservationResponse>(DiscountErrors.ConcurrencyConflict);
+            }
+
             DiscountReservation? prior = await reservationRepository.GetByKeyAsync(key, cancellationToken);
             if (prior is not null)
             {

@@ -1,4 +1,6 @@
 using System.Data;
+using System.Data.Common;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OrderPro.BuildingBlocks.Domain;
@@ -41,10 +43,54 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
         {
             return Result.Failure(concurrencyError);
         }
+        catch (Exception exception) when (IsDeadlock(exception))
+        {
+            return Result.Failure(concurrencyError);
+        }
         catch (DbUpdateException)
         {
             return Result.Failure(conflictError);
         }
+    }
+
+    public async Task<bool> TryLockDiscountReservationsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!Database.IsRelational() || Database.CurrentTransaction is null)
+        {
+            return true;
+        }
+
+        DbConnection connection = Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = Database.CurrentTransaction.GetDbTransaction();
+        command.CommandText =
+            """
+            DECLARE @result int;
+            EXEC @result = sp_getapplock
+                @Resource = @resource,
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = @timeout;
+            SELECT @result;
+            """;
+
+        DbParameter resource = command.CreateParameter();
+        resource.ParameterName = "@resource";
+        resource.Value = "engagement-discount-reserve";
+        command.Parameters.Add(resource);
+
+        DbParameter timeout = command.CreateParameter();
+        timeout.ParameterName = "@timeout";
+        timeout.Value = 4000;
+        command.Parameters.Add(timeout);
+
+        object? code = await command.ExecuteScalarAsync(cancellationToken);
+        return code is int result && result >= 0;
     }
 
     public async Task<IEngagementTransaction?> BeginSerializableTransactionAsync(
@@ -84,6 +130,19 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
+    }
+
+    private static bool IsDeadlock(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sql && sql.Number == 1205)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void EnsureImmutableLedgers()
