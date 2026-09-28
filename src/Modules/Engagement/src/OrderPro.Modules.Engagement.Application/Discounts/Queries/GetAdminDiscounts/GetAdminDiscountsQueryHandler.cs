@@ -79,16 +79,8 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
             return [];
         }
 
-        Guid[] ids = rows.Select(x => x.Id).ToArray();
-        const string tierSql =
-            """
-            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
-            FROM [engagement].DiscountTiers AS t
-            WHERE t.DiscountId IN @Ids
-            ORDER BY t.MinQuantity, t.MinAmount, t.Id;
-            """;
         List<DiscountTierDataRow> tiers =
-            (await connection.QueryAsync<DiscountTierDataRow>(tierSql, new { Ids = ids })).AsList();
+            await DiscountSchemeLoader.LoadTiersAsync(connection, rows.Select(x => x.Id).ToArray());
         ILookup<Guid, DiscountTierDataRow> byDiscount = tiers.ToLookup(x => x.DiscountId);
         return rows.Select(row => DiscountAdminMapping.ToResponse(row, byDiscount[row.Id].ToArray())).ToArray();
     }

@@ -48,6 +48,8 @@ internal sealed class DiscountTierDataRow
 
 internal static class DiscountSchemeLoader
 {
+    private const int InClauseBatchSize = 2000;
+
     internal const string DiscountColumns =
         """
         d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
@@ -132,17 +134,7 @@ internal static class DiscountSchemeLoader
             return [];
         }
 
-        Guid[] ids = rows.Select(x => x.Id).ToArray();
-        const string tierSql =
-            """
-            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
-            FROM [engagement].DiscountTiers AS t
-            WHERE t.DiscountId IN @Ids
-            ORDER BY t.MinQuantity, t.MinAmount, t.Id;
-            """;
-
-        List<DiscountTierDataRow> tierRows =
-            (await connection.QueryAsync<DiscountTierDataRow>(tierSql, new { Ids = ids })).AsList();
+        List<DiscountTierDataRow> tierRows = await LoadTiersAsync(connection, rows.Select(x => x.Id).ToArray());
         ILookup<Guid, DiscountTier> tiers = tierRows
             .ToLookup(x => x.DiscountId, RehydrateTier);
 
@@ -154,5 +146,34 @@ internal static class DiscountSchemeLoader
                 return CanonicalTargeting.ToCandidate(discount, rowTiers);
             })
             .ToArray();
+    }
+
+    internal static async Task<List<DiscountTierDataRow>> LoadTiersAsync(
+        DbConnection connection,
+        IReadOnlyList<Guid> discountIds)
+    {
+        if (discountIds.Count == 0)
+        {
+            return [];
+        }
+
+        const string tierSql =
+            """
+            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
+            FROM [engagement].DiscountTiers AS t
+            WHERE t.DiscountId IN @Ids
+            ORDER BY t.MinQuantity, t.MinAmount, t.Id;
+            """;
+
+        var tierRows = new List<DiscountTierDataRow>();
+        for (int offset = 0; offset < discountIds.Count; offset += InClauseBatchSize)
+        {
+            Guid[] batch = discountIds.Skip(offset).Take(InClauseBatchSize).ToArray();
+            List<DiscountTierDataRow> page =
+                (await connection.QueryAsync<DiscountTierDataRow>(tierSql, new { Ids = batch })).AsList();
+            tierRows.AddRange(page);
+        }
+
+        return tierRows;
     }
 }
