@@ -42,9 +42,9 @@ internal static class ProductAdminComposer
 
         const string categorySql =
             """
-            SELECT ProductId, CategoryId
+            SELECT [ProductId], [CategoryId]
             FROM [catalog].ProductCategories
-            WHERE ProductId IN @Ids
+            WHERE [ProductId] IN @Ids
             """;
 
         List<ProductCategoryLinkRow> categoryRows =
@@ -52,9 +52,9 @@ internal static class ProductAdminComposer
 
         const string audienceSql =
             """
-            SELECT ProductId, Kind, AudienceId
+            SELECT [ProductId], [Kind], [AudienceId]
             FROM [catalog].ProductAudienceRestrictions
-            WHERE ProductId IN @Ids
+            WHERE [ProductId] IN @Ids
             """;
 
         List<ProductAudienceLinkRow> audienceRows =

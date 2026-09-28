@@ -55,8 +55,6 @@ public sealed class User : Entity
         string? email,
         string mobile,
         string? position,
-        bool emailVerified,
-        bool mobileVerified,
         UserStatus status,
         bool isApprover,
         bool isAdmin,
@@ -75,8 +73,6 @@ public sealed class User : Entity
             && Email == normalizedEmail
             && Mobile == normalizedMobile
             && Position == normalizedPosition
-            && EmailVerified == emailVerified
-            && MobileVerified == mobileVerified
             && Status == status
             && IsApprover == isApprover
             && IsAdmin == isAdmin
@@ -92,8 +88,6 @@ public sealed class User : Entity
         Email = normalizedEmail;
         Mobile = normalizedMobile;
         Position = normalizedPosition;
-        EmailVerified = emailVerified;
-        MobileVerified = mobileVerified;
         Status = status;
         IsApprover = isApprover;
         IsAdmin = isAdmin;

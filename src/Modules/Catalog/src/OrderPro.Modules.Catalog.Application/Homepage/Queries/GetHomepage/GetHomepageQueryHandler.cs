@@ -101,7 +101,7 @@ internal sealed class GetHomepageQueryHandler(
 
                 const string productLinkSql =
                     """
-                    SELECT DISTINCT ProductId
+                    SELECT DISTINCT [ProductId]
                     FROM [catalog].ProductCategories
                     WHERE CategoryId IN @Ids
                     """;

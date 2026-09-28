@@ -42,8 +42,6 @@ internal sealed class UpdateUserCommandHandler(
             request.Email,
             request.Mobile,
             request.Position,
-            request.EmailVerified,
-            request.MobileVerified,
             request.Status,
             request.IsApprover,
             request.IsAdmin,

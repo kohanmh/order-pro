@@ -19,15 +19,15 @@ internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory d
         const string productSql =
             """
             SELECT
-                p.Id,
-                p.Name,
-                p.Sku,
-                p.Unit,
-                p.MinOrderQuantity,
-                p.MaxOrderQuantity,
-                p.PackSize,
-                p.PiecesPerCarton,
-                p.TaxRateId
+                p.[Id],
+                p.[Name],
+                p.[Sku],
+                p.[Unit],
+                p.[MinOrderQuantity],
+                p.[MaxOrderQuantity],
+                p.[PackSize],
+                p.[PiecesPerCarton],
+                p.[TaxRateId]
             FROM [catalog].Products AS p
             WHERE p.Id = @Id AND p.IsActive = 1;
             """;
@@ -42,17 +42,17 @@ internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory d
 
         const string categoryLinkSql =
             """
-            SELECT CategoryId
+            SELECT [CategoryId]
             FROM [catalog].ProductCategories
-            WHERE ProductId = @Id
-            ORDER BY CategoryId;
+            WHERE [ProductId] = @Id
+            ORDER BY [CategoryId];
             """;
         Guid[] categoryIds =
             (await connection.QueryAsync<Guid>(categoryLinkSql, new { product.Id })).AsList().ToArray();
 
         const string categorySql =
             """
-            SELECT Id, ParentId, TaxRateId, IsActive
+            SELECT [Id], [ParentId], [TaxRateId], [IsActive]
             FROM [catalog].Categories
             """;
         List<CategoryTaxRow> categories = (await connection.QueryAsync<CategoryTaxRow>(categorySql)).AsList();
@@ -60,9 +60,9 @@ internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory d
 
         const string taxSql =
             """
-            SELECT Id, Percent, IsDefault, CreatedAtUtc
+            SELECT [Id], [Percent], [IsDefault], [CreatedAtUtc]
             FROM [catalog].TaxRates
-            WHERE IsActive = 1
+            WHERE [IsActive] = 1
             """;
         List<TaxCardRow> taxes = (await connection.QueryAsync<TaxCardRow>(taxSql)).AsList();
         var taxMap = taxes.ToDictionary(x => x.Id);
@@ -79,9 +79,9 @@ internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory d
         {
             const string restrictionSql =
                 """
-                SELECT CategoryId, Kind, MethodId
+                SELECT [CategoryId], [Kind], [MethodId]
                 FROM [catalog].CategoryMethodRestrictions
-                WHERE CategoryId IN @Ids
+                WHERE [CategoryId] IN @Ids
                 """;
             restrictions = (await connection.QueryAsync<MethodRow>(restrictionSql, new { Ids = categoryIds })).AsList();
         }

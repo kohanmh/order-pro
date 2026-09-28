@@ -215,6 +215,11 @@ internal sealed class AddProductsToCartCommandHandler(
             added.Add(new ReorderLineResponse(result.ProductId, rounded.Value));
         }
 
+        if (added.Count == 0)
+        {
+            return new ReorderResultResponse(cart.Id, added, skipped, false);
+        }
+
         cart.Touch(now);
         Result claimed = CartIdempotency.Claim(
             operations,

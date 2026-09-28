@@ -11,8 +11,6 @@ public sealed record UpdateUserCommand(
     string Email,
     string Mobile,
     string? Position,
-    bool EmailVerified,
-    bool MobileVerified,
     UserStatus Status,
     bool IsApprover,
     bool IsAdmin,
