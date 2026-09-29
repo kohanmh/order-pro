@@ -30,4 +30,32 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         db.Memories.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
     public void RemoveMemory(CustomerMemory memory) => db.Memories.Remove(memory);
+
+    public async Task<IReadOnlyList<Conversation>> ListConversationsAsync(CancellationToken cancellationToken) =>
+        await db.Conversations.OrderByDescending(item => item.UpdatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CustomerMemory>> ListMemoriesAsync(CancellationToken cancellationToken) =>
+        await db.Memories.OrderByDescending(item => item.UpdatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<AgentTurn>> ListTurnsAsync(Guid? conversationId, CancellationToken cancellationToken)
+    {
+        IQueryable<AgentTurn> query = db.Turns.AsQueryable();
+        if (conversationId is Guid id)
+        {
+            query = query.Where(item => item.ConversationId == id);
+        }
+
+        return await query.OrderByDescending(item => item.CreatedAtUtc).Take(200).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ConversationMessage>> ListMessagesAsync(Guid? conversationId, CancellationToken cancellationToken)
+    {
+        IQueryable<ConversationMessage> query = db.Messages.AsQueryable();
+        if (conversationId is Guid id)
+        {
+            query = query.Where(item => item.ConversationId == id);
+        }
+
+        return await query.OrderByDescending(item => item.CreatedAtUtc).Take(200).ToListAsync(cancellationToken);
+    }
 }

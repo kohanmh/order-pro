@@ -74,6 +74,34 @@ internal sealed class SalesAiEndpoints : IEndpoint
             Result<IReadOnlyList<ListedVisit>> result = await sender.Send(new ListVisitsQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/offers/{id:guid}/request-approval", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new RequestOfferApprovalCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/offers/{id:guid}/approve", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ApproveOfferCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/offers/{id:guid}/reject", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new RejectOfferCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/briefings/{id:guid}/publish", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new PublishBriefingCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/briefings/{id:guid}/unpublish", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new UnpublishBriefingCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/visits/{id:guid}/prepare-draft", async (Guid id, DraftPrepBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new PrepareVisitDraftCommand(id, body.BriefingId), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
+
+        app.MapPost("sales-ai/visits/{id:guid}/outreach", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new DispatchVisitOutreachCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.SalesAi);
     }
 
     internal sealed class PolicyBody
@@ -110,5 +138,10 @@ internal sealed class SalesAiEndpoints : IEndpoint
         public Guid? CustomerId { get; init; }
         public DateTime StartsAtUtc { get; init; }
         public DateTime EndsAtUtc { get; init; }
+    }
+
+    internal sealed class DraftPrepBody
+    {
+        public Guid? BriefingId { get; init; }
     }
 }

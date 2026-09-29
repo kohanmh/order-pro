@@ -89,4 +89,64 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
                 : Result.Failure(CampaignErrors.CategoryValidationFailed);
         }
     }
+
+    public async Task<Result<IReadOnlyList<Guid>>> ResolveUserIdsAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerCategoryIds.Count == 0 && storeCategoryIds.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(EngagementErrors.AccessTokenRequired);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/campaign-users");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = JsonContent.Create(
+            new { customerCategoryIds, storeCategoryIds },
+            options: JsonOptions);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(EngagementErrors.CustomersUnavailable);
+        }
+
+        using (response)
+        {
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return Result.Failure<IReadOnlyList<Guid>>(EngagementErrors.AccessTokenRequired);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyList<Guid>>(EngagementErrors.CustomersUnavailable);
+            }
+
+            UserIdsBody? payload;
+            try
+            {
+                payload = await response.Content.ReadFromJsonAsync<UserIdsBody>(JsonOptions, cancellationToken);
+            }
+            catch (JsonException)
+            {
+                return Result.Failure<IReadOnlyList<Guid>>(EngagementErrors.CustomersUnavailable);
+            }
+
+            return Result.Success<IReadOnlyList<Guid>>(payload?.UserIds ?? []);
+        }
+    }
+
+    private sealed record UserIdsBody(Guid[]? UserIds);
 }

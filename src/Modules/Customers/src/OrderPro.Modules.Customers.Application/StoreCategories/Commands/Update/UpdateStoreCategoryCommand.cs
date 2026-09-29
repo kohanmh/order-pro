@@ -7,4 +7,6 @@ public sealed record UpdateStoreCategoryCommand(
     string Name,
     decimal DiscountPercent,
     bool IsDefault,
-    int SortOrder) : ICommand;
+    int SortOrder,
+    IReadOnlyList<Guid>? AllowedPaymentMethodIds = null,
+    IReadOnlyList<Guid>? AllowedDeliveryMethodIds = null) : ICommand;

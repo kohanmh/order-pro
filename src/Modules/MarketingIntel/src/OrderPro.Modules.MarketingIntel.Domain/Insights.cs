@@ -31,6 +31,20 @@ public sealed class JourneyDefinition
             CreatedAtUtc = now
         };
     }
+
+    public Result Update(string name, string? definitionJson, bool isActive)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Name = normalized;
+        DefinitionJson = string.IsNullOrWhiteSpace(definitionJson) ? "{}" : definitionJson.Trim();
+        IsActive = isActive;
+        return Result.Success();
+    }
 }
 
 public sealed class ExperimentDefinition
@@ -61,6 +75,25 @@ public sealed class ExperimentDefinition
             Status = "draft",
             CreatedAtUtc = now
         };
+    }
+
+    public Result Transition(string action)
+    {
+        string next = (action ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "start" => "running",
+            "stop" => "stopped",
+            "complete" => "completed",
+            "archive" => "archived",
+            _ => string.Empty
+        };
+        if (next.Length == 0)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = next;
+        return Result.Success();
     }
 }
 
@@ -124,6 +157,7 @@ public interface IMarketingIntelRepository
     Task<bool> AssignmentExistsAsync(Guid campaignId, CancellationToken cancellationToken);
     void AddAssignment(CampaignAssignment assignment);
     void AddJourney(JourneyDefinition journey);
+    Task<JourneyDefinition?> GetJourneyAsync(Guid id, CancellationToken cancellationToken);
     void AddExperiment(ExperimentDefinition experiment);
     Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken);
     void AddScore(CustomerScore score);
@@ -138,4 +172,34 @@ public interface IMarketingIntelRepository
     Task<IReadOnlyList<ConsentRecord>> ListConsentsForUserAsync(Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<CustomerScore>> ListScoresForUserAsync(Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> ListSegmentIdsForUserAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerScore>> ListAllScoresAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> ListScoreNamesAsync(CancellationToken cancellationToken);
+    void AddContentDraft(ContentDraft draft);
+    Task<IReadOnlyList<ContentDraft>> ListDraftsAsync(Guid campaignId, CancellationToken cancellationToken);
+    void AddWebhook(OutboundWebhook webhook);
+    Task<OutboundWebhook?> GetWebhookAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboundWebhook>> ListActiveWebhooksAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboundWebhook>> ListWebhooksAsync(CancellationToken cancellationToken);
+    void AddDeliveryLog(ChannelDeliveryLog log);
+    Task<ChannelDeliveryLog?> GetDeliveryByExternalIdAsync(string externalId, CancellationToken cancellationToken);
+    void AddExecution(CampaignExecution execution);
+    Task<bool> ExecutionExistsAsync(Guid campaignId, Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CampaignAssignment>> ListAssignmentsAsync(Guid campaignId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CampaignExecution>> ListPendingExecutionsAsync(CancellationToken cancellationToken);
+    Task<CampaignExecution?> GetExecutionAsync(Guid id, CancellationToken cancellationToken);
+    void AddJourneyRun(JourneyRun run);
+    Task<JourneyRun?> GetJourneyRunAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<JourneyRun>> ListJourneyRunsAsync(CancellationToken cancellationToken);
+    void AddAudit(IntelAuditLog log);
+    Task<IReadOnlyList<IntelAuditLog>> ListAuditAsync(int take, CancellationToken cancellationToken);
+    void AddFeatureSnapshot(CustomerFeatureSnapshot snapshot);
+    Task<IReadOnlyList<CustomerFeatureSnapshot>> ListSnapshotsAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ContentDraft>> ListAllDraftsAsync(CancellationToken cancellationToken);
+    Task<ContentDraft?> GetDraftAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CampaignExecution>> ListExecutionsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CampaignAssignment>> ListAllAssignmentsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerFeatureSnapshot>> ListAllSnapshotsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<ChannelDeliveryLog>> ListDeliveriesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<SegmentMembership>> ListAllMembershipsAsync(CancellationToken cancellationToken);
+    Task<ExperimentDefinition?> GetExperimentAsync(Guid id, CancellationToken cancellationToken);
 }

@@ -29,6 +29,19 @@ public sealed class SegmentDefinition
             CreatedAtUtc = now
         };
     }
+
+    public Result Update(string name, string? ruleJson)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Name = normalized;
+        RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim();
+        return Result.Success();
+    }
 }
 
 public sealed class SegmentMembership
@@ -72,6 +85,7 @@ public sealed class IntelCampaign
     public string VariantBTitle { get; private set; } = string.Empty;
     public string VariantBBody { get; private set; } = string.Empty;
     public decimal VariantBRate { get; private set; }
+    public string LandingUrl { get; private set; } = string.Empty;
     public Guid? CreatedBy { get; private set; }
     public Guid? ApprovedBy { get; private set; }
     public DateTime? ApprovedAtUtc { get; private set; }
@@ -117,6 +131,7 @@ public sealed class IntelCampaign
             MessageBody = messageBody ?? string.Empty,
             VariantBTitle = CustomerEvent.Trim(variantBTitle, 200),
             VariantBBody = variantBBody ?? string.Empty,
+            LandingUrl = string.Empty,
             CreatedBy = CustomerEvent.EmptyToNull(createdBy),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -165,6 +180,48 @@ public sealed class IntelCampaign
 
         Status = CampaignStatus.Stopped;
         KillRequested = true;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result UpdateDraft(
+        string title,
+        string? objective,
+        Guid? segmentId,
+        decimal controlRate,
+        decimal variantBRate,
+        int frequencyCapCount,
+        int frequencyCapHours,
+        string? messageTitle,
+        string? messageBody,
+        string? variantBTitle,
+        string? variantBBody,
+        string? landingPath,
+        DateTime now)
+    {
+        if (Status != CampaignStatus.Draft)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        string normalized = (title ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200 || controlRate is < 0 or > 1 || variantBRate is < 0 or > 1)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Title = normalized;
+        Objective = CustomerEvent.Trim(objective, 255);
+        SegmentId = CustomerEvent.EmptyToNull(segmentId);
+        ControlRate = controlRate;
+        VariantBRate = variantBRate;
+        FrequencyCapCount = frequencyCapCount < 1 ? 2 : frequencyCapCount;
+        FrequencyCapHours = frequencyCapHours < 1 ? 72 : frequencyCapHours;
+        MessageTitle = CustomerEvent.Trim(messageTitle, 200);
+        MessageBody = messageBody ?? string.Empty;
+        VariantBTitle = CustomerEvent.Trim(variantBTitle, 200);
+        VariantBBody = variantBBody ?? string.Empty;
+        LandingUrl = CustomerEvent.Trim(landingPath, 500);
         UpdatedAtUtc = now;
         return Result.Success();
     }

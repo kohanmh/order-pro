@@ -3,6 +3,10 @@
     "Identity": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Engagement": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "InternalApiKey": "dev-notification-internal-key"
     }
   }
 }

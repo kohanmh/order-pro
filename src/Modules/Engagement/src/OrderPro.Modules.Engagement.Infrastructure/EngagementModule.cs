@@ -1,5 +1,8 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
+using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
+using OrderPro.Modules.Engagement.Infrastructure.MarketingIntel;
+using OrderPro.Modules.Engagement.Application.Abstractions.Security;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
 using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
@@ -43,6 +46,7 @@ public static class EngagementModule
         string databaseConnectionString = configuration.GetConnectionString("Database")!;
 
         services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
+        services.Configure<EngagementInternalOptions>(configuration.GetSection(EngagementInternalOptions.SectionName));
         services
             .AddHttpClient<ICustomersClient, CustomersHttpClient>("Engagement.Customers", (serviceProvider, httpClient) =>
             {
@@ -63,6 +67,26 @@ public static class EngagementModule
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
             });
 
+        services.Configure<MarketingIntelClientOptions>(configuration.GetSection(MarketingIntelClientOptions.SectionName));
+        services
+            .AddHttpClient<IMarketingIntelAudience, MarketingIntelHttpClient>("Engagement.MarketingIntel", (serviceProvider, httpClient) =>
+            {
+                MarketingIntelClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<MarketingIntelClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    return;
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(10);
+            });
         services.Configure<NotificationClientOptions>(configuration.GetSection(NotificationClientOptions.SectionName));
         services
             .AddHttpClient<INotificationClient, NotificationHttpClient>("Engagement.Notification", (serviceProvider, httpClient) =>

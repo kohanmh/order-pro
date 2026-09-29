@@ -208,4 +208,8 @@ public interface IAssistantRepository
     void AddMemory(CustomerMemory memory);
     Task<CustomerMemory?> GetMemoryAsync(Guid id, CancellationToken cancellationToken);
     void RemoveMemory(CustomerMemory memory);
+    Task<IReadOnlyList<Conversation>> ListConversationsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerMemory>> ListMemoriesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<AgentTurn>> ListTurnsAsync(Guid? conversationId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ConversationMessage>> ListMessagesAsync(Guid? conversationId, CancellationToken cancellationToken);
 }

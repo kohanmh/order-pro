@@ -23,6 +23,12 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
     public Task<DailySalesBriefing?> GetBriefingAsync(Guid visitorUserId, DateOnly briefingDate, CancellationToken cancellationToken) =>
         db.Briefings.FirstOrDefaultAsync(item => item.VisitorUserId == visitorUserId && item.BriefingDate == briefingDate, cancellationToken);
 
+    public Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Briefings.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken) =>
+        await db.Opportunities.Where(item => item.CustomerId == customerId && item.Status == OpportunityStatus.Open).ToListAsync(cancellationToken);
+
     public void AddBriefing(DailySalesBriefing briefing) => db.Briefings.Add(briefing);
 
     public void AddVisit(VisitSlot visit) => db.Visits.Add(visit);
@@ -39,4 +45,16 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
         decimal amount = await db.Offers.Where(item => item.Status == OfferStatus.Accepted).SumAsync(item => item.Amount, cancellationToken);
         return new SalesRoi(accepted, amount);
     }
+
+    public async Task<IReadOnlyList<SalesPolicy>> ListPoliciesAsync(CancellationToken cancellationToken) =>
+        await db.Policies.OrderBy(item => item.Name).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<PersonalizedOffer>> ListOffersAsync(CancellationToken cancellationToken) =>
+        await db.Offers.OrderByDescending(item => item.CreatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<PersonalizedOfferEvent>> ListOfferEventsAsync(CancellationToken cancellationToken) =>
+        await db.OfferEvents.OrderByDescending(item => item.OccurredAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<DailySalesBriefing>> ListBriefingsAsync(CancellationToken cancellationToken) =>
+        await db.Briefings.OrderByDescending(item => item.BriefingDate).Take(200).ToListAsync(cancellationToken);
 }

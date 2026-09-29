@@ -3,6 +3,10 @@
     "Identity": {
       "BaseUrl": "http://localhost:5000/",
       "InternalApiKey": ""
+    },
+    "Engagement": {
+      "BaseUrl": "",
+      "InternalApiKey": ""
     }
   }
 }

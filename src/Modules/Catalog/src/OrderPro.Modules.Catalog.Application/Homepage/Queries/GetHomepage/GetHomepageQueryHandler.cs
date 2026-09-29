@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 
@@ -11,7 +12,8 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetHomepage;
 
 internal sealed class GetHomepageQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    IUserProductAccess productAccess)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {
     public async Task<Result<IReadOnlyList<HomepageSectionResponse>>> Handle(
@@ -123,7 +125,19 @@ internal sealed class GetHomepageQueryHandler(
                 await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
             IReadOnlyList<ProductCardResponse> composed =
                 await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
-            var map = composed.ToDictionary(x => x.Id);
+            Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+                productAccess,
+                connection,
+                request.UserId,
+                cancellationToken);
+            if (allowed.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(allowed.Error);
+            }
+
+            var map = composed
+                .Where(card => UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id)))
+                .ToDictionary(x => x.Id);
             var products = ids
                 .Where(map.ContainsKey)
                 .Select(x => map[x])

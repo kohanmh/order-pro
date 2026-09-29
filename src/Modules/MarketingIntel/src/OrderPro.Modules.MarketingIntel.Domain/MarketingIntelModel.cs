@@ -18,6 +18,9 @@ public static class MarketingIntelErrors
 
     public static readonly Error Conflict =
         Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
+
+    public static readonly Error RfmNotComputed =
+        Error.Problem("MarketingIntel.RfmNotComputed", "RFM is not computed in this service; stored scores can be listed");
 }
 
 public enum IntelChannel

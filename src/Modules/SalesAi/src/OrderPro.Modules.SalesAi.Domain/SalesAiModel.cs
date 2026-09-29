@@ -23,18 +23,30 @@ public enum OfferStatus
     Expired = 3
 }
 
+public enum OfferApprovalStatus
+{
+    AutoApproved = 1,
+    PendingManager = 2,
+    Approved = 3,
+    Rejected = 4
+}
+
 public enum OfferEventKind
 {
     Proposed = 1,
     Accepted = 2,
-    Expired = 3
+    Expired = 3,
+    ManagerApproved = 4,
+    ManagerRejected = 5
 }
 
 public enum VisitSlotStatus
 {
     Open = 1,
     Completed = 2,
-    Cancelled = 3
+    Cancelled = 3,
+    DraftReady = 4,
+    Notified = 5
 }
 
 public sealed class SalesPolicy
@@ -129,6 +141,7 @@ public sealed class PersonalizedOffer
     public Guid ProductId { get; private set; }
     public decimal Amount { get; private set; }
     public OfferStatus Status { get; private set; }
+    public OfferApprovalStatus ApprovalStatus { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
     public static Result<PersonalizedOffer> Propose(Guid customerId, Guid productId, decimal amount, DateTime now)
@@ -145,11 +158,20 @@ public sealed class PersonalizedOffer
             ProductId = productId,
             Amount = amount,
             Status = OfferStatus.Proposed,
+            ApprovalStatus = OfferApprovalStatus.AutoApproved,
             CreatedAtUtc = now
         };
     }
 
-    public Result Accept() => Move(OfferStatus.Accepted);
+    public Result Accept()
+    {
+        if (ApprovalStatus is not (OfferApprovalStatus.AutoApproved or OfferApprovalStatus.Approved))
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        return Move(OfferStatus.Accepted);
+    }
 
     public Result Expire() => Move(OfferStatus.Expired);
 
@@ -161,6 +183,39 @@ public sealed class PersonalizedOffer
         }
 
         Status = status;
+        return Result.Success();
+    }
+
+    public Result RequestManagerApproval()
+    {
+        if (Status != OfferStatus.Proposed || ApprovalStatus != OfferApprovalStatus.AutoApproved)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        ApprovalStatus = OfferApprovalStatus.PendingManager;
+        return Result.Success();
+    }
+
+    public Result ManagerApprove()
+    {
+        if (ApprovalStatus != OfferApprovalStatus.PendingManager)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        ApprovalStatus = OfferApprovalStatus.Approved;
+        return Result.Success();
+    }
+
+    public Result ManagerReject()
+    {
+        if (ApprovalStatus != OfferApprovalStatus.PendingManager)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        ApprovalStatus = OfferApprovalStatus.Rejected;
         return Result.Success();
     }
 }
@@ -196,6 +251,7 @@ public sealed class DailySalesBriefing
     public Guid VisitorUserId { get; private set; }
     public DateOnly BriefingDate { get; private set; }
     public string Body { get; private set; } = string.Empty;
+    public bool IsPublished { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
     public static Result<DailySalesBriefing> Write(Guid visitorUserId, DateOnly briefingDate, string body, DateTime now)
@@ -212,6 +268,7 @@ public sealed class DailySalesBriefing
             VisitorUserId = visitorUserId,
             BriefingDate = briefingDate,
             Body = text,
+            IsPublished = false,
             CreatedAtUtc = now
         };
     }
@@ -220,6 +277,10 @@ public sealed class DailySalesBriefing
     {
         Body = (body ?? string.Empty).Trim();
     }
+
+    public void Publish() => IsPublished = true;
+
+    public void Unpublish() => IsPublished = false;
 }
 
 public sealed class VisitSlot
@@ -234,6 +295,8 @@ public sealed class VisitSlot
     public DateTime StartsAtUtc { get; private set; }
     public DateTime EndsAtUtc { get; private set; }
     public VisitSlotStatus Status { get; private set; }
+    public string DraftLinesJson { get; private set; } = "[]";
+    public string OutreachJson { get; private set; } = "{}";
 
     public static Result<VisitSlot> Schedule(Guid visitorUserId, Guid? customerId, DateTime startsAtUtc, DateTime endsAtUtc)
     {
@@ -249,7 +312,9 @@ public sealed class VisitSlot
             CustomerId = customerId is null || customerId == Guid.Empty ? null : customerId,
             StartsAtUtc = startsAtUtc,
             EndsAtUtc = endsAtUtc,
-            Status = VisitSlotStatus.Open
+            Status = VisitSlotStatus.Open,
+            DraftLinesJson = "[]",
+            OutreachJson = "{}"
         };
     }
 
@@ -257,9 +322,34 @@ public sealed class VisitSlot
 
     public Result Cancel() => Move(VisitSlotStatus.Cancelled);
 
+    public Result MarkDraftReady(string draftLinesJson, DateTime now)
+    {
+        if (Status is VisitSlotStatus.Completed or VisitSlotStatus.Cancelled)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        DraftLinesJson = string.IsNullOrWhiteSpace(draftLinesJson) ? "[]" : draftLinesJson.Trim();
+        Status = VisitSlotStatus.DraftReady;
+        _ = now;
+        return Result.Success();
+    }
+
+    public Result MarkNotified(string outreachJson)
+    {
+        if (Status is VisitSlotStatus.Completed or VisitSlotStatus.Cancelled)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        OutreachJson = string.IsNullOrWhiteSpace(outreachJson) ? "{}" : outreachJson.Trim();
+        Status = VisitSlotStatus.Notified;
+        return Result.Success();
+    }
+
     private Result Move(VisitSlotStatus status)
     {
-        if (Status != VisitSlotStatus.Open)
+        if (Status is VisitSlotStatus.Completed or VisitSlotStatus.Cancelled)
         {
             return Result.Failure(SalesAiErrors.InvalidTransition);
         }
@@ -284,5 +374,11 @@ public interface ISalesAiRepository
     void AddVisit(VisitSlot visit);
     Task<VisitSlot?> GetVisitAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken);
+    Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken);
     Task<SalesRoi> GetRoiAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<SalesPolicy>> ListPoliciesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<PersonalizedOffer>> ListOffersAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<PersonalizedOfferEvent>> ListOfferEventsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<DailySalesBriefing>> ListBriefingsAsync(CancellationToken cancellationToken);
 }

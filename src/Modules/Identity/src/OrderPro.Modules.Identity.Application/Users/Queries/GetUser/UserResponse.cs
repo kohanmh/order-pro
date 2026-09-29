@@ -6,6 +6,7 @@ public sealed record UserResponse(
     string LastName,
     string Mobile,
     string Email,
+    string? Position,
     bool IsApprover,
     bool IsAdmin,
     bool IsSuperuser);

@@ -122,7 +122,12 @@ RouteGroupBuilder api = app
     .MapGroup("/v{version:apiVersion}")
     .WithApiVersionSet(apiVersionSet);
 
+RouteGroupBuilder apiPrefixed = app
+    .MapGroup("/api/v{version:apiVersion}")
+    .WithApiVersionSet(apiVersionSet);
+
 app.MapEndpoints(api);
+app.MapEndpoints(apiPrefixed);
 
 app.MapHealthChecks("health", new HealthCheckOptions
 {

@@ -46,6 +46,7 @@ COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPr
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/OrderPro.Modules.Identity.IntegrationEvents.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/"]
 
+
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/"]
@@ -62,6 +63,26 @@ COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/"]
 
+COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Application/OrderPro.Modules.Notification.Application.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Application/"]
+COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/OrderPro.Modules.Notification.Domain.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/"]
+COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/OrderPro.Modules.Notification.Infrastructure.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/"]
+COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/OrderPro.Modules.Notification.Presentation.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/"]
+
+COPY ["src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Application/OrderPro.Modules.MarketingIntel.Application.csproj", "src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Application/"]
+COPY ["src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Domain/OrderPro.Modules.MarketingIntel.Domain.csproj", "src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Domain/"]
+COPY ["src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Infrastructure/OrderPro.Modules.MarketingIntel.Infrastructure.csproj", "src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Infrastructure/"]
+COPY ["src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Presentation/OrderPro.Modules.MarketingIntel.Presentation.csproj", "src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Presentation/"]
+
+COPY ["src/Modules/Assistant/src/OrderPro.Modules.Assistant.Application/OrderPro.Modules.Assistant.Application.csproj", "src/Modules/Assistant/src/OrderPro.Modules.Assistant.Application/"]
+COPY ["src/Modules/Assistant/src/OrderPro.Modules.Assistant.Domain/OrderPro.Modules.Assistant.Domain.csproj", "src/Modules/Assistant/src/OrderPro.Modules.Assistant.Domain/"]
+COPY ["src/Modules/Assistant/src/OrderPro.Modules.Assistant.Infrastructure/OrderPro.Modules.Assistant.Infrastructure.csproj", "src/Modules/Assistant/src/OrderPro.Modules.Assistant.Infrastructure/"]
+COPY ["src/Modules/Assistant/src/OrderPro.Modules.Assistant.Presentation/OrderPro.Modules.Assistant.Presentation.csproj", "src/Modules/Assistant/src/OrderPro.Modules.Assistant.Presentation/"]
+
+COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Application/OrderPro.Modules.SalesAi.Application.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Application/"]
+COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Domain/OrderPro.Modules.SalesAi.Domain.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Domain/"]
+COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/OrderPro.Modules.SalesAi.Infrastructure.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/"]
+COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/OrderPro.Modules.SalesAi.Presentation.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/"]
+
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore --configfile=/root/.nuget/NuGet.Config $project
@@ -70,7 +91,7 @@ COPY . ./
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet publish --no-restore $project -c $type -o /$path
-    
+
 FROM harbor.pakhshmart.com/base-images/dotnet-aspnet:10.0
 WORKDIR /app
 ARG path

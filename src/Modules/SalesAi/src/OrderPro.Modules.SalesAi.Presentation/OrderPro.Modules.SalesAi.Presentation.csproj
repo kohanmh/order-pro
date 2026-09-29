@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.SalesAi.Application\OrderPro.Modules.SalesAi.Application.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

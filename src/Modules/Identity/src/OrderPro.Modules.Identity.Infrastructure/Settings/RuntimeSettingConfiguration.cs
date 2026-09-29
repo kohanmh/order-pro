@@ -1,0 +1,17 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Identity.Domain.Settings;
+
+namespace OrderPro.Modules.Identity.Infrastructure.Settings;
+
+internal sealed class RuntimeSettingConfiguration : IEntityTypeConfiguration<RuntimeSetting>
+{
+    public void Configure(EntityTypeBuilder<RuntimeSetting> builder)
+    {
+        builder.ToTable("RuntimeSettings");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Key).HasMaxLength(100).IsRequired();
+        builder.Property(item => item.Value).HasMaxLength(4000).IsRequired();
+        builder.HasIndex(item => item.Key).IsUnique();
+    }
+}

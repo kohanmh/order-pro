@@ -99,6 +99,18 @@ public sealed class User : Entity
         }
     }
 
+    public void UpdatePosition(string? position, DateTime now)
+    {
+        string? normalizedPosition = NormalizeOptional(position, 100);
+        if (Position == normalizedPosition)
+        {
+            return;
+        }
+
+        Position = normalizedPosition;
+        UpdatedAt = now;
+    }
+
     private static string? NormalizeOptional(string? value, int maxLength)
     {
         string text = (value ?? string.Empty).Trim();

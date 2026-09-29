@@ -1,0 +1,369 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.MarketingIntel.Domain;
+
+public enum DeliveryStatus
+{
+    Queued = 1,
+    Sent = 2,
+    Failed = 3,
+    Delivered = 4
+}
+
+public enum ExecutionStatus
+{
+    Pending = 1,
+    Skipped = 2,
+    Sent = 3,
+    Failed = 4,
+    Converted = 5
+}
+
+public enum JourneyRunStatus
+{
+    Active = 1,
+    Completed = 2,
+    Cancelled = 3
+}
+
+public sealed class ContentDraft
+{
+    private ContentDraft()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CampaignId { get; private set; }
+    public string Title { get; private set; } = string.Empty;
+    public string Body { get; private set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<ContentDraft> Create(Guid campaignId, string title, string? body, DateTime now)
+    {
+        string normalized = (title ?? string.Empty).Trim();
+        if (campaignId == Guid.Empty || normalized.Length is 0 or > 200)
+        {
+            return Result.Failure<ContentDraft>(MarketingIntelErrors.Invalid);
+        }
+
+        return new ContentDraft
+        {
+            Id = Guid.NewGuid(),
+            CampaignId = campaignId,
+            Title = normalized,
+            Body = body ?? string.Empty,
+            CreatedAtUtc = now
+        };
+    }
+}
+
+public sealed class OutboundWebhook
+{
+    private OutboundWebhook()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string Url { get; private set; } = string.Empty;
+    public string Secret { get; private set; } = string.Empty;
+    public bool IsActive { get; private set; }
+    public string EventsJson { get; private set; } = "[]";
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<OutboundWebhook> Create(string name, string destination, string secret, string? eventsJson, DateTime now)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 120 || !WebhookUrl.IsPublicHttps(destination) || string.IsNullOrWhiteSpace(secret))
+        {
+            return Result.Failure<OutboundWebhook>(MarketingIntelErrors.Invalid);
+        }
+
+        return new OutboundWebhook
+        {
+            Id = Guid.NewGuid(),
+            Name = normalized,
+            Url = destination.Trim(),
+            Secret = secret.Trim(),
+            IsActive = true,
+            EventsJson = string.IsNullOrWhiteSpace(eventsJson) ? "[]" : eventsJson.Trim(),
+            CreatedAtUtc = now
+        };
+    }
+
+    public void Toggle() => IsActive = !IsActive;
+}
+
+public static class WebhookUrl
+{
+    public static bool IsPublicHttps(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        if (uri.Port is not (443 or -1))
+        {
+            return false;
+        }
+
+        string host = uri.Host;
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || host is "127.0.0.1" or "::1")
+        {
+            return false;
+        }
+
+        if (System.Net.IPAddress.TryParse(host, out System.Net.IPAddress? address)
+            && (System.Net.IPAddress.IsLoopback(address) || IsPrivate(address)))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsPrivate(System.Net.IPAddress address)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        if (bytes.Length != 4)
+        {
+            return false;
+        }
+
+        return bytes[0] == 10
+            || bytes[0] == 192 && bytes[1] == 168
+            || bytes[0] == 172 && bytes[1] is >= 16 and <= 31;
+    }
+}
+
+public sealed class ChannelDeliveryLog
+{
+    private ChannelDeliveryLog()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid? UserId { get; private set; }
+    public IntelChannel Channel { get; private set; }
+    public DeliveryStatus Status { get; private set; }
+    public string Provider { get; private set; } = string.Empty;
+    public string ExternalId { get; private set; } = string.Empty;
+    public Guid? CampaignId { get; private set; }
+    public Guid? ExecutionId { get; private set; }
+    public string ErrorCode { get; private set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+
+    public static ChannelDeliveryLog Queue(
+        Guid? userId,
+        IntelChannel channel,
+        Guid? campaignId,
+        Guid? executionId,
+        DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = CustomerEvent.EmptyToNull(userId),
+            Channel = channel,
+            Status = DeliveryStatus.Queued,
+            CampaignId = CustomerEvent.EmptyToNull(campaignId),
+            ExecutionId = CustomerEvent.EmptyToNull(executionId),
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+    public void ApplyCallback(DeliveryStatus status, string? provider, string? externalId, string? errorCode, DateTime now)
+    {
+        Status = status;
+        if (!string.IsNullOrWhiteSpace(provider))
+        {
+            Provider = CustomerEvent.Trim(provider, 64);
+        }
+
+        if (!string.IsNullOrWhiteSpace(externalId))
+        {
+            ExternalId = CustomerEvent.Trim(externalId, 128);
+        }
+
+        ErrorCode = CustomerEvent.Trim(errorCode, 64);
+        UpdatedAtUtc = now;
+    }
+}
+
+public sealed class CampaignExecution
+{
+    private CampaignExecution()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CampaignId { get; private set; }
+    public Guid UserId { get; private set; }
+    public ExecutionStatus Status { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+
+    public static CampaignExecution Pending(Guid campaignId, Guid userId, DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            CampaignId = campaignId,
+            UserId = userId,
+            Status = ExecutionStatus.Pending,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+    public Result Mark(ExecutionStatus status, DateTime now)
+    {
+        if (Status != ExecutionStatus.Pending)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = status;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result Convert(DateTime now)
+    {
+        if (Status != ExecutionStatus.Sent)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = ExecutionStatus.Converted;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+}
+
+public sealed class JourneyRun
+{
+    private JourneyRun()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid JourneyId { get; private set; }
+    public Guid UserId { get; private set; }
+    public JourneyRunStatus Status { get; private set; }
+    public string Step { get; private set; } = "start";
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+
+    public static Result<JourneyRun> Start(Guid journeyId, Guid userId, DateTime now)
+    {
+        if (journeyId == Guid.Empty || userId == Guid.Empty)
+        {
+            return Result.Failure<JourneyRun>(MarketingIntelErrors.Invalid);
+        }
+
+        return new JourneyRun
+        {
+            Id = Guid.NewGuid(),
+            JourneyId = journeyId,
+            UserId = userId,
+            Status = JourneyRunStatus.Active,
+            Step = "start",
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+    }
+
+    public Result Advance(string? step, DateTime now)
+    {
+        if (Status != JourneyRunStatus.Active)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Step = CustomerEvent.Trim(step, 64);
+        if (string.IsNullOrWhiteSpace(Step))
+        {
+            Step = "start";
+        }
+
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result Complete(DateTime now) => Finish(JourneyRunStatus.Completed, now);
+
+    public Result Cancel(DateTime now) => Finish(JourneyRunStatus.Cancelled, now);
+
+    private Result Finish(JourneyRunStatus status, DateTime now)
+    {
+        if (Status != JourneyRunStatus.Active)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = status;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+}
+
+public sealed class IntelAuditLog
+{
+    private IntelAuditLog()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid? ActorId { get; private set; }
+    public string Action { get; private set; } = string.Empty;
+    public string Subject { get; private set; } = string.Empty;
+    public DateTime OccurredAtUtc { get; private set; }
+
+    public static IntelAuditLog Record(Guid? actorId, string action, string? subject, DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            ActorId = CustomerEvent.EmptyToNull(actorId),
+            Action = CustomerEvent.Trim(action, 80),
+            Subject = CustomerEvent.Trim(subject, 200),
+            OccurredAtUtc = now
+        };
+}
+
+public sealed class CustomerFeatureSnapshot
+{
+    private CustomerFeatureSnapshot()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid UserId { get; private set; }
+    public string Version { get; private set; } = "v1";
+    public string ValuesJson { get; private set; } = "{}";
+    public DateTime SnapshotAtUtc { get; private set; }
+
+    public static Result<CustomerFeatureSnapshot> Capture(Guid userId, string? version, string? valuesJson, DateTime now)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result.Failure<CustomerFeatureSnapshot>(MarketingIntelErrors.Invalid);
+        }
+
+        return new CustomerFeatureSnapshot
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Version = CustomerEvent.Trim(string.IsNullOrWhiteSpace(version) ? "v1" : version, 32),
+            ValuesJson = string.IsNullOrWhiteSpace(valuesJson) ? "{}" : valuesJson.Trim(),
+            SnapshotAtUtc = now
+        };
+    }
+}
+
+public sealed record SegmentPreview(
+    int Count,
+    IReadOnlyList<Guid> SampleUserIds,
+    IReadOnlyList<string> ExclusionNotes,
+    IReadOnlyList<Guid> UserIds);

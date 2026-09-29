@@ -52,6 +52,7 @@ internal sealed class PersonalizedOfferConfiguration : IEntityTypeConfiguration<
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Amount).HasPrecision(18, 3);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.ApprovalStatus).HasConversion<string>().HasMaxLength(24);
     }
 }
 
@@ -61,7 +62,7 @@ internal sealed class PersonalizedOfferEventConfiguration : IEntityTypeConfigura
     {
         builder.ToTable("OfferEvents");
         builder.HasKey(item => item.Id);
-        builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(24);
         builder.HasIndex(item => item.OfferId);
     }
 }
@@ -73,6 +74,7 @@ internal sealed class DailySalesBriefingConfiguration : IEntityTypeConfiguration
         builder.ToTable("Briefings");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Body).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.IsPublished).IsRequired();
         builder.HasIndex(item => new { item.VisitorUserId, item.BriefingDate }).IsUnique();
     }
 }
@@ -84,6 +86,8 @@ internal sealed class VisitSlotConfiguration : IEntityTypeConfiguration<VisitSlo
         builder.ToTable("VisitSlots");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.DraftLinesJson).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.OutreachJson).HasMaxLength(4000).IsRequired();
         builder.HasIndex(item => new { item.VisitorUserId, item.StartsAtUtc });
     }
 }

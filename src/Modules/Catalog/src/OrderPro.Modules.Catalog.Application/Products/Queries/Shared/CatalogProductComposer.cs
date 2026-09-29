@@ -28,7 +28,9 @@ public sealed record ProductCardResponse(
     bool IsFeatured,
     int SortOrder,
     bool IsWishlisted,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    decimal? DiscountedPrice,
+    decimal? DiscountedPackPrice);
 
 public sealed record BrandCardResponse(
     Guid Id,
@@ -223,7 +225,9 @@ internal static class CatalogProductComposer
                 row.IsFeatured,
                 row.SortOrder,
                 wished.Contains(row.Id),
-                row.UpdatedAtUtc);
+                row.UpdatedAtUtc,
+                null,
+                null);
         }).ToArray();
     }
 

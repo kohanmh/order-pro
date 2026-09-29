@@ -2,13 +2,18 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
 using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Commands;
 
 public sealed record TrackCustomerEventCommand(string Name, Guid? CustomerId, Guid? UserId, string? PayloadJson) : ICommand<Guid>;
 
-internal sealed class TrackCustomerEventCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
+internal sealed class TrackCustomerEventCommandHandler(
+    IMarketingIntelRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    IOutboundWebhookDispatcher webhooks)
     : ICommandHandler<TrackCustomerEventCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(TrackCustomerEventCommand request, CancellationToken cancellationToken)
@@ -21,6 +26,10 @@ internal sealed class TrackCustomerEventCommandHandler(IMarketingIntelRepository
         var tracked = CustomerEvent.Track(request.Name, request.CustomerId, request.UserId, request.PayloadJson, clock.UtcNow);
         store.AddEvent(tracked);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await webhooks.DispatchAsync(
+            tracked.Name,
+            $$"""{"id":"{{tracked.Id:D}}","name":"{{tracked.Name}}"}""",
+            cancellationToken);
         return tracked.Id;
     }
 }

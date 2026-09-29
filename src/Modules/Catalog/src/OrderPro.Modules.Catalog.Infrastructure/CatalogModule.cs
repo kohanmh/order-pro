@@ -21,7 +21,9 @@ using OrderPro.Modules.Catalog.Infrastructure.Products;
 using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Infrastructure.Identity;
+using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
@@ -66,6 +68,22 @@ public static class CatalogModule
         services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>((serviceProvider, client) =>
         {
             CatalogIdentityOptions options = serviceProvider.GetRequiredService<IOptions<CatalogIdentityOptions>>().Value;
+            if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
+            {
+                client.BaseAddress = baseUrl;
+            }
+
+            client.Timeout = TimeSpan.FromSeconds(5);
+            if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
+            {
+                client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
+            }
+        });
+
+        services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));
+        services.AddHttpClient<IProductPricePreview, EngagementPricePreviewClient>((serviceProvider, client) =>
+        {
+            CatalogEngagementOptions options = serviceProvider.GetRequiredService<IOptions<CatalogEngagementOptions>>().Value;
             if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
             {
                 client.BaseAddress = baseUrl;

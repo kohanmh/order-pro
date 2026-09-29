@@ -69,6 +69,9 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public void AddJourney(JourneyDefinition journey) => db.Journeys.Add(journey);
 
+    public Task<JourneyDefinition?> GetJourneyAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Journeys.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
     public void AddExperiment(ExperimentDefinition experiment) => db.Experiments.Add(experiment);
 
     public Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken) =>
@@ -108,6 +111,89 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public async Task<IReadOnlyList<Guid>> ListSegmentIdsForUserAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.SegmentMemberships.Where(item => item.UserId == userId).Select(item => item.SegmentId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CustomerScore>> ListAllScoresAsync(CancellationToken cancellationToken) =>
+        await db.CustomerScores.ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<string>> ListScoreNamesAsync(CancellationToken cancellationToken) =>
+        await db.CustomerScores.Select(item => item.ScoreName).Distinct().OrderBy(item => item).ToListAsync(cancellationToken);
+
+    public void AddContentDraft(ContentDraft draft) => db.ContentDrafts.Add(draft);
+
+    public async Task<IReadOnlyList<ContentDraft>> ListDraftsAsync(Guid campaignId, CancellationToken cancellationToken) =>
+        await db.ContentDrafts.Where(item => item.CampaignId == campaignId).OrderByDescending(item => item.CreatedAtUtc).ToListAsync(cancellationToken);
+
+    public void AddWebhook(OutboundWebhook webhook) => db.OutboundWebhooks.Add(webhook);
+
+    public Task<OutboundWebhook?> GetWebhookAsync(Guid id, CancellationToken cancellationToken) =>
+        db.OutboundWebhooks.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<OutboundWebhook>> ListActiveWebhooksAsync(CancellationToken cancellationToken) =>
+        await db.OutboundWebhooks.Where(item => item.IsActive).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<OutboundWebhook>> ListWebhooksAsync(CancellationToken cancellationToken) =>
+        await db.OutboundWebhooks.OrderBy(item => item.Name).ToListAsync(cancellationToken);
+
+    public void AddDeliveryLog(ChannelDeliveryLog log) => db.DeliveryLogs.Add(log);
+
+    public Task<ChannelDeliveryLog?> GetDeliveryByExternalIdAsync(string externalId, CancellationToken cancellationToken) =>
+        db.DeliveryLogs.FirstOrDefaultAsync(item => item.ExternalId == externalId, cancellationToken);
+
+    public void AddExecution(CampaignExecution execution) => db.CampaignExecutions.Add(execution);
+
+    public Task<bool> ExecutionExistsAsync(Guid campaignId, Guid userId, CancellationToken cancellationToken) =>
+        db.CampaignExecutions.AnyAsync(item => item.CampaignId == campaignId && item.UserId == userId, cancellationToken);
+
+    public async Task<IReadOnlyList<CampaignAssignment>> ListAssignmentsAsync(Guid campaignId, CancellationToken cancellationToken) =>
+        await db.CampaignAssignments.Where(item => item.CampaignId == campaignId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CampaignExecution>> ListPendingExecutionsAsync(CancellationToken cancellationToken) =>
+        await db.CampaignExecutions.Where(item => item.Status == ExecutionStatus.Pending).ToListAsync(cancellationToken);
+
+    public Task<CampaignExecution?> GetExecutionAsync(Guid id, CancellationToken cancellationToken) =>
+        db.CampaignExecutions.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void AddJourneyRun(JourneyRun run) => db.JourneyRuns.Add(run);
+
+    public Task<JourneyRun?> GetJourneyRunAsync(Guid id, CancellationToken cancellationToken) =>
+        db.JourneyRuns.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<JourneyRun>> ListJourneyRunsAsync(CancellationToken cancellationToken) =>
+        await db.JourneyRuns.OrderByDescending(item => item.UpdatedAtUtc).ToListAsync(cancellationToken);
+
+    public void AddAudit(IntelAuditLog log) => db.AuditLogs.Add(log);
+
+    public async Task<IReadOnlyList<IntelAuditLog>> ListAuditAsync(int take, CancellationToken cancellationToken) =>
+        await db.AuditLogs.OrderByDescending(item => item.OccurredAtUtc).Take(Normalize(take)).ToListAsync(cancellationToken);
+
+    public void AddFeatureSnapshot(CustomerFeatureSnapshot snapshot) => db.FeatureSnapshots.Add(snapshot);
+
+    public async Task<IReadOnlyList<CustomerFeatureSnapshot>> ListSnapshotsAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.FeatureSnapshots.Where(item => item.UserId == userId).OrderByDescending(item => item.SnapshotAtUtc).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ContentDraft>> ListAllDraftsAsync(CancellationToken cancellationToken) =>
+        await db.ContentDrafts.OrderByDescending(item => item.CreatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public Task<ContentDraft?> GetDraftAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ContentDrafts.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<CampaignExecution>> ListExecutionsAsync(CancellationToken cancellationToken) =>
+        await db.CampaignExecutions.OrderByDescending(item => item.UpdatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CampaignAssignment>> ListAllAssignmentsAsync(CancellationToken cancellationToken) =>
+        await db.CampaignAssignments.OrderByDescending(item => item.CreatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CustomerFeatureSnapshot>> ListAllSnapshotsAsync(CancellationToken cancellationToken) =>
+        await db.FeatureSnapshots.OrderByDescending(item => item.SnapshotAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ChannelDeliveryLog>> ListDeliveriesAsync(CancellationToken cancellationToken) =>
+        await db.DeliveryLogs.OrderByDescending(item => item.UpdatedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<SegmentMembership>> ListAllMembershipsAsync(CancellationToken cancellationToken) =>
+        await db.SegmentMemberships.OrderByDescending(item => item.AddedAtUtc).Take(200).ToListAsync(cancellationToken);
+
+    public Task<ExperimentDefinition?> GetExperimentAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Experiments.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
     private static int Normalize(int take) => take < 1 ? 50 : Math.Min(take, 200);
 }

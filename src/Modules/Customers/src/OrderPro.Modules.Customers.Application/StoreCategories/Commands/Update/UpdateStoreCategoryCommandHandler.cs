@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Update;
@@ -33,6 +34,11 @@ internal sealed class UpdateStoreCategoryCommandHandler(
         }
 
         category.Update(request.Name, request.DiscountPercent, request.IsDefault, request.SortOrder);
+        await categoryRepository.ReplaceMethodRestrictionsAsync(
+            category.Id,
+            IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds),
+            IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds),
+            cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

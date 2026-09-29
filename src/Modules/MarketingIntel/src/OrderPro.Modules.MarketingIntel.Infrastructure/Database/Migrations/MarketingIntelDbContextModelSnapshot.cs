@@ -88,6 +88,90 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.ToTable("CampaignAssignments", "marketingintel");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.CampaignExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("CampaignExecutions", "marketingintel");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.ChannelDeliveryLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("ExecutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalId");
+
+                    b.ToTable("ChannelDeliveryLogs", "marketingintel");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.ConsentRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -127,6 +211,35 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.ToTable("ConsentRecords", "marketingintel");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.ContentDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignId");
+
+                    b.ToTable("ContentDrafts", "marketingintel");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.CustomerEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -157,6 +270,35 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.HasIndex("OccurredAtUtc");
 
                     b.ToTable("CustomerEvents", "marketingintel");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.CustomerFeatureSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SnapshotAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ValuesJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("FeatureSnapshots", "marketingintel");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.CustomerScore", b =>
@@ -217,6 +359,33 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.ToTable("Experiments", "marketingintel");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.IntelAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AuditLogs", "marketingintel");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.IntelCampaign", b =>
                 {
                     b.Property<Guid>("Id")
@@ -252,6 +421,11 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
 
                     b.Property<bool>("KillRequested")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LandingUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("MessageBody")
                         .IsRequired()
@@ -330,6 +504,41 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.ToTable("Journeys", "marketingintel");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.JourneyRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("JourneyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JourneyId", "UserId");
+
+                    b.ToTable("JourneyRuns", "marketingintel");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.KillSwitch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -353,6 +562,43 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("KillSwitches", "marketingintel");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.OutboundWebhook", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EventsJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Secret")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OutboundWebhooks", "marketingintel");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.MarketingIntel.Domain.SegmentDefinition", b =>

@@ -1,6 +1,8 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.MarketingIntel.Domain;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
+using OrderPro.Modules.MarketingIntel.Infrastructure.Webhooks;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Database;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Persistence;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Security;
@@ -24,6 +26,11 @@ public static class MarketingIntelModule
                 configuration.GetConnectionString("Database")!,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.MarketingIntel)));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<MarketingIntelDbContext>());
+        services.AddHttpClient("MarketingIntel.Webhooks", httpClient =>
+        {
+            httpClient.Timeout = TimeSpan.FromSeconds(5);
+        });
+        services.AddScoped<IOutboundWebhookDispatcher, OutboundWebhookDispatcher>();
         services.AddScoped<IMarketingIntelRepository, MarketingIntelRepository>();
         return services;
     }

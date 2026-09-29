@@ -18,6 +18,13 @@ public sealed class MarketingIntelDbContext(DbContextOptions<MarketingIntelDbCon
     internal DbSet<JourneyDefinition> Journeys { get; set; }
     internal DbSet<ExperimentDefinition> Experiments { get; set; }
     internal DbSet<CustomerScore> CustomerScores { get; set; }
+    internal DbSet<ContentDraft> ContentDrafts { get; set; }
+    internal DbSet<OutboundWebhook> OutboundWebhooks { get; set; }
+    internal DbSet<ChannelDeliveryLog> DeliveryLogs { get; set; }
+    internal DbSet<CampaignExecution> CampaignExecutions { get; set; }
+    internal DbSet<JourneyRun> JourneyRuns { get; set; }
+    internal DbSet<IntelAuditLog> AuditLogs { get; set; }
+    internal DbSet<CustomerFeatureSnapshot> FeatureSnapshots { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -8,7 +8,7 @@
       "IntervalInSeconds": 15,
       "BatchSize": 20
     },
-    "InternalApiKey": "",
+    "InternalApiKey": "dev-notification-internal-key",
     "Otp": {
       "ExpireSeconds": 120,
       "MaxAttempts": 5,

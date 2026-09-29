@@ -6,4 +6,6 @@ public sealed record CreateStoreCategoryCommand(
     string Name,
     decimal DiscountPercent,
     bool IsDefault,
-    int SortOrder = 0) : ICommand<Guid>;
+    int SortOrder = 0,
+    IReadOnlyList<Guid>? AllowedPaymentMethodIds = null,
+    IReadOnlyList<Guid>? AllowedDeliveryMethodIds = null) : ICommand<Guid>;

@@ -369,6 +369,36 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.ToTable("Roles", "identity");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Settings.RuntimeSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("RuntimeSettings", "identity");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.Permission", b =>
                 {
                     b.Property<int>("Id")

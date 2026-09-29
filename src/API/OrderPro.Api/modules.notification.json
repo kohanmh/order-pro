@@ -1,22 +1,22 @@
 {
   "Notification": {
-    "InternalApiKey": "",
+    "InternalApiKey": "dev-notification-internal-key",
     "Identity": {
       "BaseUrl": "http://localhost:5000/",
-      "InternalApiKey": ""
+      "InternalApiKey": "dev-notification-internal-key"
     },
     "MarketingIntel": {
       "BaseUrl": "",
-      "InternalApiKey": ""
+      "InternalApiKey": "dev-notification-internal-key"
     },
     "Sms": {
       "Enabled": false,
       "Provider": "ghasedak",
-      "ApiKey": "",
+      "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
       "VerifyUrl": "https://api.ghasedaksms.com/v2/send/verify",
       "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
       "Template": "simorghotp",
-      "LineNumber": ""
+      "LineNumber": "30001234"
     },
     "Email": {
       "Enabled": false,

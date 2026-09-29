@@ -9,6 +9,12 @@ public interface ICustomersClient
         IReadOnlyList<Guid> storeCategoryIds,
         string accessToken,
         CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<Guid>>> ResolveUserIdsAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        string accessToken,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record CampaignCategoryValidationResponse(

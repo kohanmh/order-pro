@@ -90,6 +90,7 @@ internal sealed class IntelCampaignConfiguration : IEntityTypeConfiguration<Inte
         builder.Property(item => item.MessageBody).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.VariantBTitle).HasMaxLength(200).IsRequired();
         builder.Property(item => item.VariantBBody).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.LandingUrl).HasMaxLength(500).IsRequired();
     }
 }
 
@@ -137,5 +138,91 @@ internal sealed class CustomerScoreConfiguration : IEntityTypeConfiguration<Cust
         builder.Property(item => item.ScoreName).HasMaxLength(64).IsRequired();
         builder.Property(item => item.Value).HasPrecision(18, 4);
         builder.HasIndex(item => new { item.UserId, item.ScoreName }).IsUnique();
+    }
+}
+
+internal sealed class ContentDraftConfiguration : IEntityTypeConfiguration<ContentDraft>
+{
+    public void Configure(EntityTypeBuilder<ContentDraft> builder)
+    {
+        builder.ToTable("ContentDrafts");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Title).HasMaxLength(200).IsRequired();
+        builder.Property(item => item.Body).HasMaxLength(4000).IsRequired();
+        builder.HasIndex(item => item.CampaignId);
+    }
+}
+
+internal sealed class OutboundWebhookConfiguration : IEntityTypeConfiguration<OutboundWebhook>
+{
+    public void Configure(EntityTypeBuilder<OutboundWebhook> builder)
+    {
+        builder.ToTable("OutboundWebhooks");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Name).HasMaxLength(120).IsRequired();
+        builder.Property(item => item.Url).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.Secret).HasMaxLength(128).IsRequired();
+        builder.Property(item => item.EventsJson).HasMaxLength(2000).IsRequired();
+    }
+}
+
+internal sealed class ChannelDeliveryLogConfiguration : IEntityTypeConfiguration<ChannelDeliveryLog>
+{
+    public void Configure(EntityTypeBuilder<ChannelDeliveryLog> builder)
+    {
+        builder.ToTable("ChannelDeliveryLogs");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Channel).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Provider).HasMaxLength(64).IsRequired();
+        builder.Property(item => item.ExternalId).HasMaxLength(128).IsRequired();
+        builder.Property(item => item.ErrorCode).HasMaxLength(64).IsRequired();
+        builder.HasIndex(item => item.ExternalId);
+    }
+}
+
+internal sealed class CampaignExecutionConfiguration : IEntityTypeConfiguration<CampaignExecution>
+{
+    public void Configure(EntityTypeBuilder<CampaignExecution> builder)
+    {
+        builder.ToTable("CampaignExecutions");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.HasIndex(item => new { item.CampaignId, item.UserId }).IsUnique();
+    }
+}
+
+internal sealed class JourneyRunConfiguration : IEntityTypeConfiguration<JourneyRun>
+{
+    public void Configure(EntityTypeBuilder<JourneyRun> builder)
+    {
+        builder.ToTable("JourneyRuns");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Step).HasMaxLength(64).IsRequired();
+        builder.HasIndex(item => new { item.JourneyId, item.UserId });
+    }
+}
+
+internal sealed class IntelAuditLogConfiguration : IEntityTypeConfiguration<IntelAuditLog>
+{
+    public void Configure(EntityTypeBuilder<IntelAuditLog> builder)
+    {
+        builder.ToTable("AuditLogs");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Action).HasMaxLength(80).IsRequired();
+        builder.Property(item => item.Subject).HasMaxLength(200).IsRequired();
+    }
+}
+
+internal sealed class CustomerFeatureSnapshotConfiguration : IEntityTypeConfiguration<CustomerFeatureSnapshot>
+{
+    public void Configure(EntityTypeBuilder<CustomerFeatureSnapshot> builder)
+    {
+        builder.ToTable("FeatureSnapshots");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Version).HasMaxLength(32).IsRequired();
+        builder.Property(item => item.ValuesJson).HasMaxLength(8000).IsRequired();
+        builder.HasIndex(item => item.UserId);
     }
 }

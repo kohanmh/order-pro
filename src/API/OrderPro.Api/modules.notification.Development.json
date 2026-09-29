@@ -6,7 +6,7 @@
       "InternalApiKey": "dev-notification-internal-key"
     },
     "MarketingIntel": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "BaseUrl": "",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Sms": {
@@ -19,7 +19,7 @@
       "LineNumber": "30001234"
     },
     "Email": {
-      "Enabled": true,
+      "Enabled": false,
       "Host": "",
       "Port": 587,
       "UseSsl": true,

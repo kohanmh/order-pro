@@ -1,5 +1,7 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Domain.Settings;
+using OrderPro.Modules.Identity.Infrastructure.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Infrastructure.Database;
@@ -96,6 +98,7 @@ public static class IdentityModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<IdentityDbContext>());
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRuntimeSettingRepository, RuntimeSettingRepository>();
         services.AddScoped<IUserProductCategoryRepository, UserProductCategoryRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();

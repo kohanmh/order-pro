@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -11,7 +12,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByB
 
 internal sealed class SearchProductByBarcodeQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserProductAccess productAccess)
+    IUserProductAccess productAccess,
+    IProductPricePreview pricePreview)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
@@ -68,6 +70,25 @@ internal sealed class SearchProductByBarcodeQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
-        return composed[0];
+        ProductCardResponse card = composed[0];
+        Result<CatalogPricePreview> preview = await pricePreview.PreviewAsync(
+            card.Id,
+            card.BasePrice,
+            Math.Max(1, card.FirstValidOrderQuantity),
+            card.PiecesPerCarton,
+            card.Categories.Select(category => category.Id).ToArray(),
+            request.CustomerId == Guid.Empty ? null : request.CustomerId,
+            cancellationToken);
+        if (preview.IsFailure || !preview.Value.HasDiscount)
+        {
+            return card;
+        }
+
+        decimal unit = preview.Value.FinalUnitPrice;
+        return card with
+        {
+            DiscountedPrice = unit,
+            DiscountedPackPrice = unit * card.PackSize
+        };
     }
 }

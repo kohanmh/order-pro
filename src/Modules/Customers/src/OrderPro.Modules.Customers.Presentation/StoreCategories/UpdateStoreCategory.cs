@@ -24,7 +24,9 @@ internal sealed class UpdateStoreCategory : IEndpoint
                 request.Name,
                 request.DiscountPercent,
                 request.IsDefault,
-                request.SortOrder);
+                request.SortOrder,
+                request.AllowedPaymentMethodIds,
+                request.AllowedDeliveryMethodIds);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -44,5 +46,7 @@ internal sealed class UpdateStoreCategory : IEndpoint
         public decimal DiscountPercent { get; init; }
         public bool IsDefault { get; init; }
         public int SortOrder { get; init; }
+        public IReadOnlyList<Guid>? AllowedPaymentMethodIds { get; init; }
+        public IReadOnlyList<Guid>? AllowedDeliveryMethodIds { get; init; }
     }
 }
