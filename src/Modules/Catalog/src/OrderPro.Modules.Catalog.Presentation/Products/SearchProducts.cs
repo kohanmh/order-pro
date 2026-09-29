@@ -30,7 +30,6 @@ internal sealed class SearchProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .WithName("SearchProducts")
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<SearchProductsResponse>>>(StatusCodes.Status200OK, "application/json")

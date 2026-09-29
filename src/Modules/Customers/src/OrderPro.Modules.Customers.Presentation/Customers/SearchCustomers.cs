@@ -20,7 +20,6 @@ internal sealed class SearchCustomers : IEndpoint
 
                 return result.Match(Results.Ok, ApiResults.Problem);
             })
-            .WithName("SearchCustomers")
             .RequireAuthorization()
             .Produces<IReadOnlyList<SearchCustomerResponse>>(StatusCodes.Status200OK)
             .WithTags(Tags.Customers);

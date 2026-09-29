@@ -20,7 +20,6 @@ internal sealed class GetAllVendorBranches : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .WithName("GetAllVendorBranches")
         .RequireAuthorization()
         .Produces<Result<IReadOnlyList<VendorBranchLookupResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)

@@ -15,7 +15,6 @@ internal sealed class GetAllStoreCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .WithName("GetAllStoreCategories")
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<StoreCategoryLookupResponse>>>(StatusCodes.Status200OK, "application/json")

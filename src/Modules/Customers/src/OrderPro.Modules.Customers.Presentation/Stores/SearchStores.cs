@@ -28,7 +28,6 @@ internal sealed class SearchStores : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .WithName("SearchStores")
         .Produces<Result<IReadOnlyList<SearchStoreResponse>>>(StatusCodes.Status200OK, "application/json");
     }
 }

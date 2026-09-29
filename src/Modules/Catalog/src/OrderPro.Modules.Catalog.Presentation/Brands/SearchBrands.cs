@@ -19,7 +19,6 @@ internal sealed class SearchBrands : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .WithName("SearchBrands")
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<SearchBrandResponse>>>(StatusCodes.Status200OK, "application/json")
