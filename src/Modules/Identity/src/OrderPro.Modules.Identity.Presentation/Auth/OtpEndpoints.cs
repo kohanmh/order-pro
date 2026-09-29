@@ -1,0 +1,128 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.Identity.Application.Installations.Commands.TrackInstallation;
+using OrderPro.Modules.Identity.Application.Installations.Queries.GetInstallStats;
+using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
+using OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
+using OrderPro.Modules.Identity.Domain.Installations;
+using MediatR;
+
+namespace OrderPro.Modules.Identity.Presentation.Auth;
+
+internal sealed class OtpEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("auth/otp", async (RequestOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
+        {
+            Result<RequestOtpResponse> result = await sender.Send(
+                new RequestOtpCommand(request.Mobile, ClientIp(httpContext)),
+                cancellationToken);
+            return ToResult(result);
+        })
+        .AllowAnonymous()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Auth);
+
+        app.MapPost("auth/otp/verify", async (VerifyOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
+        {
+            Result<VerifyOtpResponse> result = await sender.Send(
+                new VerifyOtpCommand(
+                    request.Mobile,
+                    request.Code,
+                    request.DeviceId,
+                    request.DeviceName,
+                    ClientIp(httpContext),
+                    httpContext.Request.Headers.UserAgent.ToString()),
+                cancellationToken);
+            if (result.IsFailure)
+            {
+                return ToResult(result);
+            }
+
+            return result.Value.DevicePending
+                ? Results.Json(new { success = true, devicePending = true, userId = result.Value.UserId }, statusCode: StatusCodes.Status202Accepted)
+                : Results.Ok(new { success = true, devicePending = false, userId = result.Value.UserId });
+        })
+        .AllowAnonymous()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Auth);
+
+        app.MapPost("auth/installations", async (
+            TrackBody request,
+            HttpContext httpContext,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result result = await sender.Send(
+                new TrackInstallationCommand(
+                    claims.GetUserId(),
+                    request.DeviceId,
+                    request.Platform,
+                    httpContext.Request.Headers.UserAgent.ToString()),
+                cancellationToken);
+            return result.Match(() => Results.Ok(new { success = true }), ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Auth);
+
+        app.MapGet("auth/installations/stats", async (ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+        {
+            Result<InstallStats> result = await sender.Send(new GetInstallStatsQuery(claims.GetUserId()), cancellationToken);
+            if (result.IsFailure && result.Error.Code == "Installations.Forbidden")
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.Error.Code, detail: result.Error.Description);
+            }
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Auth);
+    }
+
+    private static string ClientIp(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+
+    private static IResult ToResult<T>(Result<T> result)
+    {
+        if (result.IsSuccess)
+        {
+            return Results.Ok(result.Value);
+        }
+
+        int status = result.Error.Code switch
+        {
+            "Otp.IpRateLimited" or "Otp.MobileRateLimited" or "Otp.DailyLimited" or "Otp.DailyIpLimited" or "Otp.VerifyRateLimited"
+                => StatusCodes.Status429TooManyRequests,
+            "Otp.SmsUnavailable" => StatusCodes.Status503ServiceUnavailable,
+            "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
+            _ => 0
+        };
+        return status == 0
+            ? ApiResults.Problem(result)
+            : Results.Problem(statusCode: status, title: result.Error.Code, detail: result.Error.Description);
+    }
+
+    internal sealed class RequestOtpBody
+    {
+        public string Mobile { get; init; } = string.Empty;
+    }
+
+    internal sealed class VerifyOtpBody
+    {
+        public string Mobile { get; init; } = string.Empty;
+        public string Code { get; init; } = string.Empty;
+        public Guid DeviceId { get; init; }
+        public string? DeviceName { get; init; }
+    }
+
+    internal sealed class TrackBody
+    {
+        public string DeviceId { get; init; } = string.Empty;
+        public string? Platform { get; init; }
+    }
+}

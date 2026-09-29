@@ -19,6 +19,8 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.Property(x => x.MinimumCartAmount).HasPrecision(18, 2);
         builder.Property(x => x.MaximumDiscountAmount).HasPrecision(18, 2);
         builder.Property(x => x.TargetingJson).HasMaxLength(32000).IsRequired();
+        builder.Property(x => x.OutsourceId).HasPrecision(18, 3);
+        builder.Property(x => x.OutsourceProductDiscountGroupId).HasPrecision(18, 3);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.IsActive, x.StartsAtUtc, x.EndsAtUtc, x.Priority });

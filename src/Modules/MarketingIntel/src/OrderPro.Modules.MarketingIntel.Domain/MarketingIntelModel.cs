@@ -1,0 +1,69 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.MarketingIntel.Domain;
+
+public static class MarketingIntelErrors
+{
+    public static readonly Error Invalid =
+        Error.Problem("MarketingIntel.Invalid", "The marketing intelligence request is invalid");
+
+    public static readonly Error NotFound =
+        Error.NotFound("MarketingIntel.NotFound", "The marketing intelligence record was not found");
+
+    public static readonly Error InvalidTransition =
+        Error.Problem("MarketingIntel.InvalidTransition", "The campaign cannot move to that status");
+
+    public static readonly Error ChannelBlocked =
+        Error.Problem("MarketingIntel.ChannelBlocked", "The channel is stopped by the kill switch");
+
+    public static readonly Error Conflict =
+        Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
+}
+
+public enum IntelChannel
+{
+    Push = 1,
+    Sms = 2,
+    Email = 3
+}
+
+public enum CampaignStatus
+{
+    Draft = 1,
+    PendingApproval = 2,
+    Approved = 3,
+    Running = 4,
+    Stopped = 5,
+    Completed = 6
+}
+
+public enum ConsentPurpose
+{
+    Marketing = 1
+}
+
+public enum ConsentDecision
+{
+    Granted = 1,
+    Denied = 2
+}
+
+public enum AssignmentVariant
+{
+    Treatment = 1,
+    Control = 2
+}
+
+public enum ContentVariant
+{
+    A = 1,
+    B = 2
+}
+
+public enum KillScope
+{
+    All = 1,
+    Push = 2,
+    Sms = 3,
+    Email = 4
+}

@@ -1,0 +1,119 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Users;
+
+namespace OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
+
+internal sealed class RequestOtpCommandHandler(
+    IOtpRepository otps,
+    IUserRepository users,
+    IOtpSmsSender sms,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    IOtpSettings otpSettings) : ICommandHandler<RequestOtpCommand, RequestOtpResponse>
+{
+    public async Task<Result<RequestOtpResponse>> Handle(RequestOtpCommand request, CancellationToken cancellationToken)
+    {
+        Result<string> mobile = IranianMobile.Normalize(request.Mobile);
+        if (mobile.IsFailure)
+        {
+            return Result.Failure<RequestOtpResponse>(mobile.Error);
+        }
+
+        OtpOptions settings = otpSettings.Current;
+        DateTime now = clock.UtcNow;
+        DateTime windowStart = now.AddSeconds(-Math.Max(1, settings.RateLimitSeconds));
+        string ip = request.IpAddress ?? string.Empty;
+
+        if (await otps.CountSendsSinceAsync(null, ip, windowStart, cancellationToken) > 0)
+        {
+            return Result.Failure<RequestOtpResponse>(OtpErrors.IpRateLimited);
+        }
+
+        if (await otps.CountSendsSinceAsync(mobile.Value, null, windowStart, cancellationToken) > 0)
+        {
+            return Result.Failure<RequestOtpResponse>(
+                Error.Problem("Otp.MobileRateLimited", $"لطفاً {settings.RateLimitSeconds} ثانیه صبر کنید"));
+        }
+
+        DateTime dayStart = IranDay.StartUtc(now);
+        if (await otps.CountSendsSinceAsync(null, ip, dayStart, cancellationToken) >= settings.DailyIpLimit)
+        {
+            return Result.Failure<RequestOtpResponse>(OtpErrors.DailyIpLimited);
+        }
+
+        if (await otps.CountSendsSinceAsync(mobile.Value, null, dayStart, cancellationToken) >= settings.DailyLimit)
+        {
+            return Result.Failure<RequestOtpResponse>(OtpErrors.DailyLimited);
+        }
+
+        otps.InsertSend(OtpSend.Record(mobile.Value, ip, now));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (!settings.SmsEnabled || string.IsNullOrWhiteSpace(settings.Pepper))
+        {
+            return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
+        }
+
+        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
+        await otps.InvalidateOpenAsync(mobile.Value, cancellationToken);
+        RequestOtpResponse accepted = new(
+            "اگر شماره مجاز باشد، کد تأیید ارسال می\u200Cشود",
+            settings.ExpireSeconds,
+            settings.Length);
+        if (user is null)
+        {
+            return accepted;
+        }
+
+        string code = OtpCodeGenerator.Create(settings.Length);
+        var issued = OtpCode.Issue(
+            mobile.Value,
+            OtpCodeHasher.Hash(settings.Pepper, code),
+            now,
+            now.AddSeconds(Math.Max(1, settings.ExpireSeconds)));
+        otps.Insert(issued);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        Result sent = await sms.SendAsync(mobile.Value, code, $"otp:{issued.Id:N}", cancellationToken);
+        if (sent.IsFailure)
+        {
+            await otps.ConsumeAsync(issued.Id, issued.CodeHash, now, cancellationToken);
+            return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
+        }
+
+        return accepted;
+    }
+}
+
+internal static class IranDay
+{
+    private static readonly TimeZoneInfo Zone = Resolve();
+
+    public static DateTime StartUtc(DateTime utcNow)
+    {
+        DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), Zone);
+        var start = DateTime.SpecifyKind(local.Date, DateTimeKind.Unspecified);
+        return TimeZoneInfo.ConvertTimeToUtc(start, Zone);
+    }
+
+    private static TimeZoneInfo Resolve()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+}

@@ -19,6 +19,13 @@ using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Infrastructure.Roles;
 using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Infrastructure.Permissions;
+using OrderPro.Modules.Identity.Domain.PushSubscriptions;
+using OrderPro.Modules.Identity.Infrastructure.PushSubscriptions;
+using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Infrastructure.Otps;
+using OrderPro.Modules.Identity.Domain.Installations;
+using OrderPro.Modules.Identity.Infrastructure.Installations;
 using OrderPro.Modules.Identity.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -41,6 +48,8 @@ public static class IdentityModule
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<KeyCloakOptions>(configuration.GetSection("Identity:KeyCloak"));
+        services.Configure<IdentityInternalOptions>(configuration.GetSection(IdentityInternalOptions.SectionName));
+        services.Configure<OtpOptions>(configuration.GetSection(OtpOptions.SectionName));
 
         services.AddTransient<IIdentityProviderService, IdentityProviderService>();
         services.AddTransient<KeyCloakAuthDelegatingHandler>();
@@ -58,6 +67,23 @@ public static class IdentityModule
             KeyCloakOptions options = serviceProvider.GetRequiredService<IOptions<KeyCloakOptions>>().Value;
             httpClient.BaseAddress = new Uri(options.TokenUrl);
         });
+
+        services.AddHttpClient<IOtpSmsSender, NotificationOtpSender>((serviceProvider, httpClient) =>
+        {
+            OtpOptions otp = serviceProvider.GetRequiredService<IOptions<OtpOptions>>().Value;
+            if (Uri.TryCreate(otp.NotificationBaseUrl, UriKind.Absolute, out Uri? baseUrl))
+            {
+                string absolute = baseUrl.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+            }
+
+            httpClient.Timeout = TimeSpan.FromSeconds(10);
+        });
         // EF Core - Write
         services.AddDbContext<IdentityDbContext>((sp, options) =>
             options
@@ -70,7 +96,12 @@ public static class IdentityModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<IdentityDbContext>());
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserProductCategoryRepository, UserProductCategoryRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
+        services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+        services.AddScoped<IOtpRepository, OtpRepository>();
+        services.AddScoped<IOtpSettings, ConfiguredOtpSettings>();
+        services.AddScoped<IAppInstallationRepository, AppInstallationRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPermissionRepository, PermissionRepository>();
 
@@ -106,3 +137,4 @@ public static class IdentityModule
 // => Migration & Update Database
 //dotnet ef migrations add "Create Database" --context IdentityDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
 //dotnet ef database update --context IdentityDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef database update 20260929062030_AddOtpAndInstallations --context IdentityDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

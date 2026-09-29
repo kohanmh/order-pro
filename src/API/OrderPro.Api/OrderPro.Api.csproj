@@ -22,6 +22,10 @@
     <ProjectReference Include="..\..\Modules\Finance\src\OrderPro.Modules.Finance.Infrastructure\OrderPro.Modules.Finance.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\FieldSales\src\OrderPro.Modules.FieldSales.Infrastructure\OrderPro.Modules.FieldSales.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Engagement\src\OrderPro.Modules.Engagement.Infrastructure\OrderPro.Modules.Engagement.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Notification\src\OrderPro.Modules.Notification.Infrastructure\OrderPro.Modules.Notification.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\MarketingIntel\src\OrderPro.Modules.MarketingIntel.Infrastructure\OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Assistant\src\OrderPro.Modules.Assistant.Infrastructure\OrderPro.Modules.Assistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\SalesAi\src\OrderPro.Modules.SalesAi.Infrastructure\OrderPro.Modules.SalesAi.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

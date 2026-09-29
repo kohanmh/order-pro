@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
@@ -10,14 +11,21 @@ internal sealed class SearchProducts : IEndpoint
     {
         app.MapGet("catalog/products/search", async (
             [AsParameters] Request request,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             var query = new SearchProductsQuery(
                 request.Q ?? "",
                 request.All,
                 request.Limit ?? 20,
-                request.Cursor);
+                request.Cursor,
+                userId);
             Result<SearchProductsResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

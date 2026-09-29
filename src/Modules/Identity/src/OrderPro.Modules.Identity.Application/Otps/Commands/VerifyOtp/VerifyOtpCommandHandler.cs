@@ -1,0 +1,123 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Users;
+
+namespace OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
+
+internal sealed class VerifyOtpCommandHandler(
+    IOtpRepository otps,
+    IUserRepository users,
+    IDeviceRepository devices,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    IOtpSettings otpSettings) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+{
+    public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
+    {
+        Result<string> mobile = IranianMobile.Normalize(request.Mobile);
+        if (mobile.IsFailure)
+        {
+            return Result.Failure<VerifyOtpResponse>(mobile.Error);
+        }
+
+        OtpOptions settings = otpSettings.Current;
+        string code = (request.Code ?? string.Empty).Trim();
+        if (code.Length != settings.Length || !IsDigits(code))
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.CodeInvalid);
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.Pepper))
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.SmsUnavailable);
+        }
+
+        DateTime now = clock.UtcNow;
+        string ip = request.IpAddress ?? string.Empty;
+        OtpCode? current = await otps.GetCurrentAsync(mobile.Value, now, cancellationToken);
+        if (current is null)
+        {
+            otps.InsertAttempt(OtpVerifyAttempt.Record(null, ip, false, now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            int misses = await otps.CountAttemptsAsync(
+                null,
+                ip,
+                false,
+                now.AddSeconds(-Math.Max(1, settings.RateLimitSeconds)),
+                cancellationToken);
+            return Result.Failure<VerifyOtpResponse>(
+                misses > settings.NoChallengeAttemptsPerSource ? OtpErrors.VerifyRateLimited : OtpErrors.CodeInvalid);
+        }
+
+        otps.InsertAttempt(OtpVerifyAttempt.Record(current.Id, ip, true, now));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        int sourceAttempts = await otps.CountAttemptsAsync(current.Id, ip, true, null, cancellationToken);
+        int globalAttempts = await otps.CountAttemptsAsync(current.Id, null, true, null, cancellationToken);
+        if (sourceAttempts > settings.MaxAttemptsPerSource || globalAttempts > settings.MaxAttempts)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.VerifyRateLimited);
+        }
+
+        int consumed = await otps.ConsumeAsync(current.Id, OtpCodeHasher.Hash(settings.Pepper, code), now, cancellationToken);
+        if (consumed != 1)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.CodeInvalid);
+        }
+
+        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
+        if (user is null)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+        }
+
+        string deviceKey = request.DeviceId.ToString("D");
+        Device? existing = await devices.GetByUserAndDeviceIdAsync(user.Id, deviceKey, cancellationToken);
+        bool pending;
+        if (existing is null)
+        {
+            int approved = await devices.CountApprovedActiveAsync(user.Id, null, cancellationToken);
+            Result<Device> created = Device.Register(
+                user.Id,
+                deviceKey,
+                request.DeviceName,
+                ip,
+                request.UserAgent,
+                approved,
+                DeviceTrustPolicy.DefaultMaxActiveDevices,
+                now);
+            if (created.IsFailure)
+            {
+                return Result.Failure<VerifyOtpResponse>(created.Error);
+            }
+
+            devices.Insert(created.Value);
+            pending = !created.Value.IsApproved;
+        }
+        else
+        {
+            existing.Touch(request.DeviceName, ip, request.UserAgent, now);
+            pending = !existing.IsApproved;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return new VerifyOtpResponse(pending, user.Id);
+    }
+
+    private static bool IsDigits(string code)
+    {
+        foreach (char character in code)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

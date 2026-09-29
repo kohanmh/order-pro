@@ -1,0 +1,70 @@
+using System.Net;
+using System.Net.Mail;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using OrderPro.Modules.Notification.Application.Abstractions.Channels;
+using OrderPro.Modules.Notification.Domain.Deliveries;
+
+namespace OrderPro.Modules.Notification.Infrastructure.Channels;
+
+internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<SmtpEmailSender> logger) : IChannelSender
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public NotificationChannel Channel => NotificationChannel.Email;
+
+    public async Task<ProviderOutcome> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
+    {
+        EmailOptions settings = options.Value;
+        EmailBody? payload = JsonSerializer.Deserialize<EmailBody>(delivery.PayloadJson, Json);
+        if (payload is null || !settings.Enabled)
+        {
+            return ProviderOutcome.Failed;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.Host))
+        {
+            logger.LogInformation("Marketing email used the console provider");
+            return ProviderOutcome.Sent;
+        }
+
+        try
+        {
+            using var message = new MailMessage(
+                settings.From,
+                delivery.Destination,
+                payload.Subject,
+                payload.Body);
+            using var client = new SmtpClient(settings.Host, settings.Port)
+            {
+                EnableSsl = true,
+                Credentials = string.IsNullOrWhiteSpace(settings.UserName)
+                    ? CredentialCache.DefaultNetworkCredentials
+                    : new NetworkCredential(settings.UserName, settings.Password)
+            };
+            await client.SendMailAsync(message, cancellationToken);
+            return ProviderOutcome.Sent;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Email delivery failed");
+            return ProviderOutcome.Failed;
+        }
+    }
+
+    private sealed record EmailBody(string Subject, string Body);
+}
+
+internal sealed class EmailOptions
+{
+    public const string SectionName = "Notification:Email";
+
+    public bool Enabled { get; init; }
+    public string Host { get; init; } = string.Empty;
+    public int Port { get; init; } = 587;
+    public bool UseSsl { get; init; } = true;
+    public string UserName { get; init; } = string.Empty;
+    public string Password { get; init; } = string.Empty;
+    public string From { get; init; } = "noreply@localhost";
+}

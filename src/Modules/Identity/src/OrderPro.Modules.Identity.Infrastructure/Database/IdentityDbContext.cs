@@ -1,5 +1,8 @@
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Installations;
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 using OrderPro.Modules.Identity.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
@@ -11,7 +14,13 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options), IUnitOfWork
 {
     internal DbSet<User> Users { get; set; }
+    internal DbSet<UserProductCategory> UserProductCategories { get; set; }
     internal DbSet<Device> Devices { get; set; }
+    internal DbSet<AppInstallation> AppInstallations { get; set; }
+    internal DbSet<OtpCode> OtpCodes { get; set; }
+    internal DbSet<OtpSend> OtpSends { get; set; }
+    internal DbSet<OtpVerifyAttempt> OtpVerifyAttempts { get; set; }
+    internal DbSet<PushSubscription> PushSubscriptions { get; set; }
     internal DbSet<Role> Roles { get; set; }
     internal DbSet<Permission> Permissions { get; set; }
 

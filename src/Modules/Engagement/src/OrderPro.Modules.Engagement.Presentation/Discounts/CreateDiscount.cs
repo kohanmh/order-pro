@@ -46,7 +46,9 @@ internal sealed class CreateDiscount : IEndpoint
                 request.CustomerCategoryIds,
                 request.StoreCategoryIds,
                 request.VendorIds,
-                request.Tiers);
+                request.Tiers,
+                request.OutsourceId,
+                request.OutsourceProductDiscountGroupId);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
@@ -86,5 +88,7 @@ internal sealed class CreateDiscount : IEndpoint
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
         public IReadOnlyList<Guid>? VendorIds { get; init; }
         public IReadOnlyList<DiscountTierInput>? Tiers { get; init; }
+        public decimal? OutsourceId { get; init; }
+        public decimal? OutsourceProductDiscountGroupId { get; init; }
     }
 }

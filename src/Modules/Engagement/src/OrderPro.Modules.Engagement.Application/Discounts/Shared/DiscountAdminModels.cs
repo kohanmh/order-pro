@@ -42,4 +42,6 @@ public sealed record DiscountAdminResponse(
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
     string TargetingJson,
-    IReadOnlyList<DiscountTierAdminResponse> Tiers);
+    IReadOnlyList<DiscountTierAdminResponse> Tiers,
+    decimal? OutsourceId,
+    decimal? OutsourceProductDiscountGroupId);

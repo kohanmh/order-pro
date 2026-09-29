@@ -5,7 +5,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscou
 public sealed record GetProductDiscountFactsQuery(
     Guid ProductId,
     Guid CustomerId,
-    Guid StoreId) : IQuery<ProductDiscountFactsResponse>;
+    Guid StoreId,
+    Guid UserId) : IQuery<ProductDiscountFactsResponse>;
 
 public sealed record ProductDiscountFactsResponse(
     Guid ProductId,

@@ -3,11 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
-internal sealed class SearchProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchProductsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IUserProductAccess productAccess)
     : IQueryHandler<SearchProductsQuery, SearchProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -29,6 +33,23 @@ internal sealed class SearchProductsQueryHandler(IDbConnectionFactory dbConnecti
                 ProductErrors.InvalidCursor);
         }
 
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+            productAccess,
+            connection,
+            request.UserId,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<SearchProductsResponse>(allowed.Error);
+        }
+
+        Guid[] categoryIds = allowed.Value is null ? [] : [.. allowed.Value];
+        if (allowed.Value is not null && categoryIds.Length == 0)
+        {
+            return Result.Success(new SearchProductsResponse([], null, false));
+        }
+
         const string sql = """
             SELECT
                 p.[Id],
@@ -46,15 +67,21 @@ internal sealed class SearchProductsQueryHandler(IDbConnectionFactory dbConnecti
                         AND p.Id < @Id
                     )
                 )
+            AND
+                (
+                    @CategoryRestricted = 0
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductCategories AS pc
+                        WHERE pc.ProductId = p.Id AND pc.CategoryId IN @CategoryIds
+                    )
+                )
             ORDER BY
                 p.CreatedAtUtc DESC,
                 p.Id DESC
             OFFSET 0 ROWS
             FETCH NEXT @Take ROWS ONLY;
             """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-
 
         IEnumerable<ProductRow> rows = await connection.QueryAsync<ProductRow>(
             new CommandDefinition(
@@ -64,7 +91,9 @@ internal sealed class SearchProductsQueryHandler(IDbConnectionFactory dbConnecti
                     Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(),
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
+                    Take = request.All ? MaxLimit : limit + 1,
+                    CategoryRestricted = allowed.Value is null ? 0 : 1,
+                    CategoryIds = categoryIds.Length == 0 ? [Guid.Empty] : categoryIds
                 },
                 cancellationToken: cancellationToken));
 

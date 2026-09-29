@@ -1,0 +1,7 @@
+{
+  "Assistant": {
+    "Ordering": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
+}

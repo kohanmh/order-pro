@@ -1,0 +1,242 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.MarketingIntel.Domain;
+
+public sealed class SegmentDefinition
+{
+    private SegmentDefinition()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string RuleJson { get; private set; } = "{}";
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<SegmentDefinition> Create(string name, string? ruleJson, DateTime now)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure<SegmentDefinition>(MarketingIntelErrors.Invalid);
+        }
+
+        return new SegmentDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = normalized,
+            RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim(),
+            CreatedAtUtc = now
+        };
+    }
+}
+
+public sealed class SegmentMembership
+{
+    private SegmentMembership()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid SegmentId { get; private set; }
+    public Guid UserId { get; private set; }
+    public DateTime AddedAtUtc { get; private set; }
+
+    public static SegmentMembership Add(Guid segmentId, Guid userId, DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            SegmentId = segmentId,
+            UserId = userId,
+            AddedAtUtc = now
+        };
+}
+
+public sealed class IntelCampaign
+{
+    private IntelCampaign()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Title { get; private set; } = string.Empty;
+    public string Objective { get; private set; } = string.Empty;
+    public IntelChannel Channel { get; private set; }
+    public CampaignStatus Status { get; private set; }
+    public Guid? SegmentId { get; private set; }
+    public decimal ControlRate { get; private set; }
+    public int FrequencyCapCount { get; private set; }
+    public int FrequencyCapHours { get; private set; }
+    public string MessageTitle { get; private set; } = string.Empty;
+    public string MessageBody { get; private set; } = string.Empty;
+    public string VariantBTitle { get; private set; } = string.Empty;
+    public string VariantBBody { get; private set; } = string.Empty;
+    public decimal VariantBRate { get; private set; }
+    public Guid? CreatedBy { get; private set; }
+    public Guid? ApprovedBy { get; private set; }
+    public DateTime? ApprovedAtUtc { get; private set; }
+    public bool KillRequested { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+
+    public static Result<IntelCampaign> Create(
+        string title,
+        string? objective,
+        IntelChannel channel,
+        Guid? segmentId,
+        decimal controlRate,
+        decimal variantBRate,
+        int frequencyCapCount,
+        int frequencyCapHours,
+        string? messageTitle,
+        string? messageBody,
+        string? variantBTitle,
+        string? variantBBody,
+        Guid? createdBy,
+        DateTime now)
+    {
+        string normalized = (title ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200 || controlRate is < 0 or > 1 || variantBRate is < 0 or > 1)
+        {
+            return Result.Failure<IntelCampaign>(MarketingIntelErrors.Invalid);
+        }
+
+        return new IntelCampaign
+        {
+            Id = Guid.NewGuid(),
+            Title = normalized,
+            Objective = CustomerEvent.Trim(objective, 255),
+            Channel = channel,
+            Status = CampaignStatus.Draft,
+            SegmentId = CustomerEvent.EmptyToNull(segmentId),
+            ControlRate = controlRate,
+            VariantBRate = variantBRate,
+            FrequencyCapCount = frequencyCapCount < 1 ? 2 : frequencyCapCount,
+            FrequencyCapHours = frequencyCapHours < 1 ? 72 : frequencyCapHours,
+            MessageTitle = CustomerEvent.Trim(messageTitle, 200),
+            MessageBody = messageBody ?? string.Empty,
+            VariantBTitle = CustomerEvent.Trim(variantBTitle, 200),
+            VariantBBody = variantBBody ?? string.Empty,
+            CreatedBy = CustomerEvent.EmptyToNull(createdBy),
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+    }
+
+    public Result Submit(DateTime now) => Move(CampaignStatus.Draft, CampaignStatus.PendingApproval, now);
+
+    public Result Approve(Guid approverId, DateTime now)
+    {
+        if (Status != CampaignStatus.PendingApproval || approverId == Guid.Empty)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = CampaignStatus.Approved;
+        ApprovedBy = approverId;
+        ApprovedAtUtc = now;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result Launch(DateTime now, bool channelBlocked)
+    {
+        if (Status != CampaignStatus.Approved)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        if (channelBlocked || KillRequested)
+        {
+            return Result.Failure(MarketingIntelErrors.ChannelBlocked);
+        }
+
+        Status = CampaignStatus.Running;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result Stop(DateTime now)
+    {
+        if (Status is not (CampaignStatus.PendingApproval or CampaignStatus.Approved or CampaignStatus.Running))
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = CampaignStatus.Stopped;
+        KillRequested = true;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public AssignmentVariant ChooseVariant(Guid userId)
+    {
+        int controlCutoff = (int)Math.Round(ControlRate * 1000, MidpointRounding.AwayFromZero);
+        return Bucket(userId) < controlCutoff ? AssignmentVariant.Control : AssignmentVariant.Treatment;
+    }
+
+    public ContentVariant ChooseContent(Guid userId, AssignmentVariant variant)
+    {
+        if (variant == AssignmentVariant.Control)
+        {
+            return ContentVariant.A;
+        }
+
+        int cutoff = (int)Math.Round(VariantBRate * 1000, MidpointRounding.AwayFromZero);
+        return Bucket(userId) < cutoff ? ContentVariant.B : ContentVariant.A;
+    }
+
+    private static int Bucket(Guid userId)
+    {
+        byte[] bytes = userId.ToByteArray();
+        int hash = 17;
+        foreach (byte value in bytes)
+        {
+            hash = unchecked(hash * 31 + value);
+        }
+
+        return (int)((uint)hash % 1000);
+    }
+
+    private Result Move(CampaignStatus from, CampaignStatus to, DateTime now)
+    {
+        if (Status != from)
+        {
+            return Result.Failure(MarketingIntelErrors.InvalidTransition);
+        }
+
+        Status = to;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+}
+
+public sealed class CampaignAssignment
+{
+    private CampaignAssignment()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CampaignId { get; private set; }
+    public Guid UserId { get; private set; }
+    public AssignmentVariant Variant { get; private set; }
+    public ContentVariant Content { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static CampaignAssignment Create(
+        Guid campaignId,
+        Guid userId,
+        AssignmentVariant variant,
+        ContentVariant content,
+        DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            CampaignId = campaignId,
+            UserId = userId,
+            Variant = variant,
+            Content = content,
+            CreatedAtUtc = now
+        };
+}

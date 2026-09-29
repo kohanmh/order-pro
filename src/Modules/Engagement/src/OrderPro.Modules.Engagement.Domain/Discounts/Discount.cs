@@ -34,6 +34,8 @@ public sealed class Discount : Entity
     public int DiscountedQuantity { get; private set; }
     public int ReservedDiscountedQuantity { get; private set; }
     public string TargetingJson { get; private set; } = "{}";
+    public decimal? OutsourceId { get; private set; }
+    public decimal? OutsourceProductDiscountGroupId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
@@ -129,6 +131,8 @@ public sealed class Discount : Entity
         string targetingJson,
         DateTime createdAtUtc,
         byte[] rowVersion,
+        decimal? outsourceId = null,
+        decimal? outsourceProductDiscountGroupId = null,
         IReadOnlyList<DiscountTier>? tiers = null)
     {
         var discount = new Discount
@@ -157,6 +161,8 @@ public sealed class Discount : Entity
             DiscountedQuantity = discountedQuantity,
             ReservedDiscountedQuantity = reservedDiscountedQuantity,
             TargetingJson = string.IsNullOrWhiteSpace(targetingJson) ? "{}" : targetingJson,
+            OutsourceId = outsourceId,
+            OutsourceProductDiscountGroupId = outsourceProductDiscountGroupId,
             CreatedAtUtc = createdAtUtc,
             RowVersion = rowVersion ?? []
         };
@@ -173,6 +179,18 @@ public sealed class Discount : Entity
     {
         PaymentMethodId = paymentMethodId;
         QuantityUnit = unit;
+    }
+
+    public Result SetOutsourceKeys(decimal? outsourceId, decimal? productDiscountGroupId)
+    {
+        if (outsourceId < 0 || productDiscountGroupId < 0)
+        {
+            return Result.Failure(DiscountErrors.InvalidScheme);
+        }
+
+        OutsourceId = outsourceId;
+        OutsourceProductDiscountGroupId = productDiscountGroupId;
+        return Result.Success();
     }
 
     public Result ConfigureCapacity(int maximumDiscountedQuantity)

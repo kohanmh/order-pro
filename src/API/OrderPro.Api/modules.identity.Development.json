@@ -8,6 +8,21 @@
       "IntervalInSeconds": 15,
       "BatchSize": 20
     },
+    "InternalApiKey": "dev-notification-internal-key",
+    "Otp": {
+      "ExpireSeconds": 120,
+      "MaxAttempts": 5,
+      "MaxAttemptsPerSource": 3,
+      "RateLimitSeconds": 60,
+      "DailyLimit": 20,
+      "DailyIpLimit": 100,
+      "NoChallengeAttemptsPerSource": 20,
+      "Length": 6,
+      "SmsEnabled": false,
+      "Pepper": "dev-otp-pepper",
+      "NotificationBaseUrl": "https://orderproapi.pakhshmart.com/",
+      "NotificationInternalApiKey": "dev-notification-internal-key"
+    },
     "KeyCloak": {
       "AdminUrl": "http://OrderPro.KeyCloak:8080/admin/realms/orderpro/",
       "TokenUrl": "http://OrderPro.KeyCloak:8080/realms/orderpro/",

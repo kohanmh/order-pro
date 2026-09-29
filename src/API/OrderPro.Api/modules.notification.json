@@ -1,0 +1,40 @@
+{
+  "Notification": {
+    "InternalApiKey": "",
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": ""
+    },
+    "MarketingIntel": {
+      "BaseUrl": "",
+      "InternalApiKey": ""
+    },
+    "Sms": {
+      "Enabled": false,
+      "Provider": "ghasedak",
+      "ApiKey": "",
+      "VerifyUrl": "https://api.ghasedaksms.com/v2/send/verify",
+      "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
+      "Template": "simorghotp",
+      "LineNumber": ""
+    },
+    "Email": {
+      "Enabled": false,
+      "Host": "",
+      "Port": 587,
+      "UseSsl": true,
+      "UserName": "",
+      "Password": "",
+      "From": "noreply@localhost"
+    },
+    "Vapid": {
+      "Subject": "mailto:noreply@localhost",
+      "PublicKey": "",
+      "PrivateKey": ""
+    },
+    "Delivery": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    }
+  }
+}

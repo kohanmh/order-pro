@@ -5,4 +5,5 @@ namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.QueuePushCa
 public sealed record QueuePushCampaignCommand(
     Guid Id,
     string IdempotencyKey,
-    string RowVersion) : ICommand;
+    string RowVersion,
+    string AccessToken) : ICommand;

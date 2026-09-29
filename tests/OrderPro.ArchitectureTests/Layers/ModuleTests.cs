@@ -19,6 +19,14 @@ using OrderPro.Modules.FieldSales.Infrastructure;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.Engagement.Infrastructure;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Notification.Domain.Deliveries;
+using OrderPro.Modules.Notification.Infrastructure;
+using OrderPro.Modules.MarketingIntel.Domain;
+using OrderPro.Modules.MarketingIntel.Infrastructure;
+using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Infrastructure;
+using OrderPro.Modules.SalesAi.Domain;
+using OrderPro.Modules.SalesAi.Infrastructure;
 
 namespace OrderPro.ArchitectureTests.Layers;
 
@@ -27,7 +35,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void IdentityModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, EngagementNamespace];
+        string[] otherModules = [CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, EngagementNamespace, NotificationNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             CustomersIntegrationEventsNamespace,
@@ -60,7 +68,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void CustomersModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -91,7 +99,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void CatalogModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -122,7 +130,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void OrderingModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -153,7 +161,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void PricingModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, InventoryNamespace, FinanceNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -184,7 +192,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void InventoryModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, FinanceNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, FinanceNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -215,7 +223,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void FinanceModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -246,7 +254,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void FieldSalesModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FinanceNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -278,7 +286,7 @@ public class ModuleTests : BaseTest
     [Fact]
     public void EngagementModule_ShouldNotHaveDependencyOn_AnyOtherModule()
     {
-        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace];
+        string[] otherModules = [IdentityNamespace, CustomersNamespace, CatalogNamespace, OrderingNamespace, PricingNamespace, InventoryNamespace, FieldSalesNamespace, MarketingIntelNamespace, AssistantNamespace, SalesAiNamespace];
         string[] integrationEventsModules =
         [
             IdentityIntegrationEventsNamespace,
@@ -302,6 +310,142 @@ public class ModuleTests : BaseTest
         Types.InAssemblies(engagementAssemblies)
             .That()
             .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .Should()
+            .NotHaveDependencyOnAny(otherModules)
+            .GetResult()
+            .ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void NotificationModule_ShouldNotHaveDependencyOn_AnyOtherModule()
+    {
+        string[] otherModules =
+        [
+            IdentityNamespace,
+            CustomersNamespace,
+            CatalogNamespace,
+            OrderingNamespace,
+            PricingNamespace,
+            InventoryNamespace,
+            FinanceNamespace,
+            FieldSalesNamespace,
+            EngagementNamespace,
+            MarketingIntelNamespace,
+            AssistantNamespace,
+            SalesAiNamespace
+        ];
+
+        List<Assembly> notificationAssemblies =
+        [
+            typeof(Delivery).Assembly,
+            Modules.Notification.Application.AssemblyReference.Assembly,
+            Modules.Notification.Presentation.AssemblyReference.Assembly,
+            typeof(NotificationModule).Assembly
+        ];
+
+        Types.InAssemblies(notificationAssemblies)
+            .Should()
+            .NotHaveDependencyOnAny(otherModules)
+            .GetResult()
+            .ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void MarketingIntelModule_ShouldNotHaveDependencyOn_AnyOtherModule()
+    {
+        string[] otherModules =
+        [
+            IdentityNamespace,
+            CustomersNamespace,
+            CatalogNamespace,
+            OrderingNamespace,
+            PricingNamespace,
+            InventoryNamespace,
+            FinanceNamespace,
+            FieldSalesNamespace,
+            EngagementNamespace,
+            NotificationNamespace,
+            AssistantNamespace,
+            SalesAiNamespace
+        ];
+
+        List<Assembly> assemblies =
+        [
+            typeof(IntelCampaign).Assembly,
+            Modules.MarketingIntel.Application.AssemblyReference.Assembly,
+            Modules.MarketingIntel.Presentation.AssemblyReference.Assembly,
+            typeof(MarketingIntelModule).Assembly
+        ];
+
+        Types.InAssemblies(assemblies)
+            .Should()
+            .NotHaveDependencyOnAny(otherModules)
+            .GetResult()
+            .ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void AssistantModule_ShouldNotHaveDependencyOn_AnyOtherModule()
+    {
+        string[] otherModules =
+        [
+            IdentityNamespace,
+            CustomersNamespace,
+            CatalogNamespace,
+            OrderingNamespace,
+            PricingNamespace,
+            InventoryNamespace,
+            FinanceNamespace,
+            FieldSalesNamespace,
+            EngagementNamespace,
+            NotificationNamespace,
+            MarketingIntelNamespace,
+            SalesAiNamespace
+        ];
+
+        List<Assembly> assemblies =
+        [
+            typeof(Conversation).Assembly,
+            Modules.Assistant.Application.AssemblyReference.Assembly,
+            Modules.Assistant.Presentation.AssemblyReference.Assembly,
+            typeof(AssistantModule).Assembly
+        ];
+
+        Types.InAssemblies(assemblies)
+            .Should()
+            .NotHaveDependencyOnAny(otherModules)
+            .GetResult()
+            .ShouldBeSuccessful();
+    }
+
+    [Fact]
+    public void SalesAiModule_ShouldNotHaveDependencyOn_AnyOtherModule()
+    {
+        string[] otherModules =
+        [
+            IdentityNamespace,
+            CustomersNamespace,
+            CatalogNamespace,
+            OrderingNamespace,
+            PricingNamespace,
+            InventoryNamespace,
+            FinanceNamespace,
+            FieldSalesNamespace,
+            EngagementNamespace,
+            NotificationNamespace,
+            MarketingIntelNamespace,
+            AssistantNamespace
+        ];
+
+        List<Assembly> assemblies =
+        [
+            typeof(SalesPolicy).Assembly,
+            Modules.SalesAi.Application.AssemblyReference.Assembly,
+            Modules.SalesAi.Presentation.AssemblyReference.Assembly,
+            typeof(SalesAiModule).Assembly
+        ];
+
+        Types.InAssemblies(assemblies)
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()

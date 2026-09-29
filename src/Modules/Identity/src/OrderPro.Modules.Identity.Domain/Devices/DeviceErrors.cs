@@ -12,4 +12,7 @@ public static class DeviceErrors
 
     public static readonly Error LimitReached =
         Error.Problem("Devices.LimitReached", "ابتدا یکی از دستگاه های تاییدشده را غیرفعال کنید.");
+
+    public static readonly Error NotFound =
+        Error.NotFound("Devices.NotFound", "The device was not found.");
 }

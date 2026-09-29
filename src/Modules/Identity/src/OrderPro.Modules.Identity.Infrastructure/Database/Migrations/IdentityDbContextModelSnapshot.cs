@@ -168,6 +168,183 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.ToTable("Devices", "identity");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Installations.AppInstallation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime>("InstalledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("UserAgent")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AppInstallations_User_Device");
+
+                    b.ToTable("AppInstallations", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Otps.OtpCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Mobile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Mobile", "IsUsed")
+                        .HasDatabaseName("IX_OtpCodes_Mobile_Used");
+
+                    b.ToTable("OtpCodes", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Otps.OtpSend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("Mobile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IpAddress", "CreatedAtUtc")
+                        .HasDatabaseName("IX_OtpSends_Ip_Created");
+
+                    b.HasIndex("Mobile", "CreatedAtUtc")
+                        .HasDatabaseName("IX_OtpSends_Mobile_Created");
+
+                    b.ToTable("OtpSends", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Otps.OtpVerifyAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("HasChallenge")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<Guid?>("OtpCodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OtpCodeId", "IpAddress")
+                        .HasDatabaseName("IX_OtpVerifyAttempts_Challenge");
+
+                    b.ToTable("OtpVerifyAttempts", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.PushSubscriptions.PushSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PushSubscriptions_Endpoint");
+
+                    b.HasIndex("UserId", "IsActive")
+                        .HasDatabaseName("IX_PushSubscriptions_User_Active");
+
+                    b.ToTable("PushSubscriptions", "identity");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Roles.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -175,6 +352,9 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Application")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -196,6 +376,9 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Application")
+                        .HasColumnType("int");
 
                     b.Property<string>("Module")
                         .IsRequired()
@@ -304,6 +487,19 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .HasFilter("[Username] IS NOT NULL");
 
                     b.ToTable("Users", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.UserProductCategory", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "CategoryId");
+
+                    b.ToTable("UserProductCategories", "identity");
                 });
 
             modelBuilder.Entity("RolePermissions", b =>

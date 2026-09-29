@@ -20,6 +20,9 @@ using OrderPro.Modules.Catalog.Infrastructure.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Products;
 using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Infrastructure.Identity;
+using Microsoft.Extensions.Options;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -58,6 +61,22 @@ public static class CatalogModule
         services.AddScoped<IHomepageSectionRepository, HomepageSectionRepository>();
         services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
+
+        services.Configure<CatalogIdentityOptions>(configuration.GetSection(CatalogIdentityOptions.SectionName));
+        services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>((serviceProvider, client) =>
+        {
+            CatalogIdentityOptions options = serviceProvider.GetRequiredService<IOptions<CatalogIdentityOptions>>().Value;
+            if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
+            {
+                client.BaseAddress = baseUrl;
+            }
+
+            client.Timeout = TimeSpan.FromSeconds(5);
+            if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
+            {
+                client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
+            }
+        });
     }
 }
 // => Migration & Update Database

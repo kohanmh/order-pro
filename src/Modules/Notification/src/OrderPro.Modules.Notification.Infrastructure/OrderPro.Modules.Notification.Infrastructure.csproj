@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Lib.Net.Http.WebPush" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OrderPro.Modules.Notification.Application\OrderPro.Modules.Notification.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Notification.Presentation\OrderPro.Modules.Notification.Presentation.csproj" />
+    <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

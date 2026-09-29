@@ -22,5 +22,13 @@ internal sealed class DeviceRepository(IdentityDbContext context) : IDeviceRepos
                 && (excludeDeviceId == null || device.Id != excludeDeviceId),
             cancellationToken);
 
+    public async Task<IReadOnlyList<Device>> ListByUserAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        await context.Devices
+            .Where(device => device.UserId == userId)
+            .OrderByDescending(device => device.IsActive)
+            .ThenBy(device => device.IsApproved)
+            .ThenByDescending(device => device.LastSeen)
+            .ToListAsync(cancellationToken);
+
     public void Insert(Device device) => context.Devices.Add(device);
 }

@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 
-internal sealed class SearchProductByBarcodeQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchProductByBarcodeQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IUserProductAccess productAccess)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
@@ -36,6 +39,31 @@ internal sealed class SearchProductByBarcodeQueryHandler(IDbConnectionFactory db
         if (rows.Count == 0)
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+        }
+
+        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+            productAccess,
+            connection,
+            request.UserId,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(allowed.Error);
+        }
+
+        if (allowed.Value is not null)
+        {
+            const string categorySql = """
+                SELECT CategoryId
+                FROM [catalog].ProductCategories
+                WHERE ProductId = @ProductId
+                """;
+            List<Guid> productCategories =
+                (await connection.QueryAsync<Guid>(categorySql, new { ProductId = rows[0].Id })).AsList();
+            if (!UserCategoryScope.Allows(allowed.Value, productCategories))
+            {
+                return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+            }
         }
 
         IReadOnlyList<ProductCardResponse> composed =

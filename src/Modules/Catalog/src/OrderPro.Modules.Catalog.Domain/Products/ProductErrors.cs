@@ -66,6 +66,12 @@ public static class ProductErrors
     public static readonly Error BarcodeNotFound =
         Error.NotFound("Products.NotFound", "The product with the given barcode was not found");
 
+    public static readonly Error CategoryNotPermitted =
+        Error.Problem("Products.CategoryNotPermitted", "The user is not allowed to order this product category");
+
+    public static readonly Error CategoryAccessUnavailable =
+        Error.Problem("Products.CategoryAccessUnavailable", "Product category access could not be loaded");
+
     public static readonly Error MaintenanceSnapshotChanged =
         Error.Conflict("Products.MaintenanceSnapshotChanged", "Product category maintenance snapshot changed");
 

@@ -4,12 +4,15 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
-internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetProductsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IUserProductAccess productAccess)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
 {
     public async Task<Result<PaginatedResult<ProductCardResponse>>> Handle(
@@ -45,6 +48,27 @@ internal sealed class GetProductsQueryHandler(IDbConnectionFactory dbConnectionF
             }
 
             categoryIds = [.. descendants];
+        }
+
+        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+            productAccess,
+            connection,
+            request.UserId,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<ProductCardResponse>>(allowed.Error);
+        }
+
+        if (allowed.Value is not null)
+        {
+            categoryIds = categoryIds is null
+                ? [.. allowed.Value]
+                : [.. categoryIds.Where(allowed.Value.Contains)];
+            if (categoryIds.Length == 0)
+            {
+                return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
+            }
         }
 
         string? brandSlug = string.IsNullOrWhiteSpace(request.BrandSlug)

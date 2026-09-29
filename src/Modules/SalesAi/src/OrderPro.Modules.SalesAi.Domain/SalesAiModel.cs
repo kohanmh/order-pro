@@ -1,0 +1,288 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.SalesAi.Domain;
+
+public static class SalesAiErrors
+{
+    public static readonly Error Invalid = Error.Problem("SalesAi.Invalid", "The sales intelligence request is invalid");
+    public static readonly Error NotFound = Error.NotFound("SalesAi.NotFound", "The sales intelligence record was not found");
+    public static readonly Error InvalidTransition = Error.Problem("SalesAi.InvalidTransition", "The record cannot move to that status");
+}
+
+public enum OpportunityStatus
+{
+    Open = 1,
+    Accepted = 2,
+    Dismissed = 3
+}
+
+public enum OfferStatus
+{
+    Proposed = 1,
+    Accepted = 2,
+    Expired = 3
+}
+
+public enum OfferEventKind
+{
+    Proposed = 1,
+    Accepted = 2,
+    Expired = 3
+}
+
+public enum VisitSlotStatus
+{
+    Open = 1,
+    Completed = 2,
+    Cancelled = 3
+}
+
+public sealed class SalesPolicy
+{
+    private SalesPolicy()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string RuleJson { get; private set; } = "{}";
+    public bool IsActive { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<SalesPolicy> Create(string name, string? ruleJson, DateTime now)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure<SalesPolicy>(SalesAiErrors.Invalid);
+        }
+
+        return new SalesPolicy
+        {
+            Id = Guid.NewGuid(),
+            Name = normalized,
+            RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim(),
+            IsActive = true,
+            CreatedAtUtc = now
+        };
+    }
+}
+
+public sealed class SalesOpportunity
+{
+    private SalesOpportunity()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CustomerId { get; private set; }
+    public Guid? ProductId { get; private set; }
+    public string Title { get; private set; } = string.Empty;
+    public decimal Score { get; private set; }
+    public OpportunityStatus Status { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<SalesOpportunity> Open(Guid customerId, Guid? productId, string title, decimal score, DateTime now)
+    {
+        string normalized = (title ?? string.Empty).Trim();
+        if (customerId == Guid.Empty || normalized.Length is 0 or > 200)
+        {
+            return Result.Failure<SalesOpportunity>(SalesAiErrors.Invalid);
+        }
+
+        return new SalesOpportunity
+        {
+            Id = Guid.NewGuid(),
+            CustomerId = customerId,
+            ProductId = productId is null || productId == Guid.Empty ? null : productId,
+            Title = normalized,
+            Score = score,
+            Status = OpportunityStatus.Open,
+            CreatedAtUtc = now
+        };
+    }
+
+    public Result Accept() => Move(OpportunityStatus.Accepted);
+
+    public Result Dismiss() => Move(OpportunityStatus.Dismissed);
+
+    private Result Move(OpportunityStatus status)
+    {
+        if (Status != OpportunityStatus.Open)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = status;
+        return Result.Success();
+    }
+}
+
+public sealed class PersonalizedOffer
+{
+    private PersonalizedOffer()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CustomerId { get; private set; }
+    public Guid ProductId { get; private set; }
+    public decimal Amount { get; private set; }
+    public OfferStatus Status { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<PersonalizedOffer> Propose(Guid customerId, Guid productId, decimal amount, DateTime now)
+    {
+        if (customerId == Guid.Empty || productId == Guid.Empty || amount < 0)
+        {
+            return Result.Failure<PersonalizedOffer>(SalesAiErrors.Invalid);
+        }
+
+        return new PersonalizedOffer
+        {
+            Id = Guid.NewGuid(),
+            CustomerId = customerId,
+            ProductId = productId,
+            Amount = amount,
+            Status = OfferStatus.Proposed,
+            CreatedAtUtc = now
+        };
+    }
+
+    public Result Accept() => Move(OfferStatus.Accepted);
+
+    public Result Expire() => Move(OfferStatus.Expired);
+
+    private Result Move(OfferStatus status)
+    {
+        if (Status != OfferStatus.Proposed)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = status;
+        return Result.Success();
+    }
+}
+
+public sealed class PersonalizedOfferEvent
+{
+    private PersonalizedOfferEvent()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid OfferId { get; private set; }
+    public OfferEventKind Kind { get; private set; }
+    public DateTime OccurredAtUtc { get; private set; }
+
+    public static PersonalizedOfferEvent Record(Guid offerId, OfferEventKind kind, DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            OfferId = offerId,
+            Kind = kind,
+            OccurredAtUtc = now
+        };
+}
+
+public sealed class DailySalesBriefing
+{
+    private DailySalesBriefing()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid VisitorUserId { get; private set; }
+    public DateOnly BriefingDate { get; private set; }
+    public string Body { get; private set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; private set; }
+
+    public static Result<DailySalesBriefing> Write(Guid visitorUserId, DateOnly briefingDate, string body, DateTime now)
+    {
+        string text = (body ?? string.Empty).Trim();
+        if (visitorUserId == Guid.Empty || text.Length is 0 or > 8000)
+        {
+            return Result.Failure<DailySalesBriefing>(SalesAiErrors.Invalid);
+        }
+
+        return new DailySalesBriefing
+        {
+            Id = Guid.NewGuid(),
+            VisitorUserId = visitorUserId,
+            BriefingDate = briefingDate,
+            Body = text,
+            CreatedAtUtc = now
+        };
+    }
+
+    public void Replace(string body)
+    {
+        Body = (body ?? string.Empty).Trim();
+    }
+}
+
+public sealed class VisitSlot
+{
+    private VisitSlot()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid VisitorUserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public DateTime StartsAtUtc { get; private set; }
+    public DateTime EndsAtUtc { get; private set; }
+    public VisitSlotStatus Status { get; private set; }
+
+    public static Result<VisitSlot> Schedule(Guid visitorUserId, Guid? customerId, DateTime startsAtUtc, DateTime endsAtUtc)
+    {
+        if (visitorUserId == Guid.Empty || endsAtUtc <= startsAtUtc)
+        {
+            return Result.Failure<VisitSlot>(SalesAiErrors.Invalid);
+        }
+
+        return new VisitSlot
+        {
+            Id = Guid.NewGuid(),
+            VisitorUserId = visitorUserId,
+            CustomerId = customerId is null || customerId == Guid.Empty ? null : customerId,
+            StartsAtUtc = startsAtUtc,
+            EndsAtUtc = endsAtUtc,
+            Status = VisitSlotStatus.Open
+        };
+    }
+
+    public Result Complete() => Move(VisitSlotStatus.Completed);
+
+    public Result Cancel() => Move(VisitSlotStatus.Cancelled);
+
+    private Result Move(VisitSlotStatus status)
+    {
+        if (Status != VisitSlotStatus.Open)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = status;
+        return Result.Success();
+    }
+}
+
+public sealed record SalesRoi(int AcceptedOffers, decimal AcceptedAmount);
+
+public interface ISalesAiRepository
+{
+    void AddPolicy(SalesPolicy policy);
+    void AddOpportunity(SalesOpportunity opportunity);
+    Task<SalesOpportunity?> GetOpportunityAsync(Guid id, CancellationToken cancellationToken);
+    void AddOffer(PersonalizedOffer offer);
+    Task<PersonalizedOffer?> GetOfferAsync(Guid id, CancellationToken cancellationToken);
+    void AddOfferEvent(PersonalizedOfferEvent offerEvent);
+    Task<DailySalesBriefing?> GetBriefingAsync(Guid visitorUserId, DateOnly briefingDate, CancellationToken cancellationToken);
+    void AddBriefing(DailySalesBriefing briefing);
+    void AddVisit(VisitSlot visit);
+    Task<VisitSlot?> GetVisitAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken);
+    Task<SalesRoi> GetRoiAsync(CancellationToken cancellationToken);
+}

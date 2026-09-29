@@ -16,6 +16,9 @@ public static class EngagementErrors
     public static readonly Error CustomersUnavailable =
         Error.Problem("Engagement.CustomersUnavailable", "Customers could not be reached");
 
+    public static readonly Error NotificationUnavailable =
+        Error.Problem("Engagement.NotificationUnavailable", "Notification could not be reached");
+
     public static readonly Error InvalidRowVersion =
         Error.Problem("Engagement.InvalidRowVersion", "Invalid row version");
 }

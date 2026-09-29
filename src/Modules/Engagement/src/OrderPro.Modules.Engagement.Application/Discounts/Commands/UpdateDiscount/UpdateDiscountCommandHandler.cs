@@ -71,7 +71,9 @@ internal sealed class UpdateDiscountCommandHandler(
             targeting,
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
-            request.RowVersion);
+            request.RowVersion,
+            request.OutsourceId,
+            request.OutsourceProductDiscountGroupId);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -123,6 +125,12 @@ internal sealed class UpdateDiscountCommandHandler(
         }
 
         discount.ConfigureMethodAndUnit(request.PaymentMethodId, unit);
+        Result outsource = discount.SetOutsourceKeys(request.OutsourceId, request.OutsourceProductDiscountGroupId);
+        if (outsource.IsFailure)
+        {
+            return outsource;
+        }
+
         Result capacity = discount.ConfigureCapacity(request.MaximumDiscountedQuantity);
         if (capacity.IsFailure)
         {

@@ -2,6 +2,8 @@
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
+using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
+using OrderPro.Modules.Engagement.Infrastructure.Notifications;
 using OrderPro.Modules.Engagement.Domain.Banners;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
@@ -61,6 +63,27 @@ public static class EngagementModule
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
             });
 
+        services.Configure<NotificationClientOptions>(configuration.GetSection(NotificationClientOptions.SectionName));
+        services
+            .AddHttpClient<INotificationClient, NotificationHttpClient>("Engagement.Notification", (serviceProvider, httpClient) =>
+            {
+                NotificationClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<NotificationClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("Engagement:Notification:BaseUrl is required.");
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(15);
+            });
+
         services.AddSingleton<IPushMediaStore>(serviceProvider =>
         {
             IHostEnvironment environment = serviceProvider.GetRequiredService<IHostEnvironment>();
@@ -90,3 +113,6 @@ public static class EngagementModule
         services.AddScoped<ICampaignMutationReceiptRepository, CampaignMutationReceiptRepository>();
     }
 }
+// => Migration & Update Database
+//dotnet ef migrations add "Create Database" --context EngagementDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef database update --context EngagementDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

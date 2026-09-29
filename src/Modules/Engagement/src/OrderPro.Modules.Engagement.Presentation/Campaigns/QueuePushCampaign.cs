@@ -26,7 +26,7 @@ internal sealed class QueuePushCampaign : IEndpoint
             }
 
             Result result = await sender.Send(
-                new QueuePushCampaignCommand(id, request.IdempotencyKey, request.RowVersion ?? string.Empty),
+                new QueuePushCampaignCommand(id, request.IdempotencyKey, request.RowVersion ?? string.Empty, AccessToken.From(httpContext)),
                 cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);

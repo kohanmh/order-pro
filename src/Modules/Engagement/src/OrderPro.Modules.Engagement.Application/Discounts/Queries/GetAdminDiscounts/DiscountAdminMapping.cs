@@ -48,6 +48,8 @@ internal static class DiscountAdminMapping
                 x.MaxQuantity,
                 x.MinAmount,
                 x.MaxAmount,
-                x.Value)).ToArray());
+                x.Value)).ToArray(),
+            row.OutsourceId,
+            row.OutsourceProductDiscountGroupId);
     }
 }

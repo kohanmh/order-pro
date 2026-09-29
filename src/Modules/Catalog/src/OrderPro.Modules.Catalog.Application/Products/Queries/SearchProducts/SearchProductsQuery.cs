@@ -6,4 +6,5 @@ public sealed record SearchProductsQuery(
     string? Search,
     bool All,
     int Limit,
-    string? Cursor) : IQuery<SearchProductsResponse>;
+    string? Cursor,
+    Guid UserId) : IQuery<SearchProductsResponse>;

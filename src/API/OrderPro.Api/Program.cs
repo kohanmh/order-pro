@@ -11,6 +11,10 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Infrastructure;
 using OrderPro.Modules.Customers.Infrastructure;
 using OrderPro.Modules.Engagement.Infrastructure;
+using OrderPro.Modules.MarketingIntel.Infrastructure;
+using OrderPro.Modules.Assistant.Infrastructure;
+using OrderPro.Modules.SalesAi.Infrastructure;
+using OrderPro.Modules.Notification.Infrastructure;
 using OrderPro.Modules.FieldSales.Infrastructure;
 using OrderPro.Modules.Finance.Infrastructure;
 using OrderPro.Modules.Identity.Infrastructure;
@@ -45,7 +49,11 @@ builder.Services.AddApplication([
     OrderPro.Modules.Inventory.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Finance.Application.AssemblyReference.Assembly,
     OrderPro.Modules.FieldSales.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly
+    OrderPro.Modules.Engagement.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Notification.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.MarketingIntel.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.Assistant.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.SalesAi.Application.AssemblyReference.Assembly
 ]);
 
 string databaseConnectionString = builder.Configuration.GetConnectionString("Database")!;
@@ -60,7 +68,7 @@ builder.Services.AddInfrastructure(
     databaseConnectionString,
     redisConnectionString);
 
-builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement"]);
+builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"]);
 
 Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
 builder.Services.AddHealthChecks()
@@ -77,6 +85,10 @@ builder.Services.AddInventoryModule(builder.Configuration);
 builder.Services.AddFinanceModule(builder.Configuration);
 builder.Services.AddFieldSalesModule(builder.Configuration);
 builder.Services.AddEngagementModule(builder.Configuration);
+builder.Services.AddNotificationModule(builder.Configuration);
+builder.Services.AddMarketingIntelModule(builder.Configuration);
+builder.Services.AddAssistantModule(builder.Configuration);
+builder.Services.AddSalesAiModule(builder.Configuration);
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
 

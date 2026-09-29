@@ -11,6 +11,18 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
         return await context.Users.FindAsync([id], cancellationToken);
     }
 
+    public async Task<IReadOnlyList<User>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Users.Where(user => ids.Contains(user.Id)).ToListAsync(cancellationToken);
+    }
+
     public void Insert(User user)
     {
         context.Users.Add(user);
@@ -38,4 +50,9 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
         return await context.Users
             .AnyAsync(u => u.Username == username && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
     }
+
+    public Task<User?> GetActiveByMobileAsync(string mobile, CancellationToken cancellationToken = default) =>
+        context.Users.FirstOrDefaultAsync(
+            user => user.Mobile == mobile && user.Status == UserStatus.Active,
+            cancellationToken);
 }

@@ -31,6 +31,8 @@ internal sealed class DiscountDataRow
     public int DiscountedQuantity { get; init; }
     public int ReservedDiscountedQuantity { get; init; }
     public string TargetingJson { get; init; } = "{}";
+    public decimal? OutsourceId { get; init; }
+    public decimal? OutsourceProductDiscountGroupId { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public byte[] RowVersion { get; init; } = [];
 }
@@ -56,7 +58,8 @@ internal static class DiscountSchemeLoader
         d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
         d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
         d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-        d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson, d.CreatedAtUtc, d.RowVersion
+        d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+        d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
         """;
 
     public static Discount Rehydrate(DiscountDataRow row, IReadOnlyList<DiscountTier> tiers) =>
@@ -87,6 +90,8 @@ internal static class DiscountSchemeLoader
             row.TargetingJson,
             row.CreatedAtUtc,
             row.RowVersion ?? [],
+            row.OutsourceId,
+            row.OutsourceProductDiscountGroupId,
             tiers);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
@@ -110,7 +115,8 @@ internal static class DiscountSchemeLoader
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-                   d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson, d.CreatedAtUtc, d.RowVersion
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)

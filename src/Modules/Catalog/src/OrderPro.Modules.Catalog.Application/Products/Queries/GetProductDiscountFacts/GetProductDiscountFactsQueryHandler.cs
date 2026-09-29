@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 
-internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetProductDiscountFactsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IUserProductAccess productAccess)
     : IQueryHandler<GetProductDiscountFactsQuery, ProductDiscountFactsResponse>
 {
     public async Task<Result<ProductDiscountFactsResponse>> Handle(
@@ -49,6 +52,21 @@ internal sealed class GetProductDiscountFactsQueryHandler(IDbConnectionFactory d
             """;
         Guid[] categoryIds =
             (await connection.QueryAsync<Guid>(categoryLinkSql, new { product.Id })).AsList().ToArray();
+
+        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+            productAccess,
+            connection,
+            request.UserId,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<ProductDiscountFactsResponse>(allowed.Error);
+        }
+
+        if (!UserCategoryScope.Allows(allowed.Value, categoryIds))
+        {
+            return Result.Failure<ProductDiscountFactsResponse>(ProductErrors.CategoryNotPermitted);
+        }
 
         const string categorySql =
             """

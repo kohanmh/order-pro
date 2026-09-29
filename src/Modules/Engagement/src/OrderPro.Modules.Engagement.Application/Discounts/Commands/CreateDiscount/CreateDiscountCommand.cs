@@ -30,4 +30,6 @@ public sealed record CreateDiscountCommand(
     IReadOnlyList<Guid>? CustomerCategoryIds,
     IReadOnlyList<Guid>? StoreCategoryIds,
     IReadOnlyList<Guid>? VendorIds,
-    IReadOnlyList<DiscountTierInput>? Tiers) : ICommand<Guid>;
+    IReadOnlyList<DiscountTierInput>? Tiers,
+    decimal? OutsourceId = null,
+    decimal? OutsourceProductDiscountGroupId = null) : ICommand<Guid>;

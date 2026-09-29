@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
 using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 
@@ -11,6 +12,7 @@ namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.QueuePushCa
 internal sealed class QueuePushCampaignCommandHandler(
     IPushCampaignRepository campaignRepository,
     ICampaignMutationReceiptRepository receiptRepository,
+    INotificationClient notificationClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<QueuePushCampaignCommand>
 {
@@ -64,9 +66,27 @@ internal sealed class QueuePushCampaignCommandHandler(
             return receipt;
         }
 
-        return await unitOfWork.SaveAsync(
+        Result saved = await unitOfWork.SaveAsync(
             CampaignErrors.ConcurrencyConflict,
             CampaignErrors.OperationConflict,
             cancellationToken);
+        if (saved.IsFailure)
+        {
+            return saved;
+        }
+
+        bool broadcast = campaign.AudienceKind == CampaignAudienceKind.All;
+        Result<int> sent = await notificationClient.EnqueuePushAsync(
+            broadcast,
+            [],
+            campaign.Title,
+            campaign.Body,
+            campaign.TargetPath,
+            campaign.MediaObjectKey,
+            campaign.Id.ToString("N"),
+            $"campaign:{campaign.Id:N}:push",
+            request.AccessToken,
+            cancellationToken);
+        return sent.IsFailure ? Result.Failure(sent.Error) : Result.Success();
     }
 }

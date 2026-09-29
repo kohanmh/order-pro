@@ -2,6 +2,9 @@
   "Engagement": {
     "Customers": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Notification": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

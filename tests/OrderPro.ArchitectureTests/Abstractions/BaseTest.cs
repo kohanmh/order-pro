@@ -29,5 +29,12 @@ public abstract class BaseTest
 
     protected const string EngagementNamespace = "OrderPro.Modules.Engagement";
     protected const string EngagementIntegrationEventsNamespace = "OrderPro.Modules.Engagement.IntegrationEvents";
+
+    protected const string NotificationNamespace = "OrderPro.Modules.Notification";
+    protected const string NotificationIntegrationEventsNamespace = "OrderPro.Modules.Notification.IntegrationEvents";
+
+    protected const string MarketingIntelNamespace = "OrderPro.Modules.MarketingIntel";
+    protected const string AssistantNamespace = "OrderPro.Modules.Assistant";
+    protected const string SalesAiNamespace = "OrderPro.Modules.SalesAi";
 }
 #pragma warning restore CA1515

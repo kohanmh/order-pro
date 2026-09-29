@@ -1,3 +1,8 @@
 {
-  "Catalog": {}
+  "Catalog": {
+    "Identity": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "InternalApiKey": "dev-notification-internal-key"
+    }
+  }
 }
