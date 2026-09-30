@@ -21,6 +21,8 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             request.PageSize,
             request.SearchTerm);
 
+        Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """
@@ -28,15 +30,18 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             LEFT JOIN [pricing].VendorBranches AS b ON b.Id = p.VendorBranchId
             LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR p.VendorSku LIKE '%' + @Search + '%'
-                OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+                (@VendorId IS NULL OR b.VendorId = @VendorId)
+                AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR p.VendorSku LIKE '%' + @Search + '%'
+                    OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+                )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term, VendorId = vendorId });
 
         string dataSql =
             $"""
@@ -52,7 +57,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         List<VendorProductRow> rows = (await connection.QueryAsync<VendorProductRow>(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, VendorId = vendorId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
         if (rows.Count == 0)
         {

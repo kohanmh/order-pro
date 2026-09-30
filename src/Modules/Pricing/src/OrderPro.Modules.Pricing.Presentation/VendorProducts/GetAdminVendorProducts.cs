@@ -18,10 +18,15 @@ internal sealed class GetAdminVendorProducts : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            Guid? vendorId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetAdminVendorProductsQuery(Page: page, PageSize: pageSize, searchTerm ?? string.Empty);
+            var query = new GetAdminVendorProductsQuery(
+                Page: page,
+                PageSize: pageSize,
+                searchTerm ?? string.Empty,
+                vendorId);
             Result<PaginatedResult<VendorProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
 
