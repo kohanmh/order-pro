@@ -10,4 +10,5 @@ public sealed record VendorProductAdminResponse(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
     string RowVersion,
-    string? ProductName);
+    string? ProductName,
+    string? VendorName);

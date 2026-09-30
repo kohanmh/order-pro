@@ -25,6 +25,8 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         const string baseSql =
             """
             FROM [pricing].VendorProducts AS p
+            LEFT JOIN [pricing].VendorBranches AS b ON b.Id = p.VendorBranchId
+            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
                 @Search IS NULL
                 OR @Search = ''
@@ -40,7 +42,8 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             $"""
             SELECT
                 p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
-                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion
+                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
+                v.Name AS VendorName
             {baseSql}
             ORDER BY p.VendorBranchId, p.VendorSku
             OFFSET @Offset ROWS
@@ -77,7 +80,8 @@ internal sealed record VendorProductRow(
     bool IsActive,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    string? VendorName);
 
 internal static class VendorProductAdminMapping
 {
@@ -92,5 +96,6 @@ internal static class VendorProductAdminMapping
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
             Convert.ToBase64String(row.RowVersion),
-            productName);
+            productName,
+            string.IsNullOrWhiteSpace(row.VendorName) ? null : row.VendorName);
 }

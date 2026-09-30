@@ -3,31 +3,89 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Domain.StoreCategories;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
 
 internal sealed class GetAllStoreCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetAllStoreCategoriesQuery, IReadOnlyList<StoreCategoryLookupResponse>>
+    : IQueryHandler<GetAllStoreCategoriesQuery, StoreCategorySearchResponse>
 {
-    public async Task<Result<IReadOnlyList<StoreCategoryLookupResponse>>> Handle(
+    private const int DefaultLimit = 20;
+    private const int MaxLimit = 100;
+
+    public async Task<Result<StoreCategorySearchResponse>> Handle(
         GetAllStoreCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        int limit = request.Limit <= 0
+            ? DefaultLimit
+            : Math.Min(request.Limit, MaxLimit);
 
+        var cursor = StoreCategorySearchCursor.Decode(request.Cursor);
+        if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
+        {
+            return Result.Failure<StoreCategorySearchResponse>(StoreCategoryErrors.InvalidCursor);
+        }
+
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
             SELECT
                 sc.[Id],
-                sc.[Name]
+                sc.[Name],
+                sc.[CreatedAt]
             FROM [customers].StoreCategories AS sc
-            ORDER BY sc.[Name] ASC, sc.[Id] ASC;
+            WHERE (@Search IS NULL OR LOWER(sc.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
+              AND (
+                    @CreatedAt IS NULL
+                    OR sc.[CreatedAt] < @CreatedAt
+                    OR (
+                        sc.[CreatedAt] = @CreatedAt
+                        AND sc.[Id] < @Id
+                    )
+                  )
+            ORDER BY
+                sc.[CreatedAt] DESC,
+                sc.[Id] DESC
+            OFFSET 0 ROWS
+            FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<StoreCategoryLookupResponse> items = (await connection.QueryAsync<StoreCategoryLookupResponse>(
-            new CommandDefinition(sql, cancellationToken: cancellationToken)))
+        List<StoreCategoryRow> items = (await connection.QueryAsync<StoreCategoryRow>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    Search = search,
+                    CreatedAt = request.All ? null : cursor?.CreatedAt,
+                    Id = request.All ? null : cursor?.Id,
+                    Take = request.All ? MaxLimit : limit + 1
+                },
+                cancellationToken: cancellationToken)))
             .AsList();
 
-        return items;
+        if (request.All)
+        {
+            return new StoreCategorySearchResponse(items.Select(Map).ToList(), null, false);
+        }
+
+        bool hasNextPage = items.Count > limit;
+        if (hasNextPage)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        StoreCategoryRow? last = items.LastOrDefault();
+        string? nextCursor = hasNextPage && last is not null
+            ? new StoreCategorySearchCursor(last.CreatedAt, last.Id).Encode()
+            : null;
+
+        return new StoreCategorySearchResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
+
+    private static StoreCategoryLookupResponse Map(StoreCategoryRow row) => new(row.Id, row.Name);
+
+    private sealed record StoreCategoryRow(Guid Id, string Name, DateTime CreatedAt);
 }

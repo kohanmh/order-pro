@@ -20,8 +20,11 @@ internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbC
             """
             SELECT
                 p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
-                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion
+                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
+                v.Name AS VendorName
             FROM [pricing].VendorProducts AS p
+            LEFT JOIN [pricing].VendorBranches AS b ON b.Id = p.VendorBranchId
+            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE p.Id = @Id;
             """;
 

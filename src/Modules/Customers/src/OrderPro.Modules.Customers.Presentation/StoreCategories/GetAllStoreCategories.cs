@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;
@@ -8,16 +9,35 @@ internal sealed class GetAllStoreCategories : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("store-categories/all", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("store-categories/all", async (
+            [AsParameters] Request request,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<StoreCategoryLookupResponse>> result =
-                await sender.Send(new GetAllStoreCategoriesQuery(), cancellationToken);
+            if (!CurrentUser.TryGetId(claims, out _))
+            {
+                return Results.Unauthorized();
+            }
+
+            var query = new GetAllStoreCategoriesQuery(
+                request.Q ?? "",
+                request.All,
+                request.Limit ?? 20,
+                request.Cursor);
+            Result<StoreCategorySearchResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
-        .Produces<Result<IReadOnlyList<StoreCategoryLookupResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<StoreCategorySearchResponse>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.StoreCategories);
     }
+
+    internal sealed record Request(
+        string? Q = null,
+        bool All = false,
+        int? Limit = null,
+        string? Cursor = null);
 }

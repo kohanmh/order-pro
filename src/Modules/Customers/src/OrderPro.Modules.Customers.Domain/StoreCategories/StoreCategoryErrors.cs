@@ -33,4 +33,7 @@ public static class StoreCategoryErrors
         Error.Conflict(
             "StoreCategories.DefaultCategoryAlreadyExists",
             "A default category already exists. Please remove the existing default first");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("StoreCategories.InvalidCursor", "Cursor value is invalid.");
 }
