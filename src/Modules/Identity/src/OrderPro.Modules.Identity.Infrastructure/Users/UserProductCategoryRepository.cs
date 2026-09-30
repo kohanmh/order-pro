@@ -14,15 +14,24 @@ internal sealed class UserProductCategoryRepository(IdentityDbContext context) :
             .ToListAsync(cancellationToken);
     }
 
-    public async Task ReplaceAsync(Guid userId, IReadOnlyList<Guid> categoryIds, CancellationToken cancellationToken = default)
+    public Task<bool> ExistsAsync(Guid userId, Guid categoryId, CancellationToken cancellationToken = default)
     {
-        List<UserProductCategory> existing = await context.UserProductCategories
-            .Where(link => link.UserId == userId)
-            .ToListAsync(cancellationToken);
-        context.UserProductCategories.RemoveRange(existing);
-        foreach (Guid categoryId in categoryIds.Where(id => id != Guid.Empty).Distinct())
+        return context.UserProductCategories.AnyAsync(
+            link => link.UserId == userId && link.CategoryId == categoryId,
+            cancellationToken);
+    }
+
+    public void Add(UserProductCategory link) => context.UserProductCategories.Add(link);
+
+    public async Task RemoveAsync(Guid userId, Guid categoryId, CancellationToken cancellationToken = default)
+    {
+        UserProductCategory? link = await context.UserProductCategories
+            .FirstOrDefaultAsync(
+                item => item.UserId == userId && item.CategoryId == categoryId,
+                cancellationToken);
+        if (link is not null)
         {
-            context.UserProductCategories.Add(UserProductCategory.Create(userId, categoryId));
+            context.UserProductCategories.Remove(link);
         }
     }
 }

@@ -1,6 +1,7 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
@@ -35,6 +36,8 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.Modules.Ordering.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using MassTransit;
+using OrderPro.Modules.Ordering.Presentation.Sagas.PlaceOrder;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
 
@@ -50,6 +53,15 @@ public static class OrderingModule
         services.AddInfrastructure(configuration);
 
         return services;
+    }
+
+    public static Action<IRegistrationConfigurator, string> ConfigureConsumers(string redisConnectionString)
+    {
+        return (registration, instanceId) =>
+            registration
+                .AddSagaStateMachine<PlaceOrderSaga, PlaceOrderSagaState>()
+                .Endpoint(c => c.InstanceId = instanceId)
+                .RedisRepository(redisConnectionString);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -97,6 +109,8 @@ public static class OrderingModule
         AddClient<IPricingQuoteClient, PricingQuoteClient>(services, configuration, "Ordering:Pricing:BaseUrl");
         AddClient<ICatalogRuleClient, CatalogRuleClient>(services, configuration, "Ordering:Catalog:BaseUrl");
         AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
+        AddClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "Ordering:Customers:BaseUrl");
+        AddClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "Ordering:Identity:BaseUrl");
         AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
             services,
             configuration,

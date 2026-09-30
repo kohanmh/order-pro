@@ -9,6 +9,9 @@
       "BatchSize": 20
     },
     "InternalApiKey": "dev-notification-internal-key",
+    "Catalog": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
     "Otp": {
       "ExpireSeconds": 120,
       "MaxAttempts": 5,
@@ -18,8 +21,8 @@
       "DailyIpLimit": 100,
       "NoChallengeAttemptsPerSource": 20,
       "Length": 6,
-      "SmsEnabled": false,
-      "Pepper": "dev-otp-pepper",
+      "SmsEnabled": true,
+      "Pepper": "orderpro-local-otp-pepper",
       "NotificationBaseUrl": "https://orderproapi.pakhshmart.com/",
       "NotificationInternalApiKey": "dev-notification-internal-key"
     },

@@ -44,6 +44,8 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
                 o.Id,
                 o.CustomerId,
                 o.UserId,
+                o.CustomerNameSnapshot AS Customer,
+                o.StoreNameSnapshot AS Store,
                 o.Status,
                 o.SubtotalMinorUnits,
                 o.DiscountMinorUnits,

@@ -4,6 +4,8 @@ public sealed record AdminOrderListItemResponse(
     Guid Id,
     Guid CustomerId,
     Guid UserId,
+    string Customer,
+    string Store,
     string Status,
     long SubtotalMinorUnits,
     long DiscountMinorUnits,

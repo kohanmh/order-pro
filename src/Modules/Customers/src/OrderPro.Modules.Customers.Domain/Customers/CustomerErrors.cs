@@ -69,4 +69,7 @@ public static class CustomerErrors
 
     public static readonly Error CreditIdempotencyConflict =
         Error.Conflict("Customers.CreditIdempotencyConflict", "Idempotency key belongs to another customer");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Customers.InvalidCursor", "Cursor value is invalid.");
 }

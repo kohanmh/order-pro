@@ -28,4 +28,13 @@ public static class UserErrors
     public static Error RoleIsRequired => Error.Problem("Users.RoleIsRequired", "At least one role must be assigned to the user");
     public static Error RolesNotFound(List<int> roleIds) => Error.NotFound("Users.RolesNotFound", $"The following roles were not found: {string.Join(", ", roleIds)}");
     public static Error RoleNotFound(int roleId) => Error.NotFound("Users.RoleNotFound", $"The role with the identifier {roleId} was not found");
+
+    public static readonly Error ProductCategoryAlreadyAssigned =
+        Error.Conflict("Users.ProductCategoryAlreadyAssigned", "The product category is already assigned to the user");
+
+    public static readonly Error ProductCategoryNotAssigned =
+        Error.NotFound("Users.ProductCategoryNotAssigned", "The product category is not assigned to the user");
+
+    public static readonly Error ProductCategoryCatalogUnavailable =
+        Error.Problem("Users.ProductCategoryCatalogUnavailable", "Product category names could not be loaded");
 }

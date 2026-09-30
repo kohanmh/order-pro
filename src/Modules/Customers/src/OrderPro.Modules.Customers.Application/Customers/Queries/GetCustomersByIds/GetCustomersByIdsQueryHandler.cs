@@ -1,0 +1,35 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
+
+internal sealed class GetCustomersByIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetCustomersByIdsQuery, IReadOnlyList<CustomerNameResponse>>
+{
+    public async Task<Result<IReadOnlyList<CustomerNameResponse>>> Handle(
+        GetCustomersByIdsQuery request,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = request.Ids.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return Array.Empty<CustomerNameResponse>();
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string sql =
+            """
+            SELECT c.Id, c.Name
+            FROM [customers].Customers AS c
+            WHERE c.Id IN @Ids;
+            """;
+
+        List<CustomerNameResponse> rows = (await connection.QueryAsync<CustomerNameResponse>(
+            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken)))
+            .AsList();
+        return rows;
+    }
+}

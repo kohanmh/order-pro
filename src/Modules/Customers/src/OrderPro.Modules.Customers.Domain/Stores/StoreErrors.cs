@@ -45,4 +45,7 @@ public static class StoreErrors
 
     public static readonly Error VendorBranchMappingNotFound =
         Error.NotFound("Stores.VendorBranchMappingNotFound", "Vendor branch mapping was not found for this store");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Stores.InvalidCursor", "Cursor value is invalid.");
 }

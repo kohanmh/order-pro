@@ -137,6 +137,25 @@ public sealed class AgentTurn
             CreatedAtUtc = now
         };
     }
+
+    public Result Complete(string assistantText, DateTime now)
+    {
+        if (Status is TurnStatus.Completed or TurnStatus.Failed)
+        {
+            return Result.Failure(AssistantErrors.Invalid);
+        }
+
+        string text = (assistantText ?? string.Empty).Trim();
+        if (text.Length is 0 or > 8000)
+        {
+            return Result.Failure(AssistantErrors.Invalid);
+        }
+
+        Status = TurnStatus.Completed;
+        AssistantText = text;
+        CompletedAtUtc = now;
+        return Result.Success();
+    }
 }
 
 public sealed class CustomerMemory

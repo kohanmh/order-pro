@@ -3,60 +3,94 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendors;
 
 internal sealed class SearchVendorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<SearchVendorsQuery, IReadOnlyList<SearchVendorResponse>>
+    : IQueryHandler<SearchVendorsQuery, SearchVendorsResponse>
 {
-    private const int MaxLimit = 50;
     private const int DefaultLimit = 20;
+    private const int MaxLimit = 100;
 
-    public async Task<Result<IReadOnlyList<SearchVendorResponse>>> Handle(
+    public async Task<Result<SearchVendorsResponse>> Handle(
         SearchVendorsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit switch
-        {
-            < 1 => DefaultLimit,
-            > MaxLimit => MaxLimit,
-            _ => request.Limit
-        };
+        int limit = request.Limit <= 0
+            ? DefaultLimit
+            : Math.Min(request.Limit, MaxLimit);
 
-        string term = (request.Term ?? string.Empty).Trim();
-        if (term.Length > 100)
+        var cursor = VendorSearchCursor.Decode(request.Cursor);
+        if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
         {
-            term = term[..100];
+            return Result.Failure<SearchVendorsResponse>(VendorErrors.InvalidCursor);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
 
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT TOP (@Limit)
+            SELECT
                 v.[Id],
-                v.[Name]
+                v.[Name],
+                v.[CreatedAtUtc]
             FROM [pricing].Vendors AS v
             WHERE v.[IsActive] = 1
               AND (
-                    @Search = N''
+                    @Search IS NULL
                     OR LOWER(v.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR LOWER(v.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
                   )
+              AND (
+                    @CreatedAt IS NULL
+                    OR v.[CreatedAtUtc] < @CreatedAt
+                    OR (
+                        v.[CreatedAtUtc] = @CreatedAt
+                        AND v.[Id] < @Id
+                    )
+                  )
             ORDER BY
-                CASE
-                    WHEN LOWER(v.[Name]) LIKE LOWER(@Search) + N'%' THEN 0
-                    WHEN LOWER(v.[Code]) LIKE LOWER(@Search) + N'%' THEN 0
-                    ELSE 1
-                END,
-                v.[Name] ASC,
-                v.[Id] ASC;
+                v.[CreatedAtUtc] DESC,
+                v.[Id] DESC
+            OFFSET 0 ROWS
+            FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<SearchVendorResponse> items = (await connection.QueryAsync<SearchVendorResponse>(
-            new CommandDefinition(sql, new { Search = term, Limit = limit }, cancellationToken: cancellationToken)))
+        List<VendorRow> items = (await connection.QueryAsync<VendorRow>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    Search = search,
+                    CreatedAt = request.All ? null : cursor?.CreatedAt,
+                    Id = request.All ? null : cursor?.Id,
+                    Take = request.All ? MaxLimit : limit + 1
+                },
+                cancellationToken: cancellationToken)))
             .AsList();
 
-        return items;
+        if (request.All)
+        {
+            return new SearchVendorsResponse(items.Select(Map).ToList(), null, false);
+        }
+
+        bool hasNextPage = items.Count > limit;
+        if (hasNextPage)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        VendorRow? last = items.LastOrDefault();
+        string? nextCursor = hasNextPage && last is not null
+            ? new VendorSearchCursor(last.CreatedAtUtc, last.Id).Encode()
+            : null;
+
+        return new SearchVendorsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
+
+    private static SearchVendorResponse Map(VendorRow row) => new(row.Id, row.Name);
+
+    private sealed record VendorRow(Guid Id, string Name, DateTime CreatedAtUtc);
 }

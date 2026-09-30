@@ -9,6 +9,9 @@
       "BatchSize": 20
     },
     "InternalApiKey": "dev-notification-internal-key",
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
     "Otp": {
       "ExpireSeconds": 120,
       "MaxAttempts": 5,
@@ -18,10 +21,10 @@
       "DailyIpLimit": 100,
       "NoChallengeAttemptsPerSource": 20,
       "Length": 6,
-      "SmsEnabled": false,
-      "Pepper": "",
+      "SmsEnabled": true,
+      "Pepper": "orderpro-local-otp-pepper",
       "NotificationBaseUrl": "http://localhost:5000/",
-      "NotificationInternalApiKey": ""
+      "NotificationInternalApiKey": "dev-notification-internal-key"
     },
     "KeyCloak": {
       "AdminUrl": "http://172.24.16.81:18080/admin/realms/orderpro/",

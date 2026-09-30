@@ -12,4 +12,7 @@ public static class VendorErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Vendors.ConcurrencyConflict", "Vendor changed since it was loaded");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Vendors.InvalidCursor", "Cursor value is invalid.");
 }

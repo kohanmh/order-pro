@@ -1,8 +1,10 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Infrastructure.Customers;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
@@ -21,7 +23,8 @@ public static class AssistantModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.Configure<AssistantOrderingOptions>(configuration.GetSection(AssistantOrderingOptions.SectionName));
-        services.AddHttpClient<IOrderCheckout, HttpOrderCheckout>((serviceProvider, httpClient) =>
+        services.Configure<AssistantCustomersOptions>(configuration.GetSection(AssistantCustomersOptions.SectionName));
+        services.AddHttpClient<IOrderCheckout, HttpOrderCheckout>("Assistant.Ordering", (serviceProvider, httpClient) =>
         {
             AssistantOrderingOptions options = serviceProvider.GetRequiredService<IOptions<AssistantOrderingOptions>>().Value;
             if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
@@ -37,6 +40,23 @@ public static class AssistantModule
 
             httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
             httpClient.Timeout = TimeSpan.FromSeconds(30);
+        });
+        services.AddHttpClient<ICustomerStoreAccess, HttpCustomerStoreAccess>("Assistant.Customers", (serviceProvider, httpClient) =>
+        {
+            AssistantCustomersOptions options = serviceProvider.GetRequiredService<IOptions<AssistantCustomersOptions>>().Value;
+            if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+            {
+                throw new InvalidOperationException("Assistant:Customers:BaseUrl is required.");
+            }
+
+            string absolute = baseAddress.AbsoluteUri;
+            if (!absolute.EndsWith('/'))
+            {
+                absolute += "/";
+            }
+
+            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+            httpClient.Timeout = TimeSpan.FromSeconds(10);
         });
         services.AddDbContext<AssistantDbContext>(options =>
             options.UseSqlServer(

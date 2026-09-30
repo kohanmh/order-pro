@@ -19,6 +19,7 @@
   </Folder>
   <Folder Name="/src/Modules/Catalog/tests/">
     <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.ArchitectureTests/OrderPro.Modules.Catalog.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.UnitTests/OrderPro.Modules.Catalog.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Customers/" />
   <Folder Name="/src/Modules/Customers/src/">
@@ -89,6 +90,7 @@
   </Folder>
   <Folder Name="/src/Modules/Identity/tests/">
     <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.ArchitectureTests/OrderPro.Modules.Identity.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.UnitTests/OrderPro.Modules.Identity.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Inventory/" />
   <Folder Name="/src/Modules/Inventory/src/">
@@ -124,12 +126,21 @@
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Infrastructure/OrderPro.Modules.Assistant.Infrastructure.csproj" />
     <Project Path="src/Modules/Assistant/src/OrderPro.Modules.Assistant.Presentation/OrderPro.Modules.Assistant.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Assistant/tests/">
+    <Project Path="src/Modules/Assistant/tests/OrderPro.Modules.Assistant.UnitTests/OrderPro.Modules.Assistant.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/SalesAi/" />
   <Folder Name="/src/Modules/SalesAi/src/">
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Application/OrderPro.Modules.SalesAi.Application.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Domain/OrderPro.Modules.SalesAi.Domain.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/OrderPro.Modules.SalesAi.Infrastructure.csproj" />
     <Project Path="src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/OrderPro.Modules.SalesAi.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/SalesAi/tests/">
+    <Project Path="src/Modules/SalesAi/tests/OrderPro.Modules.SalesAi.UnitTests/OrderPro.Modules.SalesAi.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/MarketingIntel/tests/">
+    <Project Path="src/Modules/MarketingIntel/tests/OrderPro.Modules.MarketingIntel.UnitTests/OrderPro.Modules.MarketingIntel.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Notification/tests/">
     <Project Path="src/Modules/Notification/tests/OrderPro.Modules.Notification.ArchitectureTests/OrderPro.Modules.Notification.ArchitectureTests.csproj" />
@@ -158,6 +169,7 @@
   </Folder>
   <Folder Name="/src/Modules/Pricing/tests/">
     <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.ArchitectureTests/OrderPro.Modules.Pricing.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.UnitTests/OrderPro.Modules.Pricing.UnitTests.csproj" />
   </Folder>
   
   <Folder Name="/tests/">

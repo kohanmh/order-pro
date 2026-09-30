@@ -32,7 +32,7 @@ internal sealed class SearchProducts : IEndpoint
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
-        .Produces<Result<IReadOnlyList<SearchProductsResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<SearchProductsResponse>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Products);
     }
     internal sealed record Request(

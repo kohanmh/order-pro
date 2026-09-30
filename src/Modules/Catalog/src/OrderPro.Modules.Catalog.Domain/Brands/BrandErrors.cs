@@ -21,4 +21,7 @@ public static class BrandErrors
 
     public static readonly Error IdempotencyConflict =
         Error.Conflict("Brands.IdempotencyConflict", "Idempotency key belongs to another payload");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Brands.InvalidCursor", "Cursor value is invalid.");
 }

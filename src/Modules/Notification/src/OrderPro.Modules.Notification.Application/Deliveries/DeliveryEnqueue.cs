@@ -35,14 +35,16 @@ internal static class DeliveryEnqueue
         return saved.IsFailure ? Result.Failure<int>(saved.Error) : created.Count;
     }
 
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     public static string PushJson(PushPayloadParts parts) =>
-        JsonSerializer.Serialize(parts);
+        JsonSerializer.Serialize(parts, Json);
 
     public static string SmsJson(SmsKind kind, string message, string? code) =>
-        JsonSerializer.Serialize(new { kind = kind.ToString(), message, code });
+        JsonSerializer.Serialize(new { kind = kind.ToString(), message, code }, Json);
 
     public static string EmailJson(string subject, string body) =>
-        JsonSerializer.Serialize(new { subject, body });
+        JsonSerializer.Serialize(new { subject, body }, Json);
 }
 
 internal sealed record PushPayloadParts(

@@ -10,7 +10,7 @@
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Sms": {
-      "Enabled": false,
+      "Enabled": true,
       "Provider": "ghasedak",
       "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
       "VerifyUrl": "https://api.ghasedaksms.com/v2/send/verify",
@@ -33,7 +33,7 @@
       "PrivateKey": ""
     },
     "Delivery": {
-      "IntervalInSeconds": 15,
+      "IntervalInSeconds": 5,
       "BatchSize": 20
     }
   }

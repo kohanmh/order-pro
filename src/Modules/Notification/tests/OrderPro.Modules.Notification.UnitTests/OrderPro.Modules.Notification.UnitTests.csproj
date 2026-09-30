@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Application\OrderPro.Modules.Notification.Application.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Notification.Domain\OrderPro.Modules.Notification.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Domain\OrderPro.BuildingBlocks.Domain.csproj" />
   </ItemGroup>

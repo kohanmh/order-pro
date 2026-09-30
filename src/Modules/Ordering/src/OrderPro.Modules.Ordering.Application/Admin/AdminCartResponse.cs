@@ -1,10 +1,13 @@
 namespace OrderPro.Modules.Ordering.Application.Admin;
 
+public sealed record AdminCartUserResponse(
+    Guid Id,
+    string Fullname,
+    string Mobile);
+
 public sealed record AdminCartResponse(
     Guid Id,
-    Guid UserId,
-    Guid CustomerId,
-    Guid? StoreId,
-    string CouponCodes,
-    DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    AdminCartUserResponse User,
+    string Customer,
+    string Store,
+    DateTime CreatedAt);

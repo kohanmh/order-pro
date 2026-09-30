@@ -1,6 +1,11 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Stores.Queries.SearchStores;
 
 namespace OrderPro.Modules.Customers.Presentation.Stores;
@@ -10,24 +15,34 @@ internal sealed class SearchStores : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapStoreApi().MapGet("search", async (
-            [FromQuery] string? customerId,
+            [AsParameters] Request request,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Guid? customerGuid = null;
-            if (!string.IsNullOrWhiteSpace(customerId)
-                && !customerId.Equals("null", StringComparison.OrdinalIgnoreCase)
-                && Guid.TryParse(customerId, out Guid parsed)
-                && parsed != Guid.Empty)
+            if (!CurrentUser.TryGetId(claims, out Guid userId))
             {
-                customerGuid = parsed;
+                return Results.Unauthorized();
             }
 
-            Result<IReadOnlyList<SearchStoreResponse>> result =
-                await sender.Send(new SearchStoresQuery(customerGuid), cancellationToken);
+            var query = new SearchStoresQuery(
+                request.Q ?? "",
+                request.All,
+                request.Limit ?? 20,
+                request.Cursor,
+                userId,
+                request.CustomerId);
+            Result<SearchStoresResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .Produces<Result<IReadOnlyList<SearchStoreResponse>>>(StatusCodes.Status200OK, "application/json");
+        .Produces<Result<SearchStoresResponse>>(StatusCodes.Status200OK, "application/json");
     }
+
+    internal sealed record Request(
+        string? Q = null,
+        bool All = false,
+        int? Limit = null,
+        string? Cursor = null,
+        Guid? CustomerId = null);
 }

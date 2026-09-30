@@ -3,70 +3,104 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.SearchBrands;
 
 internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<SearchBrandsQuery, IReadOnlyList<SearchBrandResponse>>
+    : IQueryHandler<SearchBrandsQuery, SearchBrandsResponse>
 {
-    private const int MaxLimit = 50;
     private const int DefaultLimit = 20;
+    private const int MaxLimit = 100;
 
-    public async Task<Result<IReadOnlyList<SearchBrandResponse>>> Handle(
+    public async Task<Result<SearchBrandsResponse>> Handle(
         SearchBrandsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit switch
-        {
-            < 1 => DefaultLimit,
-            > MaxLimit => MaxLimit,
-            _ => request.Limit
-        };
+        int limit = request.Limit <= 0
+            ? DefaultLimit
+            : Math.Min(request.Limit, MaxLimit);
 
-        string term = (request.Term ?? string.Empty).Trim();
-        if (term.Length > 100)
+        var cursor = BrandSearchCursor.Decode(request.Cursor);
+        if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
         {
-            term = term[..100];
+            return Result.Failure<SearchBrandsResponse>(BrandErrors.InvalidCursor);
         }
 
-        string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string normalized = PersianSearchNormalizer.NormalizeCollapsed(search ?? string.Empty);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-
         const string sql =
             """
-            SELECT TOP (@Limit)
+            SELECT
                 b.[Id],
-                b.[Name]
+                b.[Name],
+                b.[CreatedAtUtc]
             FROM [catalog].Brands AS b
             WHERE b.[IsActive] = 1
               AND (
-                    @Search = N''
+                    @Search IS NULL
                     OR LOWER(b.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR LOWER(b.[Slug]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR LOWER(b.[LatinName]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR (@Normalized <> N'' AND b.[SearchName] LIKE N'%' + @Normalized + N'%')
                   )
+              AND (
+                    @CreatedAt IS NULL
+                    OR b.[CreatedAtUtc] < @CreatedAt
+                    OR (
+                        b.[CreatedAtUtc] = @CreatedAt
+                        AND b.[Id] < @Id
+                    )
+                  )
             ORDER BY
-                CASE
-                    WHEN LOWER(b.[Name]) LIKE LOWER(@Search) + N'%' THEN 0
-                    WHEN LOWER(b.[LatinName]) LIKE LOWER(@Search) + N'%' THEN 0
-                    WHEN LOWER(b.[Slug]) LIKE LOWER(@Search) + N'%' THEN 0
-                    ELSE 1
-                END,
-                b.[Priority] ASC,
-                b.[Name] ASC,
-                b.[Id] ASC;
+                b.[CreatedAtUtc] DESC,
+                b.[Id] DESC
+            OFFSET 0 ROWS
+            FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<SearchBrandResponse> items = (await connection.QueryAsync<SearchBrandResponse>(
+        List<BrandRow> items = (await connection.QueryAsync<BrandRow>(
             new CommandDefinition(
                 sql,
-                new { Search = term, Normalized = normalized, Limit = limit },
+                new
+                {
+                    Search = search,
+                    Normalized = normalized,
+                    CreatedAt = request.All ? null : cursor?.CreatedAt,
+                    Id = request.All ? null : cursor?.Id,
+                    Take = request.All ? MaxLimit : limit + 1
+                },
                 cancellationToken: cancellationToken)))
             .AsList();
 
-        return items;
+        return Page(items, request.All, limit);
     }
+
+    private static SearchBrandsResponse Page(List<BrandRow> items, bool all, int limit)
+    {
+        if (all)
+        {
+            return new SearchBrandsResponse(items.Select(Map).ToList(), null, false);
+        }
+
+        bool hasNextPage = items.Count > limit;
+        if (hasNextPage)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        BrandRow? last = items.LastOrDefault();
+        string? nextCursor = hasNextPage && last is not null
+            ? new BrandSearchCursor(last.CreatedAtUtc, last.Id).Encode()
+            : null;
+
+        return new SearchBrandsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
+    }
+
+    private static SearchBrandResponse Map(BrandRow row) => new(row.Id, row.Name);
+
+    private sealed record BrandRow(Guid Id, string Name, DateTime CreatedAtUtc);
 }

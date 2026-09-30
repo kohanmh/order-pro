@@ -16,16 +16,28 @@ internal sealed class GetAdminCarts : IEndpoint
     {
         app.MapGet("ordering/admin/carts", async (
             Guid? customerId,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AdminCartResponse>> result =
-                await sender.Send(new GetAdminCartsQuery(customerId), cancellationToken);
+                await sender.Send(
+                    new GetAdminCartsQuery(customerId, Bearer(httpContext)),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
         .Produces<Result<IReadOnlyList<AdminCartResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }

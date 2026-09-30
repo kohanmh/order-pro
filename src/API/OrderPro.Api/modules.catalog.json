@@ -2,11 +2,11 @@
   "Catalog": {
     "Identity": {
       "BaseUrl": "http://localhost:5000/",
-      "InternalApiKey": ""
+      "InternalApiKey": "dev-notification-internal-key"
     },
     "Engagement": {
-      "BaseUrl": "",
-      "InternalApiKey": ""
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": "dev-notification-internal-key"
     }
   }
 }
