@@ -2,9 +2,13 @@ using MassTransit;
 
 namespace OrderPro.Modules.Ordering.Presentation.Sagas.PlaceOrder;
 
-public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState>
+public sealed class PlaceOrderSaga
+    : MassTransitStateMachine<PlaceOrderSagaState>
 {
-    public State ReservingInventory { get; private set; } = default!;
-    public State ReleasingInventory { get; private set; } = default!;
-    //add other state
+    public State InventoryReservationPending { get; private set; } = default!;
+    public State PaymentPending { get; private set; } = default!;
+    public State InventoryReleasePending { get; private set; } = default!;
+    public State OrderCompletionPending { get; private set; } = default!;
+
+
 }

@@ -8,10 +8,13 @@ public sealed record GetAdminWishlistItemsQuery(
     int PageSize,
     string SearchTerm = "",
     Guid? UserId = null,
-    Guid? ProductId = null) : IQuery<PaginatedResult<WishlistItemAdminResponse>>;
+    Guid? ProductId = null,
+    string AccessToken = "") : IQuery<PaginatedResult<WishlistItemAdminResponse>>;
+
+public sealed record WishlistNamedRef(Guid Id, string Name);
 
 public sealed record WishlistItemAdminResponse(
     Guid Id,
-    Guid UserId,
-    Guid ProductId,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    WishlistNamedRef User,
+    WishlistNamedRef Product);

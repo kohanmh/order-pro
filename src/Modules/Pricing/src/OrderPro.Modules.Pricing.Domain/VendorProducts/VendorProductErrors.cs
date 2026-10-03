@@ -27,6 +27,9 @@ public static class VendorProductErrors
     public static readonly Error AlreadyExists =
         Error.Conflict("VendorProducts.AlreadyExists", "Vendor product already exists for this branch");
 
+    public static readonly Error InvalidCursor =
+        Error.Problem("VendorProducts.InvalidCursor", "Cursor value is invalid.");
+
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("VendorProducts.ConcurrencyConflict", "Vendor product changed since it was loaded");
 }

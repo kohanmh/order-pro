@@ -1,0 +1,194 @@
+---
+description: Solution structure, project layers, host composition, naming, and architecture tests
+alwaysApply: true
+---
+
+# Architecture
+
+Clean Architecture as a Modular Monolith.
+
+Principles: `00-core.mdc`. Isolation: `02-modules.mdc`. Domain: `03-domain.mdc`. Use cases: `04-application.mdc`.
+
+---
+
+# Solution Structure
+
+```text
+src/
+├── API/OrderPro.Api/          # composition root
+├── BuildingBlocks/
+│   ├── OrderPro.BuildingBlocks.Domain
+│   ├── OrderPro.BuildingBlocks.Application
+│   ├── OrderPro.BuildingBlocks.Infrastructure
+│   └── OrderPro.BuildingBlocks.Presentation
+└── Modules/
+    ├── Assistant/
+    ├── Catalog/
+    ├── Customers/
+    ├── Engagement/
+    ├── FieldSales/
+    ├── Finance/
+    ├── Identity/
+    ├── Inventory/
+    ├── MarketingIntel/
+    ├── Notification/
+    ├── Ordering/
+    ├── Pricing/
+    └── SalesAi/
+```
+
+Each Module:
+
+```text
+Module/
+├── src/
+│   ├── OrderPro.Modules.<Module>.Domain
+│   ├── OrderPro.Modules.<Module>.Application
+│   ├── OrderPro.Modules.<Module>.Infrastructure
+│   ├── OrderPro.Modules.<Module>.Presentation
+│   └── OrderPro.Modules.<Module>.IntegrationEvents   # only if this Module publishes
+└── tests/
+    ├── OrderPro.Modules.<Module>.ArchitectureTests
+    ├── OrderPro.Modules.<Module>.UnitTests
+    ├── OrderPro.Modules.<Module>.IntegrationTests
+    └── OrderPro.Modules.<Module>.ContractTests
+```
+
+Create only the test and IntegrationEvents projects the Module actually needs.
+
+Do not add layers named Services, Business, Core, Common, Shared, or Managers.
+
+---
+
+# Layer Responsibilities
+
+## Domain
+
+Business model and invariants. See `03-domain.mdc`.
+
+Depends on: `OrderPro.BuildingBlocks.Domain` only.
+
+## Application
+
+Use cases (Commands, Queries, Domain Event handlers, ports). See `04-application.mdc`.
+
+Depends on: Module Domain, `OrderPro.BuildingBlocks.Application`, own IntegrationEvents if publishing.
+
+## Infrastructure
+
+EF Core DbContext, repository implementations, migrations, named HttpClients, Outbox/Inbox, Redis if used.
+
+Depends on: Module Application, Domain, `OrderPro.BuildingBlocks.Infrastructure`.
+
+Migrations:
+
+```text
+OrderPro.Modules.<Module>.Infrastructure/Database/Migrations/
+```
+
+## Presentation
+
+Minimal APIs (`IEndpoint`), mapping HTTP to MediatR, inbound Integration Event consumers when the Module consumes events.
+
+Depends on: Module Application, `OrderPro.BuildingBlocks.Presentation`.
+
+No business rules. No other Module's Domain or Infrastructure.
+
+---
+
+# BuildingBlocks
+
+Shared technical code only. Never Module entities, commands, DTOs, or Integration Events.
+
+Each layer of a Module uses the matching BuildingBlock.
+
+---
+
+# API Host
+
+`src/API/OrderPro.Api/` is the composition root: DI, Module registration, `appsettings`, Keycloak, OpenTelemetry, Swagger, middleware.
+
+No Module business logic in the host.
+
+---
+
+# Cross-Module Wiring
+
+Allowed:
+
+* `OrderPro.Modules.A.Application` → `OrderPro.Modules.B.IntegrationEvents` (consume contract)
+* Infrastructure `AddHttpClient` to another Module's public HTTP API
+
+Forbidden project references:
+
+```text
+*.Domain → another Module.*
+*.Application → another Module.Domain | Application | Infrastructure
+*.Infrastructure → another Module.Infrastructure | Domain
+```
+
+Do not list Domain Events as a cross-module API. They stay in the owning Module.
+
+---
+
+# Database
+
+One SQL Server. Schema per Module (`customers`, `ordering`, `finance`, `identity`, `catalog`, `pricing`, …).
+
+One DbContext per Module. No global DbContext. No cross-module FK or SQL join.
+
+---
+
+# Transactions
+
+A transaction covers one Module only.
+
+Multi-Module workflows: Integration Events and Saga later if required — never a distributed DB transaction.
+
+---
+
+# Naming
+
+```text
+OrderPro.Modules.<Module>.<Layer>
+namespace OrderPro.Modules.Identity.Infrastructure.Database;
+```
+
+---
+
+# Architecture Tests
+
+Solution: `tests/OrderPro.ArchitectureTests/`
+
+Per Module: `OrderPro.Modules.<Module>.ArchitectureTests`
+
+Stack: xUnit v3, FluentAssertions, NetArchTest.Rules.
+
+They enforce layer direction, sealed/internal handler names, Entity constructors, Module isolation.
+
+Do not disable or weaken a test to make a shortcut compile. Update tests only when the architecture change is intentional.
+
+---
+
+# Decision Rules
+
+1. Find the owning Module and layer.
+2. Copy the closest existing slice in that Module.
+3. Keep architecture tests passing.
+4. Never fix a Module boundary problem by sharing Domain or tables.
+
+---
+
+# Non-Negotiable
+
+1. Modular Monolith + Clean Architecture per Module.
+2. Domain independent of infrastructure.
+3. Application independent of Infrastructure and Presentation.
+4. Presentation has no business rules.
+5. Commands: Repository + EF. Queries: Dapper in the handler.
+6. No shared Domain models, no cross-module tables/DbContext.
+7. Cross-module: HTTP clients or Integration Events.
+8. Transactions stay in one Module.
+9. BuildingBlocks are technical only.
+10. Minimal APIs; `OrderPro.Api` is composition root.
+11. Architecture tests are part of the design.

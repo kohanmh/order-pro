@@ -1,0 +1,110 @@
+---
+description: Architecture, unit, integration, and contract tests for Modules
+alwaysApply: true
+---
+
+# Testing
+
+Tests live under the Module:
+
+```text
+Modules/<Module>/tests/
+├── OrderPro.Modules.<Module>.ArchitectureTests
+├── OrderPro.Modules.<Module>.UnitTests
+├── OrderPro.Modules.<Module>.IntegrationTests
+└── OrderPro.Modules.<Module>.ContractTests
+```
+
+Solution-level: `tests/OrderPro.ArchitectureTests/` (inter-module isolation).
+
+Stack: **xUnit v3** (`xunit.v3.mtp-v2`), `Microsoft.Testing.Platform` (`global.json`), FluentAssertions + NetArchTest in architecture tests.
+
+`[Fact]` / `[Theory]` with global `using Xunit`. Test projects are `OutputType=Exe`, `IsTestProject=true`.
+
+Create only the test project kinds the Module needs.
+
+---
+
+# Architecture tests
+
+Must stay green. They are the boundary.
+
+Typical checks (copy the Module’s existing `ApplicationTests` / `DomainTests` / `LayerTests` / `PresentationTests`):
+
+* Commands/Queries/handlers/validators sealed + name suffixes; handlers/validators **internal**
+* Entities: private constructors including parameterless
+* Domain Events: sealed, `*DomainEvent`
+* Layers: Domain ↛ Application/Infrastructure; Application ↛ Infrastructure/Presentation
+* MassTransit consumers: sealed, name `*IntegrationEventConsumer`
+* Solution `ModuleTests`: Module assemblies must not depend on other Module namespaces except allowed `*.IntegrationEvents`
+
+Do not disable a test to ship a shortcut. If a new handler type is public, fix the handler, not the test.
+
+---
+
+# Unit tests
+
+Focus on **Domain behavior** (and small Application logic when already tested that way).
+
+```csharp
+public sealed class UserTests
+{
+    [Fact]
+    public void Create_uses_identity_guid_as_user_id() { /* Arrange / Act / Assert */ }
+}
+```
+
+* Reference Domain (UnitTests often have `InternalsVisibleTo` from Application/Domain)
+* Deterministic `DateTime` arguments — do not use `DateTime.UtcNow` as the assertion clock
+* Assert `Result.IsSuccess` / `IsFailure` and `Error` codes, not exceptions for invariants
+* No SQL Server, no HTTP, no Keycloak in unit tests
+
+---
+
+# Integration tests
+
+Persistence and Module wiring that needs EF model or migrations.
+
+Existing style: `PersistenceModelTests` builds `DbContext` with `UseSqlServer` / in-model asserts:
+
+* Default schema name
+* Entity types present
+* `RowVersion` is concurrency token
+* Unique indexes
+* No accidental coupling to another schema
+
+Do not hit another Module’s tables. Do not require a full live API unless the project already does.
+
+---
+
+# Contract tests
+
+Lock HTTP/JSON and command shapes:
+
+* `JsonSerializerDefaults.Web` camelCase (`"dataOwnership":`)
+* Commands/responses must not grow caller-scope fields (`TenantId`, ambient `UserId`) when the Module forbids them
+* Required fields like `RowVersion` / `IdempotencyKey` on admin mutations stay present
+
+These tests are compile-time / serializer tests, not a substitute for architecture tests.
+
+---
+
+# Writing new tests
+
+1. Put the test in the owning Module’s matching project.
+2. Name clearly (`method_or_rule_expected_behavior`).
+3. One behavior per fact when practical.
+4. Prefer the closest existing test class as the template.
+5. After Domain/Application/Presentation structural changes, run that Module’s ArchitectureTests.
+
+Do not add NUnit, MSTest, Moq-heavy tests if the Module uses simple fakes/`MemoryStores`.
+
+---
+
+# Non-Negotiable
+
+* xUnit v3 + existing test project layout
+* Architecture tests are mandatory for layer/handler conventions
+* Unit tests target Domain invariants
+* No cross-module database in tests
+* Do not weaken NetArchTest rules to make production code compile

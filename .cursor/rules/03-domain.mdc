@@ -1,0 +1,401 @@
+---
+description: Domain model, aggregates, entities, invariants, domain events, errors, and repository abstractions
+alwaysApply: true
+---
+
+# Domain Layer
+
+Related: `00-core.mdc`, `01-architecture.mdc`, `02-modules.mdc`, `04-application.mdc`.
+
+The Domain project is the inner circle of Clean Architecture.
+
+It owns the Module's business model and invariants.
+
+It must remain independent of Application, Infrastructure, Presentation, EF Core, Dapper, ASP.NET Core, HTTP, MassTransit, Redis, and external services.
+
+A Module's Domain may depend only on:
+
+```text
+OrderPro.BuildingBlocks.Domain
+```
+
+Do not put use-case orchestration, SQL, mappings, DTOs, or API contracts in Domain.
+
+---
+
+# Domain Project
+
+Each Module has:
+
+```text
+OrderPro.Modules.<Module>.Domain
+```
+
+Namespaces follow the concept, not a technical category:
+
+```csharp
+namespace OrderPro.Modules.Customers.Domain.Customers;
+namespace OrderPro.Modules.Identity.Domain.Users.Events;
+```
+
+Do not create `OrderPro.Modules.<Module>.Domain.Entities` or `...Domain.Repositories` as dump namespaces.
+
+---
+
+# Domain Structure
+
+Organize Domain around business concepts / aggregates.
+
+Each Entity or Aggregate Root gets its own folder.
+
+Related types stay beside that concept:
+
+```text
+Domain/
+└── Customers/
+    ├── Customer.cs
+    ├── CustomerErrors.cs
+    ├── ICustomerRepository.cs
+    └── Events/
+        └── CustomerCreatedDomainEvent.cs
+```
+
+Forbidden when they split one concept:
+
+```text
+Domain/
+├── Entities/
+├── ValueObjects/
+├── Events/
+├── Repositories/
+├── Enums/
+└── Services/
+```
+
+A nested `Events/` folder inside the concept is allowed.
+
+---
+
+# BuildingBlocks.Domain
+
+Reuse the shared primitives. Do not reimplement them.
+
+```text
+Entity
+IDomainEvent / DomainEvent
+Result / Result<T>
+Error / ErrorType / ValidationError
+```
+
+`Entity` holds domain events and exposes `Raise`.
+
+`Result` is the Domain's language for expected success and failure.
+
+`Error` codes and types map to API ProblemDetails later. Choose the correct `ErrorType`:
+
+| Factory | When |
+|---|---|
+| `Error.NotFound` | Aggregate or related record does not exist |
+| `Error.Conflict` | Uniqueness, concurrency, idempotency clash |
+| `Error.Problem` | Invariant / business rule violation |
+| `Error.Failure` | Unexpected generic failure (avoid for normal rules) |
+
+Do not throw exceptions for expected business failures.
+
+---
+
+# Entity Rules
+
+Every persisted Domain type that has identity inherits `Entity`.
+
+Architecture tests require:
+
+* Entities are created only through private constructors
+* A private parameterless constructor exists (EF materialization)
+* No public constructors
+
+Also follow existing Module code:
+
+* `sealed class`
+* File-scoped namespace
+* Identity is `Guid Id`
+* Mutable state uses `{ get; private set; }`
+* Collections are private `List<T>` exposed as `IReadOnlyCollection<T>`
+* Concurrency token is `byte[] RowVersion` when the Aggregate is updated concurrently
+
+```csharp
+public sealed class Customer : Entity
+{
+    private readonly List<Store> _stores = [];
+
+    private Customer()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public IReadOnlyCollection<Store> Stores => _stores.AsReadOnly();
+}
+```
+
+Do not expose public setters.
+
+Do not use public constructors.
+
+Do not inherit another Module's Entity.
+
+---
+
+# Aggregate Ownership
+
+An Aggregate is the consistency boundary.
+
+The Aggregate Root is the Entity other code loads and persists.
+
+Child Entities live inside the Root's collection and change only through Root methods.
+
+Example:
+
+```text
+Customer (root)
+├── Store
+├── CustomerCategoryMembership
+└── CustomerCreditLedger
+```
+
+Rules:
+
+* Application command handlers load the Root through the Domain repository
+* Handlers call Root behavior (`Create`, `UpdateProfile`, `Debit`, …)
+* Handlers do not mutate child collections or private fields directly
+* One Aggregate belongs to exactly one Module
+* Other Modules store only `Guid` identifiers, never the foreign Entity type
+
+Do not turn every table into an independent Aggregate.
+
+Do not create an anemic Root that is only a property bag while all rules live in the handler.
+
+---
+
+# Factories and Behavior
+
+Create Aggregates with a static factory on the Entity.
+
+Prefer `Result<T>` when creation can fail:
+
+```csharp
+public static Result<Customer> Create(..., DateTime now)
+{
+    if (creditLimit < 0)
+    {
+        return Result.Failure<Customer>(CustomerErrors.NegativeCreditLimit);
+    }
+
+    var customer = new Customer { Id = Guid.NewGuid(), /* ... */ };
+    customer.Raise(new CustomerCreatedDomainEvent(customer.Id));
+    return customer;
+}
+```
+
+Instance methods that can fail return `Result` or `Result<T>`.
+
+Pass `DateTime now` from Application. Domain must not call `DateTime.UtcNow` as hidden policy unless an existing type already does.
+
+Keep normalization (trim, upper invariant codes) inside the Entity when it is part of the invariant.
+
+---
+
+# Invariants
+
+Business rules belong in Domain methods, not in Minimal APIs and not as large blocks in command handlers.
+
+Command handlers may:
+
+* Authorize
+* Load Aggregates
+* Call Domain methods
+* Coordinate repositories / Unit of Work
+* Map `Result` to the Application response
+
+Command handlers must not re-implement credit limits, stock math, order status transitions, or similar invariants.
+
+If a rule needs data from another Module, the Application fetches that data through HTTP/gRPC/Integration Events, then passes primitives into the Domain method. Domain never calls another Module.
+
+---
+
+# Domain Errors
+
+Each concept has a static `*Errors` class next to the Entity:
+
+```csharp
+public static class CustomerErrors
+{
+    public static Error NotFound(Guid customerId) =>
+        Error.NotFound("Customers.NotFound", $"The customer with the identifier {customerId} was not found");
+
+    public static readonly Error NegativeCreditLimit =
+        Error.Problem("Customers.NegativeCreditLimit", "Credit limit cannot be negative");
+}
+```
+
+Rules:
+
+* Error `code` is stable: `<Concept>.<Name>`
+* Do not reuse another Module's error class
+* Do not invent a second error type besides `Error`
+* Application FluentValidation stays in Application; Domain `Error` is for model invariants
+
+---
+
+# Domain Events
+
+Domain Events are facts that already happened inside this Module.
+
+```csharp
+public sealed class CustomerCreatedDomainEvent(Guid customerId) : DomainEvent
+{
+    public Guid CustomerId { get; init; } = customerId;
+}
+```
+
+Rules:
+
+* Inherit `DomainEvent` (implements `IDomainEvent`)
+* `sealed`
+* Type name ends with `DomainEvent`
+* Live in the concept's `Events/` folder
+* Carry identifiers and primitive values only
+* Raised with `Raise(...)` on the Entity
+* Handled in Application (`DomainEventHandler<T>`), never in Domain
+* Never used as a cross-module contract
+
+Do not put Entities, repositories, or DbContext on a Domain Event.
+
+When another Module must react, Application publishes an Integration Event after handling the Domain Event.
+
+---
+
+# Repository Abstractions
+
+Persistence ports live in Domain beside the Aggregate:
+
+```csharp
+public interface ICustomerRepository
+{
+    Task<Customer?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(Customer customer);
+}
+```
+
+Rules:
+
+* Interface is named `I<Aggregate>Repository`
+* Methods speak in Aggregates and primitives
+* No `IQueryable`, `DbContext`, EF types, SQL, or Dapper in the interface
+* Implementation belongs to Infrastructure
+* Queries (read models) do not use these repositories; they use Dapper in Query Handlers
+
+Do not create a generic `IRepository<T>` unless the Module already has that convention.
+
+`IUnitOfWork` is an Application/Infrastructure persistence concern, not a Domain concept to reinvent per Entity.
+
+---
+
+# Value Objects and Enums
+
+Introduce a Value Object only when a concept has no identity and a real invariant (money-like amounts, uniqueness keys).
+
+Existing example:
+
+```csharp
+public readonly record struct RouteVisitUniquenessKey(Guid VisitorId, Guid StoreId, DateOnly VisitDate);
+```
+
+Do not wrap every `string` and `Guid` in a typed ID unless the Module already uses that pattern. Current Modules use `Guid` identifiers.
+
+Domain enums are allowed for Domain states (`UserStatus`, `ProductUnit`). Keep them in the concept folder.
+
+---
+
+# Domain Services
+
+Add a Domain Service only when a rule spans multiple Aggregates **inside the same Module** and does not belong on one Root.
+
+Keep it stateless and framework-free.
+
+Do not create a Domain Service as a place to hide Application orchestration.
+
+---
+
+# Persistence Ignorance
+
+Forbidden in Domain:
+
+* `[Table]`, `[Column]`, Fluent API
+* EF Core / Dapper usings
+* HTTP clients
+* ASP.NET types
+* MassTransit consumers
+* JSON DTOs named for API responses
+* logging / telemetry as business flow
+
+EF configurations and migrations live in Infrastructure.
+
+---
+
+# Cross-Module Identity
+
+Reference other Modules by `Guid` only.
+
+```csharp
+public Guid CustomerId { get; private set; }  // Ordering / Finance
+```
+
+Forbidden:
+
+```csharp
+public Customer Customer { get; private set; }  // Customer is Customers.Domain
+```
+
+Do not share Aggregates, Value Objects, Domain Events, or `*Errors` across Modules.
+
+---
+
+# Anemic Model Checklist
+
+Reject designs that:
+
+* Use public setters and mutate from handlers
+* Put all validation only in FluentValidation when it is an invariant
+* Skip `Result` and throw `Exception` for "not found" / "insufficient credit"
+* Raise Integration Events from the Entity
+* Load other Modules' tables to "complete" the Aggregate
+
+---
+
+# Decision Rules
+
+When adding Domain code:
+
+1. Confirm the owning Module.
+2. Place types under the business concept folder.
+3. Put invariants on the Aggregate Root.
+4. Return `Result` / `Error` from `*Errors`.
+5. Raise a Domain Event only for a fact this Module later handles.
+6. Add `I*Repository` methods only if a Command must persist that Aggregate.
+7. Keep identifiers as `Guid` for foreign Module references.
+8. Do not add EF, SQL, or API types to Domain.
+
+---
+
+# Non-Negotiable Rules
+
+* Domain depends only on `OrderPro.BuildingBlocks.Domain`.
+* Entities inherit `Entity`, are `sealed`, and have only private constructors including a parameterless one.
+* State changes go through Domain methods, not public setters.
+* Expected failures use `Result` and `Error`, not exceptions.
+* Domain Events are `sealed`, named `*DomainEvent`, and stay inside the Module.
+* Repository interfaces belong in Domain; implementations belong in Infrastructure.
+* Queries must not go through Domain repositories.
+* Other Modules are referenced by `Guid`, never by Domain types.
+* No EF, Dapper, HTTP, or messaging types in Domain.
+* Do not put Domain Event handlers in the Domain project.

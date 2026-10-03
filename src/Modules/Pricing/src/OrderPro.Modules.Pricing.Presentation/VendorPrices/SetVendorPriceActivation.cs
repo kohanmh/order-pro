@@ -5,25 +5,25 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ArchiveVendorPrice;
+using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorPrices;
 
-internal sealed class ArchiveVendorPrice : IEndpoint
+internal sealed class SetVendorPriceActivation : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapDelete("pricing/admin/vendor-prices/{id:guid}", async (
+        app.MapPatch("pricing/admin/vendor-prices/{id:guid}/activation", async (
             Guid id,
-            string? idempotencyKey,
-            string? rowVersion,
+            Request request,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var command = new ArchiveVendorPriceCommand(
+            var command = new SetVendorPriceActivationCommand(
                 Id: id,
-                RowVersion: rowVersion ?? string.Empty,
-                IdempotencyKey: idempotencyKey ?? string.Empty);
+                IsActive: request.IsActive,
+                RowVersion: request.RowVersion ?? string.Empty,
+                IdempotencyKey: request.IdempotencyKey ?? string.Empty);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -32,5 +32,12 @@ internal sealed class ArchiveVendorPrice : IEndpoint
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorPrices);
+    }
+
+    internal sealed class Request
+    {
+        public bool IsActive { get; init; }
+        public string IdempotencyKey { get; init; } = string.Empty;
+        public string RowVersion { get; init; } = string.Empty;
     }
 }

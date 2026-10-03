@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Application.Credits;
 using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 using OrderPro.Modules.Finance.Domain.Credits;
 

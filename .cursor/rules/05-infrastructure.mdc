@@ -1,0 +1,108 @@
+---
+description: Module Infrastructure composition, EF, repositories, HttpClient, Quartz Outbox/Inbox
+alwaysApply: true
+---
+
+# Infrastructure Layer
+
+Infrastructure implements Application ports with EF Core, SQL Server, HTTP, Quartz, and messaging adapters.
+
+It must not contain business invariants. Those stay on Domain Entities.
+
+Depends on: Module Application, Module Domain, `OrderPro.BuildingBlocks.Infrastructure`.
+
+Composition root of the Module is `*Module.cs` (example: `CustomersModule.AddCustomersModule`).
+
+The API host calls that method. Do not register Module services from Presentation.
+
+---
+
+# Composition
+
+Typical `Add<Module>Module`:
+
+1. Register Domain Event handlers and/or Integration Event handlers (Scrutor decorate idempotent wrappers).
+2. `AddEndpoints(Presentation.AssemblyReference.Assembly)`.
+3. `AddApiVersioningConfiguration()`.
+4. `AddDbContext` with Module schema + `InsertOutboxMessagesInterceptor` when the Module uses Outbox.
+5. `AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<TDbContext>())`.
+6. `AddScoped<I*Repository, *Repository>()` for each Domain repository.
+7. Named `AddHttpClient<TInterface, TClient>` for cross-module HTTP.
+8. Options from `IConfiguration` sections (`Identity:KeyCloak`, `Finance:Customers`, `Customers:Inbox`).
+
+Wire MassTransit consumers in `ConfigureConsumers` and pass that delegate into host `AddInfrastructure` — do not create a second bus.
+
+---
+
+# EF Core (writes)
+
+One `DbContext` per Module, default schema via `Schemas.<Module>` (`customers`, `identity`, …).
+
+```csharp
+modelBuilder.HasDefaultSchema(Schemas.Customers);
+modelBuilder.ApplyConfigurationsFromAssembly(typeof(CustomersDbContext).Assembly);
+```
+
+Apply BuildingBlocks Outbox/Inbox configurations when the Module uses those tables.
+
+`DbSet<>` is `internal`. Context implements `IUnitOfWork`.
+
+Repositories:
+
+* `internal sealed class CustomerRepository(CustomersDbContext context) : ICustomerRepository`
+* Load Aggregates with `Find` / `Include` as the use case needs
+* `Insert`/`Delete` only add to the context; `SaveChangesAsync` is the handler’s job
+* Never return `IQueryable` from the repository port
+* Never use this context from a Query handler
+
+Migrations live under `Infrastructure/Database/Migrations/`. History table is the Module schema.
+
+```text
+dotnet ef migrations add "Name" --context CustomersDbContext -o Database/Migrations --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+```
+
+---
+
+# HTTP clients
+
+Cross-module reads/commands: typed client + interface in Application `Abstractions`.
+
+```csharp
+services.AddHttpClient<ICatalogClient, CatalogClient>("Pricing.Catalog", ...);
+```
+
+* `BaseAddress` ends with `/`
+* JSON: `JsonSerializerDefaults.Web` (camelCase)
+* Forward Bearer when the target API requires auth
+* Timeouts are short (5–10s) unless an existing client differs
+* Do not add hedging/retry on non-GET unless the Module already does
+
+---
+
+# Outbox / Inbox jobs
+
+Reuse BuildingBlocks types (`OutboxMessage`, `InboxMessage`, interceptors, factories).
+
+* Outbox: interceptor on `SaveChanges` copies Domain Events; Quartz `ProcessOutboxJob` deserializes and runs Application `DomainEventHandler`s
+* Inbox: MassTransit `IntegrationEventConsumer<T>` inserts `[schema].InboxMessages`; Quartz `ProcessInboxJob` runs Presentation `IntegrationEventHandler`s with idempotent decorator
+* SQL in jobs must use **this Module’s schema** (`[identity].OutboxMessages`, `[customers].InboxMessages`)
+* `[DisallowConcurrentExecution]` on jobs
+* Do not publish to MassTransit from the interceptor; Domain Event handlers call `IEventBus`
+
+Details: `08-integration-events.mdc`.
+
+---
+
+# Caching and clock
+
+Use `ICacheService` / `IDateTimeProvider` from BuildingBlocks. Redis is registered in host Infrastructure. Do not new up `HttpClient` or `DateTime.Now` for persistence clocks when the Module already injects the provider.
+
+---
+
+# Non-Negotiable
+
+* No business rules in Infrastructure
+* No other Module’s DbContext or tables
+* Repositories implement Domain interfaces only
+* Named HttpClient for foreign data
+* Outbox/Inbox stay on the existing Quartz + MassTransit path

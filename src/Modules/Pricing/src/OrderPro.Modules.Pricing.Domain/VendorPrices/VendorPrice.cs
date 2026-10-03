@@ -112,5 +112,11 @@ public sealed class VendorPrice : Entity
         return Result.Success();
     }
 
+    public Result SetActive(bool isActive)
+    {
+        IsActive = isActive;
+        return Result.Success();
+    }
+
     public void Deactivate() => IsActive = false;
 }

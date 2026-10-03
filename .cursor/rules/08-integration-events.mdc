@@ -1,0 +1,121 @@
+---
+description: Integration Event contracts, Outbox, MassTransit/RabbitMQ, Inbox, and idempotency
+alwaysApply: true
+---
+
+# Integration Events
+
+Integration Events are **cross-module facts**. Domain Events are **in-module facts**.
+
+Do not use a Domain Event type as a MassTransit message.
+
+Create `OrderPro.Modules.<Publisher>.IntegrationEvents` only when this Module publishes. The project references `OrderPro.BuildingBlocks.Application` and contains contracts only.
+
+---
+
+# Contract
+
+```csharp
+namespace OrderPro.Modules.Identity.IntegrationEvents;
+
+public sealed class UserRegisteredIntegrationEvent : IntegrationEvent
+{
+    public UserRegisteredIntegrationEvent(
+        Guid id, DateTime occurredOnUtc,
+        Guid userId, string email, string firstName, string lastName)
+        : base(id, occurredOnUtc) { /* assign primitives */ }
+
+    public Guid UserId { get; init; }
+    public string Email { get; init; }
+    public string FirstName { get; init; }
+    public string LastName { get; init; }
+}
+```
+
+Rules:
+
+* Inherit `IntegrationEvent` (`Id`, `OccurredOnUtc`)
+* `sealed class`, not a record of Domain Entities
+* Primitives and stable nested DTOs only (`OrderSubmittedLine`, not `Order`)
+* Reuse the Domain Event `Id` / `OccurredOnUtc` when publishing so inbox idempotency matches the fact
+* Additive, explicit fields; do not leak internal tables
+
+Consumers may reference this project. They must not reference the publisher’s Domain.
+
+---
+
+# Publish path
+
+```text
+Entity.Raise(DomainEvent)
+  → SaveChanges + InsertOutboxMessagesInterceptor
+  → [schema].OutboxMessages
+  → Quartz ProcessOutboxJob
+  → Application DomainEventHandler
+  → IEventBus.PublishAsync(IntegrationEvent)
+  → MassTransit / RabbitMQ
+```
+
+`IEventBus` is implemented once in BuildingBlocks (`bus.Publish`). Do not call `IBus` from Application.
+
+Register Domain Event handlers in the publisher Module; wrap with `IdempotentDomainEventHandler<>` when the Module already does.
+
+`ProcessOutboxJob` SQL uses the **publisher** schema (`[identity].OutboxMessages`).
+
+---
+
+# Consume path
+
+```text
+MassTransit IntegrationEventConsumer<T>
+  → INSERT [schema].InboxMessages
+  → Quartz ProcessInboxJob
+  → IntegrationEventHandler<T> (Presentation)
+  → ISender Command
+```
+
+Register consumers on the host:
+
+```csharp
+CustomersModule.ConfigureConsumers  // AddConsumer<IntegrationEventConsumer<UserRegisteredIntegrationEvent>>()
+```
+
+passed into `AddInfrastructure(..., moduleConfigureConsumers, rabbitMqSettings, ...)`.
+
+Handler:
+
+* `internal sealed class … : IntegrationEventHandler<T>`
+* Name ends with `IntegrationEventHandler` (MassTransit `IConsumer<>` types end with `IntegrationEventConsumer`)
+* Map to a Command; on `Result` failure throw `OrderProException`
+* Decorate with `IdempotentIntegrationEventHandler<>` (InboxMessageConsumers table)
+
+Inbox SQL uses the **consumer** Module schema (`[customers].InboxMessages`).
+
+Handlers must tolerate at-least-once delivery.
+
+---
+
+# When to use what
+
+| Need | Mechanism |
+|---|---|
+| Other Module must react to a fact already committed | Integration Event |
+| Other Module must return data now | HTTP named client |
+| Same Module reaction | Domain Event handler only |
+
+Do not publish an Integration Event to avoid writing an HTTP API for a synchronous read.
+
+Do not add a second broker, raw RabbitMQ client, or in-memory “fake bus” in production Modules.
+
+Saga orchestration is out of scope until explicitly requested.
+
+---
+
+# Non-Negotiable
+
+* Publisher owns the contract project
+* No Domain types on the wire
+* Outbox interceptor + Quartz + MassTransit + Inbox; no ad-hoc publish
+* Schema-correct Outbox/Inbox SQL
+* Idempotent consumers
+* Register new consumers in `ConfigureConsumers` and the host `AddInfrastructure` array

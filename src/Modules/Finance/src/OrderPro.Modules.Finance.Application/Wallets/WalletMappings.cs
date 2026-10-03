@@ -12,6 +12,15 @@ public sealed record WalletOperationResponse(
 
 public sealed record WalletResponse(Guid Id, Guid CustomerId, long BalanceMinorUnits, bool IsActive);
 
+public sealed record WalletCustomerResponse(Guid Id, string Name);
+
+public sealed record WalletAdminResponse(
+    Guid Id,
+    Guid CustomerId,
+    long BalanceMinorUnits,
+    bool IsActive,
+    WalletCustomerResponse Customer);
+
 public sealed record WalletLedgerResponse(
     Guid Id,
     Guid CustomerId,

@@ -82,9 +82,17 @@ public static class PricingModule
         services.AddTransient<AuthTokenHandler>();
 
         services.AddHttpClient().ConfigureHttpClientDefaults(AddIdempotentRequestHedging);
-        services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
+        services.AddHttpClient<ICatalogClient, CatalogClient>("Pricing.Catalog", client =>
         {
             client.BaseAddress = new Uri(configuration["Pricing:Catalog:BaseUrl"]!);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
+        services.AddHttpClient<ICustomerLookupClient, CustomerLookupClient>("Pricing.CustomerLookup", client =>
+        {
+            client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
+        services.AddHttpClient<IStoreLookupClient, StoreLookupClient>("Pricing.StoreLookup", client =>
+        {
+            client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
         }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 

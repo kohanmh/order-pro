@@ -65,20 +65,10 @@ public static class CatalogModule
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
 
         services.Configure<CatalogIdentityOptions>(configuration.GetSection(CatalogIdentityOptions.SectionName));
-        services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>((serviceProvider, client) =>
-        {
-            CatalogIdentityOptions options = serviceProvider.GetRequiredService<IOptions<CatalogIdentityOptions>>().Value;
-            if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
-            {
-                client.BaseAddress = baseUrl;
-            }
-
-            client.Timeout = TimeSpan.FromSeconds(5);
-            if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
-            {
-                client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
-            }
-        });
+        services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>(ConfigureIdentityClient);
+        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>(
+            "Catalog.Identity.Users",
+            ConfigureIdentityClient);
 
         services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));
         services.AddHttpClient<IProductPricePreview, EngagementPricePreviewClient>((serviceProvider, client) =>
@@ -95,6 +85,27 @@ public static class CatalogModule
                 client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
             }
         });
+    }
+
+    private static void ConfigureIdentityClient(IServiceProvider serviceProvider, HttpClient client)
+    {
+        CatalogIdentityOptions options = serviceProvider.GetRequiredService<IOptions<CatalogIdentityOptions>>().Value;
+        if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseUrl))
+        {
+            string absolute = baseUrl.AbsoluteUri;
+            if (!absolute.EndsWith('/'))
+            {
+                absolute += "/";
+            }
+
+            client.BaseAddress = new Uri(absolute, UriKind.Absolute);
+        }
+
+        client.Timeout = TimeSpan.FromSeconds(5);
+        if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
+        {
+            client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
+        }
     }
 }
 // => Migration & Update Database

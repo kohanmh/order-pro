@@ -7,17 +7,20 @@ using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.Receipts;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
-namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ArchiveVendorPrice;
+namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 
-internal sealed class ArchiveVendorPriceCommandHandler(
+internal sealed class SetVendorPriceActivationCommandHandler(
     IVendorPriceRepository vendorPriceRepository,
     IPricingMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ArchiveVendorPriceCommand>
+    IUnitOfWork unitOfWork) : ICommandHandler<SetVendorPriceActivationCommand>
 {
-    public async Task<Result> Handle(ArchiveVendorPriceCommand request, CancellationToken cancellationToken)
+    public async Task<Result> Handle(SetVendorPriceActivationCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute("vendor-prices", request.Id);
+        string fingerprint = IdempotencyFingerprint.Compute(
+            "vendor-prices-activation",
+            request.Id,
+            request.IsActive);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
             request.IdempotencyKey,
@@ -47,7 +50,12 @@ internal sealed class ArchiveVendorPriceCommandHandler(
         }
 
         vendorPriceRepository.SetOriginalRowVersion(price, rowVersion.Value);
-        price.Deactivate();
+        Result activation = price.SetActive(request.IsActive);
+        if (activation.IsFailure)
+        {
+            return activation;
+        }
+
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
