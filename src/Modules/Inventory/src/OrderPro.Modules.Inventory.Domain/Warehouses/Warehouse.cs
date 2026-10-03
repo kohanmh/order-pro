@@ -11,9 +11,10 @@ public sealed class Warehouse : Entity
     public Guid Id { get; private set; }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
+    public Guid? VendorBranchId { get; private set; }
     public bool IsActive { get; private set; } = true;
 
-    public static Result<Warehouse> Create(string name, string code)
+    public static Result<Warehouse> Create(string name, string code, Guid? vendorBranchId = null)
     {
         Result<string> nameText = InventoryText.Required(name, 120, WarehouseErrors.InvalidText);
         if (nameText.IsFailure)
@@ -32,11 +33,12 @@ public sealed class Warehouse : Entity
             Id = Guid.NewGuid(),
             Name = nameText.Value,
             Code = codeText.Value.ToUpperInvariant(),
+            VendorBranchId = NormalizeVendorBranchId(vendorBranchId),
             IsActive = true
         };
     }
 
-    public Result Update(string name, string code)
+    public Result Update(string name, string code, Guid? vendorBranchId)
     {
         Result<string> nameText = InventoryText.Required(name, 120, WarehouseErrors.InvalidText);
         if (nameText.IsFailure)
@@ -52,8 +54,12 @@ public sealed class Warehouse : Entity
 
         Name = nameText.Value;
         Code = codeText.Value.ToUpperInvariant();
+        VendorBranchId = NormalizeVendorBranchId(vendorBranchId);
         return Result.Success();
     }
 
     public void Archive() => IsActive = false;
+
+    private static Guid? NormalizeVendorBranchId(Guid? vendorBranchId) =>
+        vendorBranchId is Guid id && id != Guid.Empty ? id : null;
 }

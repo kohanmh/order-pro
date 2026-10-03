@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
@@ -9,13 +10,14 @@ namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.CreateWareh
 
 internal sealed class CreateWarehouseCommandHandler(
     IWarehouseRepository warehouseRepository,
+    IVendorBranchLookupClient vendorBranches,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateWarehouseCommand, WarehouseResponse>
 {
     public async Task<Result<WarehouseResponse>> Handle(
         CreateWarehouseCommand request,
         CancellationToken cancellationToken)
     {
-        Result<Warehouse> create = Warehouse.Create(request.Name, request.Code);
+        Result<Warehouse> create = Warehouse.Create(request.Name, request.Code, request.VendorBranchId);
         if (create.IsFailure)
         {
             return Result.Failure<WarehouseResponse>(create.Error);
@@ -35,6 +37,6 @@ internal sealed class CreateWarehouseCommandHandler(
 
         return save.IsFailure
             ? Result.Failure<WarehouseResponse>(save.Error)
-            : new WarehouseResponse(warehouse.Id, warehouse.Name, warehouse.Code, warehouse.IsActive);
+            : await WarehouseResponseComposer.ComposeAsync(warehouse, vendorBranches, cancellationToken);
     }
 }

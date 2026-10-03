@@ -3,16 +3,17 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
-using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
 
-internal sealed class GetAdminProductQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetAdminProductQuery, ProductAdminResponse>
+internal sealed class GetAdminProductQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IAudienceCategoryLookupClient audienceLookup)
+    : IQueryHandler<GetAdminProductQuery, ProductAdminDetailResponse>
 {
-    public async Task<Result<ProductAdminResponse>> Handle(
+    public async Task<Result<ProductAdminDetailResponse>> Handle(
         GetAdminProductQuery request,
         CancellationToken cancellationToken)
     {
@@ -40,18 +41,119 @@ internal sealed class GetAdminProductQueryHandler(IDbConnectionFactory dbConnect
                 p.OutsourceId,
                 p.CreatedAtUtc,
                 p.UpdatedAtUtc,
-                p.RowVersion
+                p.RowVersion,
+                b.Name AS BrandName,
+                t.Name AS TaxRateName
             FROM [catalog].Products AS p
+            LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
+            LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
             WHERE p.Id = @Id;
             """;
 
-        ProductAdminRow? row = await connection.QuerySingleOrDefaultAsync<ProductAdminRow>(sql, new { request.Id });
+        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(sql, new { request.Id });
         if (row is null)
         {
-            return Result.Failure<ProductAdminResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<ProductAdminDetailResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(connection, [row]);
-        return items[0];
+        const string categorySql =
+            """
+            SELECT c.Id, c.Name
+            FROM [catalog].ProductCategories AS pc
+            INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
+            WHERE pc.ProductId = @Id
+            ORDER BY c.Name;
+            """;
+
+        List<ProductAdminNamedRef> productCategories =
+            (await connection.QueryAsync<ProductAdminNamedRef>(categorySql, new { request.Id })).AsList();
+
+        const string audienceSql =
+            """
+            SELECT Kind, AudienceId
+            FROM [catalog].ProductAudienceRestrictions
+            WHERE ProductId = @Id;
+            """;
+
+        List<AudienceRow> audienceRows =
+            (await connection.QueryAsync<AudienceRow>(audienceSql, new { request.Id })).AsList();
+
+        Guid[] customerCategoryIds = [.. audienceRows
+            .Where(item => item.Kind == "CustomerCategory")
+            .Select(item => item.AudienceId)
+            .Distinct()];
+        Guid[] storeCategoryIds = [.. audienceRows
+            .Where(item => item.Kind == "StoreCategory")
+            .Select(item => item.AudienceId)
+            .Distinct()];
+
+        IReadOnlyDictionary<Guid, string> customerNames =
+            await audienceLookup.GetCustomerCategoryNamesAsync(customerCategoryIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> storeNames =
+            await audienceLookup.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
+
+        return new ProductAdminDetailResponse(
+            row.Id,
+            row.Name,
+            row.Slug,
+            row.Sku,
+            row.Barcode ?? string.Empty,
+            row.Description ?? string.Empty,
+            row.Unit,
+            row.MinOrderQuantity,
+            row.MaxOrderQuantity,
+            row.PackSize,
+            row.PiecesPerCarton,
+            row.BasePrice,
+            row.IsActive,
+            row.IsFeatured,
+            row.SortOrder,
+            row.OutsourceId,
+            row.CreatedAtUtc,
+            row.UpdatedAtUtc,
+            Convert.ToBase64String(row.RowVersion),
+            row.BrandId is Guid brandId
+                ? new ProductAdminNamedRef(brandId, row.BrandName ?? string.Empty)
+                : null,
+            row.TaxRateId is Guid taxRateId
+                ? new ProductAdminNamedRef(taxRateId, row.TaxRateName ?? string.Empty)
+                : null,
+            productCategories,
+            MapNamed(customerCategoryIds, customerNames),
+            MapNamed(storeCategoryIds, storeNames));
     }
+
+    private static ProductAdminNamedRef[] MapNamed(
+        IReadOnlyList<Guid> ids,
+        IReadOnlyDictionary<Guid, string> names) =>
+        ids.Select(id => new ProductAdminNamedRef(
+            id,
+            names.TryGetValue(id, out string? name) ? name : string.Empty)).ToArray();
+
+    private sealed record DetailRow(
+        Guid Id,
+        string Name,
+        string Slug,
+        string Sku,
+        string? Barcode,
+        Guid? BrandId,
+        Guid? TaxRateId,
+        string? Description,
+        string Unit,
+        int MinOrderQuantity,
+        int MaxOrderQuantity,
+        int PackSize,
+        int PiecesPerCarton,
+        decimal BasePrice,
+        bool IsActive,
+        bool IsFeatured,
+        int SortOrder,
+        string? OutsourceId,
+        DateTime CreatedAtUtc,
+        DateTime UpdatedAtUtc,
+        byte[] RowVersion,
+        string? BrandName,
+        string? TaxRateName);
+
+    private sealed record AudienceRow(string Kind, Guid AudienceId);
 }

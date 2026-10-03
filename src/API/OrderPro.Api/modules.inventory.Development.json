@@ -1,3 +1,10 @@
 {
-  "Inventory": {}
+  "Inventory": {
+    "Catalog": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Pricing": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    }
+  }
 }

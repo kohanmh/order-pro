@@ -5,7 +5,6 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Ordering.Application.VendorOrders;
 using OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
 
 namespace OrderPro.Modules.Ordering.Presentation.VendorOrders;
@@ -18,16 +17,28 @@ internal sealed class GetVendorOrders : IEndpoint
             Guid? orderId,
             Guid? vendorBranchId,
             string? status,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<VendorOrderResponse>> result =
-                await sender.Send(new GetVendorOrdersQuery(orderId, vendorBranchId, status), cancellationToken);
+            Result<IReadOnlyList<VendorOrderListItemResponse>> result =
+                await sender.Send(
+                    new GetVendorOrdersQuery(orderId, vendorBranchId, status, Bearer(httpContext)),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<VendorOrderResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<VendorOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorOrders);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }

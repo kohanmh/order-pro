@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
@@ -9,6 +10,7 @@ namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWareh
 
 internal sealed class UpdateWarehouseCommandHandler(
     IWarehouseRepository warehouseRepository,
+    IVendorBranchLookupClient vendorBranches,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateWarehouseCommand, WarehouseResponse>
 {
     public async Task<Result<WarehouseResponse>> Handle(
@@ -21,7 +23,7 @@ internal sealed class UpdateWarehouseCommandHandler(
             return Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId));
         }
 
-        Result update = warehouse.Update(request.Name, request.Code);
+        Result update = warehouse.Update(request.Name, request.Code, request.VendorBranchId);
         if (update.IsFailure)
         {
             return Result.Failure<WarehouseResponse>(update.Error);
@@ -39,6 +41,6 @@ internal sealed class UpdateWarehouseCommandHandler(
 
         return save.IsFailure
             ? Result.Failure<WarehouseResponse>(save.Error)
-            : new WarehouseResponse(warehouse.Id, warehouse.Name, warehouse.Code, warehouse.IsActive);
+            : await WarehouseResponseComposer.ComposeAsync(warehouse, vendorBranches, cancellationToken);
     }
 }

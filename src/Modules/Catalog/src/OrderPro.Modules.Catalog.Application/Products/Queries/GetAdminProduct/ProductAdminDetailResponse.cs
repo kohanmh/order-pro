@@ -1,0 +1,33 @@
+using System.Text.Json.Serialization;
+
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
+
+public sealed record ProductAdminNamedRef(Guid Id, string Name);
+
+public sealed record ProductAdminDetailResponse(
+    Guid Id,
+    string Name,
+    string Slug,
+    string Sku,
+    string Barcode,
+    string Description,
+    string Unit,
+    int MinOrderQuantity,
+    int MaxOrderQuantity,
+    int PackSize,
+    int PiecesPerCarton,
+    decimal Price,
+    bool IsActive,
+    bool IsFeatured,
+    int SortOrder,
+    string? OutsourceId,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    string RowVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProductAdminNamedRef? Brand,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProductAdminNamedRef? TaxRate,
+    IReadOnlyList<ProductAdminNamedRef> ProductCategories,
+    IReadOnlyList<ProductAdminNamedRef> CustomerCategories,
+    IReadOnlyList<ProductAdminNamedRef> StoreCategories);

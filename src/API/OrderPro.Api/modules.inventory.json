@@ -1,3 +1,10 @@
 {
-  "Inventory": {}
+  "Inventory": {
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
 }

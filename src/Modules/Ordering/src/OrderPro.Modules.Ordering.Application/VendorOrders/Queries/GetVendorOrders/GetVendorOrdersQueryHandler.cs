@@ -4,15 +4,17 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.VendorOrders;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
 
-internal sealed class GetVendorOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetVendorOrdersQuery, IReadOnlyList<VendorOrderResponse>>
+internal sealed class GetVendorOrdersQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchLookupClient vendorBranchLookup)
+    : IQueryHandler<GetVendorOrdersQuery, IReadOnlyList<VendorOrderListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<VendorOrderResponse>>> Handle(
+    public async Task<Result<IReadOnlyList<VendorOrderListItemResponse>>> Handle(
         GetVendorOrdersQuery request,
         CancellationToken cancellationToken)
     {
@@ -36,8 +38,13 @@ internal sealed class GetVendorOrdersQueryHandler(IDbConnectionFactory dbConnect
                 v.DeliveryMethodId,
                 v.SubtotalMinorUnits,
                 v.Notes,
-                v.RowVersion
+                v.RowVersion,
+                v.CreatedAtUtc,
+                pm.Name AS PaymentMethodName,
+                dm.Name AS DeliveryMethodName
             FROM [ordering].VendorOrders AS v
+            LEFT JOIN [ordering].PaymentMethods AS pm ON pm.Id = v.PaymentMethodId
+            LEFT JOIN [ordering].DeliveryMethods AS dm ON dm.Id = v.DeliveryMethodId
             WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
               AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
               AND (@Status IS NULL OR v.Status = @Status)
@@ -48,17 +55,37 @@ internal sealed class GetVendorOrdersQueryHandler(IDbConnectionFactory dbConnect
             sql,
             new { request.OrderId, request.VendorBranchId, Status = status })).AsList();
 
-        return rows.Select(row => new VendorOrderResponse(
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
+            rows.Select(row => row.VendorBranchId).Distinct().ToArray(),
+            request.AccessToken,
+            cancellationToken);
+
+        return rows.Select(row => Map(row, branches)).ToArray();
+    }
+
+    private static VendorOrderListItemResponse Map(
+        Row row,
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+    {
+        VendorOrderVendorBranchRef vendorBranch = branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch)
+            ? new VendorOrderVendorBranchRef(
+                branch.Id,
+                branch.Name,
+                new VendorOrderNamedRef(branch.VendorId, branch.VendorName))
+            : new VendorOrderVendorBranchRef(row.VendorBranchId, string.Empty, null);
+
+        return new VendorOrderListItemResponse(
             row.Id,
             row.OrderId,
-            row.VendorBranchId,
             row.Status,
-            row.PaymentMethodId,
-            row.DeliveryMethodId,
             row.SubtotalMinorUnits,
             row.Notes,
             RowVersionParser.ToBase64(row.RowVersion),
-            false)).ToArray();
+            false,
+            row.CreatedAtUtc,
+            vendorBranch,
+            new VendorOrderNamedRef(row.PaymentMethodId, row.PaymentMethodName ?? string.Empty),
+            new VendorOrderNamedRef(row.DeliveryMethodId, row.DeliveryMethodName ?? string.Empty));
     }
 
     private sealed record Row(
@@ -70,5 +97,8 @@ internal sealed class GetVendorOrdersQueryHandler(IDbConnectionFactory dbConnect
         Guid DeliveryMethodId,
         long SubtotalMinorUnits,
         string Notes,
-        byte[] RowVersion);
+        byte[] RowVersion,
+        DateTime CreatedAtUtc,
+        string? PaymentMethodName,
+        string? DeliveryMethodName);
 }

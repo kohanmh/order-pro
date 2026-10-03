@@ -14,6 +14,7 @@ internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehous
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(120).IsRequired();
         builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.VendorBranchId);
         builder.HasIndex(x => x.Code).IsUnique();
     }
 }

@@ -107,6 +107,11 @@ public static class OrderingModule
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
     {
         AddClient<IPricingQuoteClient, PricingQuoteClient>(services, configuration, "Ordering:Pricing:BaseUrl");
+        AddClient<IVendorBranchLookupClient, VendorBranchLookupClient>(
+            services,
+            configuration,
+            "Ordering:Pricing:BaseUrl",
+            "Ordering.Pricing.VendorBranches");
         AddClient<ICatalogRuleClient, CatalogRuleClient>(services, configuration, "Ordering:Catalog:BaseUrl");
         AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
         AddClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "Ordering:Customers:BaseUrl");
@@ -120,7 +125,8 @@ public static class OrderingModule
     private static void AddClient<TClient, TImplementation>(
         IServiceCollection services,
         IConfiguration configuration,
-        string key)
+        string key,
+        string? name = null)
         where TClient : class
         where TImplementation : class, TClient
     {
@@ -131,7 +137,11 @@ public static class OrderingModule
             throw new InvalidOperationException($"{key} must be an absolute URI.");
         }
 
-        services.AddHttpClient<TClient, TImplementation>(client =>
+        IHttpClientBuilder builder = name is null
+            ? services.AddHttpClient<TClient, TImplementation>()
+            : services.AddHttpClient<TClient, TImplementation>(name);
+
+        builder.ConfigureHttpClient(client =>
         {
             client.BaseAddress = baseAddress;
             client.Timeout = TimeSpan.FromSeconds(5);

@@ -11,6 +11,9 @@ using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.RouteReturns;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
+using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
+using OrderPro.Modules.Inventory.Infrastructure.Http;
 using OrderPro.Modules.Inventory.Infrastructure.Inventory;
 using OrderPro.Modules.Inventory.Infrastructure.Warehouses;
 
@@ -54,5 +57,36 @@ public static class InventoryModule
         services.AddScoped<IInventoryOperationRepository, InventoryOperationRepository>();
         services.AddScoped<IRouteReturnReceiptRepository, RouteReturnReceiptRepository>();
         services.AddScoped<OrderPro.Modules.Inventory.Application.Transfers.StockTransferWorkflow>();
+
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
+
+        Uri catalogBaseAddress = configuration.GetValue<Uri>("Inventory:Catalog:BaseUrl")
+            ?? throw new InvalidOperationException("Inventory:Catalog:BaseUrl is required.");
+        if (!catalogBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Inventory:Catalog:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<ICatalogClient, CatalogClient>("Inventory.Catalog", client =>
+        {
+            client.BaseAddress = catalogBaseAddress;
+            client.Timeout = TimeSpan.FromSeconds(5);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri pricingBaseAddress = configuration.GetValue<Uri>("Inventory:Pricing:BaseUrl")
+            ?? throw new InvalidOperationException("Inventory:Pricing:BaseUrl is required.");
+        if (!pricingBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Inventory:Pricing:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IVendorBranchLookupClient, VendorBranchLookupClient>(
+            "Inventory.Pricing.VendorBranches",
+            client =>
+            {
+                client.BaseAddress = pricingBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 }

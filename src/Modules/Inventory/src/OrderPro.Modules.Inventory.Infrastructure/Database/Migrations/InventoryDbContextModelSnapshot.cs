@@ -734,6 +734,9 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<Guid?>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Code")

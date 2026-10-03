@@ -7,6 +7,9 @@
     "Engagement": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Customers": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

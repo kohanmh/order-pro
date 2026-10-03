@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouse;
 
-internal sealed class GetWarehouseQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetWarehouseQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetWarehouseQuery, WarehouseResponse>
 {
     public async Task<Result<WarehouseResponse>> Handle(
@@ -18,17 +21,26 @@ internal sealed class GetWarehouseQueryHandler(IDbConnectionFactory dbConnection
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT w.Id, w.Name, w.Code, w.IsActive
+            SELECT w.Id, w.Name, w.Code, w.IsActive, w.VendorBranchId
             FROM [inventory].Warehouses AS w
             WHERE w.Id = @WarehouseId;
             """;
 
-        WarehouseResponse? row = await connection.QuerySingleOrDefaultAsync<WarehouseResponse>(
-            sql,
-            new { request.WarehouseId });
+        WarehouseResponseComposer.WarehouseRow? row =
+            await connection.QuerySingleOrDefaultAsync<WarehouseResponseComposer.WarehouseRow>(
+                sql,
+                new { request.WarehouseId });
 
-        return row is null
-            ? Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId))
-            : row;
+        if (row is null)
+        {
+            return Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId));
+        }
+
+        IReadOnlyList<WarehouseResponse> items = await WarehouseResponseComposer.ComposeAsync(
+            [row],
+            vendorBranches,
+            cancellationToken);
+
+        return items[0];
     }
 }

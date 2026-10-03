@@ -1,7 +1,6 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
-using OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
@@ -14,12 +13,13 @@ internal sealed class GetAdminProduct : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<ProductAdminResponse> result = await sender.Send(new GetAdminProductQuery(id), cancellationToken);
+            Result<ProductAdminDetailResponse> result =
+                await sender.Send(new GetAdminProductQuery(id), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<ProductAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<ProductAdminDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }

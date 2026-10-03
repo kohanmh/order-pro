@@ -20,8 +20,10 @@ using OrderPro.Modules.Catalog.Infrastructure.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Products;
 using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Infrastructure.Http;
 using OrderPro.Modules.Catalog.Infrastructure.Identity;
 using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
@@ -85,6 +87,24 @@ public static class CatalogModule
                 client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
             }
         });
+
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
+
+        Uri customersBaseAddress = configuration.GetValue<Uri>("Catalog:Customers:BaseUrl")
+            ?? throw new InvalidOperationException("Catalog:Customers:BaseUrl is required.");
+        if (!customersBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Catalog:Customers:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IAudienceCategoryLookupClient, AudienceCategoryLookupClient>(
+            "Catalog.Customers.Categories",
+            client =>
+            {
+                client.BaseAddress = customersBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 
     private static void ConfigureIdentityClient(IServiceProvider serviceProvider, HttpClient client)

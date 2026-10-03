@@ -4,10 +4,13 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
-internal sealed class GetWarehousesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetWarehousesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetWarehousesQuery, PaginatedResult<WarehouseResponse>>
 {
     public async Task<Result<PaginatedResult<WarehouseResponse>>> Handle(
@@ -39,7 +42,7 @@ internal sealed class GetWarehousesQueryHandler(IDbConnectionFactory dbConnectio
 
         string dataSql =
             $"""
-            SELECT w.Id, w.Name, w.Code, w.IsActive
+            SELECT w.Id, w.Name, w.Code, w.IsActive, w.VendorBranchId
             {baseSql}
             ORDER BY w.Code ASC, w.Id ASC
             OFFSET @Offset ROWS
@@ -47,9 +50,14 @@ internal sealed class GetWarehousesQueryHandler(IDbConnectionFactory dbConnectio
             """;
 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
-        List<WarehouseResponse> items =
-            (await connection.QueryAsync<WarehouseResponse>(dataSql, parameters)).AsList();
+        List<WarehouseResponseComposer.WarehouseRow> rows =
+            (await connection.QueryAsync<WarehouseResponseComposer.WarehouseRow>(dataSql, parameters)).AsList();
 
-        return new PaginatedResult<WarehouseResponse>(items, page, pageSize, totalCount);
+        IReadOnlyList<WarehouseResponse> items = await WarehouseResponseComposer.ComposeAsync(
+            rows,
+            vendorBranches,
+            cancellationToken);
+
+        return new PaginatedResult<WarehouseResponse>([.. items], page, pageSize, totalCount);
     }
 }
