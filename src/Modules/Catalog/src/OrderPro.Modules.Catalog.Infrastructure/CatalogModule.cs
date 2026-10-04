@@ -22,6 +22,7 @@ using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Infrastructure.Http;
 using OrderPro.Modules.Catalog.Infrastructure.Identity;
@@ -103,6 +104,21 @@ public static class CatalogModule
             client =>
             {
                 client.BaseAddress = customersBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri orderingBaseAddress = configuration.GetValue<Uri>("Catalog:Ordering:BaseUrl")
+            ?? throw new InvalidOperationException("Catalog:Ordering:BaseUrl is required.");
+        if (!orderingBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Catalog:Ordering:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IOrderMethodLookupClient, OrderMethodLookupClient>(
+            "Catalog.Ordering.Methods",
+            client =>
+            {
+                client.BaseAddress = orderingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
     }

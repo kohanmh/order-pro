@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 using OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategory;
 
 namespace OrderPro.Modules.Catalog.Presentation.Categories;
@@ -14,12 +13,13 @@ internal sealed class GetAdminCategory : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<CategoryAdminResponse> result = await sender.Send(new GetAdminCategoryQuery(id), cancellationToken);
+            Result<CategoryAdminDetailResponse> result =
+                await sender.Send(new GetAdminCategoryQuery(id), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<CategoryAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<CategoryAdminDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Categories);
     }
