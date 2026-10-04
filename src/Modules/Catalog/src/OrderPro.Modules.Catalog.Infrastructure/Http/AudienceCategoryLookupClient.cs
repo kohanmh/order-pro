@@ -8,6 +8,11 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default) =>
+        GetNamesAsync("v1/customers/by-ids", ids, cancellationToken);
+
     public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default) =>

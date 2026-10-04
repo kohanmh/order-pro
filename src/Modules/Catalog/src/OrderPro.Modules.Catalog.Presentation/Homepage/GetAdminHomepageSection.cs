@@ -1,7 +1,6 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSection;
-using OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSections;
 
 namespace OrderPro.Modules.Catalog.Presentation.Homepage;
 
@@ -14,13 +13,13 @@ internal sealed class GetAdminHomepageSection : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<HomepageSectionAdminResponse> result =
+            Result<HomepageSectionAdminDetailResponse> result =
                 await sender.Send(new GetAdminHomepageSectionQuery(id), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<HomepageSectionAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<HomepageSectionAdminDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);
     }
