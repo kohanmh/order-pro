@@ -11,4 +11,9 @@ public static class RoleErrors
 
     public static Error PermissionsNotFound(List<int> permissionIds) =>
         Error.Problem("Roles.PermissionsNotFound", $"The following permission IDs do not exist: {string.Join(", ", permissionIds)}");
+
+    public static Error AssignedToUsers(int roleId) =>
+        Error.Problem(
+            "Roles.AssignedToUsers",
+            $"The role with the identifier {roleId} cannot be deleted because one or more users are assigned to it");
 }

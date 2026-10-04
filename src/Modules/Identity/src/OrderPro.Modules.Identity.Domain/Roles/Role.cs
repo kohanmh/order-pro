@@ -26,4 +26,41 @@ public sealed class Role
             Permissions = permissions
         };
     }
+
+    public Result Update(string name, IReadOnlyCollection<Permission> permissions)
+    {
+        Name = name;
+        ReplacePermissions(permissions);
+        return Result.Success();
+    }
+
+    public Result Delete(bool hasAssignedUsers)
+    {
+        if (hasAssignedUsers)
+        {
+            return Result.Failure(RoleErrors.AssignedToUsers(Id));
+        }
+
+        return Result.Success();
+    }
+
+    private void ReplacePermissions(IReadOnlyCollection<Permission> permissions)
+    {
+        var removed = Permissions
+            .Where(current => permissions.All(permission => permission.Id != current.Id))
+            .ToList();
+
+        foreach (Permission permission in removed)
+        {
+            Permissions.Remove(permission);
+        }
+
+        foreach (Permission permission in permissions)
+        {
+            if (Permissions.All(current => current.Id != permission.Id))
+            {
+                Permissions.Add(permission);
+            }
+        }
+    }
 }
