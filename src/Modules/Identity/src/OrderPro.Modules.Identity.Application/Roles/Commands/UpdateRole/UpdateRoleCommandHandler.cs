@@ -14,7 +14,7 @@ internal sealed class UpdateRoleCommandHandler(
 {
     public async Task<Result> Handle(UpdateRoleCommand request, CancellationToken cancellationToken)
     {
-        Role? role = await roleRepository.GetForUpdateAsync(request.Id, cancellationToken);
+        Role? role = await roleRepository.GetWithPermissionsAsync(request.Id, cancellationToken);
         if (role is null)
         {
             return Result.Failure(RoleErrors.NotFound(request.Id));

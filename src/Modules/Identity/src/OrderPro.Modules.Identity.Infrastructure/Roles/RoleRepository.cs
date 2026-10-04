@@ -11,7 +11,7 @@ internal sealed class RoleRepository(IdentityDbContext context) : IRoleRepositor
         return await context.Roles.FindAsync([id], cancellationToken);
     }
 
-    public Task<Role?> GetForUpdateAsync(int id, CancellationToken cancellationToken = default)
+    public Task<Role?> GetWithPermissionsAsync(int id, CancellationToken cancellationToken = default)
     {
         return context.Roles
             .Include(role => role.Permissions)
