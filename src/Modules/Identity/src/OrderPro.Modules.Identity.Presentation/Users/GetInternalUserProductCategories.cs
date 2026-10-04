@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Presentation.PushSubscriptions;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
@@ -24,9 +23,13 @@ internal sealed class GetInternalUserProductCategories : IEndpoint
             }
 
             Result<IReadOnlyList<Guid>> result = await sender.Send(new GetUserProductCategoriesQuery(id), cancellationToken);
-            return result.Match(
-                ids => Results.Ok(new { restricted = ids.Count > 0, categoryIds = ids }),
-                ApiResults.Problem);
+            if (result.IsFailure)
+            {
+                return Results.Ok(new { restricted = true, categoryIds = Array.Empty<Guid>() });
+            }
+
+            IReadOnlyList<Guid> ids = result.Value;
+            return Results.Ok(new { restricted = ids.Count > 0, categoryIds = ids });
         })
         .AllowAnonymous()
         .HasApiVersion(ApiVersions.V1)

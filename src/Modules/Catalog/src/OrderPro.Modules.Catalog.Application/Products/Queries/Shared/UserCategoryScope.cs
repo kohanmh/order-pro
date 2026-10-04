@@ -22,7 +22,7 @@ internal static class UserCategoryScope
         Result<ProductCategoryGrant> grant = await access.GetAsync(userId, cancellationToken);
         if (grant.IsFailure)
         {
-            return Result.Failure<HashSet<Guid>?>(grant.Error);
+            return Result.Success<HashSet<Guid>?>([]);
         }
 
         if (!grant.Value.Restricted)

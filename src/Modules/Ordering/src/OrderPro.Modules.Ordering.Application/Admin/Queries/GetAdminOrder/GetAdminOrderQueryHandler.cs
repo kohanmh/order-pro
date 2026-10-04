@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
@@ -12,7 +13,8 @@ namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrder;
 
 internal sealed class GetAdminOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users)
+    IUserDirectoryClient users,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetAdminOrderQuery, AdminOrderDetailResponse>
 {
     public async Task<Result<AdminOrderDetailResponse>> Handle(
@@ -38,12 +40,7 @@ internal sealed class GetAdminOrderQueryHandler(
                 o.DiscountReservationId,
                 o.RowVersion,
                 o.CustomerNameSnapshot,
-                o.CustomerNationalCodeSnapshot,
-                o.CustomerEconomicCodeSnapshot,
-                o.CustomerAddressSnapshot,
-                o.CustomerPostalCodeSnapshot,
                 o.StoreNameSnapshot,
-                o.StoreAddressSnapshot,
                 o.VendorNameSnapshot,
                 o.RecipientNameSnapshot,
                 o.RecipientPhoneSnapshot,
@@ -105,7 +102,6 @@ internal sealed class GetAdminOrderQueryHandler(
         }
 
         string userName = string.Empty;
-        string? userMobile = null;
         if (order.UserId != Guid.Empty)
         {
             IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
@@ -113,38 +109,40 @@ internal sealed class GetAdminOrderQueryHandler(
             if (userMap.TryGetValue(order.UserId, out UserDirectoryItem? user))
             {
                 userName = $"{user.FirstName} {user.LastName}".Trim();
-                userMobile = string.IsNullOrWhiteSpace(user.Mobile) ? null : user.Mobile;
             }
         }
 
-        List<AdminOrderVendorBranchGroupResponse> orderLines = [.. lineRows
-            .GroupBy(line => line.VendorBranchId)
+        Guid[] branchIds =
+        [
+            .. lineRows
+                .Where(line => line.VendorBranchId is Guid id && id != Guid.Empty)
+                .Select(line => line.VendorBranchId!.Value)
+                .Distinct()
+        ];
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches =
+            await vendorBranches.GetByIdsAsync(branchIds, request.AccessToken, cancellationToken);
+
+        List<AdminOrderVendorGroupResponse> orderLines = [.. lineRows
+            .GroupBy(line => VendorKey(line, branches))
             .Select(group =>
             {
+                LineRow first = group.First();
+                Guid vendorId = ResolveVendorId(first, branches);
                 string vendorName = group
                     .Select(line => line.VendorNameSnapshot)
                     .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name))
+                    ?? LookupVendorName(first, branches)
                     ?? order.VendorNameSnapshot
                     ?? string.Empty;
 
-                return new AdminOrderVendorBranchGroupResponse(
-                    group.Key is Guid branchId && branchId != Guid.Empty
-                        ? new AdminOrderVendorBranchRef(branchId)
-                        : null,
-                    new AdminOrderVendorResponse(vendorName),
-                    [.. group.Select(MapLine)]);
+                return new AdminOrderVendorGroupResponse(
+                    new AdminOrderNamedRef(vendorId, vendorName),
+                    [.. group.Select(line => MapLine(line, branches))]);
             })];
 
-        AdminOrderStoreResponse? store = order.StoreId is Guid storeId && storeId != Guid.Empty
-            ? new AdminOrderStoreResponse(
-                storeId,
-                order.StoreNameSnapshot ?? string.Empty,
-                order.StoreAddressSnapshot ?? string.Empty)
+        AdminOrderNamedRef? store = order.StoreId is Guid storeId && storeId != Guid.Empty
+            ? new AdminOrderNamedRef(storeId, order.StoreNameSnapshot ?? string.Empty)
             : null;
-
-        AdminOrderVendorResponse? vendor = string.IsNullOrWhiteSpace(order.VendorNameSnapshot)
-            ? null
-            : new AdminOrderVendorResponse(order.VendorNameSnapshot);
 
         return new AdminOrderDetailResponse(
             order.Id,
@@ -157,16 +155,9 @@ internal sealed class GetAdminOrderQueryHandler(
             order.CreatedAtUtc,
             order.DiscountReservationId,
             RowVersionParser.ToBase64(order.RowVersion),
-            new AdminOrderCustomerResponse(
-                order.CustomerId,
-                order.CustomerNameSnapshot ?? string.Empty,
-                order.CustomerNationalCodeSnapshot ?? string.Empty,
-                order.CustomerEconomicCodeSnapshot ?? string.Empty,
-                order.CustomerAddressSnapshot ?? string.Empty,
-                order.CustomerPostalCodeSnapshot ?? string.Empty),
-            new AdminOrderUserResponse(order.UserId, userName, userMobile),
+            new AdminOrderNamedRef(order.UserId, userName),
+            new AdminOrderNamedRef(order.CustomerId, order.CustomerNameSnapshot ?? string.Empty),
             store,
-            vendor,
             new AdminOrderRecipientResponse(
                 order.RecipientNameSnapshot ?? string.Empty,
                 order.RecipientPhoneSnapshot ?? string.Empty,
@@ -175,8 +166,39 @@ internal sealed class GetAdminOrderQueryHandler(
             history);
     }
 
-    private static AdminOrderLineResponse MapLine(LineRow line) =>
-        new(
+    private static Guid VendorKey(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+    {
+        Guid vendorId = ResolveVendorId(line, branches);
+        return vendorId != Guid.Empty ? vendorId : line.VendorBranchId ?? Guid.Empty;
+    }
+
+    private static Guid ResolveVendorId(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) =>
+        line.VendorBranchId is Guid branchId
+        && branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+            ? branch.VendorId
+            : Guid.Empty;
+
+    private static string? LookupVendorName(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) =>
+        line.VendorBranchId is Guid branchId
+        && branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+        && !string.IsNullOrWhiteSpace(branch.VendorName)
+            ? branch.VendorName
+            : null;
+
+    private static AdminOrderLineResponse MapLine(
+        LineRow line,
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+    {
+        AdminOrderNamedRef? vendorBranch = null;
+        if (line.VendorBranchId is Guid branchId && branchId != Guid.Empty)
+        {
+            string branchName = branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+                ? branch.Name
+                : string.Empty;
+            vendorBranch = new AdminOrderNamedRef(branchId, branchName);
+        }
+
+        return new AdminOrderLineResponse(
             line.Id,
             line.VendorProductId,
             line.PriceId,
@@ -185,6 +207,7 @@ internal sealed class GetAdminOrderQueryHandler(
                 line.ProductNameSnapshot ?? string.Empty,
                 line.ProductSkuSnapshot ?? string.Empty,
                 line.UnitSnapshot ?? string.Empty),
+            vendorBranch,
             line.Quantity,
             line.UnitPriceMinorUnits,
             line.UnitCostMinorUnits,
@@ -200,6 +223,7 @@ internal sealed class GetAdminOrderQueryHandler(
             line.FulfilledQuantity,
             line.BackorderedQuantity,
             line.DamagedQuantity);
+    }
 
     private sealed record OrderRow(
         Guid Id,
@@ -216,12 +240,7 @@ internal sealed class GetAdminOrderQueryHandler(
         Guid? DiscountReservationId,
         byte[] RowVersion,
         string? CustomerNameSnapshot,
-        string? CustomerNationalCodeSnapshot,
-        string? CustomerEconomicCodeSnapshot,
-        string? CustomerAddressSnapshot,
-        string? CustomerPostalCodeSnapshot,
         string? StoreNameSnapshot,
-        string? StoreAddressSnapshot,
         string? VendorNameSnapshot,
         string? RecipientNameSnapshot,
         string? RecipientPhoneSnapshot,

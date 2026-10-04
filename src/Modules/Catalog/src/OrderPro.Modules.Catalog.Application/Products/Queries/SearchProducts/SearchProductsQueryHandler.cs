@@ -39,13 +39,9 @@ internal sealed class SearchProductsQueryHandler(
             connection,
             request.UserId,
             cancellationToken);
-        if (allowed.IsFailure)
-        {
-            return Result.Failure<SearchProductsResponse>(allowed.Error);
-        }
-
-        Guid[] categoryIds = allowed.Value is null ? [] : [.. allowed.Value];
-        if (allowed.Value is not null && categoryIds.Length == 0)
+        HashSet<Guid>? allowedCategories = allowed.IsFailure ? [] : allowed.Value;
+        Guid[] categoryIds = allowedCategories is null ? [] : [.. allowedCategories];
+        if (allowedCategories is not null && categoryIds.Length == 0)
         {
             return Result.Success(new SearchProductsResponse([], null, false));
         }
@@ -92,7 +88,7 @@ internal sealed class SearchProductsQueryHandler(
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,
-                    CategoryRestricted = allowed.Value is null ? 0 : 1,
+                    CategoryRestricted = allowedCategories is null ? 0 : 1,
                     CategoryIds = categoryIds.Length == 0 ? [Guid.Empty] : categoryIds
                 },
                 cancellationToken: cancellationToken));

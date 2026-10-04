@@ -2,26 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace OrderPro.Modules.Ordering.Application.Admin;
 
-public sealed record AdminOrderCustomerResponse(
-    Guid Id,
-    string Name,
-    string NationalCode,
-    string EconomicCode,
-    string Address,
-    string PostalCode);
-
-public sealed record AdminOrderStoreResponse(
-    Guid Id,
-    string Name,
-    string Address);
-
-public sealed record AdminOrderVendorResponse(string Name);
-
-public sealed record AdminOrderUserResponse(
-    Guid Id,
-    string Name,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? Mobile = null);
+public sealed record AdminOrderNamedRef(Guid Id, string Name);
 
 public sealed record AdminOrderRecipientResponse(
     string Name,
@@ -34,18 +15,14 @@ public sealed record AdminOrderProductRef(
     string Sku,
     string Unit);
 
-public sealed record AdminOrderVendorBranchRef(Guid Id);
-
 public sealed record AdminOrderStatusHistoryResponse(
     Guid Id,
     string FromStatus,
     string ToStatus,
     DateTime OccurredAtUtc);
 
-public sealed record AdminOrderVendorBranchGroupResponse(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    AdminOrderVendorBranchRef? VendorBranch,
-    AdminOrderVendorResponse Vendor,
+public sealed record AdminOrderVendorGroupResponse(
+    AdminOrderNamedRef Vendor,
     IReadOnlyList<AdminOrderLineResponse> Lines);
 
 public sealed record AdminOrderDetailResponse(
@@ -59,12 +36,10 @@ public sealed record AdminOrderDetailResponse(
     DateTime CreatedAtUtc,
     Guid? DiscountReservationId,
     string RowVersion,
-    AdminOrderCustomerResponse Customer,
-    AdminOrderUserResponse User,
+    AdminOrderNamedRef User,
+    AdminOrderNamedRef Customer,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    AdminOrderStoreResponse? Store,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    AdminOrderVendorResponse? Vendor,
+    AdminOrderNamedRef? Store,
     AdminOrderRecipientResponse Recipient,
-    IReadOnlyList<AdminOrderVendorBranchGroupResponse> OrderLines,
+    IReadOnlyList<AdminOrderVendorGroupResponse> OrderLines,
     IReadOnlyList<AdminOrderStatusHistoryResponse> StatusHistory);

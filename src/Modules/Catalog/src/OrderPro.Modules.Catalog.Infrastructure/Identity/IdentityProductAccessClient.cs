@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Identity;
 
@@ -25,13 +24,13 @@ internal sealed class IdentityProductAccessClient(
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return Result.Failure<ProductCategoryGrant>(ProductErrors.CategoryAccessUnavailable);
+            return new ProductCategoryGrant(true, []);
         }
 
         GrantBody? body = await response.Content.ReadFromJsonAsync<GrantBody>(JsonOptions, cancellationToken);
         if (body is null)
         {
-            return Result.Failure<ProductCategoryGrant>(ProductErrors.CategoryAccessUnavailable);
+            return new ProductCategoryGrant(true, []);
         }
 
         return new ProductCategoryGrant(body.Restricted, body.CategoryIds ?? []);

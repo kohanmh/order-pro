@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OrderPro.Modules.Ordering.Application.Admin;
 
 public sealed record AdminOrderLineResponse(
@@ -5,6 +7,8 @@ public sealed record AdminOrderLineResponse(
     Guid VendorProductId,
     Guid PriceId,
     AdminOrderProductRef Product,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    AdminOrderNamedRef? VendorBranch,
     int Quantity,
     long UnitPriceMinorUnits,
     long UnitCostMinorUnits,
