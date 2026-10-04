@@ -15,4 +15,5 @@ internal static class Tags
     internal const string Methods = "Methods";
     internal const string VendorOrders = "VendorOrders";
     internal const string Admin = "Admin";
+    internal const string Dashboard = "Dashboard";
 }

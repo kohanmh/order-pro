@@ -41,10 +41,15 @@ internal sealed class GetVendorOrdersQueryHandler(
                 v.RowVersion,
                 v.CreatedAtUtc,
                 pm.Name AS PaymentMethodName,
-                dm.Name AS DeliveryMethodName
+                dm.Name AS DeliveryMethodName,
+                o.CustomerId,
+                o.StoreId,
+                o.CustomerNameSnapshot AS CustomerName,
+                o.StoreNameSnapshot AS StoreName
             FROM [ordering].VendorOrders AS v
             LEFT JOIN [ordering].PaymentMethods AS pm ON pm.Id = v.PaymentMethodId
             LEFT JOIN [ordering].DeliveryMethods AS dm ON dm.Id = v.DeliveryMethodId
+            LEFT JOIN [ordering].Orders AS o ON o.Id = v.OrderId
             WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
               AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
               AND (@Status IS NULL OR v.Status = @Status)
@@ -85,8 +90,15 @@ internal sealed class GetVendorOrdersQueryHandler(
             row.CreatedAtUtc,
             vendorBranch,
             new VendorOrderNamedRef(row.PaymentMethodId, row.PaymentMethodName ?? string.Empty),
-            new VendorOrderNamedRef(row.DeliveryMethodId, row.DeliveryMethodName ?? string.Empty));
+            new VendorOrderNamedRef(row.DeliveryMethodId, row.DeliveryMethodName ?? string.Empty),
+            NamedOrNull(row.CustomerId, row.CustomerName),
+            NamedOrNull(row.StoreId, row.StoreName));
     }
+
+    private static VendorOrderNamedRef? NamedOrNull(Guid? id, string? name) =>
+        id is Guid value && value != Guid.Empty
+            ? new VendorOrderNamedRef(value, name ?? string.Empty)
+            : null;
 
     private sealed record Row(
         Guid Id,
@@ -100,5 +112,9 @@ internal sealed class GetVendorOrdersQueryHandler(
         byte[] RowVersion,
         DateTime CreatedAtUtc,
         string? PaymentMethodName,
-        string? DeliveryMethodName);
+        string? DeliveryMethodName,
+        Guid? CustomerId,
+        Guid? StoreId,
+        string? CustomerName,
+        string? StoreName);
 }

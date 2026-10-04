@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 
 public sealed record CategoryAdminResponse(
@@ -12,4 +14,6 @@ public sealed record CategoryAdminResponse(
     DateTime CreatedAtUtc,
     string RowVersion,
     IReadOnlyList<Guid> PaymentMethodIds,
-    IReadOnlyList<Guid> DeliveryMethodIds);
+    IReadOnlyList<Guid> DeliveryMethodIds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CategoryAdminResponse>? Children = null);

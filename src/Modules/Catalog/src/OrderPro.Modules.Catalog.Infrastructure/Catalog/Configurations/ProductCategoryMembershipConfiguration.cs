@@ -17,7 +17,7 @@ internal sealed class ProductCategoryMembershipConfiguration : IEntityTypeConfig
         builder.HasOne(x => x.Product)
             .WithMany(x => x.CategoryMemberships)
             .HasForeignKey(x => x.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
 
         builder.HasOne(x => x.Category)
             .WithMany(x => x.ProductMemberships)

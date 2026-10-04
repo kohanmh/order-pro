@@ -1,32 +1,36 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Http;
 
-internal sealed class CatalogClient : ICatalogClient
+internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
 {
-    private readonly HttpClient _httpClient;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public CatalogClient(HttpClient httpClient)
+    public async Task<IReadOnlyList<ProductLookupDto>> GetProductsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
     {
-        _httpClient = httpClient;
-    }
-
-    public async Task<IReadOnlyList<ProductLookupDto>> GetProductsAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default)
-    {
-        if (productIds.Count == 0)
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0 || httpClient.BaseAddress is null)
         {
             return [];
         }
-        HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
+
+        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
             "v1/catalog/products/lookup",
-            new { ids = productIds.Distinct().ToArray() },
+            new { ids },
+            Json,
             cancellationToken);
 
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            return [];
+        }
 
-        IReadOnlyList<ProductLookupDto> products =
-            await response.Content.ReadFromJsonAsync<IReadOnlyList<ProductLookupDto>>(cancellationToken);
+        IReadOnlyList<ProductLookupDto>? products =
+            await response.Content.ReadFromJsonAsync<IReadOnlyList<ProductLookupDto>>(Json, cancellationToken);
 
         return products ?? [];
     }

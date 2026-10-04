@@ -112,16 +112,17 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
             return [];
         }
 
-        Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
+        Guid[] productIds = [.. rows.Select(r => r.ProductId).Where(id => id != Guid.Empty).Distinct()];
         IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(productIds, cancellationToken);
         var names = products
-            .Where(p => p.Id != Guid.Empty)
+            .Where(p => p.Id != Guid.Empty && !string.IsNullOrWhiteSpace(p.Name))
             .GroupBy(p => p.Id)
             .ToDictionary(g => g.Key, g => g.First().Name);
 
         return rows
             .Select(row => new SearchAdminVendorProductResponse(
                 row.Id,
+                row.ProductId,
                 names.GetValueOrDefault(row.ProductId) ?? string.Empty,
                 string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku))
             .ToList();

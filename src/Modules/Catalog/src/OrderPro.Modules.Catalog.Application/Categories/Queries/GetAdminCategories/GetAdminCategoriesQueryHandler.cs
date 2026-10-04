@@ -25,24 +25,8 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string baseSql =
+        const string sql =
             """
-            FROM [catalog].Categories AS c
-            WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR c.Name LIKE '%' + @Search + '%'
-                OR c.Slug LIKE '%' + @Search + '%'
-                OR (@Normalized <> '' AND c.SearchName LIKE '%' + @Normalized + '%')
-            """;
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            countSql,
-            new { Search = term, Normalized = normalized });
-
-        string dataSql =
-            $"""
             SELECT
                 c.Id,
                 c.Name,
@@ -54,21 +38,11 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
                 c.IsActive,
                 c.CreatedAtUtc,
                 c.RowVersion
-            {baseSql}
-            ORDER BY c.Name ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
+            FROM [catalog].Categories AS c
+            ORDER BY c.SortOrder ASC, c.Name ASC;
             """;
 
-        var parameters = new
-        {
-            Search = term,
-            Normalized = normalized,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(dataSql, parameters)).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(sql)).AsList();
         List<RestrictionRow> restrictions = [];
         if (rows.Count > 0)
         {
@@ -84,22 +58,96 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
                 new { Ids = rows.Select(x => x.Id).ToArray() })).AsList();
         }
 
-        var items = rows.Select(x => new CategoryAdminResponse(
-            x.Id,
-            x.Name,
-            x.Slug,
-            x.ParentId,
-            x.ImagePath,
-            x.SortOrder,
-            x.TaxRateId,
-            x.IsActive,
-            x.CreatedAtUtc,
-            Convert.ToBase64String(x.RowVersion),
-            Methods(restrictions, x.Id, nameof(CatalogMethodKind.Payment)),
-            Methods(restrictions, x.Id, nameof(CatalogMethodKind.Delivery)))).ToList();
+        HashSet<Guid> ids = [.. rows.Select(x => x.Id)];
+        ILookup<Guid?, CategoryRow> byParent = rows.ToLookup<CategoryRow, Guid?>(x =>
+            x.ParentId is Guid parentId && ids.Contains(parentId) ? parentId : null);
 
-        return new PaginatedResult<CategoryAdminResponse>(items, page, pageSize, totalCount);
+        HashSet<Guid> visiting = [];
+        List<CategoryAdminResponse> forest = [];
+        foreach (CategoryRow root in byParent[null])
+        {
+            forest.Add(Build(root));
+        }
+
+        if (!string.IsNullOrEmpty(term) || !string.IsNullOrEmpty(normalized))
+        {
+            forest = [.. forest.Select(node => Filter(node, term, normalized)).OfType<CategoryAdminResponse>()];
+        }
+
+        int totalCount = forest.Count;
+        List<CategoryAdminResponse> pageItems = [.. forest
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)];
+
+        return new PaginatedResult<CategoryAdminResponse>(pageItems, page, pageSize, totalCount);
+
+        CategoryAdminResponse Build(CategoryRow row)
+        {
+            IReadOnlyList<CategoryAdminResponse> children = [];
+            if (visiting.Add(row.Id))
+            {
+                children =
+                [
+                    .. byParent[row.Id].Select(Build)
+                ];
+                visiting.Remove(row.Id);
+            }
+
+            return ToResponse(row, restrictions, children);
+        }
     }
+
+    private static CategoryAdminResponse? Filter(CategoryAdminResponse node, string term, string normalized)
+    {
+        bool selfMatch = Matches(node.Name, node.Slug, term, normalized);
+        if (selfMatch)
+        {
+            return node;
+        }
+
+        CategoryAdminResponse[] kept =
+        [
+            .. (node.Children ?? []).Select(child => Filter(child, term, normalized)).OfType<CategoryAdminResponse>()
+        ];
+
+        return kept.Length == 0 ? null : node with { Children = kept };
+    }
+
+    private static bool Matches(string name, string slug, string term, string normalized)
+    {
+        if (!string.IsNullOrEmpty(term)
+            && (name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || slug.Contains(term, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return false;
+        }
+
+        return PersianSearchNormalizer.NormalizeCollapsed(name).Contains(normalized, StringComparison.Ordinal);
+    }
+
+    private static CategoryAdminResponse ToResponse(
+        CategoryRow row,
+        IReadOnlyList<RestrictionRow> restrictions,
+        IReadOnlyList<CategoryAdminResponse> children) =>
+        new(
+            row.Id,
+            row.Name,
+            row.Slug,
+            row.ParentId,
+            row.ImagePath,
+            row.SortOrder,
+            row.TaxRateId,
+            row.IsActive,
+            row.CreatedAtUtc,
+            Convert.ToBase64String(row.RowVersion),
+            Methods(restrictions, row.Id, nameof(CatalogMethodKind.Payment)),
+            Methods(restrictions, row.Id, nameof(CatalogMethodKind.Delivery)),
+            children);
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid categoryId, string kind) =>
         [.. restrictions.Where(x => x.CategoryId == categoryId && x.Kind == kind).Select(x => x.MethodId)];

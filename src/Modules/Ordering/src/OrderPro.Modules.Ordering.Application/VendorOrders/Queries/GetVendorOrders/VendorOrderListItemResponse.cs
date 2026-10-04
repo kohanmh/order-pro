@@ -21,4 +21,8 @@ public sealed record VendorOrderListItemResponse(
     DateTime CreatedAt,
     VendorOrderVendorBranchRef VendorBranch,
     VendorOrderNamedRef PaymentMethod,
-    VendorOrderNamedRef DeliveryMethod);
+    VendorOrderNamedRef DeliveryMethod,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    VendorOrderNamedRef? Customer,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    VendorOrderNamedRef? Store);

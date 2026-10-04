@@ -16,6 +16,6 @@ internal sealed class ProductAudienceRestrictionConfiguration : IEntityTypeConfi
         builder.HasOne(x => x.Product)
             .WithMany(x => x.AudienceRestrictions)
             .HasForeignKey(x => x.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
     }
 }

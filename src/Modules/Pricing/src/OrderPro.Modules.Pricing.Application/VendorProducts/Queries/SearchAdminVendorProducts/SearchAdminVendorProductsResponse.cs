@@ -7,5 +7,6 @@ public sealed record SearchAdminVendorProductsResponse(
 
 public sealed record SearchAdminVendorProductResponse(
     Guid Id,
-    string Name,
+    Guid ProductId,
+    string ProductName,
     string? VendorSku);

@@ -16,16 +16,26 @@ internal sealed class GetAdminOrder : IEndpoint
     {
         app.MapGet("ordering/admin/orders/{id:guid}", async (
             Guid id,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<AdminOrderDetailResponse> result =
-                await sender.Send(new GetAdminOrderQuery(id), cancellationToken);
+                await sender.Send(new GetAdminOrderQuery(id, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
         .Produces<Result<AdminOrderDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }
