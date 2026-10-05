@@ -2,6 +2,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Ordering.Application\OrderPro.Modules.Ordering.Application.csproj" />
+    <ProjectReference Include="..\..\..\Inventory\src\OrderPro.Modules.Inventory.IntegrationEvents\OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\Finance\src\OrderPro.Modules.Finance.IntegrationEvents\OrderPro.Modules.Finance.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\Notification\src\OrderPro.Modules.Notification.IntegrationEvents\OrderPro.Modules.Notification.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>

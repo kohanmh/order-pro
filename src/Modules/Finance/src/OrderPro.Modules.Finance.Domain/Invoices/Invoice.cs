@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Finance.Domain.Invoices.Events;
 
 namespace OrderPro.Modules.Finance.Domain.Invoices;
 
@@ -130,6 +131,8 @@ public sealed class Invoice : Entity
         InvoiceNumber = number.Value;
         return Result.Success();
     }
+
+    public void RecordIssued() => Raise(new InvoiceIssuedDomainEvent(Id, OrderId));
 
     public Result ApplyCredit(long amount)
     {

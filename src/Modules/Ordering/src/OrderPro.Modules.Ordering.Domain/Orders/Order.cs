@@ -253,6 +253,10 @@ public sealed class Order : Entity
         return Result.Success();
     }
 
+    public void RecordCompleted() => Raise(new OrderCompletedDomainEvent(Id));
+
+    public void RecordCanceled(string reason) => Raise(new OrderCanceledDomainEvent(Id, reason));
+
     private void RecalculateTotals()
     {
         SubtotalMinorUnits = _lines.Sum(x => x.UnitPriceMinorUnits * x.Quantity);

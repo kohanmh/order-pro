@@ -37,7 +37,7 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
         """
             SELECT CASE WHEN EXISTS (
                 SELECT 1
-                FROM [identity].[OutboxMessageConsumers]
+                FROM [ordering].[OutboxMessageConsumers]
                 WHERE OutboxMessageId = @OutboxMessageId
                 AND Name = @Name
             )
@@ -55,7 +55,7 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
     {
         const string sql =
         """
-            INSERT INTO [identity].OutboxMessageConsumers(OutboxMessageId, Name)
+            INSERT INTO [ordering].OutboxMessageConsumers(OutboxMessageId, Name)
             VALUES (@OutboxMessageId, @Name)
         """;
 

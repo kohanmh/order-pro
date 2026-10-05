@@ -1,0 +1,17 @@
+using OrderPro.BuildingBlocks.Application.EventBus;
+
+namespace OrderPro.Modules.Inventory.IntegrationEvents;
+
+public sealed class InventoryReservedIntegrationEvent : IntegrationEvent
+{
+    public InventoryReservedIntegrationEvent(
+        Guid id,
+        DateTime occurredOnUtc,
+        Guid orderId)
+        : base(id, occurredOnUtc)
+    {
+        OrderId = orderId;
+    }
+
+    public Guid OrderId { get; init; }
+}

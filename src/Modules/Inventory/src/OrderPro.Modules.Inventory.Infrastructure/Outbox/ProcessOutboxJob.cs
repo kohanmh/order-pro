@@ -1,0 +1,121 @@
+using System.Data;
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
+using Quartz;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+
+namespace OrderPro.Modules.Inventory.Infrastructure.Outbox;
+
+[DisallowConcurrentExecution]
+internal sealed class ProcessOutboxJob(
+    IDbConnectionFactory dbConnectionFactory,
+    IServiceScopeFactory serviceScopeFactory,
+    IDateTimeProvider dateTimeProvider,
+    IOptions<OutboxOptions> outboxOptions,
+    ILogger<ProcessOutboxJob> logger) : IJob
+{
+    private const string ModuleName = "Inventory";
+
+    public async Task Execute(IJobExecutionContext context)
+    {
+        logger.LogInformation("Inventory - Beginning to process outbox messages");
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
+
+        IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction);
+
+        foreach (OutboxMessageResponse outboxMessage in outboxMessages)
+        {
+            Exception? exception = null;
+            try
+            {
+                IDomainEvent domainEvent = JsonConvert.DeserializeObject<IDomainEvent>(
+                    outboxMessage.Content,
+                    SerializerSettings.Instance)!;
+
+                using IServiceScope scope = serviceScopeFactory.CreateScope();
+
+                IEnumerable<IDomainEventHandler> domainEventHandlers = DomainEventHandlersFactory.GetHandlers(
+                   domainEvent.GetType(),
+                   scope.ServiceProvider,
+                   Application.AssemblyReference.Assembly);
+
+                foreach (IDomainEventHandler domainEventHandler in domainEventHandlers)
+                {
+                    await domainEventHandler.Handle(domainEvent, context.CancellationToken);
+                }
+
+            }
+            catch (Exception caughtException)
+            {
+                logger.LogError(
+                    caughtException,
+                    "{Module} - Exception while processing outbox message {MessageId}",
+                    ModuleName,
+                    outboxMessage.Id);
+
+                exception = caughtException;
+            }
+
+            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, exception);
+        }
+
+        await transaction.CommitAsync(context.CancellationToken);
+
+        logger.LogInformation("Inventory - Completed processing outbox messages");
+    }
+
+    private async Task<IReadOnlyList<OutboxMessageResponse>> GetOutboxMessagesAsync(
+        IDbConnection connection,
+        IDbTransaction transaction)
+    {
+        string sql =
+        $"""
+            SELECT TOP (@BatchSize)
+                Id AS {nameof(OutboxMessageResponse.Id)},
+                Content AS {nameof(OutboxMessageResponse.Content)}
+            FROM [inventory].OutboxMessages WITH (UPDLOCK, READPAST, ROWLOCK)
+            WHERE ProcessedOnUtc IS NULL
+            ORDER BY OccurredOnUtc
+        """;
+
+        IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(
+            sql,
+            new { outboxOptions.Value.BatchSize },
+            transaction: transaction);
+
+        return [.. outboxMessages];
+    }
+
+    private async Task UpdateOutboxMessageAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        OutboxMessageResponse outboxMessage,
+        Exception? exception)
+    {
+        const string sql =
+        """
+            UPDATE [inventory].[OutboxMessages]
+            SET ProcessedOnUtc = @ProcessedOnUtc,
+                Error = @Error
+            WHERE Id = @Id
+        """;
+
+        await connection.ExecuteAsync(
+            sql,
+            new { outboxMessage.Id, ProcessedOnUtc = dateTimeProvider.UtcNow, Error = exception?.ToString() },
+            transaction: transaction);
+    }
+
+    internal sealed record OutboxMessageResponse(Guid Id, string Content);
+}

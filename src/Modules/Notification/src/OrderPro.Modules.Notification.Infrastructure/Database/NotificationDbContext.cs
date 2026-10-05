@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.Modules.Notification.Application.Abstractions.Data;
 using OrderPro.Modules.Notification.Domain.Deliveries;
 
@@ -27,5 +28,7 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
     {
         modelBuilder.HasDefaultSchema(Schemas.Notification);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(NotificationDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
     }
 }

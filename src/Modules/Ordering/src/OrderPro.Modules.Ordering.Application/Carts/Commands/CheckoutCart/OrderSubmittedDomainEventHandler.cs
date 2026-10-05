@@ -43,9 +43,10 @@ internal sealed class OrderSubmittedDomainEventHandler(
                 order.TotalMinorUnits,
                 order.Currency,
                 order.DiscountReservationId,
-                order.Lines.Select(line => new OrderSubmittedLine(
+                [.. order.Lines.Select(line => new OrderSubmittedLine(
                     line.Id,
                     line.ProductId,
+                    line.VendorBranchId,
                     line.Quantity,
                     line.UnitPriceMinorUnits,
                     line.UnitCostMinorUnits,
@@ -57,7 +58,7 @@ internal sealed class OrderSubmittedDomainEventHandler(
                     line.VendorNameSnapshot,
                     line.DiscountMinorUnits,
                     line.TaxPercent,
-                    line.TaxMinorUnits)).ToArray()),
+                    line.TaxMinorUnits))]),
             cancellationToken);
     }
 }

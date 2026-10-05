@@ -10,11 +10,16 @@ using OrderPro.Modules.Notification.Infrastructure.Database;
 using OrderPro.Modules.Notification.Infrastructure.Deliveries;
 using OrderPro.Modules.Notification.Infrastructure.DeliveryJobs;
 using OrderPro.Modules.Notification.Infrastructure.Identity;
+using OrderPro.Modules.Notification.Infrastructure.Inbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using MassTransit;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Notification.IntegrationEvents;
 
 namespace OrderPro.Modules.Notification.Infrastructure;
 
@@ -22,10 +27,17 @@ public static class NotificationModule
 {
     public static IServiceCollection AddNotificationModule(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddIntegrationEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
         return services;
+    }
+
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    {
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<OrderPlacedNotificationRequestedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -38,6 +50,8 @@ public static class NotificationModule
         services.Configure<NotificationInternalOptions>(configuration.GetSection(NotificationInternalOptions.SectionName));
         services.Configure<MarketingGateOptions>(configuration.GetSection(MarketingGateOptions.SectionName));
         services.ConfigureOptions<ConfigureProcessDeliveriesJob>();
+        services.Configure<InboxOptions>(configuration.GetSection("Notification:Inbox"));
+        services.ConfigureOptions<ConfigureProcessInboxJob>();
 
         services.AddHttpClient("Notification.WebPush", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
@@ -91,7 +105,28 @@ public static class NotificationModule
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
             });
     }
+
+    private static void AddIntegrationEventHandlers(this IServiceCollection services)
+    {
+        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
+            .ToArray();
+
+        foreach (Type integrationEventHandler in integrationEventHandlers)
+        {
+            services.TryAddScoped(integrationEventHandler);
+
+            Type integrationEvent = integrationEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler =
+                typeof(IdempotentIntegrationEventHandler<>).MakeGenericType(integrationEvent);
+
+            services.Decorate(integrationEventHandler, closedIdempotentHandler);
+        }
+    }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context NotificationDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context NotificationDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

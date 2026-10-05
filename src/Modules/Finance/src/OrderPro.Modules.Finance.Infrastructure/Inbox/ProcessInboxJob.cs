@@ -1,0 +1,126 @@
+using System.Data;
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Infrastructure.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
+using Quartz;
+
+namespace OrderPro.Modules.Finance.Infrastructure.Inbox;
+
+[DisallowConcurrentExecution]
+internal sealed class ProcessInboxJob(
+    IDbConnectionFactory dbConnectionFactory,
+    IServiceScopeFactory serviceScopeFactory,
+    IDateTimeProvider dateTimeProvider,
+    IOptions<InboxOptions> inboxOptions,
+    ILogger<ProcessInboxJob> logger) : IJob
+{
+    private const string ModuleName = "Finance";
+
+    public async Task Execute(IJobExecutionContext context)
+    {
+        logger.LogInformation("Finance - Beginning to process inbox messages");
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
+
+        IReadOnlyList<InboxMessageResponse> inboxMessages = await GetInboxMessagesAsync(connection, transaction);
+
+        foreach (InboxMessageResponse inboxMessage in inboxMessages)
+        {
+            Exception? exception = null;
+
+            try
+            {
+                IIntegrationEvent integrationEvent = JsonConvert.DeserializeObject<IIntegrationEvent>(
+                    inboxMessage.Content,
+                    SerializerSettings.Instance)!;
+
+                using IServiceScope scope = serviceScopeFactory.CreateScope();
+
+                IEnumerable<IIntegrationEventHandler> handlers = IntegrationEventHandlersFactory.GetHandlers(
+                    integrationEvent.GetType(),
+                    scope.ServiceProvider,
+                    Presentation.AssemblyReference.Assembly);
+
+                foreach (IIntegrationEventHandler integrationEventHandler in handlers)
+                {
+                    await integrationEventHandler.Handle(integrationEvent, context.CancellationToken);
+                }
+            }
+            catch (Exception caughtException)
+            {
+                logger.LogError(
+                    caughtException,
+                    "{Module} - Exception while processing inbox message {MessageId}",
+                    ModuleName,
+                    inboxMessage.Id);
+
+                exception = caughtException;
+            }
+
+            await UpdateInboxMessageAsync(connection, transaction, inboxMessage, exception);
+        }
+
+        await transaction.CommitAsync(context.CancellationToken);
+
+        logger.LogInformation("Finance - Completed processing inbox messages");
+    }
+
+    private async Task<IReadOnlyList<InboxMessageResponse>> GetInboxMessagesAsync(
+        IDbConnection connection,
+        IDbTransaction transaction)
+    {
+        string sql =
+        $"""
+            SELECT TOP (@BatchSize)
+                Id AS {nameof(InboxMessageResponse.Id)},
+                Content AS {nameof(InboxMessageResponse.Content)}
+            FROM [finance].[InboxMessages] WITH (UPDLOCK, READPAST, ROWLOCK)
+            WHERE ProcessedOnUtc IS NULL
+            ORDER BY OccurredOnUtc
+         """;
+
+        IEnumerable<InboxMessageResponse> inboxMessages =
+            await connection.QueryAsync<InboxMessageResponse>(
+                sql,
+                new { inboxOptions.Value.BatchSize },
+                transaction: transaction);
+
+        return inboxMessages.AsList();
+    }
+
+    private async Task UpdateInboxMessageAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        InboxMessageResponse inboxMessage,
+        Exception? exception)
+    {
+        const string sql =
+        """
+            UPDATE [finance].[InboxMessages]
+            SET ProcessedOnUtc = @ProcessedOnUtc,
+                Error = @Error
+            WHERE Id = @Id
+        """;
+
+        await connection.ExecuteAsync(
+            sql,
+            new
+            {
+                inboxMessage.Id,
+                ProcessedOnUtc = dateTimeProvider.UtcNow,
+                Error = exception?.ToString()
+            },
+            transaction: transaction);
+    }
+
+    internal sealed record InboxMessageResponse(Guid Id, string Content);
+}

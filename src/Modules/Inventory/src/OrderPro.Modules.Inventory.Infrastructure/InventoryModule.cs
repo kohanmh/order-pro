@@ -16,6 +16,15 @@ using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Infrastructure.Http;
 using OrderPro.Modules.Inventory.Infrastructure.Inventory;
 using OrderPro.Modules.Inventory.Infrastructure.Warehouses;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Inventory.Infrastructure.Outbox;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.Modules.Inventory.Application.Transfers;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using MassTransit;
+using OrderPro.Modules.Inventory.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Inventory.IntegrationEvents;
 
 namespace OrderPro.Modules.Inventory.Infrastructure;
 
@@ -25,6 +34,8 @@ public static class InventoryModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddDomainEventHandlers();
+        services.AddIntegrationEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -32,16 +43,25 @@ public static class InventoryModule
         return services;
     }
 
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    {
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<InventoryReservationRequestedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<InventoryReleaseRequestedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
+    }
+
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        string databaseConnectionString = configuration.GetConnectionString("Database")!;
-
-        services.AddDbContext<InventoryDbContext>(options =>
+        // EF Core - Write
+        services.AddDbContext<InventoryDbContext>((sp, options) =>
             options
                 .UseSqlServer(
-                    databaseConnectionString,
+                    configuration.GetConnectionString("Database")!,
                     sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Inventory)));
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Inventory))
+                        .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>())
+                        );
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<InventoryDbContext>());
 
@@ -56,7 +76,7 @@ public static class InventoryModule
         services.AddScoped<ICycleCountRepository, CycleCountRepository>();
         services.AddScoped<IInventoryOperationRepository, InventoryOperationRepository>();
         services.AddScoped<IRouteReturnReceiptRepository, RouteReturnReceiptRepository>();
-        services.AddScoped<OrderPro.Modules.Inventory.Application.Transfers.StockTransferWorkflow>();
+        services.AddScoped<StockTransferWorkflow>();
 
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
@@ -88,5 +108,56 @@ public static class InventoryModule
                 client.BaseAddress = pricingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.Configure<OutboxOptions>(configuration.GetSection("Inventory:Outbox"));
+        services.ConfigureOptions<ConfigureProcessOutboxJob>();
+        services.Configure<InboxOptions>(configuration.GetSection("Inventory:Inbox"));
+        services.ConfigureOptions<ConfigureProcessInboxJob>();
+    }
+    private static void AddDomainEventHandlers(this IServiceCollection services)
+    {
+        Type[] domainEventHandlers = Application.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
+            .ToArray();
+
+        foreach (Type domainEventHandler in domainEventHandlers)
+        {
+            services.TryAddScoped(domainEventHandler);
+
+            Type domainEvent = domainEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
+
+            services.Decorate(domainEventHandler, closedIdempotentHandler);
+        }
+    }
+
+    private static void AddIntegrationEventHandlers(this IServiceCollection services)
+    {
+        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
+            .ToArray();
+
+        foreach (Type integrationEventHandler in integrationEventHandlers)
+        {
+            services.TryAddScoped(integrationEventHandler);
+
+            Type integrationEvent = integrationEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler =
+                typeof(IdempotentIntegrationEventHandler<>).MakeGenericType(integrationEvent);
+
+            services.Decorate(integrationEventHandler, closedIdempotentHandler);
+        }
     }
 }

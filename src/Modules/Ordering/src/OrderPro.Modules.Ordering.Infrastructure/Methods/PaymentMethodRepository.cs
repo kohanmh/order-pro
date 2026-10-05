@@ -14,8 +14,8 @@ internal sealed class PaymentMethodRepository(OrderingDbContext context) : IPaym
 
     public async Task<IReadOnlyList<PaymentMethod>> ListAsync(CancellationToken cancellationToken = default) =>
         await context.PaymentMethods
+            .Where(c => c.IsActive)
             .OrderByDescending(x => x.IsDefault)
-            .ThenBy(x => x.SortOrder)
             .ToListAsync(cancellationToken);
 
     public void Insert(PaymentMethod method) => context.PaymentMethods.Add(method);

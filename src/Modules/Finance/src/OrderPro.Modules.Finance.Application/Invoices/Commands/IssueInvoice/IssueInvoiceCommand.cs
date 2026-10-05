@@ -113,6 +113,7 @@ internal sealed class IssueInvoiceCommandHandler(
             return Result.Failure<InvoiceOperationResponse>(issued.Error);
         }
 
+        invoice.RecordIssued();
         invoices.Insert(invoice);
         payments.Insert(issued.Value);
         Result save = await unitOfWork.SaveAsync(

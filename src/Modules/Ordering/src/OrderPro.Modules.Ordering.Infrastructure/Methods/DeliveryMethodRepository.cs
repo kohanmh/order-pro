@@ -14,8 +14,8 @@ internal sealed class DeliveryMethodRepository(OrderingDbContext context) : IDel
 
     public async Task<IReadOnlyList<DeliveryMethod>> ListAsync(CancellationToken cancellationToken = default) =>
         await context.DeliveryMethods
+            .Where(c => c.IsActive)
             .OrderByDescending(x => x.IsDefault)
-            .ThenBy(x => x.SortOrder)
             .ToListAsync(cancellationToken);
 
     public void Insert(DeliveryMethod method) => context.DeliveryMethods.Add(method);

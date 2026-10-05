@@ -42,7 +42,17 @@ internal sealed class GetWarehousesQueryHandler(
 
         string dataSql =
             $"""
-            SELECT w.Id, w.Name, w.Code, w.IsActive, w.VendorBranchId
+            SELECT
+                w.Id,
+                w.Name,
+                w.Code,
+                w.IsActive,
+                CASE
+                    WHEN w.VendorBranchId IS NULL
+                        OR w.VendorBranchId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE w.VendorBranchId
+                END AS VendorBranchId
             {baseSql}
             ORDER BY w.Code ASC, w.Id ASC
             OFFSET @Offset ROWS

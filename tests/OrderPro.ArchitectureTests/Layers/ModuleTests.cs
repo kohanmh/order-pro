@@ -138,7 +138,8 @@ public class ModuleTests : BaseTest
             CatalogIntegrationEventsNamespace,
             PricingIntegrationEventsNamespace,
             InventoryIntegrationEventsNamespace,
-            FinanceIntegrationEventsNamespace
+            FinanceIntegrationEventsNamespace,
+            NotificationIntegrationEventsNamespace
         ];
 
         List<Assembly> orderingAssemblies =

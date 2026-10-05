@@ -1,0 +1,20 @@
+using OrderPro.BuildingBlocks.Application.EventBus;
+
+namespace OrderPro.Modules.Finance.IntegrationEvents;
+
+public sealed class InvoiceIssuanceFailedIntegrationEvent : IntegrationEvent
+{
+    public InvoiceIssuanceFailedIntegrationEvent(
+        Guid id,
+        DateTime occurredOnUtc,
+        Guid orderId,
+        string reason)
+        : base(id, occurredOnUtc)
+    {
+        OrderId = orderId;
+        Reason = reason;
+    }
+
+    public Guid OrderId { get; init; }
+    public string Reason { get; init; }
+}

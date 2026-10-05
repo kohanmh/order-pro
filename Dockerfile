@@ -38,6 +38,7 @@ COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/Order
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Application/OrderPro.Modules.Finance.Application.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Application/"]
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.Finance.Domain.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/"]
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/"]
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/OrderPro.Modules.Finance.IntegrationEvents.csproj","src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/"],
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/OrderPro.Modules.Finance.Presentation.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/"]
 
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/OrderPro.Modules.Identity.Domain.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/"]
@@ -50,6 +51,7 @@ COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/Orde
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/"]
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents/OrderPro.Modules.Inventory.IntegrationEvents.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/"]
 
 COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/OrderPro.Modules.Ordering.Application.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/"]

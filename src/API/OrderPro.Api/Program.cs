@@ -65,7 +65,10 @@ builder.Services.AddInfrastructure(
     DiagnosticsConfig.ServiceName,
     [
         OrderingModule.ConfigureConsumers(redisConnectionString),
-        CustomersModule.ConfigureConsumers
+        CustomersModule.ConfigureConsumers,
+        InventoryModule.ConfigureConsumers,
+        FinanceModule.ConfigureConsumers,
+        NotificationModule.ConfigureConsumers
     ],
     rabbitMqSettings,
     databaseConnectionString,

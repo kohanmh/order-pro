@@ -1,14 +1,149 @@
 using MassTransit;
+using OrderPro.Modules.Finance.IntegrationEvents;
+using OrderPro.Modules.Inventory.IntegrationEvents;
+using OrderPro.Modules.Notification.IntegrationEvents;
+using OrderPro.Modules.Ordering.IntegrationEvents;
 
 namespace OrderPro.Modules.Ordering.Presentation.Sagas.PlaceOrder;
 
-public sealed class PlaceOrderSaga
-    : MassTransitStateMachine<PlaceOrderSagaState>
+public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState>
 {
     public State InventoryReservationPending { get; private set; } = default!;
-    public State PaymentPending { get; private set; } = default!;
+    public State InvoiceIssuancePending { get; private set; } = default!;
     public State InventoryReleasePending { get; private set; } = default!;
     public State OrderCompletionPending { get; private set; } = default!;
 
+    public Event<OrderSubmittedIntegrationEvent> OrderSubmitted { get; private set; } = default!;
+    public Event<InventoryReservedIntegrationEvent> InventoryReserved { get; private set; } = default!;
+    public Event<InventoryReservationFailedIntegrationEvent> InventoryReservationFailed { get; private set; } = default!;
+    public Event<InvoiceIssuedIntegrationEvent> InvoiceIssued { get; private set; } = default!;
+    public Event<InvoiceIssuanceFailedIntegrationEvent> InvoiceIssuanceFailed { get; private set; } = default!;
+    public Event<InventoryReleasedIntegrationEvent> InventoryReleased { get; private set; } = default!;
+    public Event<OrderCompletedIntegrationEvent> OrderCompleted { get; private set; } = default!;
 
+    public PlaceOrderSaga()
+    {
+        InstanceState(x => x.CurrentState);
+        SetCompletedWhenFinalized();
+
+        Event(
+            () => OrderSubmitted,
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.SelectId(context => context.Message.OrderId);
+            });
+
+        Event(() => InventoryReserved, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(() => InventoryReservationFailed, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(() => InvoiceIssued, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(() => InvoiceIssuanceFailed, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(() => InventoryReleased, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(() => OrderCompleted, x => x.CorrelateById(context => context.Message.OrderId));
+
+        Initially(
+            When(OrderSubmitted)
+                .Then(context =>
+                {
+                    context.Saga.OrderId = context.Message.OrderId;
+                    context.Saga.CustomerId = context.Message.CustomerId;
+                    context.Saga.UserId = context.Message.UserId;
+                    context.Saga.Currency = context.Message.Currency;
+                    context.Saga.TotalMinorUnits = context.Message.TotalMinorUnits;
+                    context.Saga.Lines =
+                    [
+                        .. context.Message.Lines.Select(line => new PlaceOrderSagaLine
+                        {
+                            OrderLineId = line.OrderLineId,
+                            ProductId = line.ProductId,
+                            VendorBranchId = line.VendorBranchId,
+                            Quantity = line.Quantity,
+                            UnitPriceMinorUnits = line.UnitPriceMinorUnits
+                        })
+                    ];
+                })
+                .Publish(context =>
+                    new InventoryReservationRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId,
+                        [.. context.Saga.Lines.Select(line => new InventoryItemRequest(
+                            line.ProductId,
+                            line.Quantity,
+                            line.OrderLineId,
+                            line.VendorBranchId))]))
+                .TransitionTo(InventoryReservationPending));
+
+        During(
+            InventoryReservationPending,
+            When(InventoryReserved)
+                .Then(context => context.Saga.InventoryReserved = true)
+                .Publish(context =>
+                    new InvoiceIssuanceRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId,
+                        context.Saga.CustomerId,
+                        context.Saga.Currency,
+                        [.. context.Saga.Lines.Select(line => new InvoiceIssuanceRequestedLine(
+                            line.OrderLineId,
+                            line.ProductId,
+                            line.Quantity,
+                            line.UnitPriceMinorUnits))]))
+                .TransitionTo(InvoiceIssuancePending),
+            When(InventoryReservationFailed)
+                .Publish(context =>
+                    new OrderCancellationRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Message.OrderId,
+                        context.Message.Reason))
+                .Finalize());
+
+        During(
+            InvoiceIssuancePending,
+            Ignore(InventoryReserved),
+            When(InvoiceIssued)
+                .Then(context => context.Saga.InvoiceIssued = true)
+                .Publish(context =>
+                    new OrderPlacedNotificationRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId,
+                        context.Saga.UserId,
+                        context.Saga.TotalMinorUnits,
+                        context.Saga.Currency))
+                .Publish(context =>
+                    new OrderCompletionRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId))
+                .TransitionTo(OrderCompletionPending),
+            When(InvoiceIssuanceFailed)
+                .Publish(context =>
+                    new InventoryReleaseRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId,
+                        [.. context.Saga.Lines.Select(line => line.OrderLineId)]))
+                .TransitionTo(InventoryReleasePending));
+
+        During(
+            InventoryReleasePending,
+            Ignore(InvoiceIssuanceFailed),
+            When(InventoryReleased)
+                .Publish(context =>
+                    new OrderCancellationRequestedIntegrationEvent(
+                        Guid.NewGuid(),
+                        DateTime.UtcNow,
+                        context.Saga.OrderId,
+                        "Invoice issuance failed. Inventory was released."))
+                .Finalize());
+
+        During(
+            OrderCompletionPending,
+            Ignore(InvoiceIssued),
+            When(OrderCompleted)
+                .Finalize());
+    }
 }

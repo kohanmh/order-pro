@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Domain.Stock.Events;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Domain.Stock;
@@ -21,6 +22,13 @@ public sealed class Stock : Entity
 
     public Warehouse Warehouse { get; private set; } = null!;
     public decimal AvailableQuantity => Math.Max(0, OnHandQuantity - ReservedQuantity - QuarantinedQuantity);
+
+    public void RecordReserved(Guid orderId) => Raise(new InventoryReservedDomainEvent(orderId));
+
+    public void RecordReservationFailed(Guid orderId, string reason) =>
+        Raise(new InventoryReservationFailedDomainEvent(orderId, reason));
+
+    public void RecordReleased(Guid orderId) => Raise(new InventoryReleasedDomainEvent(orderId));
 
     public static Result<Stock> Create(Guid productId, Guid warehouseId, decimal onHand, decimal quarantined, DateTime now)
     {

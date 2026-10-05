@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Inventory.Application\OrderPro.Modules.Inventory.Application.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Inventory.IntegrationEvents\OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>

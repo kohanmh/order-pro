@@ -24,8 +24,20 @@ internal sealed class GetAdminCategoryQueryHandler(
                 c.Id,
                 c.Name,
                 c.Slug,
-                c.ParentId,
+                CASE
+                    WHEN c.ParentId IS NULL
+                        OR c.ParentId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE c.ParentId
+                END AS ParentId,
                 p.Name AS ParentName,
+                CASE
+                    WHEN p.ParentId IS NULL
+                        OR p.ParentId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE p.ParentId
+                END AS GrandparentId,
+                gp.Name AS GrandparentName,
                 c.ImagePath,
                 c.SortOrder,
                 c.TaxRateId,
@@ -34,6 +46,7 @@ internal sealed class GetAdminCategoryQueryHandler(
                 c.RowVersion
             FROM [catalog].Categories AS c
             LEFT JOIN [catalog].Categories AS p ON p.Id = c.ParentId
+            LEFT JOIN [catalog].Categories AS gp ON gp.Id = p.ParentId
             WHERE c.Id = @Id;
 
             SELECT CategoryId, Kind, MethodId
@@ -72,9 +85,25 @@ internal sealed class GetAdminCategoryQueryHandler(
             Convert.ToBase64String(row.RowVersion),
             Named(paymentIds, paymentNames),
             Named(deliveryIds, deliveryNames),
-            row.ParentId is Guid parentId
-                ? new CategoryAdminNamedRef(parentId, row.ParentName ?? string.Empty)
-                : null);
+            MapParent(row.ParentId, row.ParentName, row.GrandparentId, row.GrandparentName));
+    }
+
+    private static CategoryAdminParentRef? MapParent(
+        Guid? parentId,
+        string? parentName,
+        Guid? grandparentId,
+        string? grandparentName)
+    {
+        if (parentId is not Guid id || id == Guid.Empty)
+        {
+            return null;
+        }
+
+        CategoryAdminNamedRef? grandparent = grandparentId is Guid gpId && gpId != Guid.Empty
+            ? new CategoryAdminNamedRef(gpId, grandparentName ?? string.Empty)
+            : null;
+
+        return new CategoryAdminParentRef(id, parentName ?? string.Empty, grandparent);
     }
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>
@@ -91,6 +120,8 @@ internal sealed class GetAdminCategoryQueryHandler(
         string Slug,
         Guid? ParentId,
         string? ParentName,
+        Guid? GrandparentId,
+        string? GrandparentName,
         string ImagePath,
         int SortOrder,
         Guid? TaxRateId,

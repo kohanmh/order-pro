@@ -38,6 +38,9 @@ using OrderPro.Modules.Ordering.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using MassTransit;
 using OrderPro.Modules.Ordering.Presentation.Sagas.PlaceOrder;
+using OrderPro.Modules.Ordering.Infrastructure.Inbox;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Ordering.IntegrationEvents;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
 
@@ -48,6 +51,7 @@ public static class OrderingModule
         IConfiguration configuration)
     {
         services.AddDomainEventHandlers();
+        services.AddIntegrationEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -58,10 +62,15 @@ public static class OrderingModule
     public static Action<IRegistrationConfigurator, string> ConfigureConsumers(string redisConnectionString)
     {
         return (registration, instanceId) =>
+        {
             registration
                 .AddSagaStateMachine<PlaceOrderSaga, PlaceOrderSagaState>()
                 .Endpoint(c => c.InstanceId = instanceId)
                 .RedisRepository(redisConnectionString);
+
+            registration.AddConsumer<IntegrationEventConsumer<OrderCancellationRequestedIntegrationEvent>>();
+            registration.AddConsumer<IntegrationEventConsumer<OrderCompletionRequestedIntegrationEvent>>();
+        };
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -102,6 +111,8 @@ public static class OrderingModule
 
         services.Configure<OutboxOptions>(configuration.GetSection("Ordering:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();
+        services.Configure<InboxOptions>(configuration.GetSection("Ordering:Inbox"));
+        services.ConfigureOptions<ConfigureProcessInboxJob>();
     }
 
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
@@ -180,6 +191,30 @@ public static class OrderingModule
             Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
 
             services.Decorate(domainEventHandler, closedIdempotentHandler);
+        }
+    }
+
+    private static void AddIntegrationEventHandlers(this IServiceCollection services)
+    {
+        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
+            .ToArray();
+
+        foreach (Type integrationEventHandler in integrationEventHandlers)
+        {
+            services.TryAddScoped(integrationEventHandler);
+
+            Type integrationEvent = integrationEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler =
+                typeof(IdempotentIntegrationEventHandler<>).MakeGenericType(integrationEvent);
+
+            services.Decorate(integrationEventHandler, closedIdempotentHandler);
         }
     }
 }

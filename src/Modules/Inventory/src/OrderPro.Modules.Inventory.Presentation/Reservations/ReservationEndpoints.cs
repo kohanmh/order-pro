@@ -10,6 +10,7 @@ using OrderPro.Modules.Inventory.Application.Reservations.Commands.TransitionOrd
 using OrderPro.Modules.Inventory.Application.Reservations.Commands.TransitionReservation;
 using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 using OrderPro.Modules.Inventory.Application.Stocks;
+using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservation;
 
 namespace OrderPro.Modules.Inventory.Presentation.Reservations;
 
@@ -42,8 +43,7 @@ internal sealed class GetReservation : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<ReservationAdminResponse> result =
-                await sender.Send(new GetReservationQuery(id), cancellationToken);
+            Result<ReservationAdminResponse> result = await sender.Send(new GetReservationQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

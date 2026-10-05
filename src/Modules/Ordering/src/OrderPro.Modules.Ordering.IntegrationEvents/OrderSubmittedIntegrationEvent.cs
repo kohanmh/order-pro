@@ -73,6 +73,7 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
 public sealed record OrderSubmittedLine(
     Guid OrderLineId,
     Guid ProductId,
+    Guid? VendorBranchId,
     int Quantity,
     long UnitPriceMinorUnits,
     long UnitCostMinorUnits,

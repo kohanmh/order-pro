@@ -9,6 +9,20 @@ internal sealed class WarehouseRepository(InventoryDbContext context) : IWarehou
     public async Task<Warehouse?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Warehouses.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public Task<Warehouse?> GetFirstActiveAsync(CancellationToken cancellationToken = default) =>
+        context.Warehouses
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Code)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<Warehouse?> GetActiveByVendorBranchAsync(
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default) =>
+        context.Warehouses
+            .Where(x => x.IsActive && x.VendorBranchId == vendorBranchId)
+            .OrderBy(x => x.Code)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Warehouses.AnyAsync(x => x.Id == id && x.IsActive, cancellationToken);
 

@@ -11,7 +11,7 @@ internal static class WarehouseResponseComposer
         CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<Guid, string> names = await vendorBranches.GetNamesAsync(
-            warehouse.VendorBranchId is Guid id ? [id] : [],
+            warehouse.VendorBranchId is Guid id && id != Guid.Empty ? [id] : [],
             cancellationToken);
 
         return Map(warehouse.Id, warehouse.Name, warehouse.Code, warehouse.IsActive, warehouse.VendorBranchId, names);
@@ -23,7 +23,12 @@ internal static class WarehouseResponseComposer
         CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<Guid, string> names = await vendorBranches.GetNamesAsync(
-            rows.Where(row => row.VendorBranchId.HasValue).Select(row => row.VendorBranchId!.Value).ToArray(),
+            rows
+                .Select(row => row.VendorBranchId)
+                .Where(id => id is Guid branchId && branchId != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToArray(),
             cancellationToken);
 
         return rows
@@ -39,14 +44,12 @@ internal static class WarehouseResponseComposer
         Guid? vendorBranchId,
         IReadOnlyDictionary<Guid, string> names)
     {
-        WarehouseNamedRef? vendorBranch = null;
-        if (vendorBranchId is Guid branchId)
-        {
-            names.TryGetValue(branchId, out string? branchName);
-            vendorBranch = new WarehouseNamedRef(branchId, branchName ?? string.Empty);
-        }
+        Guid? branchId = vendorBranchId is Guid value && value != Guid.Empty ? value : null;
+        WarehouseNamedRef? vendorBranch = branchId is Guid resolved
+            ? new WarehouseNamedRef(resolved, names.GetValueOrDefault(resolved) ?? string.Empty)
+            : null;
 
-        return new WarehouseResponse(id, name, code, isActive, vendorBranchId, vendorBranch);
+        return new WarehouseResponse(id, name, code, isActive, branchId, vendorBranch);
     }
 
     internal sealed class WarehouseRow

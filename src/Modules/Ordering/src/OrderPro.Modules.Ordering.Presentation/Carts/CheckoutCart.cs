@@ -22,18 +22,11 @@ internal sealed class CheckoutCart : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId) || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
-
-            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
-            {
-                return Results.Unauthorized();
-            }
-
-            Result<CheckoutResponse> result = await sender.Send(
-                new CheckoutCartCommand(
+            var command = new CheckoutCartCommand(
                     userId,
                     bearer,
                     id,
@@ -42,8 +35,9 @@ internal sealed class CheckoutCart : IEndpoint
                     request.VendorId,
                     request.Notes,
                     request.CartRowVersion,
-                    request.IdempotencyKey),
-                cancellationToken);
+                    request.IdempotencyKey);
+
+            Result<CheckoutResponse> result = await sender.Send(command, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

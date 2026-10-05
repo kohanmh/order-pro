@@ -36,10 +36,6 @@ internal sealed class CheckoutCartCommandHandler(
         CancellationToken cancellationToken)
     {
         string notes = (request.Notes ?? string.Empty).Trim();
-        if (notes.Length > 4000)
-        {
-            return Result.Failure<CheckoutResponse>(OrderErrors.NotesTooLong);
-        }
 
         var fingerprint = new
         {
@@ -109,8 +105,11 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         IReadOnlyList<PaymentMethod> paymentMethods = await payments.ListAsync(cancellationToken);
+
         IReadOnlyList<DeliveryMethod> deliveryMethods = await deliveries.ListAsync(cancellationToken);
+
         Result<Guid> payment = CheckoutMethodResolver.ResolvePayment(paymentMethods, request.PaymentMethodId);
+
         if (payment.IsFailure)
         {
             return Result.Failure<CheckoutResponse>(payment.Error);

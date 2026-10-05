@@ -4,6 +4,12 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCatego
 
 public sealed record CategoryAdminNamedRef(Guid Id, string Name);
 
+public sealed record CategoryAdminParentRef(
+    Guid Id,
+    string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    CategoryAdminNamedRef? Parent = null);
+
 public sealed record CategoryAdminDetailResponse(
     Guid Id,
     string Name,
@@ -17,4 +23,4 @@ public sealed record CategoryAdminDetailResponse(
     IReadOnlyList<CategoryAdminNamedRef> PaymentMethod,
     IReadOnlyList<CategoryAdminNamedRef> DeliveryMethod,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    CategoryAdminNamedRef? Parent = null);
+    CategoryAdminParentRef? Parent = null);
