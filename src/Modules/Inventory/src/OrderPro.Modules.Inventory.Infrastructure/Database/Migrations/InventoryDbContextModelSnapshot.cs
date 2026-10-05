@@ -31,7 +31,8 @@ namespace OrderPro.Modules.Inventory.Infrastructure.Database.Migrations
 
                     b.Property<string>("Content")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<string>("Error")
                         .HasColumnType("nvarchar(max)");

@@ -130,3 +130,6 @@ public static class NotificationModule
         }
     }
 }
+// => Migration & Update Database
+//dotnet ef migrations add "Create Database" --context NotificationDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef database update --context NotificationDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
