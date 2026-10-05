@@ -49,7 +49,7 @@ internal static class WarehouseResponseComposer
             ? new WarehouseNamedRef(resolved, names.GetValueOrDefault(resolved) ?? string.Empty)
             : null;
 
-        return new WarehouseResponse(id, name, code, isActive, branchId, vendorBranch);
+        return new WarehouseResponse(id, name, code, isActive, vendorBranch);
     }
 
     internal sealed class WarehouseRow

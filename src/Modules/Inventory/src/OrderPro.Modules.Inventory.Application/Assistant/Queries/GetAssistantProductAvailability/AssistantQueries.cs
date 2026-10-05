@@ -37,7 +37,7 @@ internal sealed class GetAssistantProductAvailabilityQueryHandler(IDbConnectionF
                     ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity END), 0) AS Available,
                 COUNT(*) AS WarehouseCount
             FROM [inventory].Stocks AS s
-            WHERE s.ProductId = @ProductId;
+            WHERE s.ProductId = @ProductId AND s.[IsActive] = 1;
             """;
 
         AssistantAvailabilityResponse row = await connection.QuerySingleAsync<AssistantAvailabilityResponse>(
