@@ -16,11 +16,14 @@ internal sealed class GetStoreProductAvailability : IEndpoint
         app.MapGet("inventory/products/{productId:guid}/availability", async (
             Guid productId,
             Guid storeId,
+            Guid? vendorBranchId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<StoreProductAvailabilityResponse> result =
-                await sender.Send(new GetStoreProductAvailabilityQuery(productId, storeId), cancellationToken);
+                await sender.Send(
+                    new GetStoreProductAvailabilityQuery(productId, storeId, vendorBranchId),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

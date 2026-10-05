@@ -7,5 +7,5 @@ public sealed record StoreProductAvailabilityResponse(
     Guid StoreId,
     decimal Available);
 
-public sealed record GetStoreProductAvailabilityQuery(Guid ProductId, Guid StoreId)
+public sealed record GetStoreProductAvailabilityQuery(Guid ProductId, Guid StoreId, Guid? VendorBranchId = null)
     : IQuery<StoreProductAvailabilityResponse>;

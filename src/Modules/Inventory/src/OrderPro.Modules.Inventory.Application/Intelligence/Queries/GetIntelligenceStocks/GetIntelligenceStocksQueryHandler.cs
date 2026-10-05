@@ -43,6 +43,6 @@ internal sealed class GetIntelligenceStocksQueryHandler(IDbConnectionFactory dbC
                 request.ProductId
             })).AsList();
 
-        return rows.Select(GetStocksQueryHandler.Map).ToList();
+        return rows.Select(row => GetStocksQueryHandler.Map(row)).ToList();
     }
 }

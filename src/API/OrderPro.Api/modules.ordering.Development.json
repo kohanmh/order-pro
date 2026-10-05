@@ -23,6 +23,9 @@
     "Engagement": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
+    "Inventory": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
     "Proofs": {
       "StorageRoot": "proofs"
     }

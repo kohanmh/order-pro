@@ -21,7 +21,7 @@ internal sealed class UpdateWarehouse : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<WarehouseResponse> result = await sender.Send(
-                new UpdateWarehouseCommand(id, request.Name, request.Code, request.VendorBranchId),
+                new UpdateWarehouseCommand(id, request.Name, request.Code, request.VendorBranchId, request.IsActive),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -35,5 +35,6 @@ internal sealed class UpdateWarehouse : IEndpoint
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
         public Guid? VendorBranchId { get; init; }
+        public bool IsActive { get; init; } = true;
     }
 }

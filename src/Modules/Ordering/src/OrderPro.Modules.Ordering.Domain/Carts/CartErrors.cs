@@ -63,4 +63,7 @@ public static class CartErrors
 
     public static readonly Error VendorBranchRequired =
         Error.Problem("Carts.VendorBranchRequired", "Vendor branch is invalid.");
+
+    public static readonly Error OutOfStock =
+        Error.Problem("Carts.OutOfStock", "موجودی نداریم");
 }

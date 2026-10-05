@@ -23,7 +23,7 @@ internal sealed class UpdateWarehouseCommandHandler(
             return Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId));
         }
 
-        Result update = warehouse.Update(request.Name, request.Code, request.VendorBranchId);
+        Result update = warehouse.Update(request.Name, request.Code, request.VendorBranchId, request.IsActive);
         if (update.IsFailure)
         {
             return Result.Failure<WarehouseResponse>(update.Error);

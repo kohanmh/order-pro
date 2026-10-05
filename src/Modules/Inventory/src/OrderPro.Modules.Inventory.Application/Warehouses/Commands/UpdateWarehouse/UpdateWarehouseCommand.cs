@@ -7,4 +7,5 @@ public sealed record UpdateWarehouseCommand(
     Guid WarehouseId,
     string Name,
     string Code,
-    Guid? VendorBranchId = null) : ICommand<WarehouseResponse>;
+    Guid? VendorBranchId = null,
+    bool IsActive = true) : ICommand<WarehouseResponse>;

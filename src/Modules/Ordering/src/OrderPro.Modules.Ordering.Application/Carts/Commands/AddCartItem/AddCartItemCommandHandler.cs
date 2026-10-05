@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Routing;
@@ -15,6 +16,7 @@ internal sealed class AddCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingQuoteClient pricing,
     ICatalogRuleClient catalogRules,
+    IInventoryAvailabilityClient inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<AddCartItemCommand, CartResponse>
 {
@@ -100,6 +102,22 @@ internal sealed class AddCartItemCommandHandler(
         if (quantityCheck.IsFailure)
         {
             return Result.Failure<CartResponse>(quantityCheck.Error);
+        }
+
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+        }
+
+        Result<decimal> available = await inventory.GetAvailableAsync(
+            quote.Value.ProductId,
+            storeId,
+            quote.Value.VendorBranchId,
+            request.BearerToken,
+            cancellationToken);
+        if (available.IsFailure || available.Value < quantity)
+        {
+            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
         }
 
         Result<CartItem> savedItem = CartQuoteApplier.Apply(

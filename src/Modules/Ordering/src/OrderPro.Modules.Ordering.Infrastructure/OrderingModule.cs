@@ -2,6 +2,7 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
@@ -131,6 +132,10 @@ public static class OrderingModule
             services,
             configuration,
             "Ordering:Engagement:BaseUrl");
+        AddClient<IInventoryAvailabilityClient, InventoryAvailabilityClient>(
+            services,
+            configuration,
+            "Ordering:Inventory:BaseUrl");
     }
 
     private static void AddClient<TClient, TImplementation>(

@@ -4,10 +4,13 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
-internal sealed class GetStocksQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStocksQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalog)
     : IQueryHandler<GetStocksQuery, PaginatedResult<StockAdminResponse>>
 {
     public async Task<Result<PaginatedResult<StockAdminResponse>>> Handle(
@@ -59,13 +62,24 @@ internal sealed class GetStocksQueryHandler(IDbConnectionFactory dbConnectionFac
         };
 
         List<StockRow> rows = (await connection.QueryAsync<StockRow>(dataSql, parameters)).AsList();
-        var items = rows.Select(Map).ToList();
+        IReadOnlyDictionary<Guid, string> names = await LoadProductNamesAsync(
+            catalog,
+            rows.Select(row => row.ProductId),
+            cancellationToken);
+        var items = rows.Select(row => Map(row, names)).ToList();
 
         return new PaginatedResult<StockAdminResponse>(items, page, pageSize, totalCount);
     }
 
-    internal static StockAdminResponse Map(StockRow row) =>
-        new(
+    internal static StockAdminResponse Map(
+        StockRow row,
+        IReadOnlyDictionary<Guid, string>? productNames = null)
+    {
+        StockNamedRef? product = productNames is null
+            ? null
+            : new StockNamedRef(row.ProductId, productNames.GetValueOrDefault(row.ProductId, string.Empty));
+
+        return new StockAdminResponse(
             row.Id,
             row.ProductId,
             row.WarehouseId,
@@ -74,7 +88,27 @@ internal sealed class GetStocksQueryHandler(IDbConnectionFactory dbConnectionFac
             row.Quarantined,
             row.Available,
             row.IsActive,
-            Convert.ToBase64String(row.RowVersion));
+            Convert.ToBase64String(row.RowVersion),
+            product);
+    }
+
+    private static async Task<IReadOnlyDictionary<Guid, string>> LoadProductNamesAsync(
+        ICatalogClient catalog,
+        IEnumerable<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(ids, cancellationToken);
+        return products
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+    }
 
     internal sealed record StockRow(
         Guid Id,

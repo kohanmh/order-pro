@@ -23,6 +23,9 @@
     "Engagement": {
       "BaseUrl": "http://localhost:5000/"
     },
+    "Inventory": {
+      "BaseUrl": "http://localhost:5000/"
+    },
     "Proofs": {
       "StorageRoot": ""
     }

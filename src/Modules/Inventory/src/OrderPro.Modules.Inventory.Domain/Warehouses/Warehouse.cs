@@ -38,7 +38,7 @@ public sealed class Warehouse : Entity
         };
     }
 
-    public Result Update(string name, string code, Guid? vendorBranchId)
+    public Result Update(string name, string code, Guid? vendorBranchId, bool isActive)
     {
         Result<string> nameText = InventoryText.Required(name, 120, WarehouseErrors.InvalidText);
         if (nameText.IsFailure)
@@ -55,6 +55,7 @@ public sealed class Warehouse : Entity
         Name = nameText.Value;
         Code = codeText.Value.ToUpperInvariant();
         VendorBranchId = NormalizeVendorBranchId(vendorBranchId);
+        IsActive = isActive;
         return Result.Success();
     }
 

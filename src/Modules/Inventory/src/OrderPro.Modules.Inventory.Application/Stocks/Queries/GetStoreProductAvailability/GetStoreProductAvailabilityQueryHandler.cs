@@ -27,12 +27,20 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.StoreRequired);
         }
 
-        Result<IReadOnlyList<Guid>> branches = await storeVendorBranches.GetVendorBranchIdsAsync(
-            request.StoreId,
-            cancellationToken);
-        if (branches.IsFailure)
+        Result<IReadOnlyList<Guid>> branches;
+        if (request.VendorBranchId is Guid explicitBranch && explicitBranch != Guid.Empty)
         {
-            return Result.Failure<StoreProductAvailabilityResponse>(branches.Error);
+            branches = new[] { explicitBranch };
+        }
+        else
+        {
+            branches = await storeVendorBranches.GetVendorBranchIdsAsync(
+                request.StoreId,
+                cancellationToken);
+            if (branches.IsFailure)
+            {
+                return Result.Failure<StoreProductAvailabilityResponse>(branches.Error);
+            }
         }
 
         Guid vendorBranchId = branches.Value.FirstOrDefault(id => id != Guid.Empty);
