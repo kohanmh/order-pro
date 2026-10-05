@@ -1,0 +1,11 @@
+using OrderPro.BuildingBlocks.Application.Messaging;
+
+namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
+
+public sealed record StoreProductAvailabilityResponse(
+    Guid ProductId,
+    Guid StoreId,
+    decimal Available);
+
+public sealed record GetStoreProductAvailabilityQuery(Guid ProductId, Guid StoreId)
+    : IQuery<StoreProductAvailabilityResponse>;

@@ -55,6 +55,12 @@ public static class StockErrors
     public static readonly Error StockNotFound =
         Error.NotFound("Stocks.NotFound", "Stock was not found.");
 
+    public static readonly Error StoreRequired =
+        Error.Problem("Stocks.StoreRequired", "Store identifier is required");
+
+    public static readonly Error StoreNotFound =
+        Error.NotFound("Stocks.StoreNotFound", "Store was not found.");
+
     public static Error ReservationNotFound(Guid reservationId) =>
         Error.NotFound("StockReservations.NotFound", $"The reservation with the identifier {reservationId} was not found");
 
