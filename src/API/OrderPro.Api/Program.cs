@@ -74,7 +74,7 @@ builder.Services.AddInfrastructure(
     databaseConnectionString,
     redisConnectionString);
 
-builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"]);
+builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"], builder.Environment);
 
 Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
 builder.Services.AddHealthChecks()
@@ -101,7 +101,7 @@ builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
 WebApplication app = builder.Build();
-if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
+if (app.Environment.IsDevelopment() || app.Environment.IsProduction() || app.Environment.IsEnvironment("Local"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();

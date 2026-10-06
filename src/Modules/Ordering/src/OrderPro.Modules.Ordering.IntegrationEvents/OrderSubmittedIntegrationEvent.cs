@@ -47,9 +47,12 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
         Currency = currency;
         DiscountReservationId = discountReservationId;
         Lines = lines;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
+
+    public Guid CorrelationId { get; init; }
     public Guid UserId { get; init; }
     public Guid CustomerId { get; init; }
     public Guid? StoreId { get; init; }

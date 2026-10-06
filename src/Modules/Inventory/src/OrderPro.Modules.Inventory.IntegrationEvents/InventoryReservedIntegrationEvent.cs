@@ -14,4 +14,6 @@ public sealed class InventoryReservedIntegrationEvent : IntegrationEvent
     }
 
     public Guid OrderId { get; init; }
+
+    public Guid CorrelationId => OrderId;
 }

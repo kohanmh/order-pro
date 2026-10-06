@@ -22,11 +22,11 @@ internal sealed class ProcessInboxJob(
     IOptions<InboxOptions> inboxOptions,
     ILogger<ProcessInboxJob> logger) : IJob
 {
-    private const string ModuleName = "ordering";
+    private const string ModuleName = "Ordering";
 
     public async Task Execute(IJobExecutionContext context)
     {
-        logger.LogInformation("ordering - Beginning to process inbox messages");
+        logger.LogInformation("Ordering - Beginning to process inbox messages");
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
@@ -71,7 +71,7 @@ internal sealed class ProcessInboxJob(
 
         await transaction.CommitAsync(context.CancellationToken);
 
-        logger.LogInformation("Customers - Completed processing inbox messages");
+        logger.LogInformation("Ordering - Completed processing inbox messages");
     }
 
     private async Task<IReadOnlyList<InboxMessageResponse>> GetInboxMessagesAsync(

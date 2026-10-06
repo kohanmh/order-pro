@@ -56,7 +56,6 @@ public static class OrderingModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
-
         return services;
     }
 
@@ -112,6 +111,7 @@ public static class OrderingModule
 
         services.Configure<OutboxOptions>(configuration.GetSection("Ordering:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();
+
         services.Configure<InboxOptions>(configuration.GetSection("Ordering:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
     }

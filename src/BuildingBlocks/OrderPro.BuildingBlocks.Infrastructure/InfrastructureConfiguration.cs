@@ -43,7 +43,6 @@ public static class InfrastructureConfiguration
             configurator.SchedulerId = $"default-id-{scheduler}";
             configurator.SchedulerName = $"default-name-{scheduler}";
         });
-        services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
         //Redis
         try
         {
@@ -72,15 +71,31 @@ public static class InfrastructureConfiguration
 
             configure.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(new Uri(rabbitMqSettings.Host), h =>
-                {
-                    h.Username(rabbitMqSettings.Username);
-                    h.Password(rabbitMqSettings.Password);
-                });
+                ApplyRabbitMqHost(cfg, rabbitMqSettings);
                 cfg.ConfigureEndpoints(context);
             });
         });
 
+        services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
+
         return services;
+    }
+
+    private static void ApplyRabbitMqHost(IRabbitMqBusFactoryConfigurator cfg, RabbitMqSettings rabbitMqSettings)
+    {
+        var uri = new Uri(rabbitMqSettings.Host);
+        string host = string.IsNullOrWhiteSpace(uri.Host) ? "localhost" : uri.Host;
+        ushort port = uri.IsDefaultPort ? (ushort)5672 : (ushort)uri.Port;
+        string vhost = "/";
+        if (!string.IsNullOrWhiteSpace(uri.AbsolutePath) && uri.AbsolutePath != "/")
+        {
+            vhost = uri.AbsolutePath.Trim('/');
+        }
+
+        cfg.Host(host, port, vhost, h =>
+        {
+            h.Username(rabbitMqSettings.Username);
+            h.Password(rabbitMqSettings.Password);
+        });
     }
 }

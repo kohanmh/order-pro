@@ -14,16 +14,20 @@ public static class DomainEventHandlersFactory
         IServiceProvider serviceProvider,
         Assembly assembly)
     {
+        string cacheKey = $"{assembly.GetName().Name}{type.FullName}";
         Type[] domainEventHandlerTypes = HandlersDictionary.GetOrAdd(
-            $"{assembly.GetName().Name}{type.Name}",
+            cacheKey,
             _ =>
-            {
-                Type[] domainEventHandlerTypes = assembly.GetTypes()
+            [
+                .. assembly.GetTypes()
                     .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler<>).MakeGenericType(type)))
-                    .ToArray();
+            ]);
 
-                return domainEventHandlerTypes;
-            });
+        if (domainEventHandlerTypes.Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"No domain event handlers were registered for '{type.FullName}'.");
+        }
 
         List<IDomainEventHandler> handlers = [];
         foreach (Type domainEventHandlerType in domainEventHandlerTypes)

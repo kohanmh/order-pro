@@ -17,5 +17,7 @@ public sealed class InventoryReservationFailedIntegrationEvent : IntegrationEven
 
     public Guid OrderId { get; init; }
 
+    public Guid CorrelationId => OrderId;
+
     public string Reason { get; init; }
 }

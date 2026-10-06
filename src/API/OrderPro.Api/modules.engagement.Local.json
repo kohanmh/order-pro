@@ -1,0 +1,14 @@
+{
+  "Engagement": {
+    "InternalApiKey": "dev-notification-internal-key",
+    "Customers": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Notification": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
+}

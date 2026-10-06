@@ -16,5 +16,8 @@ public sealed class InvoiceIssuedIntegrationEvent : IntegrationEvent
     }
 
     public Guid OrderId { get; init; }
+
+    public Guid CorrelationId => OrderId;
+
     public Guid InvoiceId { get; init; }
 }

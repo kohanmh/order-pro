@@ -5,9 +5,7 @@ namespace OrderPro.BuildingBlocks.Infrastructure.EventBus;
 
 internal sealed class EventBus(IBus bus) : IEventBus
 {
-    public async Task PublishAsync<T>(T integrationEvent, CancellationToken cancellationToken = default)
+    public Task PublishAsync<T>(T integrationEvent, CancellationToken cancellationToken = default)
         where T : IIntegrationEvent
-    {
-        await bus.Publish(integrationEvent, cancellationToken);
-    }
+        => bus.Publish(integrationEvent, integrationEvent.GetType(), cancellationToken);
 }

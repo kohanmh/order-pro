@@ -34,12 +34,24 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                 x.SelectId(context => context.Message.OrderId);
             });
 
-        Event(() => InventoryReserved, x => x.CorrelateById(context => context.Message.OrderId));
-        Event(() => InventoryReservationFailed, x => x.CorrelateById(context => context.Message.OrderId));
-        Event(() => InvoiceIssued, x => x.CorrelateById(context => context.Message.OrderId));
-        Event(() => InvoiceIssuanceFailed, x => x.CorrelateById(context => context.Message.OrderId));
-        Event(() => InventoryReleased, x => x.CorrelateById(context => context.Message.OrderId));
-        Event(() => OrderCompleted, x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => InventoryReserved,
+            x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => InventoryReservationFailed,
+            x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => InvoiceIssued,
+            x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => InvoiceIssuanceFailed,
+            x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => InventoryReleased,
+            x => x.CorrelateById(context => context.Message.OrderId));
+        Event(
+            () => OrderCompleted,
+            x => x.CorrelateById(context => context.Message.OrderId));
 
         Initially(
             When(OrderSubmitted)
@@ -52,7 +64,7 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                     context.Saga.TotalMinorUnits = context.Message.TotalMinorUnits;
                     context.Saga.Lines =
                     [
-                        .. context.Message.Lines.Select(line => new PlaceOrderSagaLine
+                        .. (context.Message.Lines ?? []).Select(line => new PlaceOrderSagaLine
                         {
                             OrderLineId = line.OrderLineId,
                             ProductId = line.ProductId,
