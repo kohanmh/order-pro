@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OrderPro — Playbook افزودن Entity و Module</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #17202a;
+      --surface-2: #1e2a36;
+      --line: #2c3b4c;
+      --text: #e8eef4;
+      --muted: #9aa8b6;
+      --accent: #3dd6c6;
+      --accent-2: #7aa2ff;
+      --warn: #f0b429;
+      --danger: #f07178;
+      --ok: #7fd99a;
+      --code-bg: #0b1015;
+      --shadow: 0 18px 50px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(61,214,198,.12), transparent 50%),
+        radial-gradient(900px 500px at 100% 0%, rgba(122,162,255,.10), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+    nav {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      background: rgba(15,20,25,.92); border-left: 1px solid var(--line);
+      padding: 24px 16px 48px;
+      backdrop-filter: blur(10px);
+    }
+    nav h2 { font-size: 13px; color: var(--muted); margin: 0 8px 12px; letter-spacing: .08em; }
+    nav a {
+      display: block; padding: 8px 12px; border-radius: 10px; color: var(--text);
+      font-size: 14px;
+    }
+    nav a:hover { background: var(--surface-2); text-decoration: none; }
+    main { padding: 40px 48px 80px; max-width: 1080px; }
+    .hero {
+      background: linear-gradient(135deg, var(--surface), #13222b);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+      margin-bottom: 36px;
+    }
+    .kicker { color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: .12em; }
+    h1 { margin: 8px 0 12px; font-size: 32px; line-height: 1.3; }
+    h2 { margin-top: 48px; font-size: 24px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    h3 { margin-top: 28px; font-size: 18px; color: var(--accent-2); }
+    p, li { color: var(--text); }
+    .muted { color: var(--muted); }
+    .grid { display: grid; gap: 14px; }
+    .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+    .grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; margin-left: 6px;
+    }
+    .badge.ok { background: rgba(127,217,154,.15); color: var(--ok); }
+    .badge.warn { background: rgba(240,180,41,.15); color: var(--warn); }
+    .badge.danger { background: rgba(240,113,120,.15); color: var(--danger); }
+    .badge.info { background: rgba(61,214,198,.15); color: var(--accent); }
+    code, pre, .mono { font-family: "Cascadia Code", Consolas, monospace; direction: ltr; text-align: left; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 16px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .checklist { list-style: none; padding: 0; }
+    .checklist li {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin: 8px 0;
+      display: flex; gap: 10px; align-items: flex-start;
+    }
+    .box { width: 18px; height: 18px; border: 2px solid var(--accent); border-radius: 4px; flex: 0 0 auto; margin-top: 5px; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 14px; overflow: hidden; }
+    th, td { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: right; vertical-align: top; }
+    th { background: var(--surface-2); font-size: 13px; color: var(--muted); }
+    .flow {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      direction: ltr; justify-content: flex-start;
+    }
+    .flow span {
+      background: var(--surface-2); border: 1px solid var(--line);
+      padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    }
+    .flow .arrow { color: var(--muted); background: transparent; border: 0; padding: 0; }
+    .callout {
+      border-right: 4px solid var(--accent);
+      background: rgba(61,214,198,.08);
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin: 16px 0;
+    }
+    .callout.warn { border-color: var(--warn); background: rgba(240,180,41,.08); }
+    .callout.danger { border-color: var(--danger); background: rgba(240,113,120,.08); }
+    .tree { direction: ltr; text-align: left; white-space: pre; font-size: 13px; }
+    footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+    @media (max-width: 980px) {
+      .wrap { grid-template-columns: 1fr; }
+      nav { position: relative; height: auto; }
+      main { padding: 24px; }
+      .grid.cols-2, .grid.cols-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <h2>ORDERPRO PLAYBOOK</h2>
+      <a href="#goal">هدف این سند</a>
+      <a href="#architecture">معماری</a>
+      <a href="#layers">لایه‌ها و وابستگی</a>
+      <a href="#conventions">قوانین اجباری</a>
+      <a href="#entity">افزودن Entity</a>
+      <a href="#entity-files">فایل‌های Entity</a>
+      <a href="#module">افزودن Module</a>
+      <a href="#templates">قالب کد</a>
+      <a href="#cqrs">CQRS و Persistence</a>
+      <a href="#http">HTTP / Auth / Result</a>
+      <a href="#agent">قوانین Agent AI</a>
+      <a href="#gaps">وضع فعلی و تله‌ها</a>
+      <a href="#reference">مرجع طلایی</a>
+    </nav>
+    <main>
+      <section class="hero">
+        <div class="kicker">OrderPro.Service · .NET 10 · Modular Monolith</div>
+        <h1>راهنمای افزودن Entity و Module</h1>
+        <p class="muted">
+          این سند از روی سورس فعلی استخراج شده است. الگوی پیاده‌سازی Clean Architecture داخل Modular Monolith است.
+          مرجع کامل CRUD داخل ماژول موجود: <code>CustomerCategory</code>.
+          مخاطب: برنامه‌نویس دات‌نت و Agent AI.
+        </p>
+        <div class="flow" style="margin-top:18px">
+          <span>HTTP Endpoint</span><span class="arrow">→</span>
+          <span>MediatR Command/Query</span><span class="arrow">→</span>
+          <span>Domain + Repository</span><span class="arrow">→</span>
+          <span>EF / Dapper</span><span class="arrow">→</span>
+          <span>Result → ProblemDetails</span>
+        </div>
+      </section>
+
+      <h2 id="goal">۱. هدف این سند</h2>
+      <p>
+        هر تغییر دامنه باید قابل پیش‌بینی باشد. اگر Entity جدید یا Module جدید اضافه می‌شود،
+        نباید معماری، نام‌گذاری، لایه، یا قرارداد HTTP را حدس زد. این فایل همان قرارداد است.
+      </p>
+      <div class="grid cols-3">
+        <div class="card"><strong>هدف اول</strong><br>یک Entity کامل CRUD در ماژول موجود، بدون شکستن مرز ماژول.</div>
+        <div class="card"><strong>هدف دوم</strong><br>یک Module کامل با ۵ پروژه، schema جدا، و wiring در Host.</div>
+        <div class="card"><strong>هدف سوم</strong><br>Agent AI دقیقاً همان فایل‌هایی را بسازد که انسان می‌سازد؛ نه میان‌بر.</div>
+      </div>
+
+      <h2 id="architecture">۲. معماری فعلی</h2>
+      <p>
+        پروژه یک Modular Monolith است. Host فقط ترکیب می‌کند. هر ماژول مالک دامنه، دیتابیس schema،
+        endpointها و DI خودش است. ماژول‌ها از طریق Host و (در آینده) Integration Events صحبت می‌کنند، نه با reference مستقیم Domain به Domain.
+      </p>
+      <pre class="tree">OrderPro.Service
+├── src/API/OrderPro.Api                         Host: Program.cs, config, health, migrations
+├── src/BuildingBlocks
+│   ├── OrderPro.BuildingBlocks.Domain           Entity, Result, Error, DomainEvent
+│   ├── OrderPro.BuildingBlocks.Application      MediatR wrappers, behaviors, Dapper factory, pagination
+│   ├── OrderPro.BuildingBlocks.Infrastructure   JWT, permission auth, Redis, Outbox types
+│   └── OrderPro.BuildingBlocks.Presentation     IEndpoint, MapEndpoints, ApiResults
+└── src/Modules
+    ├── Customers   (Domain, Application, Infrastructure, Presentation, IntegrationEvents)
+    └── Identity    (Domain, Application, Infrastructure, Presentation, IntegrationEvents)</pre>
+
+      <div class="callout">
+        Host فقط به <code>*.Infrastructure</code> ماژول‌ها reference می‌دهد.
+        Infrastructure است که Presentation و Application را به DI وصل می‌کند.
+        Application assembly جداگانه در Host به MediatR داده می‌شود.
+      </div>
+
+      <h3>ترکیب در Host</h3>
+      <pre>builder.Services.AddApplication([
+    Customers.Application.AssemblyReference.Assembly,
+    Identity.Application.AssemblyReference.Assembly
+]);
+builder.Services.AddInfrastructure(databaseConnectionString, redisConnectionString);
+builder.Configuration.AddModuleConfiguration(["customers", "identity"]);
+builder.Services.AddCustomersModule(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration);
+app.MapEndpoints();</pre>
+
+      <h2 id="layers">۳. لایه‌ها، وابستگی و مسئولیت</h2>
+      <table>
+        <thead>
+          <tr><th>لایه</th><th>مجاز است بداند</th><th>مسئولیت</th><th>ممنوع</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Domain</code></td>
+            <td>فقط BuildingBlocks.Domain</td>
+            <td>Entity، factory، invariant، Errors، repository interface، domain events</td>
+            <td>EF، Dapper، MediatR، HTTP، FluentValidation</td>
+          </tr>
+          <tr>
+            <td><code>Application</code></td>
+            <td>Domain + IntegrationEvents + BuildingBlocks.Application</td>
+            <td>Command/Query/Handler/Validator، DTO پاسخ، IUnitOfWork، orchestration</td>
+            <td>DbContext، MapGet/MapPost، IEntityTypeConfiguration</td>
+          </tr>
+          <tr>
+            <td><code>Infrastructure</code></td>
+            <td>Application + Presentation + BuildingBlocks.Infrastructure</td>
+            <td>DbContext، EF config، Repository، Module.AddXxxModule، HttpClient خارجی</td>
+            <td>منطق کسب‌وکار داخل Repository</td>
+          </tr>
+          <tr>
+            <td><code>Presentation</code></td>
+            <td>Application + BuildingBlocks.Presentation</td>
+            <td>Minimal API از نوع IEndpoint، Request DTO، Tag، Permission</td>
+            <td>Repository، DbContext، SQL</td>
+          </tr>
+          <tr>
+            <td><code>IntegrationEvents</code></td>
+            <td>قرارداد عمومی بین ماژول‌ها</td>
+            <td>eventهای cross-module</td>
+            <td>فعلاً stub است؛ منطق داخل آن نگذارید</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>گراف وابستگی پروژه</h3>
+      <pre>API  →  Module.Infrastructure
+Module.Infrastructure  →  Module.Application + Module.Presentation + BB.Infrastructure
+Module.Presentation    →  Module.Application + BB.Presentation
+Module.Application     →  Module.Domain + Module.IntegrationEvents + BB.Application
+Module.Domain          →  BB.Domain</pre>
+
+      <h2 id="conventions">۴. قوانین اجباری کدنویسی</h2>
+      <div class="grid cols-2">
+        <div class="card">
+          <strong>سبک نوع‌ها</strong>
+          <ul>
+            <li>Handler / Endpoint / Repository / EF Config: <code>internal sealed class</code></li>
+            <li>Command / Query / Response: <code>public sealed record</code></li>
+            <li>Entity: <code>public sealed class</code> با ctor خصوصی</li>
+            <li>Errors: <code>public static class XxxErrors</code></li>
+            <li>Primary constructor برای DI</li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>قوانین دامنه</strong>
+          <ul>
+            <li>Setterها <code>private</code> هستند</li>
+            <li>ساخت فقط با <code>Create(...)</code></li>
+            <li>تغییر وضعیت فقط با متدهای دامنه مثل <code>Update</code></li>
+            <li>Trim / normalize داخل Domain</li>
+            <li>زمان از <code>IDateTimeProvider.UtcNow</code> می‌آید، نه <code>DateTime.Now</code></li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>Result نه Exception</strong>
+          <ul>
+            <li>خطای کسب‌وکار: <code>Result.Failure(XxxErrors....)</code></li>
+            <li><code>Error.NotFound / Conflict / Problem / Failure</code></li>
+            <li>کد خطا: <code>"CustomerCategories.NotFound"</code></li>
+            <li>Exception فقط برای باگ واقعی؛ pipeline آن را به <code>OrderProException</code> می‌پیچد</li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>کیفیت بیلد</strong>
+          <ul>
+            <li><code>net10.0</code>، Nullable enable</li>
+            <li><code>TreatWarningsAsErrors = true</code></li>
+            <li>SonarAnalyzer روی همه پروژه‌ها</li>
+            <li>نسخه پکیج فقط در <code>Directory.Packages.props</code></li>
+            <li><code>CancellationToken</code> در همه Handlerها و Repositoryها</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 id="entity">۵. فرآیند افزودن یک Entity به ماژول موجود</h2>
+      <p>
+        فرض: Entity جدید داخل ماژول <code>Customers</code> است، مثلاً <code>Vendor</code>.
+        ترتیب لایه‌ها از داخل به بیرون است. Endpoint را قبل از Domain نسازید.
+      </p>
+      <div class="flow" style="margin: 16px 0 24px">
+        <span>1 Domain</span><span class="arrow">→</span>
+        <span>2 Application</span><span class="arrow">→</span>
+        <span>3 Infrastructure</span><span class="arrow">→</span>
+        <span>4 Presentation</span><span class="arrow">→</span>
+        <span>5 Migration</span>
+      </div>
+
+      <h3>قدم ۰ — تصمیم‌های طراحی</h3>
+      <ul class="checklist">
+        <li><span class="box"></span><div>Aggregate است یا Entity ساده؟ اگر رویداد دامنه دارد از <code>Entity</code> ارث ببرد (<code>Customer</code> / <code>User</code>). اگر CRUD ساده است مثل <code>CustomerCategory</code> ارث‌بری لازم نیست.</div></li>
+        <li><span class="box"></span><div>شناسه: <code>Guid</code> تولیدشده در Domain (ترجیح کسب‌وکار) یا <code>int</code> identity دیتابیس (مثل City/Province/Country).</div></li>
+        <li><span class="box"></span><div>همیشه <code>byte[] RowVersion</code> برای concurrency.</div></li>
+        <li><span class="box"></span><div>نام جدول و schema: جدول در schema ماژول، مثلاً <code>customers.Vendors</code>.</div></li>
+        <li><span class="box"></span><div>مسیر HTTP: kebab-case جمع، مثلاً <code>vendors</code>، <code>customer-categories</code>.</div></li>
+        <li><span class="box"></span><div>Permission پیشنهادی: <code>vendors:read</code> / <code>vendors:create</code> / <code>vendors:update</code> / <code>vendors:delete</code>.</div></li>
+      </ul>
+
+      <h3>قدم ۱ — Domain</h3>
+      <ul class="checklist">
+        <li><span class="box"></span><div><code>Domain/Vendors/Vendor.cs</code> — sealed، private ctor، private set، <code>Create</code> / <code>Update</code>.</div></li>
+        <li><span class="box"></span><div><code>Domain/Vendors/IVendorRepository.cs</code> — فقط متدهای write-side: <code>GetAsync</code>، <code>Insert</code>، در صورت نیاز <code>Delete</code> و uniqueness.</div></li>
+        <li><span class="box"></span><div><code>Domain/Vendors/VendorErrors.cs</code> — <code>NotFound</code>، <code>Conflict</code> و خطاهای دامنه.</div></li>
+        <li><span class="box"></span><div>اگر رویداد لازم است: <code>Domain/Vendors/Events/VendorCreatedDomainEvent.cs</code> و <code>Raise(...)</code> داخل factory. توجه: امروز dispatcher وجود ندارد؛ event را Raise کنید ولی روی پردازش خودکار حساب نکنید.</div></li>
+      </ul>
+
+      <h3>قدم ۲ — Application (عمودی / vertical slice)</h3>
+      <p>پوشه را بر اساس feature بسازید، نه بر اساس نوع فایل. الگوی ترجیحی پروژه (از روی CustomerCategory):</p>
+      <pre class="tree">Application/Vendors/
+  Commands/Create/   CreateVendorCommand.cs + Handler + Validator
+  Commands/Update/   UpdateVendorCommand.cs + Handler + Validator
+  Commands/Delete/   DeleteVendorCommand.cs + Handler + Validator
+  Queries/Get/       GetVendorQuery.cs + Handler + VendorResponse.cs
+  Queries/List/      GetVendorsQuery.cs + Handler + VendorItemResponse.cs</pre>
+      <ul class="checklist">
+        <li><span class="box"></span><div>Command با خروجی شناسه: <code>ICommand&lt;Guid&gt;</code> یا <code>ICommand&lt;int&gt;</code>.</div></li>
+        <li><span class="box"></span><div>Command بدون خروجی (Update/Delete): <code>ICommand</code> → <code>Result</code>.</div></li>
+        <li><span class="box"></span><div>Query: <code>IQuery&lt;TResponse&gt;</code>. لیست صفحه‌بندی‌شده از <code>PaginatedResult&lt;T&gt;</code> استفاده کند.</div></li>
+        <li><span class="box"></span><div>Handler و Validator باید <code>internal sealed</code> باشند تا MediatR/FluentValidation از assembly اسکن کند.</div></li>
+        <li><span class="box"></span><div>Validator فقط روی Command. Query معمولاً Validator ندارد.</div></li>
+        <li><span class="box"></span><div>Command Handler از Repository + <code>IUnitOfWork.SaveChangesAsync</code> استفاده می‌کند.</div></li>
+        <li><span class="box"></span><div>Query Handler از <code>IDbConnectionFactory</code> + Dapper + SQL خام schema-qualified استفاده می‌کند. EF در Query ممنوع است.</div></li>
+      </ul>
+
+      <h3>قدم ۳ — Infrastructure</h3>
+      <ul class="checklist">
+        <li><span class="box"></span><div><code>Infrastructure/Vendors/VendorRepository.cs</code> — <code>internal sealed</code>، FindAsync / Add / Remove.</div></li>
+        <li><span class="box"></span><div><code>Infrastructure/Customers/Configurations/VendorConfiguration.cs</code> — <code>IEntityTypeConfiguration&lt;Vendor&gt;</code>. MaxLength باید با Validator یکی باشد.</div></li>
+        <li><span class="box"></span><div>روی DbContext یک <code>internal DbSet&lt;Vendor&gt;</code> اضافه کنید. <code>ApplyConfigurationsFromAssembly</code> از قبل هست؛ config خودش پیدا می‌شود.</div></li>
+        <li><span class="box"></span><div>در <code>CustomersModule.AddInfrastructure</code>: <code>services.AddScoped&lt;IVendorRepository, VendorRepository&gt;()</code>.</div></li>
+      </ul>
+
+      <h3>قدم ۴ — Presentation</h3>
+      <ul class="checklist">
+        <li><span class="box"></span><div>یک کلاس <code>IEndpoint</code> به ازای هر عملیات، نه یک Controller.</div></li>
+        <li><span class="box"></span><div>Request تو در تو: <code>internal sealed class Request</code> با <code>init</code>.</div></li>
+        <li><span class="box"></span><div><code>ISender.Send</code> سپس <code>result.Match(...)</code>.</div></li>
+        <li><span class="box"></span><div>ثابت Tag را در <code>Tags.cs</code> اضافه کنید.</div></li>
+        <li><span class="box"></span><div>ثابت Permission را در <code>Permissions.cs</code> همان ماژول اضافه کنید و از آن استفاده کنید. namespace باید مال همان ماژول باشد.</div></li>
+        <li><span class="box"></span><div>Endpointها با reflection از Presentation assembly ثبت می‌شوند؛ DI جدا لازم نیست.</div></li>
+      </ul>
+
+      <h3>قدم ۵ — Migration</h3>
+      <p>از پوشه Infrastructure ماژول، با startup پروژه API:</p>
+      <pre>dotnet ef migrations add "Add Vendor" --context CustomersDbContext -o Database/Migrations --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+dotnet ef database update --context CustomersDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj</pre>
+      <div class="callout warn">
+        در Development، <code>app.ApplyMigrations()</code> همه DbContextهای ماژول را Migrate می‌کند.
+        اگر DbContext جدید ساختید باید آن را هم به <code>MigrationExtensions</code> اضافه کنید.
+      </div>
+
+      <h2 id="entity-files">۶. ماتریس فایل برای یک Entity کامل CRUD</h2>
+      <table>
+        <thead>
+          <tr><th>لایه</th><th>فایل</th><th>نکته</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Domain</td><td><code>{Entity}.cs</code></td><td>factory + behavior</td></tr>
+          <tr><td>Domain</td><td><code>I{Entity}Repository.cs</code></td><td>بدون Query لیست</td></tr>
+          <tr><td>Domain</td><td><code>{Entity}Errors.cs</code></td><td>کد خطای نقطه‌ای</td></tr>
+          <tr><td>Application</td><td>Command + Handler + Validator × Create/Update/Delete</td><td>Validator داخلی</td></tr>
+          <tr><td>Application</td><td>Query + Handler + Response × Get/List</td><td>SQL با schema</td></tr>
+          <tr><td>Infrastructure</td><td>Repository + Configuration + DbSet + DI</td><td>internal</td></tr>
+          <tr><td>Presentation</td><td>Create/Update/Delete/Get + Tags + Permissions</td><td>یک فایل = یک endpoint</td></tr>
+          <tr><td>Database</td><td>EF Migration</td><td>history table داخل schema ماژول</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">برای CRUD کامل معمولاً ۱۵ تا ۲۰ فایل ساخته می‌شود. اگر Agent کمتر ساخت، کار ناقص است.</p>
+
+      <h2 id="module">۷. فرآیند افزودن یک Module کامل</h2>
+      <p>نام فرضی: <code>Orders</code>. الگوی کپی‌برداری: Customers (CRUD) + Identity (config خارجی / auth).</p>
+
+      <h3>۷.۱ پروژه‌ها</h3>
+      <pre class="tree">src/Modules/Orders/src/
+  OrderPro.Modules.Orders.Domain
+  OrderPro.Modules.Orders.Application
+  OrderPro.Modules.Orders.Infrastructure
+  OrderPro.Modules.Orders.Presentation
+  OrderPro.Modules.Orders.IntegrationEvents</pre>
+      <ul class="checklist">
+        <li><span class="box"></span><div>هر پنج پروژه را به <code>OrderPro.slnx</code> اضافه کنید.</div></li>
+        <li><span class="box"></span><div>Referenceها دقیقاً مثل Customers باشد. Host فقط Infrastructure را می‌بیند.</div></li>
+        <li><span class="box"></span><div>Dockerfile ریشه و <code>src/API/OrderPro.Api/Dockerfile</code> باید csprojهای جدید را COPY کنند؛ در غیر این صورت CI می‌شکند.</div></li>
+      </ul>
+
+      <h3>۷.۲ اسکلت اجباری Module</h3>
+      <table>
+        <thead><tr><th>فایل</th><th>کار</th></tr></thead>
+        <tbody>
+          <tr><td><code>Application/AssemblyReference.cs</code></td><td>ثبت MediatR + FluentValidation در Host</td></tr>
+          <tr><td><code>Presentation/AssemblyReference.cs</code></td><td>اسکن IEndpoint</td></tr>
+          <tr><td><code>Application/Abstractions/Data/IUnitOfWork.cs</code></td><td>هر ماژول UoW خودش را دارد</td></tr>
+          <tr><td><code>Infrastructure/Database/Schemas.cs</code></td><td>مثلاً <code>orders</code></td></tr>
+          <tr><td><code>Infrastructure/Database/OrdersDbContext.cs</code></td><td>DefaultSchema + ApplyConfigurationsFromAssembly + implements IUnitOfWork</td></tr>
+          <tr><td><code>Infrastructure/OrdersModule.cs</code></td><td><code>AddEndpoints</code> + DbContext + repositoryها</td></tr>
+          <tr><td><code>Presentation/Tags.cs</code></td><td>Swagger tag</td></tr>
+          <tr><td><code>Presentation/Permissions.cs</code></td><td>ثابت‌های <code>resource:action</code></td></tr>
+          <tr><td><code>API/modules.orders.json</code> و <code>modules.orders.Development.json</code></td><td>config اختصاصی ماژول</td></tr>
+        </tbody>
+      </table>
+
+      <h3>۷.۳ Wiring در Host — بدون این‌ها ماژول مرده است</h3>
+      <ul class="checklist">
+        <li><span class="box"></span><div><code>OrderPro.Api.csproj</code>: ProjectReference به <code>Orders.Infrastructure</code>.</div></li>
+        <li><span class="box"></span><div><code>AddApplication([ ..., Orders.Application.AssemblyReference.Assembly ])</code>.</div></li>
+        <li><span class="box"></span><div><code>AddModuleConfiguration(["customers", "identity", "orders"])</code>.</div></li>
+        <li><span class="box"></span><div><code>builder.Services.AddOrdersModule(builder.Configuration)</code>.</div></li>
+        <li><span class="box"></span><div><code>MigrationExtensions.ApplyMigrations</code>: <code>ApplyMigration&lt;OrdersDbContext&gt;</code>.</div></li>
+        <li><span class="box"></span><div>در صورت نیاز health check اختصاصی.</div></li>
+      </ul>
+
+      <h3>۷.۴ DbContext ماژول</h3>
+      <pre>public sealed class OrdersDbContext(DbContextOptions&lt;OrdersDbContext&gt; options)
+    : DbContext(options), IUnitOfWork
+{
+    internal DbSet&lt;Order&gt; Orders { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schemas.Orders);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrdersDbContext).Assembly);
+    }
+}</pre>
+      <p>
+        MigrationsHistoryTable باید داخل schema ماژول باشد، مثل Customers:
+        <code>sqlServerOptions.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Orders)</code>
+      </p>
+      <div class="callout">
+        Connection string دیتابیس مشترک است (<code>ConnectionStrings:Database</code>). جداسازی با SQL Schema است، نه دیتابیس جدا.
+        Redis هم مشترک است.
+      </div>
+
+      <h2 id="templates">۸. قالب‌های کدی که باید کپی و تطبیق داده شوند</h2>
+      <p>مرجع رفتاری: <code>CustomerCategory</code>. نام‌ها را عوض کنید؛ ساختار را عوض نکنید.</p>
+
+      <h3>Domain entity ساده</h3>
+      <pre>public sealed class Vendor
+{
+    private Vendor() { }
+    public Guid Id { get; private set; }
+    public string Name { get; private set; }
+    public byte[] RowVersion { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+
+    public static Vendor Create(string name, DateTime createdAt) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = name.Trim(),
+        CreatedAt = createdAt
+    };
+
+    public void Update(string name) => Name = name.Trim();
+}</pre>
+
+      <h3>Errors</h3>
+      <pre>public static class VendorErrors
+{
+    public static Error NotFound(Guid id) =>
+        Error.NotFound("Vendors.NotFound", $"The vendor with the identifier {id} was not found");
+
+    public static Error NameAlreadyExists(string name) =>
+        Error.Conflict("Vendors.NameAlreadyExists", $"The vendor '{name}' already exists.");
+}</pre>
+
+      <h3>Command + Handler + Validator</h3>
+      <pre>public sealed record CreateVendorCommand(string Name) : ICommand&lt;Guid&gt;;
+
+internal sealed class CreateVendorCommandHandler(
+    IVendorRepository repository,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler&lt;CreateVendorCommand, Guid&gt;
+{
+    public async Task&lt;Result&lt;Guid&gt;&gt; Handle(CreateVendorCommand request, CancellationToken cancellationToken)
+    {
+        var vendor = Vendor.Create(request.Name, dateTimeProvider.UtcNow);
+        repository.Insert(vendor);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return vendor.Id;
+    }
+}
+
+internal sealed class CreateVendorCommandValidator : AbstractValidator&lt;CreateVendorCommand&gt;
+{
+    public CreateVendorCommandValidator()
+    {
+        RuleFor(x =&gt; x.Name).NotEmpty().MaximumLength(200);
+    }
+}</pre>
+
+      <h3>Query با Dapper</h3>
+      <pre>internal sealed class GetVendorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler&lt;GetVendorsQuery, PaginatedResult&lt;VendorItemResponse&gt;&gt;
+{
+    public async Task&lt;Result&lt;PaginatedResult&lt;VendorItemResponse&gt;&gt; Handle(...)
+    {
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        // SQL must be schema-qualified: [orders].Vendors
+        // OFFSET / FETCH for paging
+    }
+}</pre>
+
+      <h3>Endpoint</h3>
+      <pre>internal sealed class CreateVendor : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("vendors", async (Request request, ISender sender, CancellationToken ct) =&gt;
+        {
+            Result&lt;Guid&gt; result = await sender.Send(new CreateVendorCommand(request.Name), ct);
+            return result.Match(
+                id =&gt; Results.Created($"/vendors/{id}", new { id }),
+                ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.CreateVendor)
+        .WithTags(Tags.Vendors);
+    }
+
+    internal sealed class Request { public string Name { get; init; } = string.Empty; }
+}</pre>
+
+      <h2 id="cqrs">۹. CQRS و Persistence — قانون سخت</h2>
+      <div class="grid cols-2">
+        <div class="card">
+          <strong>Write side</strong>
+          <ul>
+            <li>EF Core DbContext اختصاصی ماژول</li>
+            <li>Repository فقط aggregate را می‌خواند/می‌نویسد</li>
+            <li>تغییر از طریق متد دامنه</li>
+            <li><code>IUnitOfWork.SaveChangesAsync</code> در انتهای Command</li>
+            <li>FluentValidation قبل از Handler (pipeline)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>Read side</strong>
+          <ul>
+            <li>Dapper + <code>IDbConnectionFactory</code></li>
+            <li>SQL خام، schema-qualified</li>
+            <li>Response DTO جدا از Entity</li>
+            <li>Join و paging در SQL</li>
+            <li>Cache فقط در Presentation و در صورت نیاز واقعی (نمونه: GetCustomer)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout warn">
+        Repository اینترفیس Query لیست یا DTO برنمی‌گرداند. لیست‌ها Query Handler هستند.
+        اگر Agent برای لیست از EF <code>ToListAsync</code> استفاده کرد، الگو را نقض کرده است.
+      </div>
+
+      <h3>Pipeline MediatR (به ترتیب ثبت)</h3>
+      <ol>
+        <li><code>ExceptionHandlingPipelineBehavior</code> — exception → <code>OrderProException</code></li>
+        <li><code>RequestLoggingPipelineBehavior</code> — لاگ Module + RequestName + Error</li>
+        <li><code>ValidationPipelineBehavior</code> — فقط روی <code>IBaseCommand</code> یعنی Commandها</li>
+      </ol>
+
+      <h2 id="http">۱۰. قرارداد HTTP، Auth و Result</h2>
+      <table>
+        <thead><tr><th>عملیات</th><th>Verb / Route</th><th>موفقیت</th><th>شکست</th></tr></thead>
+        <tbody>
+          <tr><td>Create</td><td><code>POST /vendors</code></td><td><code>201 Created</code> + location</td><td><code>ApiResults.Problem</code></td></tr>
+          <tr><td>Update</td><td><code>PUT /vendors/{id}</code></td><td><code>204 NoContent</code></td><td>404 / 409 / 400</td></tr>
+          <tr><td>Delete</td><td><code>DELETE /vendors/{id}</code></td><td><code>204 NoContent</code></td><td>404</td></tr>
+          <tr><td>Get one</td><td><code>GET /vendors/{id}</code></td><td><code>200 Ok</code></td><td>404</td></tr>
+          <tr><td>List</td><td><code>GET /vendors?page&amp;pageSize&amp;searchTerm</code></td><td><code>200 Ok</code> + PaginatedResult</td><td>ProblemDetails</td></tr>
+        </tbody>
+      </table>
+      <p>نگاشت ErrorType به HTTP در <code>ApiResults</code>:</p>
+      <ul>
+        <li>Validation / Problem → 400</li>
+        <li>NotFound → 404</li>
+        <li>Conflict → 409</li>
+        <li>سایر → 500</li>
+      </ul>
+      <h3>Authorization</h3>
+      <ul>
+        <li>سیاست پویا: هر رشته‌ای که به <code>RequireAuthorization("vendors:read")</code> داده شود تبدیل به <code>PermissionRequirement</code> می‌شود.</li>
+        <li>Permission از Identity (RolePermissions) روی Claims می‌نشیند.</li>
+        <li>ترجیح: همیشه permission مشخص. <code>RequireAuthorization()</code> خالی فقط authenticated است.</li>
+        <li><code>AllowAnonymous</code> فقط برای login/register یا endpoint عمومی آگاهانه.</li>
+      </ul>
+
+      <h2 id="agent">۱۱. قوانین مخصوص برنامه‌نویس و Agent AI</h2>
+      <div class="callout danger">
+        اگر دستور کار «یک entity اضافه کن» است و Agent Controller، DbSet مشترک، AutoMapper، یا سرویس God-class ساخت، خروجی مردود است.
+      </div>
+      <ul class="checklist">
+        <li><span class="box"></span><div>قبل از ساخت فایل، یک Entity موجود هم‌سبک را باز کنید. برای CRUD ساده: CustomerCategory. برای aggregate با event: Customer/User. برای lookup با int id: City/Province.</div></li>
+        <li><span class="box"></span><div>فایل‌ها را در ماژول درست بگذارید. Domain ماژول دیگر را reference نکنید.</div></li>
+        <li><span class="box"></span><div>نام namespace باید با پوشه یکی باشد.</div></li>
+        <li><span class="box"></span><div>Handler را public نکنید.</div></li>
+        <li><span class="box"></span><div>Entity را با property عمومی set-able نسازید.</div></li>
+        <li><span class="box"></span><div>SQL را بدون schema ننویسید. مثال درست: <code>FROM customers.CustomerCategories</code> یا <code>[customers].Provinces</code>.</div></li>
+        <li><span class="box"></span><div>MaxLength در FluentValidation و EF Configuration باید یکسان باشد.</div></li>
+        <li><span class="box"></span><div>پکیج NuGet جدید را فقط در <code>Directory.Packages.props</code> نسخه‌گذاری کنید.</div></li>
+        <li><span class="box"></span><div>BuildingBlocks را برای feature بیزنسی تغییر ندهید مگر زیرساخت واقعاً مشترک باشد.</div></li>
+        <li><span class="box"></span><div>Store و موجودیت‌های نیمه‌کاره را بدون نیاز بیزنسی کامل نکنید؛ الگوی طلایی CustomerCategory است نه هر کلاسی که در DbContext دیده می‌شود.</div></li>
+        <li><span class="box"></span><div>IntegrationEvents را با <code>Class1</code> رها نکنید اگر event بین‌ماژولی لازم است؛ در غیر این صورت دست نزنید.</div></li>
+        <li><span class="box"></span><div>تست پروژه فعلاً وجود ندارد؛ اگر تست می‌نویسید، لایه Application را با handler و Result تست کنید نه endpoint را با EF واقعی مگر خواسته شود.</div></li>
+      </ul>
+
+      <h3>Definition of Done برای Entity</h3>
+      <ul>
+        <li>Domain + Errors + Repository interface</li>
+        <li>حداقل Commandهای موردنیاز با Validator</li>
+        <li>حداقل Queryهای موردنیاز با SQL</li>
+        <li>Repository + EF config + DbSet + DI</li>
+        <li>Endpointها + Tag + Permission</li>
+        <li>Migration</li>
+        <li>بیلد بدون warning (warnings as errors)</li>
+      </ul>
+
+      <h3>Definition of Done برای Module</h3>
+      <ul>
+        <li>۵ پروژه + slnx + Dockerfile COPY</li>
+        <li>AssemblyReferenceها</li>
+        <li>Module extension + DbContext + Schema + IUnitOfWork</li>
+        <li>modules.{name}.json</li>
+        <li>هر ۴ نقطه Host: csproj، AddApplication، AddModuleConfiguration، AddXxxModule، ApplyMigrations</li>
+        <li>حداقل یک entity زنده تا ماژول قابل اثبات باشد</li>
+      </ul>
+
+      <h2 id="gaps">۱۲. واقعیت سورس فعلی — تله‌هایی که نباید تکرار شوند</h2>
+      <p>این‌ها باگ یا کار نیمه‌تمام هستند. الگوی جدید را از روی آن‌ها کپی نکنید.</p>
+      <table>
+        <thead><tr><th>موضوع</th><th>وضعیت</th><th>تصمیم برای کار جدید</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Domain events</td>
+            <td><span class="badge warn">Raise می‌شود، dispatch نمی‌شود</span></td>
+            <td>event را طراحی کنید؛ interceptor/outbox processor نسازید مگر تسک جدا باشد</td>
+          </tr>
+          <tr>
+            <td>Outbox</td>
+            <td><span class="badge warn">جدول در identity هست، processor نیست</span></td>
+            <td>Quartz reference شده اما استفاده نشده</td>
+          </tr>
+          <tr>
+            <td>IntegrationEvents</td>
+            <td><span class="badge warn">stub / Class1</span></td>
+            <td>تا قرارداد واقعی نباشد فایل الکی نسازید</td>
+          </tr>
+          <tr>
+            <td>Customers Permissions.cs</td>
+            <td><span class="badge danger">namespace اشتباه Identity.Presentation</span></td>
+            <td>Permissions هر ماژول باید namespace همان Presentation باشد</td>
+          </tr>
+          <tr>
+            <td>Authorization ناسازگار</td>
+            <td><span class="badge warn">AllowAnonymous / RequireAuthorization / permission مخلوط</span></td>
+            <td>برای entity جدید permission صریح بگذارید</td>
+          </tr>
+          <tr>
+            <td>CreateCustomer</td>
+            <td><span class="badge warn">endpoint و command ناقص‌تر از Domain است</span></td>
+            <td>از CustomerCategory به‌عنوان CRUD کامل کپی کنید</td>
+          </tr>
+          <tr>
+            <td>Store* entities</td>
+            <td><span class="badge info">در Domain/DbContext هستند، API ندارند</span></td>
+            <td>وجود DbSet یعنی API کامل نیست</td>
+          </tr>
+          <tr>
+            <td>UpdateCustomer / GetCustomers</td>
+            <td><span class="badge info">Application هست، Presentation نیست</span></td>
+            <td>feature بدون endpoint ناقص است</td>
+          </tr>
+          <tr>
+            <td>Tests</td>
+            <td><span class="badge warn">پروژه تست وجود ندارد</span></td>
+            <td>فقدان تست مجوز میان‌بر معماری نیست</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="reference">۱۳. مرجع طلایی داخل سورس</h2>
+      <div class="grid cols-2">
+        <div class="card">
+          <strong>CRUD کامل</strong>
+          <p class="muted">CustomerCategory</p>
+          <ul>
+            <li>Domain: <code>...Domain/CustomerCategories/</code></li>
+            <li>Application: <code>...Application/CustomerCategories/</code></li>
+            <li>Infrastructure: Repository + Configuration + DI در <code>CustomersModule</code></li>
+            <li>Presentation: Create/Update/Delete/List</li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>Aggregate + Event</strong>
+          <p class="muted">Customer / User</p>
+          <ul>
+            <li><code>class Customer : Entity</code></li>
+            <li><code>Raise(new CustomerCreatedDomainEvent(...))</code></li>
+            <li>Create برمی‌گرداند <code>Result&lt;Customer&gt;</code></li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>Lookup با int identity</strong>
+          <p class="muted">City / Province / Country</p>
+          <ul>
+            <li><code>Id int</code> + <code>ValueGeneratedOnAdd</code></li>
+            <li>رابطه Restrict</li>
+            <li>ایندکس یکتا روی (ParentId, Name/Code)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <strong>ماژول با سرویس خارجی</strong>
+          <p class="muted">Identity + Keycloak</p>
+          <ul>
+            <li>Options از <code>modules.identity.json</code></li>
+            <li>HttpClient در Module class</li>
+            <li>Abstraction در Application: <code>IIdentityProviderService</code></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout">
+        قانون خلاصه برای انسان و Agent:
+        <strong>از بیرون به داخل حدس نزنید؛ از CustomerCategory کپی کنید، مرز ماژول را نشکنید، Write را با EF و Read را با Dapper بگذارید، خطا را با Result برگردانید، endpoint را با IEndpoint ثبت کنید.</strong>
+      </div>
+
+      <footer>
+        استخراج‌شده از سورس OrderPro.Service در تاریخ ۱۲ سپتامبر ۲۰۲۶.
+        مخاطب: تیم دات‌نت و Agentهای تولید کد.
+        فایل: <code>OrderPro.Service/docs/entity-and-module-playbook.html</code>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

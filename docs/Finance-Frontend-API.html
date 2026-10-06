@@ -1,0 +1,3435 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>داکیومنت API ماژول Finance | OrderPro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #121a2b; --panel-2: #182238; --line: #2a3754;
+      --text: #e8eefc; --muted: #9aa9c7; --accent: #5b8cff; --ok: #3dd68c;
+      --warn: #f5c542; --get: #3dd68c; --post: #5b8cff; --put: #f5c542;
+      --delete: #ff6b7a; --chip: #22314d; --shadow: 0 18px 50px rgba(0,0,0,.28); --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: Vazirmatn, system-ui, sans-serif; color: var(--text);
+      background:
+        radial-gradient(1200px 500px at 100% -10%, #1c3a7a55, transparent 50%),
+        radial-gradient(900px 400px at -10% 110%, #124e3a44, transparent 45%),
+        var(--bg);
+    }
+    a { color: inherit; }
+.layout {
+    direction: rtl;
+    text-align: right;
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+}
+    aside {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      border-left: 1px solid var(--line); background: rgba(10,16,28,.82);
+      backdrop-filter: blur(16px); padding: 22px 16px;
+    }
+    .brand { font-weight: 800; font-size: 18px; }
+    .brand span { display: block; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 4px; }
+    .search {
+      width: 100%; margin: 18px 0 14px; padding: 11px 12px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--panel); color: var(--text); font-family: inherit;
+    }
+    nav a { display: block; text-decoration: none; padding: 8px 10px; border-radius: 10px; color: var(--muted); font-size: 13.5px; }
+    nav a:hover { background: var(--chip); color: var(--text); }
+    nav .count { float: left; opacity: .6; font-size: 11px; }
+main {
+    padding: 28px 32px 80px;
+    width: 100%;
+    max-width: none;
+}
+    .hero {
+      background: linear-gradient(180deg, #1a2742, #121b2e);
+      border: 1px solid var(--line); border-radius: 28px; padding: 28px; box-shadow: var(--shadow);
+    }
+    h1 { margin: 0 0 10px; font-size: 30px; }
+    .lede { color: var(--muted); line-height: 1.9; max-width: 80ch; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .stat { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    button, .btn {
+      font-family: inherit; cursor: pointer; border: 1px solid var(--line);
+      background: var(--panel-2); color: var(--text); border-radius: 11px; padding: 8px 12px; font-size: 13px;
+    }
+    button:hover, .btn:hover { border-color: var(--accent); }
+    section.group { margin-top: 42px; }
+    .group-head h2 { margin: 0 0 8px; font-size: 24px; }
+    .group-head p { margin: 0 0 18px; color: var(--muted); line-height: 1.8; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 8px; margin-bottom: 14px; box-shadow: var(--shadow); }
+    .card.hidden { display: none; }
+    .api-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .method { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 8px; }
+    .GET { background: #163627; color: var(--get); }
+    .POST { background: #173056; color: #9cbcff; }
+    .PUT { background: #3a3114; color: var(--warn); }
+    .DELETE { background: #3a1720; color: var(--delete); }
+    .path {
+      font-family: "IBM Plex Mono", monospace; font-size: 13px;
+      background: #0d1524; border: 1px solid var(--line); padding: 6px 10px; border-radius: 10px;
+      max-width: 58%; overflow-wrap: anywhere;
+    }
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+    .chip { font-size: 11px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: var(--muted); }
+    .purpose { line-height: 1.85; margin: 8px 0 12px; }
+    details { border-top: 1px solid var(--line); padding: 8px 0; }
+    summary { cursor: pointer; font-weight: 600; color: #c9d6f5; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 13px; }
+    th, td { text-align: right; padding: 7px 6px; border-bottom: 1px solid #243251; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .path, pre, code, .mono, .ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate;
+      text-align: left;
+      font-family: "IBM Plex Mono", monospace;
+    }
+    code, .mono { display: inline-block; }
+    pre {
+      background: #0c1424; border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px; overflow: auto; font-size: 12px; line-height: 1.65; white-space: pre;
+    }
+    .warnbox { background: #2a2210; border: 1px solid #6a5318; color: #f3dd97; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.8; margin: 8px 0; }
+    .conv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 18px; }
+    .conv article { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .conv h3 { margin: 0 0 8px; font-size: 15px; }
+    .conv p, .conv li { color: var(--muted); line-height: 1.85; font-size: 13.5px; }
+    footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: relative; height: auto; }
+      .conv { grid-template-columns: 1fr; }
+      main { padding: 18px; }
+      .path { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">OrderPro · Finance
+        <span>داکیومنت فرانت‌اند API نسخه 1</span>
+      </div>
+      <input id="q" class="search" placeholder="جستجو: فاکتور، کیف‌پول، اعتبار، پرداخت..." />
+      <nav id="nav"></nav>
+    </aside>
+    <main>
+      <div class="hero">
+        <h1>داکیومنت API ماژول Finance</h1>
+        <p class="lede">
+          قرارداد APIها از سورس <b>OrderPro.Modules.Finance.Presentation</b> استخراج و بر اساس فولدرهای Presentation گروه‌بندی شده است.
+          مسیرها نسخه‌بندی شده‌اند (<span class="mono">/v1/finance/...</span>)، JSON به‌صورت camelCase است
+          و مسیر/فیلد/نمونه JSON همیشه LTR نمایش داده می‌شوند.
+        </p>
+        <div class="stats" id="stats"></div>
+        <div class="toolbar">
+          <button type="button" id="copyJson">کپی کاتالوگ JSON برای AI</button>
+          <button type="button" id="copyPrompt">کپی پرامپت سیستم فرانت</button>
+          <a class="btn" href="#conventions">قراردادهای مشترک</a>
+        </div>
+      </div>
+      <section id="conventions" class="group">
+        <div class="group-head">
+          <h2>قراردادهای مشترک</h2>
+          <p>قبل از پیاده‌سازی فرم‌ها این بخش را در کانتکست AI بگذارید.</p>
+        </div>
+        <div class="conv">
+          <article>
+            <h3>Base URL</h3>
+            <p>نمونه: <span class="mono">http://localhost:5000/v1/finance/admin/invoices</span></p>
+            <p>همه مسیرها با <span class="mono">finance/</span> شروع می‌شوند. پنل مالی معمولاً <span class="mono">finance/admin/...</span> است.</p>
+          </article>
+          <article>
+            <h3>احراز هویت و نقش</h3>
+            <p>هدر: <span class="mono">Authorization: Bearer &lt;JWT&gt;</span></p>
+            <p>همه endpointها <span class="mono">RequireAuthorization</span> دارند. مسیرهای admin علاوه بر آن نقش <span class="mono">finance-admin</span> می‌خواهند وگرنه <b>403</b>.</p>
+            <p>پورتال کیف و شارژ مشتری: Guid از <span class="mono">NameIdentifier</span> یا <span class="mono">sub</span>؛ نبودش <b>401</b>. نقش <span class="mono">customer-admin</span> یا <span class="mono">finance-admin</span> همه تراکنش کیف را می‌بیند.</p>
+            <p>ثابت‌های مجوز <span class="mono">invoices:read</span> و <span class="mono">finance:write</span> در سورس هستند ولی روی Map اعمال نشده‌اند.</p>
+          </article>
+          <article>
+            <h3>موفقیت</h3>
+            <ul>
+              <li><b>200</b> خواندن، commit/release، debit/refund، شارژ، credit-note، تطبیق</li>
+              <li><b>201</b> افتتاح حساب/کیف، صدور فاکتور، ثبت پرداخت/برگشت تکی — بدنه JSON کامل (بدون Location)</li>
+            </ul>
+            <p>تکرار موفق با همان <span class="mono">idempotencyKey</span> و همان داده: <span class="mono">replayed: true</span>.</p>
+          </article>
+          <article>
+            <h3>خطا</h3>
+<pre>{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+  "title": "Wallets.InsufficientBalance",
+  "status": 400,
+  "detail": "Insufficient wallet balance"
+}</pre>
+            <p><span class="mono">title</span> کد خطاست. عدم دسترسی پورتال معمولاً به‌صورت 404 (نه 403) برمی‌گردد تا enumeration نشود.</p>
+          </article>
+          <article>
+            <h3>مبلغ و صفحه‌بندی</h3>
+            <p>همه مبلغ‌ها <b>long واحد جزئی (minor units)</b> هستند نه اعشاری.</p>
+            <p>لیست ادمین: <span class="mono">cursor</span> = Guid آخرین id ، <span class="mono">limit</span> پیش‌فرض ۵۰ سقف ۲۰۰. پاسخ: items, nextCursor, hasMore.</p>
+            <p><span class="mono">idempotencyKey</span> حداکثر ۱۶۰. <span class="mono">rowVersion</span> Base64 دقیقاً ۸ بایت.</p>
+          </article>
+          <article>
+            <h3>وضعیت فاکتور</h3>
+            <p>در JSON پاسخ: unpaid, partial, paid, partially_refunded, refunded, overdue</p>
+            <p>در query فیلتر لیست ادمین باید نام enum ذخیره‌شده باشد: Unpaid, PartiallyPaid, Paid, PartiallyRefunded, Refunded, Overdue</p>
+            <p>رسید شارژ JSON نیست؛ هدر <span class="mono">X-Accel-Redirect</span> و فایل با Content-Type.</p>
+          </article>
+        </div>
+      </section>
+      <div id="groups"></div>
+      <footer>استخراج‌شده از سورس OrderPro.Modules.Finance — برای تیم فرانت و تولیدکننده UI با AI.</footer>
+    </main>
+  </div>
+<script id="catalog" type="application/json">
+{
+  "module": "Finance",
+  "apiVersion": "v1",
+  "auth": "Bearer JWT",
+  "json": "camelCase",
+  "groups": [
+    {
+      "id": "capabilities",
+      "title": "قابلیت سرویس · Capabilities",
+      "purpose": "Discovery ماژول مالی. فولدر Presentation/Capabilities.",
+      "endpoints": [
+        {
+          "id": "fin-cap",
+          "name": "قابلیت‌های سرویس Finance",
+          "method": "GET",
+          "path": "/v1/finance/capabilities",
+          "status": 200,
+          "purpose": "کلاینت بفهمد این سرویس چه دامنه‌هایی دارد.",
+          "response": "ServiceCapabilityResponse",
+          "fields": [
+            [
+              "service",
+              "string",
+              "Finance"
+            ],
+            [
+              "capabilities",
+              "string[]",
+              "invoices, payments, receivables, credit-control"
+            ],
+            [
+              "dataOwnership",
+              "string",
+              "FinanceDatabase"
+            ],
+            [
+              "consistencyModel",
+              "string",
+              "Local ACID"
+            ]
+          ],
+          "validations": [],
+          "errors": [],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "credits",
+      "title": "اعتبار مشتری · Credits",
+      "purpose": "حساب اعتباری، رزرو هنگام سفارش، commit/release و تعدیل ادمین. فولدر Presentation/Credits. مبالغ long واحد جزئی هستند.",
+      "endpoints": [
+        {
+          "id": "cr-open",
+          "name": "افتتاح حساب اعتباری",
+          "method": "POST",
+          "path": "/v1/finance/credit-accounts",
+          "status": 201,
+          "purpose": "برای مشتری سقف اعتبار باز کند تا سفارش نسیه رزرو شود.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "limitMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditOperationResponse",
+          "fields": [
+            [
+              "accountId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "reservationId",
+              "guid?",
+              "برای reserve/commit/release"
+            ],
+            [
+              "operation",
+              "string",
+              "AccountOpened | Reserved | Committed | Released | Adjusted"
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              "واحد جزئی"
+            ],
+            [
+              "replayed",
+              "bool",
+              "تکرار موفق همان کلید"
+            ]
+          ],
+          "validations": [
+            "customerId NotEmpty",
+            "limitMinorUnits >= 0",
+            "idempotencyKey NotEmpty max 160"
+          ],
+          "errors": [
+            [
+              "Credits.IdentifiersRequired",
+              "400",
+              "customerId خالی"
+            ],
+            [
+              "Credits.InvalidTotals",
+              "400",
+              "سقف نامعتبر"
+            ],
+            [
+              "Credits.AlreadyExists",
+              "409",
+              "قبلاً حساب دارد"
+            ],
+            [
+              "Credits.IdempotencyConflict",
+              "409",
+              "کلید تکراری با داده متفاوت"
+            ],
+            [
+              "Credits.WriteConflict",
+              "409",
+              "برخورد نوشتن همزمان"
+            ]
+          ],
+          "notes": [
+            "موفقیت 201 JSON است؛ Location ندارد. تکرار موفق replayed=true."
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "cr-get-customer",
+          "name": "حساب اعتباری یک مشتری",
+          "method": "GET",
+          "path": "/v1/finance/credit-accounts/{customerId}",
+          "status": 200,
+          "purpose": "پورتال مشتری مانده اعتبار را ببیند. دسترسی از سرویس Customers با همان Bearer چک می‌شود.",
+          "params": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "CreditAccountResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "Credits.AccountNotFound",
+              "404",
+              "حساب نیست یا توکن به این مشتری دسترسی ندارد (برای جلوگیری از enumeration)"
+            ]
+          ],
+          "notes": [
+            "توکن از هدر Authorization به Customers فرستاده می‌شود؛ فیلد accessToken در JSON نیست."
+          ],
+          "validations": [],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "cr-reserve",
+          "name": "رزرو اعتبار سفارش",
+          "method": "POST",
+          "path": "/v1/finance/credit-reservations",
+          "status": 201,
+          "purpose": "هنگام ثبت سفارش نسیه، مبلغ را از available کم و به reserved اضافه کند.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditOperationResponse",
+          "fields": [
+            [
+              "accountId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "reservationId",
+              "guid?",
+              "برای reserve/commit/release"
+            ],
+            [
+              "operation",
+              "string",
+              "AccountOpened | Reserved | Committed | Released | Adjusted"
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              "واحد جزئی"
+            ],
+            [
+              "replayed",
+              "bool",
+              "تکرار موفق همان کلید"
+            ]
+          ],
+          "validations": [
+            "customerId/orderId NotEmpty",
+            "amountMinorUnits > 0",
+            "idempotencyKey max 160"
+          ],
+          "errors": [
+            [
+              "Credits.AccountNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Credits.InvalidAmount",
+              "400",
+              ""
+            ],
+            [
+              "Credits.InsufficientCredit",
+              "400",
+              "سقف کافی نیست"
+            ],
+            [
+              "Credits.IdempotencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "Credits.WriteConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "cr-commit",
+          "name": "قطعی کردن رزرو اعتبار",
+          "method": "POST",
+          "path": "/v1/finance/credit-reservations/{reservationId}/commit",
+          "status": 200,
+          "purpose": "پس از صدور فاکتور، رزرو را به committed تبدیل کند.",
+          "params": [
+            [
+              "reservationId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditOperationResponse",
+          "fields": [
+            [
+              "accountId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "reservationId",
+              "guid?",
+              "برای reserve/commit/release"
+            ],
+            [
+              "operation",
+              "string",
+              "AccountOpened | Reserved | Committed | Released | Adjusted"
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              "واحد جزئی"
+            ],
+            [
+              "replayed",
+              "bool",
+              "تکرار موفق همان کلید"
+            ]
+          ],
+          "validations": [
+            "reservationId NotEmpty",
+            "idempotencyKey max 160"
+          ],
+          "errors": [
+            [
+              "Credits.ReservationNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Credits.ReservationNotReserved",
+              "400",
+              "فقط وضعیت Reserved"
+            ],
+            [
+              "Credits.CommitExceedsReserved",
+              "400",
+              ""
+            ],
+            [
+              "Credits.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "cr-release",
+          "name": "آزاد کردن رزرو اعتبار",
+          "method": "POST",
+          "path": "/v1/finance/credit-reservations/{reservationId}/release",
+          "status": 200,
+          "purpose": "لغو سفارش؛ مبلغ reserved به available برگردد.",
+          "params": [
+            [
+              "reservationId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditOperationResponse",
+          "fields": [
+            [
+              "accountId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "reservationId",
+              "guid?",
+              "برای reserve/commit/release"
+            ],
+            [
+              "operation",
+              "string",
+              "AccountOpened | Reserved | Committed | Released | Adjusted"
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              "واحد جزئی"
+            ],
+            [
+              "replayed",
+              "bool",
+              "تکرار موفق همان کلید"
+            ]
+          ],
+          "validations": [
+            "reservationId NotEmpty",
+            "idempotencyKey max 160"
+          ],
+          "errors": [
+            [
+              "Credits.ReservationNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Credits.ReservationNotReserved",
+              "400",
+              ""
+            ],
+            [
+              "Credits.ReleaseExceedsReserved",
+              "400",
+              ""
+            ],
+            [
+              "Credits.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "cr-adjust",
+          "name": "تعدیل اعتبار مصرف‌شده (ادمین)",
+          "method": "POST",
+          "path": "/v1/finance/admin/credit-accounts/adjust",
+          "status": 200,
+          "purpose": "ادمین مالی committed را به مقدار هدف برساند (نه سقف).",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "targetCommittedMinorUnits",
+              "long",
+              ">= 0 و باید با مقدار فعلی فرق داشته باشد"
+            ],
+            [
+              "description",
+              "string",
+              "الزامی؛ حداکثر ۲۰۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditOperationResponse",
+          "fields": [
+            [
+              "accountId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "reservationId",
+              "guid?",
+              "برای reserve/commit/release"
+            ],
+            [
+              "operation",
+              "string",
+              "AccountOpened | Reserved | Committed | Released | Adjusted"
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              "واحد جزئی"
+            ],
+            [
+              "replayed",
+              "bool",
+              "تکرار موفق همان کلید"
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "customerId NotEmpty",
+            "targetCommittedMinorUnits >= 0",
+            "description NotEmpty max 2000"
+          ],
+          "errors": [
+            [
+              "Credits.AccountNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Credits.AdjustmentUnchanged",
+              "400",
+              "مقدار هدف برابر فعلی است"
+            ],
+            [
+              "Credits.AdjustmentInvalid",
+              "400",
+              "از سقف خارج می‌شود"
+            ],
+            [
+              "Credits.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "notes": [
+            "بدون نقش finance-admin پاسخ 403 است."
+          ]
+        },
+        {
+          "id": "cr-admin-list",
+          "name": "لیست حساب‌های اعتباری (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/credit-accounts",
+          "status": 200,
+          "purpose": "صفحه‌بندی حساب‌ها برای پنل مالی.",
+          "query": [
+            [
+              "customerId",
+              "guid?",
+              ""
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<CreditAccountResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "items[]",
+              "CreditAccountResponse",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "cr-admin-get",
+          "name": "جزئیات حساب اعتباری (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/credit-accounts/{id}",
+          "status": 200,
+          "purpose": "مشاهده یک حساب با شناسه حساب نه مشتری.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "شناسه حساب"
+            ]
+          ],
+          "response": "CreditAccountResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "limitMinorUnits / committedMinorUnits / reservedMinorUnits / availableMinorUnits",
+              "long",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "errors": [
+            [
+              "Credits.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "validations": []
+        },
+        {
+          "id": "cr-admin-res",
+          "name": "لیست رزروهای اعتبار (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/credit-reservations",
+          "status": 200,
+          "purpose": "پیگیری رزروهای سفارش.",
+          "query": [
+            [
+              "accountId",
+              "guid?",
+              ""
+            ],
+            [
+              "status",
+              "string?",
+              "Reserved | Committed | Released (نام enum ذخیره‌شده)"
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<CreditReservationResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "items[].id / accountId / orderId",
+              "guid",
+              ""
+            ],
+            [
+              "items[].amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "items[].status",
+              "string",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "cr-admin-led",
+          "name": "دفترکل اعتبار (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/credit-ledger",
+          "status": 200,
+          "purpose": "تاریخچه عملیات اعتبار.",
+          "query": [
+            [
+              "customerId",
+              "guid?",
+              ""
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<CreditLedgerResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "items[].id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "items[].reservationId / orderId",
+              "guid?",
+              ""
+            ],
+            [
+              "items[].operation",
+              "string",
+              "نام CreditOperationType"
+            ],
+            [
+              "items[].amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "items[].occurredAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "wallets",
+      "title": "کیف‌پول · Wallets",
+      "purpose": "افتتاح، برداشت سفارش، بازگشت، واریز/برداشت ادمین، شارژ با رسید و پورتال مشتری. فولدر Presentation/Wallets.",
+      "endpoints": [
+        {
+          "id": "w-open",
+          "name": "افتتاح کیف‌پول",
+          "method": "POST",
+          "path": "/v1/finance/wallets",
+          "status": 201,
+          "purpose": "کیف‌پول مشتری با مانده اولیه.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "openingBalanceMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletOperationResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "برای open/deposit/withdraw معمولاً Guid.Empty"
+            ],
+            [
+              "operation",
+              "string",
+              "WalletOpened | Debited | Refunded | Deposited | Withdrawn"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              "مانده پس از عملیات"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "customerId NotEmpty",
+            "openingBalanceMinorUnits >= 0",
+            "idempotencyKey max 160"
+          ],
+          "errors": [
+            [
+              "Wallets.IdentifiersRequired",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.InvalidBalance",
+              "400",
+              "مانده منفی"
+            ],
+            [
+              "Wallets.AlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Wallets.IdempotencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "Wallets.WriteConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "w-debit",
+          "name": "برداشت کیف‌پول برای سفارش",
+          "method": "POST",
+          "path": "/v1/finance/wallets/debit",
+          "status": 200,
+          "purpose": "پرداخت سفارش از مانده کیف‌پول.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletOperationResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "برای open/deposit/withdraw معمولاً Guid.Empty"
+            ],
+            [
+              "operation",
+              "string",
+              "WalletOpened | Debited | Refunded | Deposited | Withdrawn"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              "مانده پس از عملیات"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "customerId/orderId NotEmpty",
+            "amountMinorUnits > 0"
+          ],
+          "errors": [
+            [
+              "Wallets.WalletNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Wallets.Inactive",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.InsufficientBalance",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.InvalidAmount",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "w-refund",
+          "name": "بازگشت به کیف‌پول",
+          "method": "POST",
+          "path": "/v1/finance/wallets/refund",
+          "status": 200,
+          "purpose": "پس از لغو/مرجوعی، مبلغ سفارش به کیف برگردد.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletOperationResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "برای open/deposit/withdraw معمولاً Guid.Empty"
+            ],
+            [
+              "operation",
+              "string",
+              "WalletOpened | Debited | Refunded | Deposited | Withdrawn"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              "مانده پس از عملیات"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "customerId/orderId NotEmpty",
+            "amountMinorUnits > 0"
+          ],
+          "errors": [
+            [
+              "Wallets.WalletNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Wallets.Inactive",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.InvalidAmount",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "w-portal",
+          "name": "پورتال کیف‌پول مشتری",
+          "method": "GET",
+          "path": "/v1/finance/wallet",
+          "status": 200,
+          "purpose": "مانده، ۲۰ تراکنش اخیر و ۱۰ شارژ اخیر برای پورتال.",
+          "query": [
+            [
+              "customerId",
+              "guid",
+              "الزامی"
+            ]
+          ],
+          "response": "WalletPortalResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              "اگر کیف نباشد ساخته می‌شود"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "transactions",
+              "WalletPortalTransactionResponse[]",
+              "حداکثر ۲۰"
+            ],
+            [
+              "transactions[].type",
+              "string",
+              "TransactionType"
+            ],
+            [
+              "transactions[].amountMinorUnits / balanceAfterMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "transactions[].description",
+              "string",
+              ""
+            ],
+            [
+              "transactions[].createdAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "topUps",
+              "WalletTopUpResponse[]",
+              "حداکثر ۱۰"
+            ]
+          ],
+          "auth": "Bearer + claim شناسه کاربر",
+          "errors": [
+            [
+              "Wallets.WalletNotFound",
+              "404",
+              "عدم دسترسی مالی به مشتری (نه لزوماً نبود کیف)"
+            ]
+          ],
+          "notes": [
+            "JWT بدون Guid → 401. نقش customer-admin یا finance-admin همه تراکنش/شارژ کیف را می‌بیند؛ در غیر این صورت فقط موارد خود کاربر.",
+            "دسترسی از Customers با Bearer چک می‌شود."
+          ],
+          "validations": []
+        },
+        {
+          "id": "w-portal-topup",
+          "name": "درخواست شارژ از پورتال",
+          "method": "POST",
+          "path": "/v1/finance/wallet/topups",
+          "status": 200,
+          "purpose": "مشتری شارژ با شماره پیگیری و کلید فایل رسید ثبت کند (وضعیت Pending تا تأیید ادمین).",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "اختیاری؛ اگر باشد باید wallet_receipts/... حداکثر ۵۰۰ و بدون .."
+            ],
+            [
+              "note",
+              "string",
+              "حداکثر ۲۰۰۰ پس از ارسال به همان command شارژ"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletTopUpResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "باید با wallet_receipts/ شروع شود"
+            ],
+            [
+              "status",
+              "string",
+              "Pending | Approved | Rejected"
+            ],
+            [
+              "reviewedBy",
+              "guid?",
+              ""
+            ],
+            [
+              "reviewedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "reviewNote",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 ۸ بایت"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + claim شناسه کاربر",
+          "validations": [
+            "actorId از JWT",
+            "customerId NotEmpty",
+            "amountMinorUnits > 0",
+            "idempotencyKey max 160"
+          ],
+          "errors": [
+            [
+              "WalletTopUps.NotFound",
+              "404",
+              "عدم دسترسی به مشتری"
+            ],
+            [
+              "WalletTopUps.InvalidAmount",
+              "400",
+              ""
+            ],
+            [
+              "WalletTopUps.InvalidReceiptKey",
+              "400",
+              ""
+            ],
+            [
+              "WalletTopUps.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "notes": [
+            "موفقیت 200 است نه 201. اگر کیف نباشد ساخته می‌شود."
+          ]
+        },
+        {
+          "id": "w-receipt-id",
+          "name": "دانلود رسید شارژ با شناسه",
+          "method": "GET",
+          "path": "/v1/finance/wallet-topups/{id}/receipt",
+          "status": 200,
+          "purpose": "نمایش فایل رسید از طریق هدر X-Accel-Redirect (بدنه JSON نیست).",
+          "params": [
+            [
+              "id",
+              "guid",
+              "topUpId"
+            ]
+          ],
+          "response": "فایل با Content-Type تصویر/PDF + هدر X-Accel-Redirect",
+          "fields": [
+            [
+              "Content-Type",
+              "header",
+              "image/jpeg|png|webp یا application/pdf"
+            ],
+            [
+              "Content-Disposition",
+              "header",
+              "inline; filename*=UTF-8''..."
+            ],
+            [
+              "X-Accel-Redirect",
+              "header",
+              "مسیر داخلی /_protected_wallet_receipts/..."
+            ]
+          ],
+          "auth": "Bearer + claim شناسه کاربر",
+          "errors": [
+            [
+              "WalletTopUps.ReceiptNotFound",
+              "404",
+              "نبود رسید، یا درخواست‌کننده مالک نیست و finance-admin هم نیست"
+            ]
+          ],
+          "notes": [
+            "فرانت باید response را به‌صورت blob/فایل بخواند نه JSON."
+          ],
+          "validations": []
+        },
+        {
+          "id": "w-receipt-path",
+          "name": "دانلود رسید با مسیر شیء",
+          "method": "GET",
+          "path": "/v1/finance/wallet-receipts/{**receiptPath}",
+          "status": 200,
+          "purpose": "همان فایل رسید وقتی فقط object key دارید.",
+          "params": [
+            [
+              "receiptPath",
+              "string",
+              "catch-all؛ مثلاً wallet_receipts/tenant/file.png"
+            ]
+          ],
+          "response": "همان هدرهای فایل رسید",
+          "auth": "Bearer + claim شناسه کاربر",
+          "errors": [
+            [
+              "WalletTopUps.ReceiptNotFound",
+              "404",
+              "مسیر نامعتبر یا بدون دسترسی"
+            ]
+          ],
+          "notes": [
+            "Normalize مسیر را به wallet_receipts/... می‌برد؛ .. و کاراکتر کنترلی رد می‌شود."
+          ],
+          "validations": []
+        },
+        {
+          "id": "w-admin-list",
+          "name": "لیست کیف‌پول‌ها (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/wallets",
+          "status": 200,
+          "purpose": "مرور مانده‌ها.",
+          "query": [
+            [
+              "customerId",
+              "guid?",
+              ""
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<WalletResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "items[]",
+              "WalletResponse",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "w-admin-get",
+          "name": "جزئیات کیف‌پول (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/wallets/{id}",
+          "status": 200,
+          "purpose": "یک کیف با شناسه کیف.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "walletId"
+            ]
+          ],
+          "response": "WalletResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "errors": [
+            [
+              "Wallets.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "validations": []
+        },
+        {
+          "id": "w-admin-led",
+          "name": "دفترکل کیف‌پول (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/wallet-ledger",
+          "status": 200,
+          "purpose": "تاریخچه عملیات کیف.",
+          "query": [
+            [
+              "customerId",
+              "guid?",
+              ""
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<WalletLedgerResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "items[].id / customerId / orderId",
+              "guid",
+              ""
+            ],
+            [
+              "items[].operation",
+              "string",
+              "WalletOperationType"
+            ],
+            [
+              "items[].amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "items[].occurredAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "w-admin-deposit",
+          "name": "واریز ادمین به کیف",
+          "method": "POST",
+          "path": "/v1/finance/admin/wallets/deposit",
+          "status": 200,
+          "purpose": "افزایش مانده با توضیح اجباری.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "description",
+              "string",
+              "الزامی؛ حداکثر ۲۰۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletOperationResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "برای open/deposit/withdraw معمولاً Guid.Empty"
+            ],
+            [
+              "operation",
+              "string",
+              "WalletOpened | Debited | Refunded | Deposited | Withdrawn"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              "مانده پس از عملیات"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "customerId NotEmpty",
+            "amountMinorUnits > 0",
+            "description NotEmpty max 2000"
+          ],
+          "errors": [
+            [
+              "Wallets.WalletNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Wallets.Inactive",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "w-admin-withdraw",
+          "name": "برداشت ادمین از کیف",
+          "method": "POST",
+          "path": "/v1/finance/admin/wallets/withdraw",
+          "status": 200,
+          "purpose": "کاهش مانده با توضیح اجباری.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "description",
+              "string",
+              "الزامی؛ حداکثر ۲۰۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletOperationResponse",
+          "fields": [
+            [
+              "walletId / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "برای open/deposit/withdraw معمولاً Guid.Empty"
+            ],
+            [
+              "operation",
+              "string",
+              "WalletOpened | Debited | Refunded | Deposited | Withdrawn"
+            ],
+            [
+              "balanceMinorUnits",
+              "long",
+              "مانده پس از عملیات"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "customerId NotEmpty",
+            "amountMinorUnits > 0",
+            "description NotEmpty max 2000"
+          ],
+          "errors": [
+            [
+              "Wallets.WalletNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Wallets.Inactive",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.InsufficientBalance",
+              "400",
+              ""
+            ],
+            [
+              "Wallets.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "w-admin-topups",
+          "name": "لیست درخواست‌های شارژ (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/wallet-topups",
+          "status": 200,
+          "purpose": "صف بررسی شارژ؛ سقف ۵۰۰ ردیف بدون cursor.",
+          "query": [
+            [
+              "status",
+              "string?",
+              "Pending | Approved | Rejected"
+            ]
+          ],
+          "response": "WalletTopUpResponse[]",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "باید با wallet_receipts/ شروع شود"
+            ],
+            [
+              "status",
+              "string",
+              "Pending | Approved | Rejected"
+            ],
+            [
+              "reviewedBy",
+              "guid?",
+              ""
+            ],
+            [
+              "reviewedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "reviewNote",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 ۸ بایت"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "w-admin-submit-topup",
+          "name": "ثبت شارژ توسط ادمین",
+          "method": "POST",
+          "path": "/v1/finance/admin/wallet-topups",
+          "status": 200,
+          "purpose": "ادمین به نیابت مشتری درخواست شارژ Pending بسازد.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "wallet_receipts/... حداکثر ۵۰۰"
+            ],
+            [
+              "note",
+              "string",
+              "حداکثر ۲۰۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletTopUpResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "باید با wallet_receipts/ شروع شود"
+            ],
+            [
+              "status",
+              "string",
+              "Pending | Approved | Rejected"
+            ],
+            [
+              "reviewedBy",
+              "guid?",
+              ""
+            ],
+            [
+              "reviewedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "reviewNote",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 ۸ بایت"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin + claim شناسه کاربر",
+          "validations": [
+            "actorId از JWT",
+            "customerId NotEmpty",
+            "amount > 0",
+            "note max 2000",
+            "referenceNumber max 100"
+          ],
+          "errors": [
+            [
+              "WalletTopUps.IdentifiersRequired",
+              "400",
+              ""
+            ],
+            [
+              "WalletTopUps.InvalidAmount",
+              "400",
+              ""
+            ],
+            [
+              "WalletTopUps.InvalidReceiptKey",
+              "400",
+              ""
+            ],
+            [
+              "WalletTopUps.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "notes": [
+            "بدون Guid در JWT → 401. بدون نقش → 403."
+          ]
+        },
+        {
+          "id": "w-admin-review",
+          "name": "تأیید یا رد شارژ",
+          "method": "POST",
+          "path": "/v1/finance/admin/wallet-topups/{id}/review",
+          "status": 200,
+          "purpose": "approve=true مانده را افزایش می‌دهد؛ false رد می‌کند. فقط Pending.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "topUpId"
+            ]
+          ],
+          "body": [
+            [
+              "approve",
+              "bool",
+              ""
+            ],
+            [
+              "reviewNote",
+              "string",
+              "حداکثر ۲۰۰۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 ۸ بایت از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "WalletTopUpResponse",
+          "fields": [
+            [
+              "id / customerId",
+              "guid",
+              ""
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "referenceNumber",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "receiptObjectKey",
+              "string?",
+              "باید با wallet_receipts/ شروع شود"
+            ],
+            [
+              "status",
+              "string",
+              "Pending | Approved | Rejected"
+            ],
+            [
+              "reviewedBy",
+              "guid?",
+              ""
+            ],
+            [
+              "reviewedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "reviewNote",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 ۸ بایت"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin + claim شناسه کاربر",
+          "validations": [
+            "id/actorId NotEmpty",
+            "rowVersion NotEmpty",
+            "idempotencyKey max 160",
+            "reviewNote max 2000"
+          ],
+          "errors": [
+            [
+              "WalletTopUps.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "WalletTopUps.AlreadyReviewed",
+              "400",
+              "دیگر Pending نیست"
+            ],
+            [
+              "WalletTopUps.InvalidRowVersion",
+              "400",
+              "Base64 نامعتبر یا طول ≠ ۸"
+            ],
+            [
+              "WalletTopUps.ConcurrencyConflict",
+              "400",
+              "rowVersion کهنه"
+            ],
+            [
+              "WalletTopUps.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "invoices",
+      "title": "فاکتور · Invoices",
+      "purpose": "صدور فاکتور نهایی سفارش و مشاهده ادمین. فولدر Presentation/Invoices.",
+      "endpoints": [
+        {
+          "id": "inv-issue",
+          "name": "صدور فاکتور",
+          "method": "POST",
+          "path": "/v1/finance/invoices",
+          "status": 201,
+          "purpose": "یک فاکتور نهایی برای سفارش بسازد؛ شماره را سرور می‌سازد.",
+          "body": [
+            [
+              "customerId",
+              "guid",
+              ""
+            ],
+            [
+              "orderId",
+              "guid",
+              "یکتا؛ یک سفارش یک فاکتور"
+            ],
+            [
+              "currency",
+              "string",
+              "دقیقاً ۳ حرف؛ Trim و uppercase"
+            ],
+            [
+              "lines",
+              "object[]",
+              "حداقل یک خط"
+            ],
+            [
+              "lines[].productId",
+              "guid",
+              ""
+            ],
+            [
+              "lines[].quantity",
+              "int",
+              "> 0"
+            ],
+            [
+              "lines[].unitPriceMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InvoiceOperationResponse",
+          "fields": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "paymentId",
+              "guid?",
+              "برای پرداخت/برگشت"
+            ],
+            [
+              "status",
+              "string",
+              "wire: unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits / balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "customerId/orderId NotEmpty",
+            "currency Length(3)",
+            "lines NotEmpty",
+            "هر خط quantity>0 و unitPrice>=0"
+          ],
+          "errors": [
+            [
+              "Invoices.IdentifiersRequired",
+              "400",
+              ""
+            ],
+            [
+              "Invoices.InvalidCurrency",
+              "400",
+              ""
+            ],
+            [
+              "Invoices.InvalidLine",
+              "400",
+              "مقادیر خط نامعتبر"
+            ],
+            [
+              "Invoices.AlreadyExists",
+              "409",
+              "برای این orderId قبلاً فاکتور هست"
+            ],
+            [
+              "Invoices.IdempotencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "Invoices.WriteConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "inv-admin-list",
+          "name": "لیست فاکتورها (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/invoices",
+          "status": 200,
+          "purpose": "فیلتر و صفحه‌بندی فاکتورها.",
+          "query": [
+            [
+              "customerId",
+              "guid?",
+              ""
+            ],
+            [
+              "status",
+              "string?",
+              "نام enum ذخیره‌شده: Unpaid | PartiallyPaid | Paid | PartiallyRefunded | Refunded | Overdue — نه wire name پاسخ"
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<InvoiceResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "invoiceNumber",
+              "string",
+              "تولید سرور"
+            ],
+            [
+              "customerId / orderId",
+              "guid",
+              ""
+            ],
+            [
+              "currency",
+              "string",
+              "۳ حرفی uppercase"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "issuedAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "notes": [
+            "پاسخ status با حروف کوچک/partial است؛ فیلتر query باید PascalCase enum باشد."
+          ],
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "inv-admin-get",
+          "name": "جزئیات فاکتور (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/invoices/{id}",
+          "status": 200,
+          "purpose": "مشاهده یک فاکتور.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InvoiceResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "invoiceNumber",
+              "string",
+              "تولید سرور"
+            ],
+            [
+              "customerId / orderId",
+              "guid",
+              ""
+            ],
+            [
+              "currency",
+              "string",
+              "۳ حرفی uppercase"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "issuedAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "errors": [
+            [
+              "Invoices.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "validations": []
+        }
+      ]
+    },
+    {
+      "id": "payments",
+      "title": "پرداخت و برگشت · Payments",
+      "purpose": "ثبت پرداخت روی فاکتور صادرشده، برگشت تکی یا همه پرداخت‌ها. فولدر Presentation/Payments. همهٔ mutationها نقش finance-admin می‌خواهند.",
+      "endpoints": [
+        {
+          "id": "pay-record",
+          "name": "ثبت پرداخت فاکتور",
+          "method": "POST",
+          "path": "/v1/finance/invoices/{invoiceId}/payments",
+          "status": 201,
+          "purpose": "کاهش مانده فاکتور Issued نهایی.",
+          "params": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0 و حداکثر مانده"
+            ],
+            [
+              "method",
+              "string",
+              "الزامی؛ حداکثر ۶۴"
+            ],
+            [
+              "reference",
+              "string",
+              "شماره پیگیری"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InvoiceOperationResponse",
+          "fields": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "paymentId",
+              "guid?",
+              "برای پرداخت/برگشت"
+            ],
+            [
+              "status",
+              "string",
+              "wire: unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits / balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "invoiceId NotEmpty",
+            "amountMinorUnits > 0",
+            "method NotEmpty max 64"
+          ],
+          "errors": [
+            [
+              "Invoices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Invoices.CannotReceivePayment",
+              "400",
+              "فقط فاکتور نهایی Issued"
+            ],
+            [
+              "Invoices.InvalidPayment",
+              "400",
+              "مبلغ از مانده بیشتر یا نامعتبر"
+            ],
+            [
+              "Invoices.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "pay-reverse",
+          "name": "برگشت یک پرداخت",
+          "method": "POST",
+          "path": "/v1/finance/invoices/{invoiceId}/payments/{paymentId}/reversals",
+          "status": 201,
+          "purpose": "بخشی یا تمام یک Payment را reverse کند.",
+          "params": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "paymentId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "amountMinorUnits",
+              "long",
+              "> 0"
+            ],
+            [
+              "reason",
+              "string",
+              "الزامی؛ حداکثر ۵۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InvoiceOperationResponse",
+          "fields": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "paymentId",
+              "guid?",
+              "برای پرداخت/برگشت"
+            ],
+            [
+              "status",
+              "string",
+              "wire: unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits / balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "invoiceId/paymentId NotEmpty",
+            "amount > 0",
+            "reason NotEmpty max 500"
+          ],
+          "errors": [
+            [
+              "Invoices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Payments.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Invoices.InvalidReversal",
+              "400",
+              ""
+            ],
+            [
+              "Payments.ReversalExceedsPayment",
+              "400",
+              "بیش از باقیمانده همان پرداخت"
+            ],
+            [
+              "Invoices.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "pay-reverse-all",
+          "name": "برگشت همه پرداخت‌های فاکتور",
+          "method": "POST",
+          "path": "/v1/finance/invoices/{invoiceId}/payments/reverse-all",
+          "status": 200,
+          "purpose": "کل مبلغ پرداخت‌شده فاکتور را reverse کند.",
+          "params": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "reason",
+              "string",
+              "الزامی؛ حداکثر ۵۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InvoiceOperationResponse",
+          "fields": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "paymentId",
+              "guid?",
+              "برای پرداخت/برگشت"
+            ],
+            [
+              "status",
+              "string",
+              "wire: unpaid | partial | paid | partially_refunded | refunded | overdue"
+            ],
+            [
+              "totalMinorUnits / paidMinorUnits / balanceMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [
+            "invoiceId NotEmpty",
+            "reason NotEmpty max 500"
+          ],
+          "errors": [
+            [
+              "Invoices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Invoices.InvalidReversal",
+              "400",
+              ""
+            ],
+            [
+              "Invoices.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "pay-admin-list",
+          "name": "لیست اسناد پرداخت (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/payments",
+          "status": 200,
+          "purpose": "دفتر پرداخت شامل صدور فاکتور، پرداخت و برگشت.",
+          "query": [
+            [
+              "invoiceId",
+              "guid?",
+              ""
+            ],
+            [
+              "type",
+              "string?",
+              "InvoiceIssued | Payment | Reversal"
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<PaymentResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "id / invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "parentPaymentId",
+              "guid?",
+              "برای reversal"
+            ],
+            [
+              "type",
+              "string",
+              "InvoiceIssued | Payment | Reversal"
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "method / reference",
+              "string",
+              "method حداکثر ۶۴"
+            ],
+            [
+              "occurredAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "pay-admin-get",
+          "name": "جزئیات یک سند پرداخت",
+          "method": "GET",
+          "path": "/v1/finance/admin/payments/{id}",
+          "status": 200,
+          "purpose": "یک ردیف دفتر پرداخت.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "PaymentResponse",
+          "fields": [
+            [
+              "id / invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "parentPaymentId",
+              "guid?",
+              "برای reversal"
+            ],
+            [
+              "type",
+              "string",
+              "InvoiceIssued | Payment | Reversal"
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "method / reference",
+              "string",
+              "method حداکثر ۶۴"
+            ],
+            [
+              "occurredAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "errors": [
+            [
+              "Payments.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "validations": []
+        },
+        {
+          "id": "pay-admin-rev",
+          "name": "لیست برگشت‌ها (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/reversals",
+          "status": 200,
+          "purpose": "همان لیست پرداخت با type ثابت Reversal.",
+          "query": [
+            [
+              "invoiceId",
+              "guid?",
+              ""
+            ],
+            [
+              "cursor",
+              "string?",
+              "Guid آخرین id؛ نامعتبر یعنی از ابتدا"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰؛ بین ۱ و ۲۰۰ clamp"
+            ]
+          ],
+          "response": "FinancePageResponse<PaymentResponse>",
+          "fields": [
+            [
+              "items",
+              "T[]",
+              ""
+            ],
+            [
+              "nextCursor",
+              "string?",
+              "Guid آخرین آیتم با فرمت D"
+            ],
+            [
+              "hasMore",
+              "bool",
+              ""
+            ],
+            [
+              "id / invoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "parentPaymentId",
+              "guid?",
+              "برای reversal"
+            ],
+            [
+              "type",
+              "string",
+              "InvoiceIssued | Payment | Reversal"
+            ],
+            [
+              "amountMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "method / reference",
+              "string",
+              "method حداکثر ۶۴"
+            ],
+            [
+              "occurredAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "credit-notes",
+      "title": "اسناد بستانکار · CreditNotes",
+      "purpose": "کاهش مانده فاکتور به‌خاطر مرجوعی. فولدر Presentation/CreditNotes.",
+      "endpoints": [
+        {
+          "id": "cn-issue",
+          "name": "صدور سند بستانکار",
+          "method": "POST",
+          "path": "/v1/finance/admin/invoices/{invoiceId}/credit-notes",
+          "status": 200,
+          "purpose": "خطوط مرجوعی را روی فاکتور اعمال کند؛ مجموع نباید از مانده فاکتور و مقدار باقی خطوط اصلی بیشتر شود.",
+          "params": [
+            [
+              "invoiceId",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "returnRequestId",
+              "guid?",
+              "درخواست مرجوعی سفارش"
+            ],
+            [
+              "reason",
+              "string",
+              "الزامی؛ حداکثر ۲۰۰۰"
+            ],
+            [
+              "lines",
+              "object[]",
+              "۱ تا ۵۰۰ خط"
+            ],
+            [
+              "lines[].productId",
+              "guid",
+              "باید با خط فاکتور هم‌قیمت مطابقت کند"
+            ],
+            [
+              "lines[].quantity",
+              "int",
+              "> 0"
+            ],
+            [
+              "lines[].unitPriceMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "lines[].discountMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "lines[].taxPercent",
+              "decimal",
+              ">= 0"
+            ],
+            [
+              "lines[].taxMinorUnits",
+              "long",
+              ">= 0"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditNoteResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "originalInvoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "returnRequestId",
+              "guid?",
+              ""
+            ],
+            [
+              "totalMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "currency",
+              "string",
+              "از فاکتور مبدأ"
+            ],
+            [
+              "status",
+              "string",
+              "Issued | Void"
+            ],
+            [
+              "reason",
+              "string",
+              ""
+            ],
+            [
+              "issuedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin + claim شناسه کاربر (فقط وجود Guid چک می‌شود)",
+          "validations": [
+            "invoiceId NotEmpty",
+            "reason NotEmpty max 2000",
+            "lines NotEmpty Count<=500"
+          ],
+          "errors": [
+            [
+              "Invoices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "CreditNotes.InvalidLineCount",
+              "400",
+              "۰ یا بیش از ۵۰۰ خط"
+            ],
+            [
+              "CreditNotes.InvalidLine",
+              "400",
+              "quantity/قیمت/تخفیف/مالیات نامعتبر"
+            ],
+            [
+              "CreditNotes.InvalidValues",
+              "400",
+              ""
+            ],
+            [
+              "CreditNotes.LineExceedsOriginal",
+              "400",
+              "تعداد از خط فاکتور بیشتر است"
+            ],
+            [
+              "CreditNotes.ExceedsInvoiceBalance",
+              "400",
+              "جمع از مانده فاکتور بیشتر یا <=0"
+            ],
+            [
+              "CreditNotes.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "notes": [
+            "موفقیت 200 است نه 201. بدون Guid در JWT → 401."
+          ]
+        },
+        {
+          "id": "cn-list",
+          "name": "لیست اسناد بستانکار (ادمین)",
+          "method": "GET",
+          "path": "/v1/finance/admin/credit-notes",
+          "status": 200,
+          "purpose": "اسناد یک فاکتور یا همه.",
+          "query": [
+            [
+              "invoiceId",
+              "guid?",
+              ""
+            ]
+          ],
+          "response": "CreditNoteResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "originalInvoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "returnRequestId",
+              "guid?",
+              ""
+            ],
+            [
+              "totalMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "currency",
+              "string",
+              "از فاکتور مبدأ"
+            ],
+            [
+              "status",
+              "string",
+              "Issued | Void"
+            ],
+            [
+              "reason",
+              "string",
+              ""
+            ],
+            [
+              "issuedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "cn-void",
+          "name": "ابطال سند بستانکار",
+          "method": "POST",
+          "path": "/v1/finance/admin/credit-notes/{id}/void",
+          "status": 200,
+          "purpose": "سند Issued را Void کند با قفل خوش‌بینانه.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "reason",
+              "string",
+              "الزامی؛ حداکثر ۲۰۰۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی؛ Trim؛ حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CreditNoteResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "originalInvoiceId",
+              "guid",
+              ""
+            ],
+            [
+              "returnRequestId",
+              "guid?",
+              ""
+            ],
+            [
+              "totalMinorUnits",
+              "long",
+              ""
+            ],
+            [
+              "currency",
+              "string",
+              "از فاکتور مبدأ"
+            ],
+            [
+              "status",
+              "string",
+              "Issued | Void"
+            ],
+            [
+              "reason",
+              "string",
+              ""
+            ],
+            [
+              "issuedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin + claim شناسه کاربر",
+          "validations": [
+            "id/actorId NotEmpty",
+            "reason NotEmpty max 2000",
+            "rowVersion NotEmpty"
+          ],
+          "errors": [
+            [
+              "CreditNotes.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "CreditNotes.AlreadyVoid",
+              "400",
+              ""
+            ],
+            [
+              "CreditNotes.VoidRequired",
+              "400",
+              "actor/reason خالی"
+            ],
+            [
+              "CreditNotes.InvalidRowVersion",
+              "400",
+              ""
+            ],
+            [
+              "CreditNotes.ConcurrencyConflict",
+              "400",
+              ""
+            ],
+            [
+              "CreditNotes.IdempotencyConflict",
+              "409",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reconciliation",
+      "title": "تطبیق مانده‌ها · Reconciliation",
+      "purpose": "گزارش اختلاف cache موجودیت با دفترکل. فولدر Presentation/Reconciliation.",
+      "endpoints": [
+        {
+          "id": "rec-admin",
+          "name": "گزارش تطبیق مالی",
+          "method": "GET",
+          "path": "/v1/finance/admin/reconciliation",
+          "status": 200,
+          "purpose": "ادمین ببیند مانده حساب/کیف/فاکتور با ledger یکی است یا نه.",
+          "response": "FinanceReconciliationResponse",
+          "fields": [
+            [
+              "asOfUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "accountsChecked / walletsChecked / invoicesChecked",
+              "int",
+              ""
+            ],
+            [
+              "issues",
+              "ReconciliationIssueResponse[]",
+              "خالی یعنی تطبیق کامل"
+            ],
+            [
+              "issues[].scope",
+              "string",
+              "دامنه اختلاف"
+            ],
+            [
+              "issues[].resourceId",
+              "guid",
+              ""
+            ],
+            [
+              "issues[].cachedMinorUnits / ledgerMinorUnits / differenceMinorUnits",
+              "long",
+              ""
+            ]
+          ],
+          "auth": "Bearer + نقش finance-admin",
+          "validations": [],
+          "errors": []
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script>
+const catalog = JSON.parse(document.getElementById("catalog").textContent);
+const groupsEl = document.getElementById("groups");
+const nav = document.getElementById("nav");
+const stats = document.getElementById("stats");
+const total = catalog.groups.reduce((n, g) => n + g.endpoints.length, 0);
+stats.innerHTML = [
+  total + " عدد Endpoint",
+  catalog.groups.length + " بخش بیزنسی",
+  "نسخه API " + catalog.apiVersion,
+  "JSON camelCase",
+  "Auth: " + catalog.auth
+].map(t => `<span class="stat">${t}</span>`).join("");
+nav.innerHTML = `<a href="#conventions">قراردادهای مشترک</a>` + catalog.groups.map(g =>
+  `<a href="#${g.id}">${g.title}<span class="count">${g.endpoints.length}</span></a>`
+).join("");
+function table(headers, rows) {
+  if (!rows || !rows.length) return "<p class='lede'>موردی ثبت نشده.</p>";
+  return `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r => `<tr>${r.map(c => `<td>${c ?? ""}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+function kv(title, rows, heads) {
+  if (!rows) return "";
+  return `<details open><summary>${title}</summary>${table(heads, rows)}</details>`;
+}
+function escapeAttr(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+function searchText(ep, groupId) {
+  return [ep.name, ep.path, ep.purpose, groupId, ep.method, ep.response].join(" ").toLowerCase();
+}
+function renderEndpoint(ep, groupId) {
+  const bodyRows = (ep.body || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const paramRows = (ep.params || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const queryRows = (ep.query || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const fieldRows = (ep.fields || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const errRows = (ep.errors || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const notes = (ep.notes || []).map(n => `<div class="warnbox">${n}</div>`).join("");
+  const sample = {
+    method: ep.method,
+    url: "http://localhost:5000" + ep.path,
+    headers: { Authorization: "Bearer <token>", "Content-Type": "application/json" }
+  };
+  return `<article class="card" data-search="${escapeAttr(searchText(ep, groupId))}">
+    <div class="api-top">
+      <div>
+        <div class="meta-row">
+          <span class="method ${ep.method}">${ep.method}</span>
+          <span class="chip">موفقیت: ${ep.status}</span>
+          <span class="chip">${ep.auth}</span>
+        </div>
+        <h3 style="margin:6px 0 8px">${ep.name}</h3>
+      </div>
+      <div class="path">${ep.path}</div>
+    </div>
+    <p class="purpose"><b>هدف بیزنسی:</b> ${ep.purpose}</p>
+    ${paramRows.length ? kv("Path params", paramRows, ["نام","نوع","توضیح"]) : ""}
+    ${queryRows.length ? kv("Query params", queryRows, ["نام","نوع","توضیح"]) : ""}
+    ${bodyRows.length ? kv("بدنه درخواست (JSON)", bodyRows, ["فیلد","نوع","Validation / توضیح"]) : ""}
+    <details open>
+      <summary>خروجی</summary>
+      <p class="ltr">${ep.response || "—"}</p>
+      ${fieldRows.length ? table(["فیلد","نوع","توضیح"], fieldRows) : ""}
+    </details>
+    <details>
+      <summary>Validationها</summary>
+      ${table(["قانون"], (ep.validations || []).map(v => [`<span class="mono">${v}</span>`]))}
+    </details>
+    <details>
+      <summary>کدهای خطا</summary>
+      ${errRows.length ? table(["code / title","HTTP","معنی برای UI"], errRows) : "<p class='lede'>خطای دامنه‌ای خاصی در سورس این endpoint تعریف نشده (غیر از Validation عمومی و 403 نقش).</p>"}
+    </details>
+    ${notes}
+    <details>
+      <summary>نمونه فراخوانی برای AI / کلاینت</summary>
+      <pre>${JSON.stringify(sample, null, 2)}</pre>
+    </details>
+  </article>`;
+}
+groupsEl.innerHTML = catalog.groups.map(g => `
+  <section class="group" id="${g.id}">
+    <div class="group-head">
+      <h2>${g.title}</h2>
+      <p>${g.purpose}</p>
+    </div>
+    ${g.endpoints.map(ep => renderEndpoint(ep, g.id)).join("")}
+  </section>
+`).join("");
+document.getElementById("q").addEventListener("input", (e) => {
+  const term = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".card").forEach(card => {
+    card.classList.toggle("hidden", term && !card.dataset.search.includes(term));
+  });
+});
+document.getElementById("copyJson").onclick = async () => {
+  await navigator.clipboard.writeText(JSON.stringify(catalog, null, 2));
+  alert("کاتالوگ JSON کپی شد.");
+};
+const systemPrompt = `تو دستیار فرانت‌اند OrderPro هستی. فقط از قرارداد API ماژول Finance در JSON کاتالوگ استفاده کن.
+قواعد:
+- Base path /v1 و پیشوند /finance/...
+- JSON camelCase ؛ مسیر و JSON را LTR فرض کن
+- Authorization: Bearer <token>
+- مبالغ long واحد جزئی (minor units) هستند نه عدد اعشاری
+- admin نیاز به نقش finance-admin دارد وگرنه 403
+- پورتال کیف: Guid از JWT ؛ نبودش 401 ؛ دسترسی نامعتبر معمولاً 404
+- idempotencyKey حداکثر ۱۶۰ ؛ تکرار موفق replayed=true
+- صفحه‌بندی ادمین: cursor=Guid آخرین id ، limit پیش‌فرض ۵۰ سقف ۲۰۰ ؛ پاسخ items/nextCursor/hasMore
+- Create حساب/کیف/فاکتور/پرداخت 201 با بدنه کامل | بقیه mutationها 200
+- صدور credit-note و شارژ کیف 200 هستند نه 201
+- فیلتر status فاکتور در query: Unpaid/PartiallyPaid/... ؛ در پاسخ: unpaid/partial/...
+- رسید شارژ فایل است (X-Accel-Redirect) نه JSON
+- rowVersion Base64 با ۸ بایت
+هیچ مسیر یا فیلدی خارج از کاتالوگ نساز.`;
+document.getElementById("copyPrompt").onclick = async () => {
+  await navigator.clipboard.writeText(systemPrompt);
+  alert("پرامپت سیستم کپی شد.");
+};
+</script>
+</body>
+</html>

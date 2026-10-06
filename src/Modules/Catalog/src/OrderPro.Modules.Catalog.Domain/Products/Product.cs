@@ -139,6 +139,24 @@ public sealed class Product : Entity
         return Result.Success();
     }
 
+    public Result SetActive(bool isActive, DateTime now)
+    {
+        if (IsActive == isActive)
+        {
+            return Result.Success();
+        }
+
+        Result categoryGuard = ProductCategoryGuard.RequireCategoryWhenActive(isActive, _categoryMemberships.Count);
+        if (categoryGuard.IsFailure)
+        {
+            return categoryGuard;
+        }
+
+        IsActive = isActive;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public void Archive(DateTime now)
     {
         IsActive = false;
