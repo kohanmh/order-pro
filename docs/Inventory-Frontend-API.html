@@ -1,0 +1,3704 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>داکیومنت API ماژول Inventory | OrderPro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #121a2b; --panel-2: #182238; --line: #2a3754;
+      --text: #e8eefc; --muted: #9aa9c7; --accent: #5b8cff; --ok: #3dd68c;
+      --warn: #f5c542; --get: #3dd68c; --post: #5b8cff; --put: #f5c542;
+      --delete: #ff6b7a; --chip: #22314d; --shadow: 0 18px 50px rgba(0,0,0,.28); --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: Vazirmatn, system-ui, sans-serif; color: var(--text);
+      background:
+        radial-gradient(1200px 500px at 100% -10%, #1c3a7a55, transparent 50%),
+        radial-gradient(900px 400px at -10% 110%, #124e3a44, transparent 45%),
+        var(--bg);
+    }
+    a { color: inherit; }
+.layout {
+    direction: rtl;
+    text-align: right;
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+}
+    aside {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      border-left: 1px solid var(--line); background: rgba(10,16,28,.82);
+      backdrop-filter: blur(16px); padding: 22px 16px;
+    }
+    .brand { font-weight: 800; font-size: 18px; }
+    .brand span { display: block; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 4px; }
+    .search {
+      width: 100%; margin: 18px 0 14px; padding: 11px 12px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--panel); color: var(--text); font-family: inherit;
+    }
+    nav a { display: block; text-decoration: none; padding: 8px 10px; border-radius: 10px; color: var(--muted); font-size: 13.5px; }
+    nav a:hover { background: var(--chip); color: var(--text); }
+    nav .count { float: left; opacity: .6; font-size: 11px; }
+main {
+    padding: 28px 32px 80px;
+    width: 100%;
+    max-width: none;
+}
+    .hero {
+      background: linear-gradient(180deg, #1a2742, #121b2e);
+      border: 1px solid var(--line); border-radius: 28px; padding: 28px; box-shadow: var(--shadow);
+    }
+    h1 { margin: 0 0 10px; font-size: 30px; }
+    .lede { color: var(--muted); line-height: 1.9; max-width: 80ch; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .stat { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    button, .btn {
+      font-family: inherit; cursor: pointer; border: 1px solid var(--line);
+      background: var(--panel-2); color: var(--text); border-radius: 11px; padding: 8px 12px; font-size: 13px;
+    }
+    button:hover, .btn:hover { border-color: var(--accent); }
+    section.group { margin-top: 42px; }
+    .group-head h2 { margin: 0 0 8px; font-size: 24px; }
+    .group-head p { margin: 0 0 18px; color: var(--muted); line-height: 1.8; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 8px; margin-bottom: 14px; box-shadow: var(--shadow); }
+    .card.hidden { display: none; }
+    .api-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .method { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 8px; }
+    .GET { background: #163627; color: var(--get); }
+    .POST { background: #173056; color: #9cbcff; }
+    .PUT { background: #3a3114; color: var(--warn); }
+    .DELETE { background: #3a1720; color: var(--delete); }
+    .path {
+      font-family: "IBM Plex Mono", monospace; font-size: 13px;
+      background: #0d1524; border: 1px solid var(--line); padding: 6px 10px; border-radius: 10px;
+      max-width: 58%; overflow-wrap: anywhere;
+    }
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+    .chip { font-size: 11px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: var(--muted); }
+    .purpose { line-height: 1.85; margin: 8px 0 12px; }
+    details { border-top: 1px solid var(--line); padding: 8px 0; }
+    summary { cursor: pointer; font-weight: 600; color: #c9d6f5; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 13px; }
+    th, td { text-align: right; padding: 7px 6px; border-bottom: 1px solid #243251; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .path, pre, code, .mono, .ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate;
+      text-align: left;
+      font-family: "IBM Plex Mono", monospace;
+    }
+    code, .mono { display: inline-block; }
+    pre {
+      background: #0c1424; border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px; overflow: auto; font-size: 12px; line-height: 1.65; white-space: pre;
+    }
+    .warnbox { background: #2a2210; border: 1px solid #6a5318; color: #f3dd97; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.8; margin: 8px 0; }
+    .conv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 18px; }
+    .conv article { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .conv h3 { margin: 0 0 8px; font-size: 15px; }
+    .conv p, .conv li { color: var(--muted); line-height: 1.85; font-size: 13.5px; }
+    footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: relative; height: auto; }
+      .conv { grid-template-columns: 1fr; }
+      main { padding: 18px; }
+      .path { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">OrderPro · Inventory
+        <span>داکیومنت فرانت‌اند API نسخه 1</span>
+      </div>
+      <input id="q" class="search" placeholder="جستجو: مسیر، انبار، موجودی، رزرو، لات..." />
+      <nav id="nav"></nav>
+    </aside>
+    <main>
+      <div class="hero">
+        <h1>داکیومنت API ماژول Inventory</h1>
+        <p class="lede">
+          قرارداد APIها از سورس <b>OrderPro.Modules.Inventory.Presentation</b> استخراج شده است.
+          مسیرها نسخه‌بندی شده‌اند (<span class="mono">/v1/inventory/...</span>)، JSON به‌صورت camelCase است
+          و مسیر/فیلد/نمونه JSON همیشه LTR نمایش داده می‌شوند.
+        </p>
+        <div class="stats" id="stats"></div>
+        <div class="toolbar">
+          <button type="button" id="copyJson">کپی کاتالوگ JSON برای AI</button>
+          <button type="button" id="copyPrompt">کپی پرامپت سیستم فرانت</button>
+          <a class="btn" href="#conventions">قراردادهای مشترک</a>
+        </div>
+      </div>
+      <section id="conventions" class="group">
+        <div class="group-head">
+          <h2>قراردادهای مشترک</h2>
+          <p>قبل از پیاده‌سازی فرم‌ها این بخش را در کانتکست AI بگذارید.</p>
+        </div>
+        <div class="conv">
+          <article>
+            <h3>Base URL</h3>
+            <p>نمونه: <span class="mono">http://localhost:5000/v1/inventory/admin/warehouses</span></p>
+            <p>همه مسیرها با <span class="mono">inventory/</span> شروع می‌شوند.</p>
+          </article>
+          <article>
+            <h3>احراز هویت</h3>
+            <p>هدر: <span class="mono">Authorization: Bearer &lt;JWT&gt;</span></p>
+            <p>ایجاد لات/سند/مرجوعی به claim کاربر (<span class="mono">sub</span> یا NameIdentifier) نیاز دارد وگرنه 401.</p>
+          </article>
+          <article>
+            <h3>موفقیت</h3>
+            <ul>
+              <li><b>200</b> JSON (لیست، جزئیات، عملیات، post)</li>
+              <li><b>201</b> سند/موجودی/لات تازه‌ایجاد با خود رکورد</li>
+              <li><b>204</b> آرشیو انبار/موجودی</li>
+            </ul>
+          </article>
+          <article>
+            <h3>خطا</h3>
+<pre>{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+  "title": "Stocks.InsufficientAvailable",
+  "status": 400,
+  "detail": "insufficient_available_stock"
+}</pre>
+            <p><span class="mono">title</span> کد خطاست. بعضی detailها snake_case برای UI هستند.</p>
+          </article>
+          <article>
+            <h3>Idempotency و نسخه ردیف</h3>
+            <p><span class="mono">idempotencyKey</span> حداکثر ۱۶۰ (مرجوعی مسیر ۱۴۰).</p>
+            <p><span class="mono">rowVersion</span> Base64 از GET؛ پاسخ‌های عملیاتی ممکن است <span class="mono">isReplay</span>/<span class="mono">replayed</span> داشته باشند.</p>
+          </article>
+          <article>
+            <h3>گردش‌ها</h3>
+            <p>رزرو سفارش: <span class="mono">/reservations</span> → commit / release / expire</p>
+            <p>خرید: create رسید Draft → <span class="mono">/post</span></p>
+            <p>حواله سندی: create Draft → dispatch → receive</p>
+          </article>
+        </div>
+      </section>
+      <div id="groups"></div>
+      <footer>منبع حقیقت: سورس ماژول Inventory — Presentation + validators + Domain errors. تاریخ استخراج: ۱۶ سپتامبر ۲۰۲۶.</footer>
+    </main>
+  </div>
+<script id="catalog" type="application/json">
+{
+  "module": "Inventory",
+  "apiVersion": "1.0",
+  "basePath": "/v1",
+  "auth": "Bearer JWT",
+  "json": "camelCase",
+  "groups": [
+    {
+      "id": "warehouses",
+      "title": "انبارها · Warehouses",
+      "purpose": "تعریف انبار فعال. code یکتا است. آرشیو موجودی رزرو فعال را رد می‌کند اگر روی stock باشد؛ اینجا فقط خود انبار آرشیو می‌شود.",
+      "endpoints": [
+        {
+          "id": "wh-list",
+          "name": "لیست انبارها",
+          "method": "GET",
+          "path": "/v1/inventory/admin/warehouses",
+          "status": 200,
+          "purpose": "همه انبارها برای انتخاب در فرم موجودی/حواله. صفحه‌بندی ندارد.",
+          "response": "WarehouseResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name",
+              "string",
+              ""
+            ],
+            [
+              "code",
+              "string",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "wh-one",
+          "name": "جزئیات انبار",
+          "method": "GET",
+          "path": "/v1/inventory/admin/warehouses/{id}",
+          "status": 200,
+          "purpose": "خواندن یک انبار.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "WarehouseResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name",
+              "string",
+              ""
+            ],
+            [
+              "code",
+              "string",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "wh-create",
+          "name": "ایجاد انبار",
+          "method": "POST",
+          "path": "/v1/inventory/admin/warehouses",
+          "status": 201,
+          "purpose": "ثبت انبار جدید. پاسخ خود رکورد است نه فقط id.",
+          "body": [
+            [
+              "name",
+              "string",
+              "الزامی حداکثر ۱۲۰"
+            ],
+            [
+              "code",
+              "string",
+              "الزامی حداکثر ۳۲؛ یکتا"
+            ]
+          ],
+          "response": "WarehouseResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name",
+              "string",
+              ""
+            ],
+            [
+              "code",
+              "string",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "name NotEmpty MaxLength(120)",
+            "code NotEmpty MaxLength(32)"
+          ],
+          "errors": [
+            [
+              "Warehouses.CodeAlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Warehouses.InvalidText",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "wh-update",
+          "name": "ویرایش انبار",
+          "method": "PUT",
+          "path": "/v1/inventory/admin/warehouses/{id}",
+          "status": 200,
+          "purpose": "تغییر نام/کد. موفقیت 200 با بدنه کامل است نه 204.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "name",
+              "string",
+              "الزامی حداکثر ۱۲۰"
+            ],
+            [
+              "code",
+              "string",
+              "الزامی حداکثر ۳۲"
+            ]
+          ],
+          "response": "WarehouseResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name",
+              "string",
+              ""
+            ],
+            [
+              "code",
+              "string",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "id/name/code NotEmpty",
+            "name MaxLength(120)",
+            "code MaxLength(32)"
+          ],
+          "errors": [
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Warehouses.CodeAlreadyExists",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "wh-archive",
+          "name": "آرشیو انبار",
+          "method": "DELETE",
+          "path": "/v1/inventory/admin/warehouses/{id}",
+          "status": 204,
+          "purpose": "غیرفعال‌کردن انبار.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "validations": [
+            "warehouseId NotEmpty"
+          ],
+          "errors": [
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "stocks",
+      "title": "موجودی کالا · Stocks",
+      "purpose": "کاردکس کالا×انبار. available برای فروش. عملیات دفتر (adjust/receipt/issue) با rowVersion و idempotency. transfer فوری با سند حواله فرق دارد.",
+      "endpoints": [
+        {
+          "id": "st-list",
+          "name": "لیست موجودی ادمین",
+          "method": "GET",
+          "path": "/v1/inventory/admin/stocks",
+          "status": 200,
+          "purpose": "جدول موجودی با فیلتر اختیاری.",
+          "query": [
+            [
+              "warehouseId",
+              "guid?",
+              ""
+            ],
+            [
+              "productId",
+              "guid?",
+              ""
+            ]
+          ],
+          "response": "StockAdminResponse[]",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              "available = onHand - reserved - quarantined (کف ۰)"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "st-one",
+          "name": "جزئیات موجودی",
+          "method": "GET",
+          "path": "/v1/inventory/admin/stocks/{id}",
+          "status": 200,
+          "purpose": "rowVersion را برای adjust/receipt/issue نگه دارید.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "StockAdminResponse",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              "available = onHand - reserved - quarantined (کف ۰)"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "errors": [
+            [
+              "Stocks.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "st-intel",
+          "name": "موجودی هوش عملیاتی",
+          "method": "GET",
+          "path": "/v1/inventory/intelligence/stocks",
+          "status": 200,
+          "purpose": "همان شکل لیست ادمین برای داشبورد intelligence.",
+          "query": [
+            [
+              "warehouseId",
+              "guid?",
+              ""
+            ],
+            [
+              "productId",
+              "guid?",
+              ""
+            ]
+          ],
+          "response": "StockAdminResponse[]",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              "available = onHand - reserved - quarantined (کف ۰)"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "st-create",
+          "name": "ایجاد موجودی",
+          "method": "POST",
+          "path": "/v1/inventory/admin/stocks",
+          "status": 201,
+          "purpose": "افتتاح کاردکس کالا در یک انبار. اگر همان جفت کالا/انبار با مقادیر یکسان باشد replay می‌شود.",
+          "body": [
+            [
+              "productId / warehouseId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "openingQuantity / quarantinedQuantity",
+              "decimal",
+              "≥ ۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ],
+            [
+              "correlationId",
+              "guid",
+              "الزامی"
+            ]
+          ],
+          "response": "StockAdminResponse",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              "available = onHand - reserved - quarantined (کف ۰)"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "validations": [
+            "productId/warehouseId/correlationId NotEmpty",
+            "opening/quarantined ≥ 0",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Warehouses.NotFound",
+              "404",
+              "انبار غیرفعال/ناموجود"
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "مقادیر با رکورد موجود فرق دارد"
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "st-archive",
+          "name": "آرشیو موجودی",
+          "method": "DELETE",
+          "path": "/v1/inventory/admin/stocks/{id}",
+          "status": 204,
+          "purpose": "غیرفعال‌کردن کاردکس. اگر رزرو فعال باشد رد می‌شود.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "validations": [
+            "stockId NotEmpty"
+          ],
+          "errors": [
+            [
+              "Stocks.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Stocks.ActiveReservations",
+              "400",
+              "stock_has_active_reservations"
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "st-avail",
+          "name": "موجودی قابل فروش",
+          "method": "POST",
+          "path": "/v1/inventory/available",
+          "status": 200,
+          "purpose": "چک موجودی یک کالا در یک انبار قبل از سبد/رزرو.",
+          "body": [
+            [
+              "productId",
+              "guid",
+              ""
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "AvailableStockResponse",
+          "fields": [
+            [
+              "productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "st-bulk",
+          "name": "موجودی قابل فروش فله",
+          "method": "POST",
+          "path": "/v1/inventory/admin/available/bulk",
+          "status": 200,
+          "purpose": "چک چند جفت کالا/انبار یکجا.",
+          "body": [
+            [
+              "items",
+              "{productId, warehouseId}[]",
+              "اگر null باشد آرایه خالی"
+            ]
+          ],
+          "response": "AvailableStockResponse[]",
+          "fields": [
+            [
+              "productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "st-adjust",
+          "name": "تعدیل موجودی",
+          "method": "POST",
+          "path": "/v1/inventory/admin/stock/adjust",
+          "status": 200,
+          "purpose": "تغییر on-hand با علامت quantity (مثبت/منفی، صفر ممنوع).",
+          "body": [
+            [
+              "productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "quantity",
+              "decimal",
+              "≠ ۰ ؛ علامت حفظ می‌شود"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64 الزامی"
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "productId/warehouseId/correlationId/rowVersion NotEmpty",
+            "quantity NotEqual(0)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Stocks.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Stocks.InvalidQuantity",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "st-receipt",
+          "name": "رسید انبار ساده",
+          "method": "POST",
+          "path": "/v1/inventory/admin/stock/receipt",
+          "status": 200,
+          "purpose": "افزایش on-hand به اندازه |quantity|. برای ورود کالا بدون سند خرید.",
+          "body": [
+            [
+              "productId / warehouseId / quantity / idempotencyKey / correlationId / rowVersion",
+              "",
+              "مثل adjust؛ quantity با قدرمطلق اعمال می‌شود"
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "quantity NotEqual(0)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Stocks.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "notes": [
+            "این API سند خرید نمی‌سازد. سند رسمی: POST /admin/purchase-receipts سپس /post."
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "st-issue",
+          "name": "حواله خروج ساده",
+          "method": "POST",
+          "path": "/v1/inventory/admin/stock/issue",
+          "status": 200,
+          "purpose": "کاهش on-hand به اندازه |quantity|.",
+          "body": [
+            [
+              "productId / warehouseId / quantity / idempotencyKey / correlationId / rowVersion",
+              "",
+              "مثل receipt"
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "quantity NotEqual(0)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Stocks.InsufficientAvailable",
+              "400",
+              "insufficient_available_stock"
+            ],
+            [
+              "Stocks.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "st-xfer",
+          "name": "انتقال فوری بین انبار",
+          "method": "POST",
+          "path": "/v1/inventory/admin/stock/transfer",
+          "status": 200,
+          "purpose": "جابه‌جایی on-hand بدون سند Draft/InTransit. برای گردش رسمی از Transfers استفاده کنید.",
+          "body": [
+            [
+              "productId",
+              "guid",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              "باید متفاوت باشند"
+            ],
+            [
+              "quantity",
+              "decimal",
+              "> ۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "ids/correlationId NotEmpty",
+            "quantity GreaterThan(0)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Stocks.InvalidTransfer",
+              "400",
+              ""
+            ],
+            [
+              "Stocks.InsufficientAvailable",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "reservations",
+      "title": "رزرو موجودی · Reservations",
+      "purpose": "قفل موجودی سفارش: reserve → commit یا release/expire. وضعیت‌ها: active, committed, released, expired. FEFO روی لات.",
+      "endpoints": [
+        {
+          "id": "rs-list",
+          "name": "لیست رزروها",
+          "method": "GET",
+          "path": "/v1/inventory/admin/reservations",
+          "status": 200,
+          "purpose": "جدول رزرو ادمین.",
+          "query": [
+            [
+              "status",
+              "string?",
+              "active | committed | released | expired"
+            ]
+          ],
+          "response": "ReservationAdminResponse[]",
+          "fields": [
+            [
+              "id / stockId / orderItemId",
+              "guid",
+              ""
+            ],
+            [
+              "quantity",
+              "decimal",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              ""
+            ],
+            [
+              "expiresAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "rs-one",
+          "name": "جزئیات رزرو",
+          "method": "GET",
+          "path": "/v1/inventory/admin/reservations/{id}",
+          "status": 200,
+          "purpose": "یک رزرو.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "ReservationAdminResponse",
+          "errors": [
+            [
+              "StockReservations.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "rs-create",
+          "name": "رزرو موجودی سفارش",
+          "method": "POST",
+          "path": "/v1/inventory/reservations",
+          "status": 200,
+          "purpose": "قفل available برای آیتم سفارش. انقضا باید در آینده باشد.",
+          "body": [
+            [
+              "productId / warehouseId / orderItemId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "quantity",
+              "decimal",
+              "> ۰"
+            ],
+            [
+              "expiresAtUtc",
+              "datetime",
+              "باید بعد از الآن باشد"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "StockReservationResponse",
+          "fields": [
+            [
+              "reservationId",
+              "guid",
+              ""
+            ],
+            [
+              "quantity",
+              "decimal",
+              ""
+            ],
+            [
+              "expiresAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "isReplay",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ids/correlationId NotEmpty",
+            "quantity GreaterThan(0)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Stocks.InsufficientAvailable",
+              "400",
+              ""
+            ],
+            [
+              "StockReservations.ExpiryInvalid",
+              "400",
+              "انقضا در گذشته"
+            ],
+            [
+              "InventoryLots.InsufficientSellable",
+              "400",
+              "لات قابل فروش کم است"
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "rs-commit",
+          "name": "قطعی‌کردن رزرو",
+          "method": "POST",
+          "path": "/v1/inventory/admin/reservations/{id}/commit",
+          "status": 200,
+          "purpose": "پس از تأیید سفارش: reserved → خروج قطعی.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "reservationId/correlationId NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "StockReservations.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "StockReservations.NotActive",
+              "400",
+              "reservation_not_active"
+            ],
+            [
+              "StockReservations.LotAllocationIncomplete",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "rs-release",
+          "name": "آزادسازی رزرو",
+          "method": "POST",
+          "path": "/v1/inventory/admin/reservations/{id}/release",
+          "status": 200,
+          "purpose": "لغو سفارش فعال: ظرفیت برمی‌گردد.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "idempotencyKey",
+              "string",
+              ""
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "reservationId NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "StockReservations.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "StockReservations.NotActive",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "rs-expire",
+          "name": "منقضی‌کردن رزرو",
+          "method": "POST",
+          "path": "/v1/inventory/admin/reservations/{id}/expire",
+          "status": 200,
+          "purpose": "انقضای دستی یک رزرو active.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "idempotencyKey",
+              "string",
+              ""
+            ],
+            [
+              "correlationId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InventoryOperationResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              "شناسه عملیات/منبع"
+            ],
+            [
+              "operation",
+              "string",
+              "نوع عملیات دفتر"
+            ],
+            [
+              "isReplay",
+              "bool",
+              "تکرار idempotent"
+            ]
+          ],
+          "validations": [
+            "reservationId NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "StockReservations.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "rs-oi-commit",
+          "name": "Commit همه رزروهای آیتم سفارش",
+          "method": "POST",
+          "path": "/v1/inventory/admin/order-items/{id}/commit",
+          "status": 200,
+          "purpose": "قطعی‌کردن همه رزروهای یک orderItemId.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "orderItemId"
+            ]
+          ],
+          "response": "{ count: int }",
+          "validations": [
+            "orderItemId NotEmpty"
+          ],
+          "auth": "Bearer الزامی",
+          "errors": []
+        },
+        {
+          "id": "rs-oi-release",
+          "name": "Release همه رزروهای آیتم سفارش",
+          "method": "POST",
+          "path": "/v1/inventory/admin/order-items/{id}/release",
+          "status": 200,
+          "purpose": "آزادسازی همه رزروهای یک آیتم.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "orderItemId"
+            ]
+          ],
+          "response": "{ count: int }",
+          "validations": [
+            "orderItemId NotEmpty"
+          ],
+          "auth": "Bearer الزامی",
+          "errors": []
+        },
+        {
+          "id": "rs-oi-reverse",
+          "name": "برگشت Commit آیتم سفارش",
+          "method": "POST",
+          "path": "/v1/inventory/admin/order-items/{id}/reverse-commit",
+          "status": 200,
+          "purpose": "برگشت رزروهای committed آن آیتم.",
+          "params": [
+            [
+              "id",
+              "guid",
+              "orderItemId"
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "orderItemId NotEmpty"
+          ],
+          "errors": [
+            [
+              "StockReservations.NotCommitted",
+              "400",
+              "reservation_not_committed"
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "lots",
+      "title": "لات و کیفیت · Lots",
+      "purpose": "ردیابی دسته تولید/انقضا. رزرو FEFO روی لات Active. کیفیت با status و rowVersion.",
+      "endpoints": [
+        {
+          "id": "lot-list",
+          "name": "لیست لات‌ها",
+          "method": "GET",
+          "path": "/v1/inventory/admin/lots",
+          "status": 200,
+          "purpose": "جدول لات با فیلتر انبار/کالا/وضعیت. مرتب‌سازی انقضا.",
+          "query": [
+            [
+              "warehouseId",
+              "guid?",
+              ""
+            ],
+            [
+              "productId",
+              "guid?",
+              ""
+            ],
+            [
+              "status",
+              "string?",
+              "Active | Quarantine | Expired | Recalled"
+            ]
+          ],
+          "response": "InventoryLotResponse[]",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumber",
+              "string",
+              ""
+            ],
+            [
+              "manufacturedAt / expiresAt",
+              "date?",
+              "DateOnly"
+            ],
+            [
+              "quantity / reservedQuantity / availableQuantity",
+              "decimal",
+              ""
+            ],
+            [
+              "unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Active | Quarantine | Expired | Recalled"
+            ],
+            [
+              "supplierReference / quarantineReason",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "lot-one",
+          "name": "جزئیات لات",
+          "method": "GET",
+          "path": "/v1/inventory/admin/lots/{id}",
+          "status": 200,
+          "purpose": "فرم کیفیت؛ rowVersion را نگه دارید.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "InventoryLotResponse",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumber",
+              "string",
+              ""
+            ],
+            [
+              "manufacturedAt / expiresAt",
+              "date?",
+              "DateOnly"
+            ],
+            [
+              "quantity / reservedQuantity / availableQuantity",
+              "decimal",
+              ""
+            ],
+            [
+              "unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Active | Quarantine | Expired | Recalled"
+            ],
+            [
+              "supplierReference / quarantineReason",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "errors": [
+            [
+              "InventoryLots.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "lot-create",
+          "name": "ایجاد لات",
+          "method": "POST",
+          "path": "/v1/inventory/admin/lots",
+          "status": 201,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "ورود دسته جدید. نیاز به شناسه کاربر در JWT.",
+          "body": [
+            [
+              "productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumber",
+              "string",
+              "الزامی حداکثر ۱۰۰"
+            ],
+            [
+              "manufacturedAt / expiresAt",
+              "date?",
+              "expiry قبل از manufacture رد می‌شود"
+            ],
+            [
+              "openingQuantity / unitCost",
+              "decimal",
+              "≥ ۰"
+            ],
+            [
+              "supplierReference",
+              "string",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InventoryLotResponse",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumber",
+              "string",
+              ""
+            ],
+            [
+              "manufacturedAt / expiresAt",
+              "date?",
+              "DateOnly"
+            ],
+            [
+              "quantity / reservedQuantity / availableQuantity",
+              "decimal",
+              ""
+            ],
+            [
+              "unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Active | Quarantine | Expired | Recalled"
+            ],
+            [
+              "supplierReference / quarantineReason",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "validations": [
+            "ActorId از JWT",
+            "productId/warehouseId/lotNumber/idempotencyKey NotEmpty",
+            "openingQuantity/unitCost ≥ 0"
+          ],
+          "errors": [
+            [
+              "401",
+              "401",
+              "بدون شناسه کاربر"
+            ],
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "InventoryLots.ExpiryBeforeManufacture",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "lot-quality",
+          "name": "تغییر کیفیت لات",
+          "method": "POST",
+          "path": "/v1/inventory/admin/lots/{id}/quality",
+          "status": 200,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "قرنطینه/فعال/منقضی/جمع‌آوری.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "status",
+              "string",
+              "Active | Quarantine | Expired | Recalled"
+            ],
+            [
+              "reason",
+              "string",
+              "حداکثر ۲۵۵"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "InventoryLotResponse",
+          "fields": [
+            [
+              "id / productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumber",
+              "string",
+              ""
+            ],
+            [
+              "manufacturedAt / expiresAt",
+              "date?",
+              "DateOnly"
+            ],
+            [
+              "quantity / reservedQuantity / availableQuantity",
+              "decimal",
+              ""
+            ],
+            [
+              "unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Active | Quarantine | Expired | Recalled"
+            ],
+            [
+              "supplierReference / quarantineReason",
+              "string",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "validations": [
+            "status/rowVersion/idempotencyKey NotEmpty",
+            "reason MaxLength(255)"
+          ],
+          "errors": [
+            [
+              "InventoryLots.InvalidStatus",
+              "400",
+              ""
+            ],
+            [
+              "InventoryLots.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "lot-release-ret",
+          "name": "آزادسازی لات مرجوعی",
+          "method": "POST",
+          "path": "/v1/inventory/admin/lots/{id}/release-return",
+          "status": 200,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "لات قرنطینه مرجوعی را Active می‌کند.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "lotId/ActorId NotEmpty"
+          ],
+          "errors": [
+            [
+              "InventoryLots.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "InventoryLots.NotQuarantined",
+              "400",
+              "lot_not_quarantined"
+            ],
+            [
+              "401",
+              "401",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "transfers",
+      "title": "حواله بین انبار · Transfers",
+      "purpose": "سند انتقال: Draft → dispatch (InTransit) → receive. حداکثر ۵۰۰ خط. انبار مبدأ و مقصد باید فرق کنند.",
+      "endpoints": [
+        {
+          "id": "xf-list",
+          "name": "لیست حواله‌ها",
+          "method": "GET",
+          "path": "/v1/inventory/admin/transfers",
+          "status": 200,
+          "purpose": "حداکثر ۲۵۰ سند اخیر.",
+          "query": [
+            [
+              "status",
+              "string?",
+              "Draft | InTransit | Received | Cancelled"
+            ]
+          ],
+          "response": "StockTransferResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "transferNumber",
+              "string",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | InTransit | Received | Cancelled"
+            ],
+            [
+              "dispatchedAtUtc / receivedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "xf-one",
+          "name": "جزئیات حواله",
+          "method": "GET",
+          "path": "/v1/inventory/admin/transfers/{id}",
+          "status": 200,
+          "purpose": "هدر + خطوط.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "StockTransferDetailResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "transferNumber",
+              "string",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | InTransit | Received | Cancelled"
+            ],
+            [
+              "dispatchedAtUtc / receivedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ],
+            [
+              "header",
+              "StockTransferResponse",
+              ""
+            ],
+            [
+              "lines[].id / productId",
+              "guid",
+              ""
+            ],
+            [
+              "lines[].lotId",
+              "guid?",
+              ""
+            ],
+            [
+              "lines[].quantity",
+              "decimal",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "StockTransfers.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "xf-create",
+          "name": "ایجاد حواله Draft",
+          "method": "POST",
+          "path": "/v1/inventory/admin/transfers",
+          "status": 201,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "ثبت سند بدون جابه‌جایی موجودی تا dispatch.",
+          "body": [
+            [
+              "transferNumber",
+              "string",
+              "الزامی حداکثر ۶۰"
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              "باید متفاوت"
+            ],
+            [
+              "lines",
+              "{productId, lotId?, quantity}[]",
+              "۱ تا ۵۰۰ خط"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "StockTransferResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "transferNumber",
+              "string",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | InTransit | Received | Cancelled"
+            ],
+            [
+              "dispatchedAtUtc / receivedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ActorId از JWT",
+            "transferNumber NotEmpty MaxLength(60)",
+            "lines NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "StockTransfers.WarehousesMustDiffer",
+              "400",
+              ""
+            ],
+            [
+              "InventoryDocuments.InvalidLineCount",
+              "400",
+              ""
+            ],
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "xf-dispatch",
+          "name": "ارسال حواله",
+          "method": "POST",
+          "path": "/v1/inventory/admin/transfers/{id}/dispatch",
+          "status": 200,
+          "purpose": "Draft → InTransit؛ موجودی مبدأ کم می‌شود.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "StockTransferResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "transferNumber",
+              "string",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | InTransit | Received | Cancelled"
+            ],
+            [
+              "dispatchedAtUtc / receivedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "StockTransfers.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "StockTransfers.NotDraft",
+              "400",
+              "transfer_not_draft"
+            ],
+            [
+              "StockTransfers.SourceStockNotFound",
+              "404",
+              ""
+            ],
+            [
+              "StockTransfers.LotWrongWarehouse",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "xf-receive",
+          "name": "دریافت حواله",
+          "method": "POST",
+          "path": "/v1/inventory/admin/transfers/{id}/receive",
+          "status": 200,
+          "purpose": "InTransit → Received؛ موجودی مقصد زیاد می‌شود.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "StockTransferResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "transferNumber",
+              "string",
+              ""
+            ],
+            [
+              "sourceWarehouseId / destinationWarehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | InTransit | Received | Cancelled"
+            ],
+            [
+              "dispatchedAtUtc / receivedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "StockTransfers.NotInTransit",
+              "400",
+              "transfer_not_in_transit"
+            ],
+            [
+              "StockTransfers.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "purchase-receipts",
+      "title": "رسید خرید · PurchaseReceipts",
+      "purpose": "ورود کالا از تأمین‌کننده: Draft سپس post که لات و موجودی می‌سازد. حداکثر ۵۰۰ خط.",
+      "endpoints": [
+        {
+          "id": "pr-list",
+          "name": "لیست رسید خرید",
+          "method": "GET",
+          "path": "/v1/inventory/admin/purchase-receipts",
+          "status": 200,
+          "purpose": "حداکثر ۲۵۰ سند.",
+          "query": [
+            [
+              "status",
+              "string?",
+              "Draft | Posted | Cancelled"
+            ]
+          ],
+          "response": "PurchaseReceiptResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "receiptNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId / vendorBranchId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted | Cancelled"
+            ],
+            [
+              "receivedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "pr-one",
+          "name": "جزئیات رسید خرید",
+          "method": "GET",
+          "path": "/v1/inventory/admin/purchase-receipts/{id}",
+          "status": 200,
+          "purpose": "هدر + خطوط لات.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "PurchaseReceiptDetailResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "receiptNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId / vendorBranchId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted | Cancelled"
+            ],
+            [
+              "receivedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ],
+            [
+              "lines[].productId / quantity / lotNumber / manufacturedAt / expiresAt / unitCost",
+              "",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "PurchaseReceipts.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "pr-create",
+          "name": "ایجاد رسید Draft",
+          "method": "POST",
+          "path": "/v1/inventory/admin/purchase-receipts",
+          "status": 201,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "ثبت سند بدون تغییر موجودی تا post.",
+          "body": [
+            [
+              "receiptNumber",
+              "string",
+              "الزامی حداکثر ۶۰"
+            ],
+            [
+              "warehouseId / vendorBranchId",
+              "guid",
+              ""
+            ],
+            [
+              "supplierDocumentNumber",
+              "string",
+              ""
+            ],
+            [
+              "receivedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "lines",
+              "{productId, quantity, lotNumber, manufacturedAt?, expiresAt?, unitCost}[]",
+              "۱ تا ۵۰۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "PurchaseReceiptResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "receiptNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId / vendorBranchId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted | Cancelled"
+            ],
+            [
+              "receivedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ActorId از JWT",
+            "receiptNumber NotEmpty MaxLength(60)",
+            "lines NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "InventoryDocuments.InvalidLineCount",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "pr-post",
+          "name": "ثبت قطعی رسید",
+          "method": "POST",
+          "path": "/v1/inventory/admin/purchase-receipts/{id}/post",
+          "status": 200,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "Draft → Posted؛ لات Receive و on-hand زیاد می‌شود. بعد از post سند immutable است.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "PurchaseReceiptResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "receiptNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId / vendorBranchId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted | Cancelled"
+            ],
+            [
+              "receivedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ActorId/id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "PurchaseReceipts.NotDraft",
+              "400",
+              "receipt_not_draft"
+            ],
+            [
+              "PurchaseReceipts.PostedImmutable",
+              "400",
+              ""
+            ],
+            [
+              "PurchaseReceipts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cycle-counts",
+      "title": "شمارش انبار · CycleCounts",
+      "purpose": "انبارگردانی لات‌محور: Draft سپس post واریانس را روی لات و stock اعمال می‌کند. حداکثر ۱۰۰۰ خط.",
+      "endpoints": [
+        {
+          "id": "cc-list",
+          "name": "لیست شمارش",
+          "method": "GET",
+          "path": "/v1/inventory/admin/cycle-counts",
+          "status": 200,
+          "purpose": "حداکثر ۲۵۰ سند.",
+          "query": [
+            [
+              "status",
+              "string?",
+              "Draft | Posted"
+            ]
+          ],
+          "response": "CycleCountResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "countNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted"
+            ],
+            [
+              "countedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "cc-one",
+          "name": "جزئیات شمارش",
+          "method": "GET",
+          "path": "/v1/inventory/admin/cycle-counts/{id}",
+          "status": 200,
+          "purpose": "هدر + خطوط واریانس.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "CycleCountDetailResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "countNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted"
+            ],
+            [
+              "countedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ],
+            [
+              "lines[].lotId / countedQuantity / systemQuantity / varianceQuantity / reason",
+              "",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "CycleCounts.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "cc-create",
+          "name": "ایجاد شمارش Draft",
+          "method": "POST",
+          "path": "/v1/inventory/admin/cycle-counts",
+          "status": 201,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "ثبت شمارش بدون اعمال تا post.",
+          "body": [
+            [
+              "countNumber",
+              "string",
+              "الزامی حداکثر ۶۰"
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "countedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "lines",
+              "{lotId, countedQuantity, reason}[]",
+              "۱ تا ۱۰۰۰؛ reason در create روی خط دامنه ذخیره نمی‌شود مگر post"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CycleCountResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "countNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted"
+            ],
+            [
+              "countedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ActorId از JWT",
+            "countNumber NotEmpty MaxLength(60)",
+            "lines NotEmpty",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "Warehouses.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "InventoryDocuments.InvalidLineCount",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "cc-post",
+          "name": "ثبت قطعی شمارش",
+          "method": "POST",
+          "path": "/v1/inventory/admin/cycle-counts/{id}/post",
+          "status": 200,
+          "purpose": "اعمال واریانس. لات باید مال همان انبار باشد و از reserved کمتر نشود.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "CycleCountResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "countNumber",
+              "string",
+              ""
+            ],
+            [
+              "warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "status",
+              "string",
+              "Draft | Posted"
+            ],
+            [
+              "countedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "postedAtUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "lineCount",
+              "int",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "CycleCounts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "CycleCounts.LineAlreadyPosted",
+              "400",
+              ""
+            ],
+            [
+              "CycleCounts.LotWrongWarehouse",
+              "400",
+              ""
+            ],
+            [
+              "InventoryLots.CountBelowReserved",
+              "400",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "عملیات، نگهداری، دستیار · Inventory",
+      "purpose": "capabilities، دفتر حرکات، نگهداری رزرو/لات منقضی، مرجوعی مسیر، و دستیار موجودی.",
+      "endpoints": [
+        {
+          "id": "cap",
+          "name": "قابلیت‌های سرویس Inventory",
+          "method": "GET",
+          "path": "/v1/inventory/capabilities",
+          "status": 200,
+          "purpose": "Discovery برای کلاینت/AI.",
+          "response": "ServiceCapabilityResponse",
+          "fields": [
+            [
+              "service",
+              "string",
+              "Inventory"
+            ],
+            [
+              "capabilities",
+              "string[]",
+              "warehouses, stock, reservations, replenishment"
+            ],
+            [
+              "dataOwnership",
+              "string",
+              "InventoryDatabase"
+            ],
+            [
+              "consistencyModel",
+              "string",
+              "Local ACID"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "mov",
+          "name": "حرکات موجودی",
+          "method": "GET",
+          "path": "/v1/inventory/admin/movements",
+          "status": 200,
+          "purpose": "دفتر حرکت. پیش‌فرض limit=100 حداکثر ۲۵۰.",
+          "query": [
+            [
+              "stockId",
+              "guid?",
+              ""
+            ],
+            [
+              "limit",
+              "int?",
+              "۱ تا ۲۵۰؛ پیش‌فرض ۱۰۰"
+            ]
+          ],
+          "response": "StockMovementResponse[]",
+          "fields": [
+            [
+              "id / stockId / correlationId",
+              "guid",
+              ""
+            ],
+            [
+              "quantity",
+              "decimal",
+              ""
+            ],
+            [
+              "movementType",
+              "string",
+              "opening, receipt, issue, adjustment, transfer_in/out, reservation_expire, cycle_count_adjustment, route_settlement, ..."
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              ""
+            ],
+            [
+              "balanceAfter",
+              "decimal",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "ops",
+          "name": "لاگ عملیات idempotent",
+          "method": "GET",
+          "path": "/v1/inventory/admin/operations",
+          "status": 200,
+          "purpose": "کلیدهای عملیات برای عیب‌یابی replay.",
+          "query": [
+            [
+              "limit",
+              "int?",
+              "۱ تا ۲۵۰؛ پیش‌فرض ۱۰۰"
+            ]
+          ],
+          "response": "InventoryOperationItemResponse[]",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "operation",
+              "string",
+              ""
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              ""
+            ],
+            [
+              "resourceId",
+              "guid",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "disc",
+          "name": "مغایرت موجودی و لات",
+          "method": "GET",
+          "path": "/v1/inventory/admin/maintenance/discrepancies",
+          "status": 200,
+          "purpose": "جایی که جمع لات با onHand فرق دارد.",
+          "response": "InventoryDiscrepancyResponse[]",
+          "fields": [
+            [
+              "productId / warehouseId",
+              "guid",
+              ""
+            ],
+            [
+              "stockQuantity / lotQuantity / difference",
+              "decimal",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "mnt-exp",
+          "name": "انقضای رزروهای سررسید",
+          "method": "POST",
+          "path": "/v1/inventory/admin/maintenance/expire-reservations",
+          "status": 200,
+          "purpose": "خشک‌اجرا یا اعمال انقضای رزروهای active منقضی. بدنه JSON ندارد؛ query است.",
+          "query": [
+            [
+              "apply",
+              "bool?",
+              "فقط اگر true اعمال می‌شود وگرنه شمارش"
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰۰؛ سقف ۵۰۰۰؛ اگر باشد باید >۰"
+            ]
+          ],
+          "response": "MaintenanceCountResponse",
+          "fields": [
+            [
+              "count",
+              "int",
+              "تعداد یافت‌شده/اعمال‌شده"
+            ],
+            [
+              "applied",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "limit GreaterThan(0) وقتی ارسال شود"
+          ],
+          "notes": [
+            "Content-Type لازم نیست. apply=true موجودی را آزاد می‌کند."
+          ],
+          "auth": "Bearer الزامی",
+          "errors": []
+        },
+        {
+          "id": "mnt-lot",
+          "name": "قرنطینه لات منقضی",
+          "method": "POST",
+          "path": "/v1/inventory/admin/maintenance/quarantine-expired-lots",
+          "status": 200,
+          "purpose": "لات Active با تاریخ انقضای گذشته را Expired می‌کند. query apply/limit مثل بالا.",
+          "query": [
+            [
+              "apply",
+              "bool?",
+              ""
+            ],
+            [
+              "limit",
+              "int?",
+              "پیش‌فرض ۵۰۰ سقف ۵۰۰۰"
+            ]
+          ],
+          "response": "MaintenanceCountResponse",
+          "fields": [
+            [
+              "count",
+              "int",
+              ""
+            ],
+            [
+              "applied",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "limit GreaterThan(0) وقتی ارسال شود"
+          ],
+          "auth": "Bearer الزامی",
+          "errors": []
+        },
+        {
+          "id": "rr",
+          "name": "ثبت مرجوعی مسیر",
+          "method": "POST",
+          "path": "/v1/inventory/admin/route-returns",
+          "status": 200,
+          "auth": "Bearer الزامی + claim شناسه کاربر",
+          "purpose": "برگشت کالای مسیر: سالم به لات اصلی، آسیب‌دیده به لات -DMG قرنطینه. رزرو باید committed باشد.",
+          "body": [
+            [
+              "routeId / shipmentItemId / reservationId",
+              "guid",
+              ""
+            ],
+            [
+              "lotNumberSnapshot",
+              "string",
+              "الزامی حداکثر ۱۰۰؛ شماره لات اصلی"
+            ],
+            [
+              "sellableQuantity / damagedQuantity",
+              "decimal",
+              "≥ ۰ ؛ جمع باید > ۰"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۴۰"
+            ]
+          ],
+          "response": "RouteReturnReceiptResponse",
+          "fields": [
+            [
+              "id / routeId / shipmentItemId / reservationId / originalLotId",
+              "guid",
+              ""
+            ],
+            [
+              "sellableQuantity / damagedQuantity",
+              "decimal",
+              ""
+            ],
+            [
+              "replayed",
+              "bool",
+              ""
+            ]
+          ],
+          "validations": [
+            "ActorId از JWT",
+            "ids/lotNumberSnapshot/idempotencyKey NotEmpty",
+            "idempotencyKey MaxLength(140)",
+            "quantities ≥ 0"
+          ],
+          "errors": [
+            [
+              "401",
+              "401",
+              ""
+            ],
+            [
+              "RouteReturns.InvalidQuantity",
+              "400",
+              "جمع مقدار صفر"
+            ],
+            [
+              "RouteReturns.RequiresCommittedReservation",
+              "400",
+              ""
+            ],
+            [
+              "RouteReturns.OriginalLotNotFound",
+              "400",
+              ""
+            ],
+            [
+              "RouteReturns.ExceedsAllocation",
+              "400",
+              ""
+            ],
+            [
+              "StockReservations.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Inventory.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Inventory.ConcurrencyConflict",
+              "400",
+              "rowVersion عوض شده"
+            ],
+            [
+              "Inventory.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ]
+        },
+        {
+          "id": "as-av",
+          "name": "موجودی کالا برای دستیار",
+          "method": "GET",
+          "path": "/v1/inventory/assistant/products/{productId}/availability",
+          "status": 200,
+          "purpose": "جمع موجودی همه انبارها برای یک کالا.",
+          "params": [
+            [
+              "productId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "AssistantAvailabilityResponse",
+          "fields": [
+            [
+              "productId",
+              "guid",
+              ""
+            ],
+            [
+              "onHand / reserved / quarantined / available",
+              "decimal",
+              ""
+            ],
+            [
+              "warehouseCount",
+              "int",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "as-in",
+          "name": "رسیدهای در راه دستیار",
+          "method": "GET",
+          "path": "/v1/inventory/assistant/incoming",
+          "status": 200,
+          "purpose": "خطوط رسید Draft (هنوز post نشده) حداکثر ۵۰.",
+          "query": [
+            [
+              "productId",
+              "guid?",
+              ""
+            ]
+          ],
+          "response": "AssistantIncomingResponse",
+          "fields": [
+            [
+              "asOfUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "items[].id / receiptNumber / warehouseId / productId / quantity / lotNumber / expectedAtUtc",
+              "",
+              "expectedAtUtc = receivedAtUtc سند"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script>
+const catalog = JSON.parse(document.getElementById("catalog").textContent);
+const groupsEl = document.getElementById("groups");
+const nav = document.getElementById("nav");
+const stats = document.getElementById("stats");
+const total = catalog.groups.reduce((n, g) => n + g.endpoints.length, 0);
+stats.innerHTML = [
+  total + " عدد Endpoint",
+  catalog.groups.length + " بخش بیزنسی",
+  "نسخه API " + catalog.apiVersion,
+  "JSON camelCase",
+  "Auth: " + catalog.auth
+].map(t => `<span class="stat">${t}</span>`).join("");
+nav.innerHTML = `<a href="#conventions">قراردادهای مشترک</a>` + catalog.groups.map(g =>
+  `<a href="#${g.id}">${g.title}<span class="count">${g.endpoints.length}</span></a>`
+).join("");
+function table(headers, rows) {
+  if (!rows || !rows.length) return "<p class='lede'>موردی ثبت نشده.</p>";
+  return `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r => `<tr>${r.map(c => `<td>${c ?? ""}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+function kv(title, rows, heads) {
+  if (!rows) return "";
+  return `<details open><summary>${title}</summary>${table(heads, rows)}</details>`;
+}
+function escapeAttr(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+function searchText(ep, groupId) {
+  return [ep.name, ep.path, ep.purpose, groupId, ep.method, ep.response].join(" ").toLowerCase();
+}
+function renderEndpoint(ep, groupId) {
+  const bodyRows = (ep.body || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const paramRows = (ep.params || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const queryRows = (ep.query || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const fieldRows = (ep.fields || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const errRows = (ep.errors || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const notes = (ep.notes || []).map(n => `<div class="warnbox">${n}</div>`).join("");
+  const sample = {
+    method: ep.method,
+    url: "http://localhost:5000" + ep.path,
+    headers: { Authorization: "Bearer <token>", "Content-Type": "application/json" }
+  };
+  return `<article class="card" data-search="${escapeAttr(searchText(ep, groupId))}">
+    <div class="api-top">
+      <div>
+        <div class="meta-row">
+          <span class="method ${ep.method}">${ep.method}</span>
+          <span class="chip">موفقیت: ${ep.status}</span>
+          <span class="chip">${ep.auth}</span>
+        </div>
+        <h3 style="margin:6px 0 8px">${ep.name}</h3>
+      </div>
+      <div class="path">${ep.path}</div>
+    </div>
+    <p class="purpose"><b>هدف بیزنسی:</b> ${ep.purpose}</p>
+    ${paramRows.length ? kv("Path params", paramRows, ["نام","نوع","توضیح"]) : ""}
+    ${queryRows.length ? kv("Query params", queryRows, ["نام","نوع","توضیح"]) : ""}
+    ${bodyRows.length ? kv("بدنه درخواست (JSON)", bodyRows, ["فیلد","نوع","Validation / توضیح"]) : ""}
+    <details open>
+      <summary>خروجی</summary>
+      <p class="ltr">${ep.response || "—"}</p>
+      ${fieldRows.length ? table(["فیلد","نوع","توضیح"], fieldRows) : ""}
+    </details>
+    <details>
+      <summary>Validationها</summary>
+      ${table(["قانون"], (ep.validations || []).map(v => [`<span class="mono">${v}</span>`]))}
+    </details>
+    <details>
+      <summary>کدهای خطا</summary>
+      ${errRows.length ? table(["code / title","HTTP","معنی برای UI"], errRows) : "<p class='lede'>خطای دامنه‌ای خاصی در سورس این endpoint تعریف نشده (غیر از Validation عمومی).</p>"}
+    </details>
+    ${notes}
+    <details>
+      <summary>نمونه فراخوانی برای AI / کلاینت</summary>
+      <pre>${JSON.stringify(sample, null, 2)}</pre>
+    </details>
+  </article>`;
+}
+groupsEl.innerHTML = catalog.groups.map(g => `
+  <section class="group" id="${g.id}">
+    <div class="group-head">
+      <h2>${g.title}</h2>
+      <p>${g.purpose}</p>
+    </div>
+    ${g.endpoints.map(ep => renderEndpoint(ep, g.id)).join("")}
+  </section>
+`).join("");
+document.getElementById("q").addEventListener("input", (e) => {
+  const term = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".card").forEach(card => {
+    card.classList.toggle("hidden", term && !card.dataset.search.includes(term));
+  });
+});
+document.getElementById("copyJson").onclick = async () => {
+  await navigator.clipboard.writeText(JSON.stringify(catalog, null, 2));
+  alert("کاتالوگ JSON کپی شد.");
+};
+const systemPrompt = `تو دستیار فرانت‌اند OrderPro هستی. فقط از قرارداد API ماژول Inventory در JSON کاتالوگ استفاده کن.
+قواعد:
+- Base path /v1 و پیشوند /inventory/...
+- JSON camelCase ؛ مسیر و JSON را LTR فرض کن
+- Authorization: Bearer <token>
+- بیشتر Create سند 201 با خود رکورد ؛ Update انبار و post/dispatch/receive 200 ؛ آرشیو 204
+- idempotencyKey معمولاً حداکثر ۱۶۰ (مرجوعی مسیر ۱۴۰) ؛ rowVersion Base64 از GET
+- موجودی available برای فروش ؛ رزرو: POST /reservations سپس commit/release/expire
+- سند خرید: create Draft سپس /post ؛ حواله: create Draft سپس /dispatch سپس /receive
+- لات status: Active,Quarantine,Expired,Recalled ؛ رزرو status: active,committed,released,expired
+- نگهداری expire-reservations و quarantine-expired-lots با query apply و limit هستند نه JSON body
+- انتقال فوری /admin/stock/transfer با سند /admin/transfers فرق دارد
+هیچ مسیر یا فیلدی خارج از کاتالوگ نساز.`;
+document.getElementById("copyPrompt").onclick = async () => {
+  await navigator.clipboard.writeText(systemPrompt);
+  alert("پرامپت سیستم کپی شد.");
+};
+</script>
+</body>
+</html>

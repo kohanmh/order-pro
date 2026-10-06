@@ -1,0 +1,1987 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>داکیومنت API ماژول Pricing | OrderPro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #121a2b; --panel-2: #182238; --line: #2a3754;
+      --text: #e8eefc; --muted: #9aa9c7; --accent: #5b8cff; --ok: #3dd68c;
+      --warn: #f5c542; --get: #3dd68c; --post: #5b8cff; --put: #f5c542;
+      --delete: #ff6b7a; --chip: #22314d; --shadow: 0 18px 50px rgba(0,0,0,.28); --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: Vazirmatn, system-ui, sans-serif; color: var(--text);
+      background:
+        radial-gradient(1200px 500px at 100% -10%, #1c3a7a55, transparent 50%),
+        radial-gradient(900px 400px at -10% 110%, #124e3a44, transparent 45%),
+        var(--bg);
+    }
+    a { color: inherit; }
+.layout {
+    direction: rtl;
+    text-align: right;
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+}
+    aside {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      border-left: 1px solid var(--line); background: rgba(10,16,28,.82);
+      backdrop-filter: blur(16px); padding: 22px 16px;
+    }
+    .brand { font-weight: 800; font-size: 18px; }
+    .brand span { display: block; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 4px; }
+    .search {
+      width: 100%; margin: 18px 0 14px; padding: 11px 12px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--panel); color: var(--text); font-family: inherit;
+    }
+    nav a { display: block; text-decoration: none; padding: 8px 10px; border-radius: 10px; color: var(--muted); font-size: 13.5px; }
+    nav a:hover { background: var(--chip); color: var(--text); }
+    nav .count { float: left; opacity: .6; font-size: 11px; }
+main {
+    padding: 28px 32px 80px;
+    width: 100%;
+    max-width: none;
+}
+    .hero {
+      background: linear-gradient(180deg, #1a2742, #121b2e);
+      border: 1px solid var(--line); border-radius: 28px; padding: 28px; box-shadow: var(--shadow);
+    }
+    h1 { margin: 0 0 10px; font-size: 30px; }
+    .lede { color: var(--muted); line-height: 1.9; max-width: 80ch; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .stat { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    button, .btn {
+      font-family: inherit; cursor: pointer; border: 1px solid var(--line);
+      background: var(--panel-2); color: var(--text); border-radius: 11px; padding: 8px 12px; font-size: 13px;
+    }
+    button:hover, .btn:hover { border-color: var(--accent); }
+    section.group { margin-top: 42px; }
+    .group-head h2 { margin: 0 0 8px; font-size: 24px; }
+    .group-head p { margin: 0 0 18px; color: var(--muted); line-height: 1.8; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 8px; margin-bottom: 14px; box-shadow: var(--shadow); }
+    .card.hidden { display: none; }
+    .api-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .method { font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 8px; }
+    .GET { background: #163627; color: var(--get); }
+    .POST { background: #173056; color: #9cbcff; }
+    .PUT { background: #3a3114; color: var(--warn); }
+    .DELETE { background: #3a1720; color: var(--delete); }
+    .path {
+      font-family: "IBM Plex Mono", monospace; font-size: 13px;
+      background: #0d1524; border: 1px solid var(--line); padding: 6px 10px; border-radius: 10px;
+      max-width: 58%; overflow-wrap: anywhere;
+    }
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+    .chip { font-size: 11px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: var(--muted); }
+    .purpose { line-height: 1.85; margin: 8px 0 12px; }
+    details { border-top: 1px solid var(--line); padding: 8px 0; }
+    summary { cursor: pointer; font-weight: 600; color: #c9d6f5; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 13px; }
+    th, td { text-align: right; padding: 7px 6px; border-bottom: 1px solid #243251; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .path, pre, code, .mono, .ltr {
+      direction: ltr !important;
+      unicode-bidi: isolate;
+      text-align: left;
+      font-family: "IBM Plex Mono", monospace;
+    }
+    code, .mono { display: inline-block; }
+    pre {
+      background: #0c1424; border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px; overflow: auto; font-size: 12px; line-height: 1.65; white-space: pre;
+    }
+    .warnbox { background: #2a2210; border: 1px solid #6a5318; color: #f3dd97; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.8; margin: 8px 0; }
+    .conv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 18px; }
+    .conv article { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .conv h3 { margin: 0 0 8px; font-size: 15px; }
+    .conv p, .conv li { color: var(--muted); line-height: 1.85; font-size: 13.5px; }
+    footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: relative; height: auto; }
+      .conv { grid-template-columns: 1fr; }
+      main { padding: 18px; }
+      .path { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">OrderPro · Pricing
+        <span>داکیومنت فرانت‌اند API نسخه 1</span>
+      </div>
+      <input id="q" class="search" placeholder="جستجو: مسیر، تأمین‌کننده، قیمت، شعبه..." />
+      <nav id="nav"></nav>
+    </aside>
+    <main>
+      <div class="hero">
+        <h1>داکیومنت API ماژول Pricing</h1>
+        <p class="lede">
+          قرارداد APIها از سورس <b>OrderPro.Modules.Pricing.Presentation</b> استخراج شده است.
+          مسیرها نسخه‌بندی شده‌اند (<span class="mono">/v1/pricing/...</span>)، JSON به‌صورت camelCase است
+          و مسیر/فیلد/نمونه JSON همیشه LTR نمایش داده می‌شوند.
+        </p>
+        <div class="stats" id="stats"></div>
+        <div class="toolbar">
+          <button type="button" id="copyJson">کپی کاتالوگ JSON برای AI</button>
+          <button type="button" id="copyPrompt">کپی پرامپت سیستم فرانت</button>
+          <a class="btn" href="#conventions">قراردادهای مشترک</a>
+        </div>
+      </div>
+      <section id="conventions" class="group">
+        <div class="group-head">
+          <h2>قراردادهای مشترک</h2>
+          <p>قبل از پیاده‌سازی فرم‌ها این بخش را در کانتکست AI بگذارید.</p>
+        </div>
+        <div class="conv">
+          <article>
+            <h3>Base URL</h3>
+            <p>نمونه: <span class="mono">http://localhost:5000/v1/pricing/admin/vendors</span></p>
+            <p>همه مسیرها با <span class="mono">pricing/</span> شروع می‌شوند.</p>
+          </article>
+          <article>
+            <h3>احراز هویت</h3>
+            <p>هدر: <span class="mono">Authorization: Bearer &lt;JWT&gt;</span></p>
+            <p>ایجاد/ویرایش قیمت و استعلام quote همان توکن را به سرویس Customers می‌فرستند؛ در JSON فیلد accessToken نیست.</p>
+          </article>
+          <article>
+            <h3>موفقیت</h3>
+            <ul>
+              <li><b>200</b> لیست، جزئیات، quote</li>
+              <li><b>201</b> <span class="mono">{ "id": "guid" }</span></li>
+              <li><b>204</b> ویرایش و آرشیو</li>
+            </ul>
+            <p>آرشیو DELETE با query <span class="mono">idempotencyKey</span> و <span class="mono">rowVersion</span>.</p>
+          </article>
+          <article>
+            <h3>خطا</h3>
+<pre>{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+  "title": "Vendors.CodeAlreadyExists",
+  "status": 409,
+  "detail": "Vendor code already exists"
+}</pre>
+            <p><span class="mono">title</span> کد خطاست.</p>
+          </article>
+          <article>
+            <h3>صفحه‌بندی</h3>
+            <p><span class="mono">page</span> اگر &lt;1 شود ۱. <span class="mono">pageSize</span> اگر &lt;1 شود ۱۰ و سقف ۱۰۰ است.</p>
+            <p>پاسخ: items, page, pageSize, totalCount, hasNextPage, hasPreviousPage</p>
+          </article>
+          <article>
+            <h3>محدوده قیمت</h3>
+            <p>قیمت عمومی: بدون customer/store. قیمت مشتری یا فروشگاه: شناسه‌ها را بفرستید.</p>
+            <p>اگر <span class="mono">storeId</span> باشد <span class="mono">customerId</span> الزامی است.</p>
+            <p>گردش سبد: <span class="mono">product-offers/resolve</span> یا <span class="mono">verified-offer-quote</span>.</p>
+          </article>
+        </div>
+      </section>
+      <div id="groups"></div>
+      <footer>منبع حقیقت: سورس ماژول Pricing — Presentation + validators + Domain errors. تاریخ استخراج: ۱۶ سپتامبر ۲۰۲۶.</footer>
+    </main>
+  </div>
+<script id="catalog" type="application/json">
+{
+  "module": "Pricing",
+  "apiVersion": "1.0",
+  "basePath": "/v1",
+  "auth": "Bearer JWT",
+  "json": "camelCase",
+  "groups": [
+    {
+      "id": "vendors",
+      "title": "تأمین‌کننده‌ها · Vendors",
+      "purpose": "کاتالوگ vendor ادمین و لیست خلاصه فروشگاهی. code یکتا است. آرشیو با query idempotencyKey و rowVersion.",
+      "endpoints": [
+        {
+          "id": "v-shop",
+          "name": "لیست فروشگاهی تأمین‌کننده",
+          "method": "GET",
+          "path": "/v1/pricing/vendors",
+          "status": 200,
+          "purpose": "کارت‌های vendor فعال برای فروشگاه.",
+          "query": [
+            [
+              "page",
+              "int",
+              "اگر <1 به 1 نرمال می‌شود"
+            ],
+            [
+              "pageSize",
+              "int",
+              "اگر <1 به ۱۰؛ سقف ۱۰۰"
+            ],
+            [
+              "searchTerm",
+              "string?",
+              "حداکثر ۱۰۰ کاراکتر پس از Trim"
+            ]
+          ],
+          "response": "PaginatedResult<VendorSummaryResponse>",
+          "fields": [
+            [
+              "items[].id",
+              "guid",
+              ""
+            ],
+            [
+              "items[].name",
+              "string",
+              ""
+            ],
+            [
+              "items[].imagePath",
+              "string?",
+              ""
+            ],
+            [
+              "page / pageSize / totalCount",
+              "int",
+              ""
+            ],
+            [
+              "hasNextPage / hasPreviousPage",
+              "bool",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "v-products",
+          "name": "شناسه کالاهای یک تأمین‌کننده",
+          "method": "GET",
+          "path": "/v1/pricing/vendors/{vendorId}/products",
+          "status": 200,
+          "purpose": "productIdهایی که این vendor در شعبه‌هایش می‌فروشد.",
+          "params": [
+            [
+              "vendorId",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "guid[]",
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "v-admin-list",
+          "name": "لیست ادمین تأمین‌کننده‌ها",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendors",
+          "status": 200,
+          "purpose": "جدول ادمین با جستجو.",
+          "query": [
+            [
+              "page",
+              "int",
+              "اگر <1 به 1 نرمال می‌شود"
+            ],
+            [
+              "pageSize",
+              "int",
+              "اگر <1 به ۱۰؛ سقف ۱۰۰"
+            ],
+            [
+              "searchTerm",
+              "string?",
+              "حداکثر ۱۰۰ کاراکتر پس از Trim"
+            ]
+          ],
+          "response": "PaginatedResult<VendorAdminResponse>",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name / code",
+              "string",
+              ""
+            ],
+            [
+              "phone / address / economicCode / imagePath",
+              "string?",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "v-admin-one",
+          "name": "جزئیات ادمین تأمین‌کننده",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendors/{id}",
+          "status": 200,
+          "purpose": "فرم ویرایش؛ rowVersion را نگه دارید.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "VendorAdminResponse",
+          "fields": [
+            [
+              "id",
+              "guid",
+              ""
+            ],
+            [
+              "name / code",
+              "string",
+              ""
+            ],
+            [
+              "phone / address / economicCode / imagePath",
+              "string?",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "errors": [
+            [
+              "Vendors.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "v-create",
+          "name": "ایجاد تأمین‌کننده",
+          "method": "POST",
+          "path": "/v1/pricing/admin/vendors",
+          "status": 201,
+          "purpose": "ثبت vendor جدید.",
+          "body": [
+            [
+              "name",
+              "string",
+              "الزامی حداکثر ۳۰۰"
+            ],
+            [
+              "code",
+              "string",
+              "الزامی حداکثر ۵۰؛ یکتا"
+            ],
+            [
+              "phone",
+              "string?",
+              "حداکثر ۵۰"
+            ],
+            [
+              "address",
+              "string?",
+              "حداکثر ۴۰۰۰"
+            ],
+            [
+              "economicCode",
+              "string?",
+              "حداکثر ۵۰"
+            ],
+            [
+              "imagePath",
+              "string?",
+              "حداکثر ۱۰۰۰"
+            ],
+            [
+              "isActive",
+              "bool",
+              "پیش‌فرض true"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "name NotEmpty MaxLength(300)",
+            "code NotEmpty MaxLength(50)",
+            "idempotencyKey NotEmpty MaxLength(160)"
+          ],
+          "errors": [
+            [
+              "Vendors.CodeAlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "v-update",
+          "name": "ویرایش تأمین‌کننده",
+          "method": "PUT",
+          "path": "/v1/pricing/admin/vendors/{id}",
+          "status": 204,
+          "purpose": "به‌روزرسانی با rowVersion.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "name / code / phone / address / economicCode / imagePath / isActive",
+              "",
+              "مثل Create"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64"
+            ]
+          ],
+          "validations": [
+            "id/name/code/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "Vendors.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Vendors.ConcurrencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "Vendors.CodeAlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "v-archive",
+          "name": "آرشیو تأمین‌کننده",
+          "method": "DELETE",
+          "path": "/v1/pricing/admin/vendors/{id}",
+          "status": 204,
+          "purpose": "آرشیو. مقادیر در query هستند نه JSON.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "query": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "Vendors.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Vendors.ConcurrencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "notes": [
+            "DELETE بدون JSON body."
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "vendor-branches",
+      "title": "شعب تأمین‌کننده · VendorBranches",
+      "purpose": "شعبه فروش vendor با روش‌های پرداخت/ارسال مجاز. code در سطح همان vendor یکتا است.",
+      "endpoints": [
+        {
+          "id": "b-list",
+          "name": "لیست ادمین شعب",
+          "method": "GET",
+          "path": "/v1/pricing/admin/branches",
+          "status": 200,
+          "purpose": "جدول شعب.",
+          "query": [
+            [
+              "page",
+              "int",
+              "اگر <1 به 1 نرمال می‌شود"
+            ],
+            [
+              "pageSize",
+              "int",
+              "اگر <1 به ۱۰؛ سقف ۱۰۰"
+            ],
+            [
+              "searchTerm",
+              "string?",
+              "حداکثر ۱۰۰ کاراکتر پس از Trim"
+            ]
+          ],
+          "response": "PaginatedResult<VendorBranchAdminResponse>",
+          "fields": [
+            [
+              "id / vendorId",
+              "guid",
+              ""
+            ],
+            [
+              "name / code",
+              "string",
+              ""
+            ],
+            [
+              "phone / address",
+              "string?",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "supportedPaymentMethodIds / supportedDeliveryMethodIds",
+              "guid[]",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "b-one",
+          "name": "جزئیات ادمین شعبه",
+          "method": "GET",
+          "path": "/v1/pricing/admin/branches/{id}",
+          "status": 200,
+          "purpose": "فرم ویرایش شعبه.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "VendorBranchAdminResponse",
+          "fields": [
+            [
+              "id / vendorId",
+              "guid",
+              ""
+            ],
+            [
+              "name / code",
+              "string",
+              ""
+            ],
+            [
+              "phone / address",
+              "string?",
+              ""
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ],
+            [
+              "supportedPaymentMethodIds / supportedDeliveryMethodIds",
+              "guid[]",
+              ""
+            ]
+          ],
+          "errors": [
+            [
+              "VendorBranches.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "b-create",
+          "name": "ایجاد شعبه",
+          "method": "POST",
+          "path": "/v1/pricing/admin/branches",
+          "status": 201,
+          "purpose": "ثبت شعبه برای یک vendor.",
+          "body": [
+            [
+              "vendorId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "name",
+              "string",
+              "الزامی حداکثر ۲۰۰"
+            ],
+            [
+              "code",
+              "string",
+              "الزامی حداکثر ۵۰؛ یکتا در همان vendor"
+            ],
+            [
+              "phone",
+              "string?",
+              "حداکثر ۵۰"
+            ],
+            [
+              "address",
+              "string?",
+              "حداکثر ۴۰۰۰"
+            ],
+            [
+              "isActive",
+              "bool",
+              "پیش‌فرض true"
+            ],
+            [
+              "supportedPaymentMethodIds / supportedDeliveryMethodIds",
+              "guid[]?",
+              ""
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "vendorId/name/code/idempotencyKey NotEmpty",
+            "name MaxLength(200)",
+            "code MaxLength(50)"
+          ],
+          "errors": [
+            [
+              "Vendors.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorBranches.CodeAlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "VendorBranches.VendorRequired",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "b-update",
+          "name": "ویرایش شعبه",
+          "method": "PUT",
+          "path": "/v1/pricing/admin/branches/{id}",
+          "status": 204,
+          "purpose": "ویرایش شعبه با rowVersion.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "vendorId / name / code / phone / address / isActive / supportedPaymentMethodIds / supportedDeliveryMethodIds",
+              "",
+              "مثل Create"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی"
+            ]
+          ],
+          "validations": [
+            "id/vendorId/name/code/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "VendorBranches.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorBranches.ConcurrencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "VendorBranches.CodeAlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "b-archive",
+          "name": "آرشیو شعبه",
+          "method": "DELETE",
+          "path": "/v1/pricing/admin/branches/{id}",
+          "status": 204,
+          "purpose": "آرشیو شعبه.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "query": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "VendorBranches.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorBranches.ConcurrencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "vendor-products",
+      "title": "کالای شعبه · VendorProducts",
+      "purpose": "اتصال کالا به شعبه با حداقل سفارش و SKU تأمین‌کننده. جفت شعبه+کالا یکتا است.",
+      "endpoints": [
+        {
+          "id": "vp-list",
+          "name": "لیست ادمین کالای شعبه",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendor-products",
+          "status": 200,
+          "purpose": "جدول نگاشت کالا به شعبه.",
+          "query": [
+            [
+              "page",
+              "int",
+              "اگر <1 به 1 نرمال می‌شود"
+            ],
+            [
+              "pageSize",
+              "int",
+              "اگر <1 به ۱۰؛ سقف ۱۰۰"
+            ],
+            [
+              "searchTerm",
+              "string?",
+              "حداکثر ۱۰۰ کاراکتر پس از Trim"
+            ]
+          ],
+          "response": "PaginatedResult<VendorProductAdminResponse>",
+          "fields": [
+            [
+              "id / vendorBranchId / productId",
+              "guid",
+              ""
+            ],
+            [
+              "vendorSku",
+              "string?",
+              ""
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "حداقل ۱"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc / updatedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "vp-one",
+          "name": "جزئیات ادمین کالای شعبه",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendor-products/{id}",
+          "status": 200,
+          "purpose": "فرم ویرایش؛ برای قیمت و quote به این id نیاز دارید.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "VendorProductAdminResponse",
+          "fields": [
+            [
+              "id / vendorBranchId / productId",
+              "guid",
+              ""
+            ],
+            [
+              "vendorSku",
+              "string?",
+              ""
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "حداقل ۱"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc / updatedAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "errors": [
+            [
+              "VendorProducts.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "vp-create",
+          "name": "ایجاد کالای شعبه",
+          "method": "POST",
+          "path": "/v1/pricing/admin/vendor-products",
+          "status": 201,
+          "purpose": "عرضه یک کالا از یک شعبه.",
+          "body": [
+            [
+              "vendorBranchId / productId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "vendorSku",
+              "string?",
+              "حداکثر ۱۰۰"
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "پیش‌فرض ۱؛ حداقل ۱"
+            ],
+            [
+              "isActive",
+              "bool",
+              "پیش‌فرض true"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "vendorBranchId/productId/idempotencyKey NotEmpty",
+            "minimumQuantity >= 1",
+            "vendorSku MaxLength(100)"
+          ],
+          "errors": [
+            [
+              "VendorBranches.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorProducts.AlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "VendorProducts.InvalidMinimumQuantity",
+              "400",
+              ""
+            ],
+            [
+              "VendorProducts.NoPackMultipleInRange",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "vp-update",
+          "name": "ویرایش کالای شعبه",
+          "method": "PUT",
+          "path": "/v1/pricing/admin/vendor-products/{id}",
+          "status": 204,
+          "purpose": "تغییر حداقل/SKU/فعال با rowVersion.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "vendorBranchId / productId / vendorSku / minimumQuantity / isActive",
+              "",
+              "مثل Create"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی"
+            ]
+          ],
+          "validations": [
+            "id/vendorBranchId/productId/rowVersion/idempotencyKey NotEmpty",
+            "minimumQuantity >= 1"
+          ],
+          "errors": [
+            [
+              "VendorProducts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorProducts.ConcurrencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "VendorProducts.AlreadyExists",
+              "409",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "vp-archive",
+          "name": "آرشیو کالای شعبه",
+          "method": "DELETE",
+          "path": "/v1/pricing/admin/vendor-products/{id}",
+          "status": 204,
+          "purpose": "آرشیو نگاشت.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "query": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "VendorProducts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorProducts.ConcurrencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "vendor-prices",
+      "title": "قیمت تأمین‌کننده · VendorPrices",
+      "purpose": "لیست‌قیمت پله‌ای روی vendorProduct. محدوده مشتری/فروشگاه اختیاری است؛ store بدون customer رد می‌شود. Access token فعلی برای اعتبارسنجی Customers استفاده می‌شود.",
+      "endpoints": [
+        {
+          "id": "pr-list",
+          "name": "لیست ادمین قیمت‌ها",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendor-prices",
+          "status": 200,
+          "purpose": "جدول قیمت.",
+          "query": [
+            [
+              "page",
+              "int",
+              "اگر <1 به 1 نرمال می‌شود"
+            ],
+            [
+              "pageSize",
+              "int",
+              "اگر <1 به ۱۰؛ سقف ۱۰۰"
+            ],
+            [
+              "searchTerm",
+              "string?",
+              "حداکثر ۱۰۰ کاراکتر پس از Trim"
+            ]
+          ],
+          "response": "PaginatedResult<VendorPriceAdminResponse>",
+          "fields": [
+            [
+              "id / vendorProductId",
+              "guid",
+              ""
+            ],
+            [
+              "customerId / storeId",
+              "guid?",
+              "اگر storeId باشد customerId هم باید باشد"
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "حداقل ۱"
+            ],
+            [
+              "price / unitCost",
+              "decimal",
+              "≥ ۰ ؛ حداکثر decimal(15,2)"
+            ],
+            [
+              "validFromUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "validUntilUtc",
+              "datetime?",
+              "باید بعد از validFrom باشد"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        },
+        {
+          "id": "pr-one",
+          "name": "جزئیات ادمین قیمت",
+          "method": "GET",
+          "path": "/v1/pricing/admin/vendor-prices/{id}",
+          "status": 200,
+          "purpose": "فرم ویرایش قیمت.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "response": "VendorPriceAdminResponse",
+          "fields": [
+            [
+              "id / vendorProductId",
+              "guid",
+              ""
+            ],
+            [
+              "customerId / storeId",
+              "guid?",
+              "اگر storeId باشد customerId هم باید باشد"
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "حداقل ۱"
+            ],
+            [
+              "price / unitCost",
+              "decimal",
+              "≥ ۰ ؛ حداکثر decimal(15,2)"
+            ],
+            [
+              "validFromUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "validUntilUtc",
+              "datetime?",
+              "باید بعد از validFrom باشد"
+            ],
+            [
+              "isActive",
+              "bool",
+              ""
+            ],
+            [
+              "createdAtUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "rowVersion",
+              "string",
+              "Base64"
+            ]
+          ],
+          "errors": [
+            [
+              "VendorPrices.NotFound",
+              "404",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": []
+        },
+        {
+          "id": "pr-create",
+          "name": "ایجاد قیمت",
+          "method": "POST",
+          "path": "/v1/pricing/admin/vendor-prices",
+          "status": 201,
+          "purpose": "ثبت پله قیمت. اگر storeId باشد باید customerId هم بیاید.",
+          "body": [
+            [
+              "vendorProductId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "customerId / storeId",
+              "guid?",
+              "store بدون customer = VendorPrices.StoreRequiresCustomer"
+            ],
+            [
+              "minimumQuantity",
+              "int",
+              "پیش‌فرض ۱؛ حداقل ۱"
+            ],
+            [
+              "price / unitCost",
+              "decimal",
+              "≥ ۰"
+            ],
+            [
+              "validFromUtc",
+              "datetime",
+              "الزامی"
+            ],
+            [
+              "validUntilUtc",
+              "datetime?",
+              "باید بعد از شروع باشد"
+            ],
+            [
+              "isActive",
+              "bool",
+              "پیش‌فرض true"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ]
+          ],
+          "response": "{ id: guid }",
+          "validations": [
+            "vendorProductId/idempotencyKey NotEmpty",
+            "minimumQuantity >= 1",
+            "price/unitCost >= 0",
+            "AccessToken از هدر Bearer"
+          ],
+          "errors": [
+            [
+              "VendorProducts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorPrices.StoreRequiresCustomer",
+              "400",
+              ""
+            ],
+            [
+              "VendorPrices.NegativePrice",
+              "400",
+              ""
+            ],
+            [
+              "VendorPrices.InvalidValidityWindow",
+              "400",
+              ""
+            ],
+            [
+              "VendorPrices.MonetaryValueTooLarge",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.InvalidPricingScope",
+              "400",
+              "مالکیت مشتری/فروشگاه رد شد"
+            ],
+            [
+              "Pricing.AccessTokenRequired",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "notes": [
+            "accessToken در JSON نیست؛ از Authorization گرفته می‌شود."
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "pr-update",
+          "name": "ویرایش قیمت",
+          "method": "PUT",
+          "path": "/v1/pricing/admin/vendor-prices/{id}",
+          "status": 204,
+          "purpose": "ویرایش پله با rowVersion.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "body": [
+            [
+              "vendorProductId / customerId / storeId / minimumQuantity / price / unitCost / validFromUtc / validUntilUtc / isActive",
+              "",
+              "مثل Create"
+            ],
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی"
+            ]
+          ],
+          "validations": [
+            "id/vendorProductId/rowVersion/idempotencyKey NotEmpty",
+            "minimumQuantity >= 1",
+            "price/unitCost >= 0"
+          ],
+          "errors": [
+            [
+              "VendorPrices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorPrices.ConcurrencyConflict",
+              "409",
+              ""
+            ],
+            [
+              "VendorPrices.StoreRequiresCustomer",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.IdempotencyConflict",
+              "409",
+              "کلید تکراری با payload متفاوت"
+            ],
+            [
+              "Pricing.InvalidRowVersion",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "pr-archive",
+          "name": "آرشیو قیمت",
+          "method": "DELETE",
+          "path": "/v1/pricing/admin/vendor-prices/{id}",
+          "status": 204,
+          "purpose": "آرشیو پله قیمت.",
+          "params": [
+            [
+              "id",
+              "guid",
+              ""
+            ]
+          ],
+          "query": [
+            [
+              "idempotencyKey",
+              "string",
+              "الزامی حداکثر ۱۶۰"
+            ],
+            [
+              "rowVersion",
+              "string",
+              "الزامی Base64 از GET"
+            ]
+          ],
+          "validations": [
+            "id/rowVersion/idempotencyKey NotEmpty"
+          ],
+          "errors": [
+            [
+              "VendorPrices.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorPrices.ConcurrencyConflict",
+              "409",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "quotes",
+      "title": "استعلام قیمت · Quotes",
+      "purpose": "قیمت مؤثر برای سبد و PDP. Access token از هدر Bearer به Customers می‌رود. bulk حداکثر ۵۰۰ آیتم.",
+      "endpoints": [
+        {
+          "id": "q-bulk",
+          "name": "قیمت مؤثر فله",
+          "method": "POST",
+          "path": "/v1/pricing/effective-prices/bulk",
+          "status": 200,
+          "purpose": "حل قیمت چند vendorProduct با تعداد و مخاطب اختیاری.",
+          "body": [
+            [
+              "items",
+              "{vendorProductId, quantity, customerId?, storeId?, atUtc?}[]",
+              "۱ تا ۵۰۰؛ quantity ≥ 1"
+            ]
+          ],
+          "response": "BulkEffectivePriceResponse",
+          "fields": [
+            [
+              "items[].vendorProductId",
+              "guid",
+              ""
+            ],
+            [
+              "items[].sellPrice / unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "items[].source",
+              "string",
+              "منبع پله قیمت"
+            ],
+            [
+              "items[].priceId",
+              "guid?",
+              ""
+            ],
+            [
+              "items[].appliedMinimumQuantity",
+              "int",
+              ""
+            ],
+            [
+              "items[].validFromUtc / validUntilUtc",
+              "datetime?",
+              ""
+            ]
+          ],
+          "validations": [
+            "items NotEmpty Count<=500",
+            "هر vendorProductId NotEmpty",
+            "هر quantity >= 1",
+            "AccessToken از Bearer"
+          ],
+          "errors": [
+            [
+              "Pricing.BulkSizeInvalid",
+              "400",
+              "باید ۱..۵۰۰ باشد"
+            ],
+            [
+              "Pricing.PriceNotFound",
+              "404",
+              ""
+            ],
+            [
+              "Pricing.AccessTokenRequired",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.InvalidPricingScope",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "q-offers",
+          "name": "حل پیشنهاد کالا برای سبد",
+          "method": "POST",
+          "path": "/v1/pricing/product-offers/resolve",
+          "status": 200,
+          "purpose": "برای هر خط سبد بهترین پیشنهاد vendor را برمی‌گرداند یا skipReason.",
+          "body": [
+            [
+              "customerId / storeId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "lines",
+              "{productId, quantity}[]",
+              "۱ تا ۵۰۰؛ quantity > 0"
+            ]
+          ],
+          "response": "ResolvedProductOffersResponse",
+          "fields": [
+            [
+              "items[].productId",
+              "guid",
+              ""
+            ],
+            [
+              "items[].requestedQuantity",
+              "int",
+              ""
+            ],
+            [
+              "items[].offer",
+              "VerifiedOfferQuoteResponse?",
+              "اگر پیدا شد"
+            ],
+            [
+              "items[].skipReason",
+              "string?",
+              "اگر پیشنهادی نبود"
+            ]
+          ],
+          "validations": [
+            "customerId/storeId NotEmpty",
+            "lines NotEmpty Count<=500",
+            "هر productId NotEmpty",
+            "هر quantity > 0"
+          ],
+          "errors": [
+            [
+              "Pricing.ProductOfferRequestInvalid",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.CustomerStoreAccessDenied",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.AccessTokenRequired",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        },
+        {
+          "id": "q-verified",
+          "name": "پیش‌فاکتور پیشنهاد تأییدشده",
+          "method": "POST",
+          "path": "/v1/pricing/verified-offer-quote",
+          "status": 200,
+          "purpose": "قیمت قطعی یک vendorProduct در یک لحظه و مخاطب.",
+          "body": [
+            [
+              "vendorProductId",
+              "guid",
+              "الزامی"
+            ],
+            [
+              "quantity",
+              "int",
+              "حداقل ۱"
+            ],
+            [
+              "customerId / storeId",
+              "guid?",
+              ""
+            ],
+            [
+              "atUtc",
+              "datetime?",
+              "زمان ارزیابی؛ پیش‌فرض الآن"
+            ]
+          ],
+          "response": "VerifiedOfferQuoteResponse",
+          "fields": [
+            [
+              "vendorProductId / productId / vendorId / vendorBranchId / priceId",
+              "guid",
+              ""
+            ],
+            [
+              "sellPrice / unitCost",
+              "decimal",
+              ""
+            ],
+            [
+              "pricingSource / pricingReference / vendorName / vendorBranchName / currency",
+              "string",
+              ""
+            ],
+            [
+              "pricedAtUtc / validFromUtc",
+              "datetime",
+              ""
+            ],
+            [
+              "validUntilUtc",
+              "datetime?",
+              ""
+            ],
+            [
+              "offerMinimumQuantity",
+              "int",
+              ""
+            ],
+            [
+              "supportedPaymentMethodIds / supportedDeliveryMethodIds",
+              "guid[]?",
+              "از شعبه"
+            ]
+          ],
+          "validations": [
+            "vendorProductId NotEmpty",
+            "quantity >= 1",
+            "AccessToken از Bearer"
+          ],
+          "errors": [
+            [
+              "Pricing.PriceNotFound",
+              "404",
+              ""
+            ],
+            [
+              "VendorProducts.NotFound",
+              "404",
+              ""
+            ],
+            [
+              "Pricing.InvalidPricingScope",
+              "400",
+              ""
+            ],
+            [
+              "Pricing.AccessTokenRequired",
+              "400",
+              ""
+            ]
+          ],
+          "auth": "Bearer الزامی"
+        }
+      ]
+    },
+    {
+      "id": "pricing",
+      "title": "قابلیت سرویس · Pricing",
+      "purpose": "Discovery برای کلاینت و AI.",
+      "endpoints": [
+        {
+          "id": "cap",
+          "name": "قابلیت‌های سرویس Pricing",
+          "method": "GET",
+          "path": "/v1/pricing/capabilities",
+          "status": 200,
+          "purpose": "لیست دامنه‌های این ماژول.",
+          "response": "ServiceCapabilityResponse",
+          "fields": [
+            [
+              "service",
+              "string",
+              "Pricing"
+            ],
+            [
+              "capabilities",
+              "string[]",
+              "vendors, vendor-branches, vendor-products, vendor-prices, effective-prices, verified-quotes, product-offer-resolution"
+            ],
+            [
+              "dataOwnership",
+              "string",
+              "PricingDatabase"
+            ],
+            [
+              "consistencyModel",
+              "string",
+              "Local ACID"
+            ]
+          ],
+          "auth": "Bearer الزامی",
+          "validations": [],
+          "errors": []
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script>
+const catalog = JSON.parse(document.getElementById("catalog").textContent);
+const groupsEl = document.getElementById("groups");
+const nav = document.getElementById("nav");
+const stats = document.getElementById("stats");
+const total = catalog.groups.reduce((n, g) => n + g.endpoints.length, 0);
+stats.innerHTML = [
+  total + " عدد Endpoint",
+  catalog.groups.length + " بخش بیزنسی",
+  "نسخه API " + catalog.apiVersion,
+  "JSON camelCase",
+  "Auth: " + catalog.auth
+].map(t => `<span class="stat">${t}</span>`).join("");
+nav.innerHTML = `<a href="#conventions">قراردادهای مشترک</a>` + catalog.groups.map(g =>
+  `<a href="#${g.id}">${g.title}<span class="count">${g.endpoints.length}</span></a>`
+).join("");
+function table(headers, rows) {
+  if (!rows || !rows.length) return "<p class='lede'>موردی ثبت نشده.</p>";
+  return `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r => `<tr>${r.map(c => `<td>${c ?? ""}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+function kv(title, rows, heads) {
+  if (!rows) return "";
+  return `<details open><summary>${title}</summary>${table(heads, rows)}</details>`;
+}
+function escapeAttr(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+function searchText(ep, groupId) {
+  return [ep.name, ep.path, ep.purpose, groupId, ep.method, ep.response].join(" ").toLowerCase();
+}
+function renderEndpoint(ep, groupId) {
+  const bodyRows = (ep.body || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const paramRows = (ep.params || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const queryRows = (ep.query || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const fieldRows = (ep.fields || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const errRows = (ep.errors || []).map(x => [`<span class="mono">${x[0]}</span>`, `<span class="mono">${x[1]}</span>`, x[2]]);
+  const notes = (ep.notes || []).map(n => `<div class="warnbox">${n}</div>`).join("");
+  const sample = {
+    method: ep.method,
+    url: "http://localhost:5000" + ep.path,
+    headers: { Authorization: "Bearer <token>", "Content-Type": "application/json" }
+  };
+  return `<article class="card" data-search="${escapeAttr(searchText(ep, groupId))}">
+    <div class="api-top">
+      <div>
+        <div class="meta-row">
+          <span class="method ${ep.method}">${ep.method}</span>
+          <span class="chip">موفقیت: ${ep.status}</span>
+          <span class="chip">${ep.auth}</span>
+        </div>
+        <h3 style="margin:6px 0 8px">${ep.name}</h3>
+      </div>
+      <div class="path">${ep.path}</div>
+    </div>
+    <p class="purpose"><b>هدف بیزنسی:</b> ${ep.purpose}</p>
+    ${paramRows.length ? kv("Path params", paramRows, ["نام","نوع","توضیح"]) : ""}
+    ${queryRows.length ? kv("Query params", queryRows, ["نام","نوع","توضیح"]) : ""}
+    ${bodyRows.length ? kv("بدنه درخواست (JSON)", bodyRows, ["فیلد","نوع","Validation / توضیح"]) : ""}
+    <details open>
+      <summary>خروجی</summary>
+      <p class="ltr">${ep.response || "—"}</p>
+      ${fieldRows.length ? table(["فیلد","نوع","توضیح"], fieldRows) : ""}
+    </details>
+    <details>
+      <summary>Validationها</summary>
+      ${table(["قانون"], (ep.validations || []).map(v => [`<span class="mono">${v}</span>`]))}
+    </details>
+    <details>
+      <summary>کدهای خطا</summary>
+      ${errRows.length ? table(["code / title","HTTP","معنی برای UI"], errRows) : "<p class='lede'>خطای دامنه‌ای خاصی در سورس این endpoint تعریف نشده (غیر از Validation عمومی).</p>"}
+    </details>
+    ${notes}
+    <details>
+      <summary>نمونه فراخوانی برای AI / کلاینت</summary>
+      <pre>${JSON.stringify(sample, null, 2)}</pre>
+    </details>
+  </article>`;
+}
+groupsEl.innerHTML = catalog.groups.map(g => `
+  <section class="group" id="${g.id}">
+    <div class="group-head">
+      <h2>${g.title}</h2>
+      <p>${g.purpose}</p>
+    </div>
+    ${g.endpoints.map(ep => renderEndpoint(ep, g.id)).join("")}
+  </section>
+`).join("");
+document.getElementById("q").addEventListener("input", (e) => {
+  const term = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".card").forEach(card => {
+    card.classList.toggle("hidden", term && !card.dataset.search.includes(term));
+  });
+});
+document.getElementById("copyJson").onclick = async () => {
+  await navigator.clipboard.writeText(JSON.stringify(catalog, null, 2));
+  alert("کاتالوگ JSON کپی شد.");
+};
+const systemPrompt = `تو دستیار فرانت‌اند OrderPro هستی. فقط از قرارداد API ماژول Pricing در JSON کاتالوگ استفاده کن.
+قواعد:
+- Base path /v1 و پیشوند /pricing/...
+- JSON camelCase ؛ مسیر و JSON را LTR فرض کن
+- Authorization: Bearer <token> (برای quote و ایجاد/ویرایش قیمت، توکن به Customers هم می‌رود)
+- Create ادمین 201 { id } | Update/Archive 204 | خواندن و quote 200
+- Archive DELETE با query: idempotencyKey و rowVersion
+- Pagination: page,pageSize,searchTerm — pageSize سقف ۱۰۰، searchTerm سقف ۱۰۰
+- rowVersion Base64 از GET ؛ idempotencyKey حداکثر ۱۶۰
+- اگر storeId در قیمت باشد customerId هم الزامی است
+- minimumQuantity >= 1 ؛ price/unitCost >= 0
+- bulk quote حداکثر ۵۰۰ آیتم
+هیچ مسیر یا فیلدی خارج از کاتالوگ نساز.`;
+document.getElementById("copyPrompt").onclick = async () => {
+  await navigator.clipboard.writeText(systemPrompt);
+  alert("پرامپت سیستم کپی شد.");
+};
+</script>
+</body>
+</html>
