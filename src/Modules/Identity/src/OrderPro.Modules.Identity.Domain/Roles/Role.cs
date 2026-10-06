@@ -19,10 +19,19 @@ public sealed class Role
     public ICollection<User> Users { get; init; } = [];
     public ICollection<Permission> Permissions { get; init; } = [];
 
-    public static Result<Role> Create(string name, ICollection<Permission> permissions)
+    public static Result<Role> Create(
+        string name,
+        ApplicationType application,
+        ICollection<Permission> permissions)
     {
+        if (!Enum.IsDefined(application))
+        {
+            return Result.Failure<Role>(RoleErrors.InvalidApplication);
+        }
+
         return new Role(name)
         {
+            Application = application,
             Permissions = permissions
         };
     }

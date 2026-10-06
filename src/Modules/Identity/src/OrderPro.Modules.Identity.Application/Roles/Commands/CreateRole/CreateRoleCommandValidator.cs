@@ -10,6 +10,9 @@ internal sealed class CreateRoleCommandValidator : AbstractValidator<CreateRoleC
             .NotEmpty().WithMessage("Role name is required.")
             .MaximumLength(250).WithMessage("Role name cannot exceed 250 characters.");
 
+        RuleFor(x => x.Application)
+            .IsInEnum().WithMessage("Application is required.");
+
         RuleFor(x => x.PermissionIds)
             .Must(ids => ids.All(id => id > 0))
             .When(x => x.PermissionIds != null && x.PermissionIds.Any())
