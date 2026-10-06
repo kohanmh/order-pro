@@ -17,9 +17,11 @@ public sealed class OrderPlacedNotificationRequestedIntegrationEvent : Integrati
         UserId = userId;
         TotalMinorUnits = totalMinorUnits;
         Currency = currency;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
+    public Guid CorrelationId { get; init; }
     public Guid UserId { get; init; }
     public long TotalMinorUnits { get; init; }
     public string Currency { get; init; }

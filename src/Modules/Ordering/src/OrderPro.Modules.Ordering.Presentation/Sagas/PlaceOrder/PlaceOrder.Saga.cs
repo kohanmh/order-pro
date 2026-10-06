@@ -60,7 +60,7 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                     context.Saga.OrderId = context.Message.OrderId;
                     context.Saga.CustomerId = context.Message.CustomerId;
                     context.Saga.UserId = context.Message.UserId;
-                    context.Saga.Currency = context.Message.Currency;
+                    context.Saga.Currency = ToInvoiceCurrency(context.Message.Currency);
                     context.Saga.TotalMinorUnits = context.Message.TotalMinorUnits;
                     context.Saga.Lines =
                     [
@@ -96,8 +96,8 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                         DateTime.UtcNow,
                         context.Saga.OrderId,
                         context.Saga.CustomerId,
-                        context.Saga.Currency,
-                        [.. context.Saga.Lines.Select(line => new InvoiceIssuanceRequestedLine(
+                        ToInvoiceCurrency(context.Saga.Currency),
+                        [.. (context.Saga.Lines ?? []).Select(line => new InvoiceIssuanceRequestedLine(
                             line.OrderLineId,
                             line.ProductId,
                             line.Quantity,
@@ -157,5 +157,11 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
             Ignore(InvoiceIssued),
             When(OrderCompleted)
                 .Finalize());
+    }
+
+    private static string ToInvoiceCurrency(string? currency)
+    {
+        string value = (currency ?? string.Empty).Trim();
+        return value.Length == 3 ? value.ToUpperInvariant() : "IRR";
     }
 }

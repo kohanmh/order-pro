@@ -13,11 +13,12 @@ public sealed class InventoryReservationFailedIntegrationEvent : IntegrationEven
     {
         OrderId = orderId;
         Reason = reason;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
 
-    public Guid CorrelationId => OrderId;
+    public Guid CorrelationId { get; init; }
 
     public string Reason { get; init; }
 }

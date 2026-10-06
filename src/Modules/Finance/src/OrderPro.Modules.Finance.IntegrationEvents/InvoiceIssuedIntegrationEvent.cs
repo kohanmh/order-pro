@@ -13,11 +13,12 @@ public sealed class InvoiceIssuedIntegrationEvent : IntegrationEvent
     {
         OrderId = orderId;
         InvoiceId = invoiceId;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
 
-    public Guid CorrelationId => OrderId;
+    public Guid CorrelationId { get; init; }
 
     public Guid InvoiceId { get; init; }
 }

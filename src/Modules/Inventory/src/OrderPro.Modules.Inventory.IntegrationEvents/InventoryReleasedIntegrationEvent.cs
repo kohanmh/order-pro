@@ -11,9 +11,10 @@ public sealed class InventoryReleasedIntegrationEvent : IntegrationEvent
         : base(id, occurredOnUtc)
     {
         OrderId = orderId;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
 
-    public Guid CorrelationId => OrderId;
+    public Guid CorrelationId { get; init; }
 }

@@ -17,9 +17,11 @@ public sealed class InvoiceIssuanceRequestedIntegrationEvent : IntegrationEvent
         CustomerId = customerId;
         Currency = currency;
         Lines = lines;
+        CorrelationId = orderId;
     }
 
     public Guid OrderId { get; init; }
+    public Guid CorrelationId { get; init; }
     public Guid CustomerId { get; init; }
     public string Currency { get; init; }
     public IReadOnlyCollection<InvoiceIssuanceRequestedLine> Lines { get; init; }

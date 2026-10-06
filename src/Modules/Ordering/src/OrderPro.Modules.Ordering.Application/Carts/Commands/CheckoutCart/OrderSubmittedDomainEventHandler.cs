@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -9,12 +10,14 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class OrderSubmittedDomainEventHandler(
     IOrderRepository orders,
-    IEventBus bus) : DomainEventHandler<OrderSubmittedDomainEvent>
+    IEventBus bus,
+    ILogger<OrderSubmittedDomainEventHandler> logger) : DomainEventHandler<OrderSubmittedDomainEvent>
 {
     public override async Task Handle(
         OrderSubmittedDomainEvent domainEvent,
         CancellationToken cancellationToken = default)
     {
+        logger.LogInformation("OrderSubmittedDomainEventHandler - sending integration event...");
         Order? order = await orders.GetAsync(domainEvent.OrderId, cancellationToken);
         if (order is null)
         {
