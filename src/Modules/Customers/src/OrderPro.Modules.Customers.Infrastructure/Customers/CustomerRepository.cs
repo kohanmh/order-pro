@@ -45,6 +45,14 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
             x => x.CustomerId == customerId && x.CategoryId == categoryId,
             cancellationToken);
 
+    public async Task<IReadOnlyList<Guid>> GetAssignedCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        await context.CustomerCategoryMemberships
+            .Where(x => x.CustomerId == customerId)
+            .Select(x => x.CategoryId)
+            .ToListAsync(cancellationToken);
+
     public void AddCategoryMembership(CustomerCategoryMembership membership) =>
         context.CustomerCategoryMemberships.Add(membership);
 

@@ -36,13 +36,10 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 @Search IS NULL 
                 OR @Search = '' 
                 OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.Code) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.Phone) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.NationalCode) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.EconomicCode) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.RegistrationNumber) LIKE '%' + LOWER(@Search) + '%'
+                OR c.NationalCode = @Search
+                OR c.EconomicCode = @Search
             )
             """;
 
@@ -69,7 +66,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 c.CreatedAt,
                 c.RowVersion
             {baseSql}
-            ORDER BY c.Name ASC, c.Code ASC
+            ORDER BY c.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -78,23 +75,31 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(dataSql, parameters)).AsList();
         Guid[] ids = [.. rows.Select(x => x.Id)];
 
-        Dictionary<Guid, List<Guid>> memberships = [];
+        Dictionary<Guid, List<CustomerListCategoryResponse>> categories = [];
         Dictionary<Guid, int> storeCounts = [];
         if (ids.Length > 0)
         {
             const string membershipSql =
                 """
-                SELECT CustomerId, CategoryId
-                FROM [customers].CustomerCategoryMemberships
-                WHERE CustomerId IN @Ids
+                SELECT
+                    m.CustomerId,
+                    cc.Id,
+                    cc.Name,
+                    cc.Color
+                FROM [customers].CustomerCategoryMemberships AS m
+                INNER JOIN [customers].CustomerCategories AS cc ON cc.Id = m.CategoryId
+                WHERE m.CustomerId IN @Ids
+                ORDER BY cc.Name, cc.Id
                 """;
 
             IEnumerable<MembershipRow> membershipRows =
                 await connection.QueryAsync<MembershipRow>(membershipSql, new { Ids = ids });
 
-            memberships = membershipRows
+            categories = membershipRows
                 .GroupBy(x => x.CustomerId)
-                .ToDictionary(x => x.Key, x => x.Select(y => y.CategoryId).OrderBy(y => y).ToList());
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Select(y => new CustomerListCategoryResponse(y.Id, y.Name, y.Color)).ToList());
 
             const string storeSql =
                 """
@@ -110,26 +115,33 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             storeCounts = storeRows.ToDictionary(x => x.CustomerId, x => x.StoreCount);
         }
 
-        var items = rows.Select(x => new CustomerItemResponse(
-            x.Id,
-            x.Code,
-            x.Name,
-            x.FirstName,
-            x.LastName,
-            x.NationalCode,
-            x.EconomicCode,
-            x.RegistrationNumber,
-            x.Phone,
-            x.Address,
-            x.PostalCode,
-            x.CreditLimit,
-            x.CurrentCredit,
-            x.CreditLimit - x.CurrentCredit,
-            memberships.GetValueOrDefault(x.Id) ?? [],
-            storeCounts.GetValueOrDefault(x.Id),
-            x.IsActive,
-            x.CreatedAt,
-            Convert.ToBase64String(x.RowVersion))).ToList();
+        var items = rows.Select(x =>
+        {
+            IReadOnlyList<CustomerListCategoryResponse> customerCategories =
+                categories.GetValueOrDefault(x.Id) ?? [];
+
+            return new CustomerItemResponse(
+                x.Id,
+                x.Code,
+                x.Name,
+                x.FirstName,
+                x.LastName,
+                x.NationalCode,
+                x.EconomicCode,
+                x.RegistrationNumber,
+                x.Phone,
+                x.Address,
+                x.PostalCode,
+                x.CreditLimit,
+                x.CurrentCredit,
+                x.CreditLimit - x.CurrentCredit,
+                customerCategories.Select(c => c.Id).ToList(),
+                customerCategories,
+                storeCounts.GetValueOrDefault(x.Id),
+                x.IsActive,
+                x.CreatedAt,
+                Convert.ToBase64String(x.RowVersion));
+        }).ToList();
 
         return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
     }
@@ -152,7 +164,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         DateTime CreatedAt,
         byte[] RowVersion);
 
-    private sealed record MembershipRow(Guid CustomerId, Guid CategoryId);
+    private sealed record MembershipRow(Guid CustomerId, Guid Id, string Name, string Color);
 
     private sealed record StoreCountRow(Guid CustomerId, int StoreCount);
 }

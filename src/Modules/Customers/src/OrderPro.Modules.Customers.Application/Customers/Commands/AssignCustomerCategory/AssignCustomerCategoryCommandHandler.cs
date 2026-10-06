@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using OrderPro.Modules.Customers.Domain.Customers;
 
@@ -13,23 +14,33 @@ internal sealed class AssignCustomerCategoryCommandHandler(
 {
     public async Task<Result> Handle(AssignCustomerCategoryCommand request, CancellationToken cancellationToken)
     {
+        Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
+        if (categoryIds.Length == 0)
+        {
+            return Result.Failure(CustomerErrors.InvalidCategories);
+        }
+
         if (!await customerRepository.ExistsAsync(request.CustomerId, cancellationToken))
         {
             return Result.Failure(CustomerErrors.NotFound(request.CustomerId));
         }
 
-        if (!await customerCategoryRepository.AreAllActiveAsync([request.CategoryId], cancellationToken))
+        if (!await customerCategoryRepository.AreAllActiveAsync(categoryIds, cancellationToken))
         {
             return Result.Failure(CustomerErrors.InvalidCategories);
         }
 
-        if (await customerRepository.HasCategoryMembershipAsync(request.CustomerId, request.CategoryId, cancellationToken))
-        {
-            return Result.Failure(CustomerErrors.CategoryAlreadyAssigned);
-        }
+        var assigned = (await customerRepository.GetAssignedCategoryIdsAsync(request.CustomerId, cancellationToken))
+            .ToHashSet();
 
-        customerRepository.AddCategoryMembership(
-            CustomerCategoryMembership.Create(request.CustomerId, request.CategoryId));
+        foreach (Guid categoryId in categoryIds)
+        {
+            if (assigned.Add(categoryId))
+            {
+                customerRepository.AddCategoryMembership(
+                    CustomerCategoryMembership.Create(request.CustomerId, categoryId));
+            }
+        }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

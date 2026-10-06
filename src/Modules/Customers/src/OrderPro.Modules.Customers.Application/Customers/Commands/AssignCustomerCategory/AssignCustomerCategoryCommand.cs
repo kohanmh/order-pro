@@ -4,4 +4,4 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.AssignCustom
 
 public sealed record AssignCustomerCategoryCommand(
     Guid CustomerId,
-    Guid CategoryId) : ICommand;
+    IReadOnlyList<Guid> CategoryIds) : ICommand;
