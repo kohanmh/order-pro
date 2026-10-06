@@ -32,6 +32,9 @@ public static class UserErrors
     public static readonly Error ProductCategoryAlreadyAssigned =
         Error.Conflict("Users.ProductCategoryAlreadyAssigned", "The product category is already assigned to the user");
 
+    public static readonly Error InvalidProductCategories =
+        Error.Problem("Users.InvalidProductCategories", "At least one product category is required");
+
     public static readonly Error ProductCategoryNotAssigned =
         Error.NotFound("Users.ProductCategoryNotAssigned", "The product category is not assigned to the user");
 

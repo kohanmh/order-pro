@@ -7,6 +7,7 @@ internal sealed class AssignUserProductCategoryCommandValidator : AbstractValida
     public AssignUserProductCategoryCommandValidator()
     {
         RuleFor(x => x.UserId).NotEmpty();
-        RuleFor(x => x.CategoryId).NotEmpty();
+        RuleFor(x => x.CategoryIds).NotNull().NotEmpty();
+        RuleForEach(x => x.CategoryIds).NotEmpty();
     }
 }

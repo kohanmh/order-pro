@@ -8,16 +8,21 @@ internal sealed class AssignUserProductCategory : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapUserApi().MapPost("{id:guid}/product-categories/{categoryId:guid}", async (
+        app.MapUserApi().MapPost("{id:guid}/product-categories", async (
             Guid id,
-            Guid categoryId,
+            Request request,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result result = await sender.Send(
-                new AssignUserProductCategoryCommand(id, categoryId),
+                new AssignUserProductCategoryCommand(id, request.CategoryIds ?? []),
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         });
+    }
+
+    internal sealed class Request
+    {
+        public IReadOnlyList<Guid>? CategoryIds { get; init; }
     }
 }

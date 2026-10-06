@@ -12,18 +12,32 @@ internal sealed class AssignUserProductCategoryCommandHandler(
 {
     public async Task<Result> Handle(AssignUserProductCategoryCommand request, CancellationToken cancellationToken)
     {
+        Guid[] categoryIds = (request.CategoryIds ?? [])
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToArray();
+
+        if (categoryIds.Length == 0)
+        {
+            return Result.Failure(UserErrors.InvalidProductCategories);
+        }
+
         User? user = await users.GetAsync(request.UserId, cancellationToken);
         if (user is null)
         {
             return Result.Failure(UserErrors.NotFound(request.UserId));
         }
 
-        if (await categories.ExistsAsync(request.UserId, request.CategoryId, cancellationToken))
+        var assigned = (await categories.GetCategoryIdsAsync(request.UserId, cancellationToken)).ToHashSet();
+
+        foreach (Guid categoryId in categoryIds)
         {
-            return Result.Failure(UserErrors.ProductCategoryAlreadyAssigned);
+            if (assigned.Add(categoryId))
+            {
+                categories.Add(UserProductCategory.Create(request.UserId, categoryId));
+            }
         }
 
-        categories.Add(UserProductCategory.Create(request.UserId, request.CategoryId));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
