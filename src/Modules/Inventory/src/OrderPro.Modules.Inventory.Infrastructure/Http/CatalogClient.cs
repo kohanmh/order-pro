@@ -44,4 +44,40 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
             return [];
         }
     }
+
+    public async Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        string term = searchTerm.Trim();
+        if (term.Length == 0 || httpClient.BaseAddress is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.GetAsync(
+                $"v1/catalog/admin/products/ids?searchTerm={Uri.EscapeDataString(term)}",
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            IReadOnlyList<Guid>? ids =
+                await response.Content.ReadFromJsonAsync<IReadOnlyList<Guid>>(Json, cancellationToken);
+
+            return ids ?? [];
+        }
+        catch (HttpRequestException)
+        {
+            return [];
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
 }

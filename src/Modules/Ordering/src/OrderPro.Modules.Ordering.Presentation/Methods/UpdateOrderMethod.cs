@@ -55,7 +55,7 @@ internal sealed class UpdateOrderMethod : IEndpoint
     {
         public string Code { get; init; } = string.Empty;
         public string Name { get; init; } = string.Empty;
-        public string Description { get; init; } = string.Empty;
+        public string? Description { get; init; }
         public int SortOrder { get; init; }
         public bool IsDefault { get; init; }
         public bool IsActive { get; init; }

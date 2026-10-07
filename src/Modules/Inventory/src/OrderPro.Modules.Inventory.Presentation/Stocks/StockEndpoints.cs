@@ -30,11 +30,14 @@ internal sealed class GetStocks : IEndpoint
             int pageSize,
             Guid? warehouseId,
             Guid? productId,
+            string? searchTerm,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<StockAdminResponse>> result =
-                await sender.Send(new GetStocksQuery(page, pageSize, warehouseId, productId), cancellationToken);
+                await sender.Send(
+                    new GetStocksQuery(page, pageSize, warehouseId, productId, searchTerm ?? string.Empty),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

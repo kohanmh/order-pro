@@ -5,94 +5,145 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
 internal sealed class GetStocksQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog)
+    ICatalogClient catalog,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetStocksQuery, PaginatedResult<StockAdminResponse>>
 {
+    internal const string SelectSql =
+        """
+        SELECT
+            s.Id,
+            s.ProductId,
+            s.WarehouseId,
+            w.Name AS WarehouseName,
+            s.OnHandQuantity AS OnHand,
+            s.ReservedQuantity AS Reserved,
+            s.QuarantinedQuantity AS Quarantined,
+            CASE WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
+                THEN CAST(0 AS decimal(12,2))
+                ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
+            END AS Available,
+            s.IsActive,
+            s.RowVersion
+        FROM [inventory].Stocks AS s
+        INNER JOIN [inventory].Warehouses AS w ON w.Id = s.WarehouseId
+        """;
+
     public async Task<Result<PaginatedResult<StockAdminResponse>>> Handle(
         GetStocksQuery request,
         CancellationToken cancellationToken)
     {
         int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+        int pageSize = request.PageSize < 1 ? 10 : Math.Min(request.PageSize, 100);
+        string term = (request.SearchTerm ?? string.Empty).Trim();
+        if (term.Length > 100)
+        {
+            term = term[..100];
+        }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string baseSql =
+
+        Guid[] matchedProductIds = [];
+        Guid[] matchedWarehouseIds = [];
+        if (term.Length > 0)
+        {
+            matchedProductIds = [.. (await catalog.SearchProductIdsAsync(term, cancellationToken))
+                .Where(id => id != Guid.Empty)
+                .Distinct()];
+            matchedWarehouseIds = await MatchWarehouseIdsAsync(
+                connection,
+                vendorBranches,
+                term,
+                cancellationToken);
+        }
+
+        bool hasSearch = term.Length > 0;
+        bool hasProductMatch = matchedProductIds.Length > 0;
+        bool hasWarehouseMatch = matchedWarehouseIds.Length > 0;
+
+        const string filterSql =
             """
-            FROM [inventory].Stocks AS s
             WHERE (@WarehouseId IS NULL OR s.WarehouseId = @WarehouseId)
               AND (@ProductId IS NULL OR s.ProductId = @ProductId)
+              AND (
+                    @HasSearch = 0
+                    OR (@HasProductMatch = 1 AND s.ProductId IN @ProductIds)
+                    OR (@HasWarehouseMatch = 1 AND s.WarehouseId IN @WarehouseIds)
+                  )
             """;
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-        var filter = new { request.WarehouseId, request.ProductId };
+        var filter = new
+        {
+            request.WarehouseId,
+            request.ProductId,
+            HasSearch = hasSearch ? 1 : 0,
+            HasProductMatch = hasProductMatch ? 1 : 0,
+            HasWarehouseMatch = hasWarehouseMatch ? 1 : 0,
+            ProductIds = hasProductMatch ? matchedProductIds : [Guid.Empty],
+            WarehouseIds = hasWarehouseMatch ? matchedWarehouseIds : [Guid.Empty]
+        };
+
+        string countSql = $"SELECT COUNT(*) FROM [inventory].Stocks AS s {filterSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
 
         string dataSql =
             $"""
-            SELECT
-                s.Id,
-                s.ProductId,
-                s.WarehouseId,
-                s.OnHandQuantity AS OnHand,
-                s.ReservedQuantity AS Reserved,
-                s.QuarantinedQuantity AS Quarantined,
-                CASE WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                END AS Available,
-                s.IsActive,
-                s.RowVersion
-            {baseSql}
-            ORDER BY s.WarehouseId, s.ProductId, s.Id
+            {SelectSql}
+            {filterSql}
+            ORDER BY w.Name, s.ProductId, s.Id
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
         var parameters = new
         {
-            request.WarehouseId,
-            request.ProductId,
+            filter.WarehouseId,
+            filter.ProductId,
+            filter.HasSearch,
+            filter.HasProductMatch,
+            filter.HasWarehouseMatch,
+            filter.ProductIds,
+            filter.WarehouseIds,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
 
         List<StockRow> rows = (await connection.QueryAsync<StockRow>(dataSql, parameters)).AsList();
-        IReadOnlyDictionary<Guid, string> names = await LoadProductNamesAsync(
+        IReadOnlyDictionary<Guid, ProductLookupDto> products = await LoadProductsAsync(
             catalog,
             rows.Select(row => row.ProductId),
             cancellationToken);
-        var items = rows.Select(row => Map(row, names)).ToList();
+        var items = rows.Select(row => Map(row, products)).ToList();
 
         return new PaginatedResult<StockAdminResponse>(items, page, pageSize, totalCount);
     }
 
     internal static StockAdminResponse Map(
         StockRow row,
-        IReadOnlyDictionary<Guid, string>? productNames = null)
+        IReadOnlyDictionary<Guid, ProductLookupDto>? products = null)
     {
-        StockNamedRef? product = productNames is null
-            ? null
-            : new StockNamedRef(row.ProductId, productNames.GetValueOrDefault(row.ProductId, string.Empty));
+        ProductLookupDto? product = null;
+        products?.TryGetValue(row.ProductId, out product);
 
         return new StockAdminResponse(
             row.Id,
-            row.ProductId,
-            row.WarehouseId,
             row.OnHand,
             row.Reserved,
             row.Quarantined,
             row.Available,
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
-            product);
+            new StockProductRef(row.ProductId, product?.Name ?? string.Empty, product?.Sku ?? string.Empty),
+            new StockNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty));
     }
 
-    private static async Task<IReadOnlyDictionary<Guid, string>> LoadProductNamesAsync(
+    internal static async Task<IReadOnlyDictionary<Guid, ProductLookupDto>> LoadProductsAsync(
         ICatalogClient catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
@@ -100,24 +151,88 @@ internal sealed class GetStocksQueryHandler(
         Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
         if (ids.Length == 0)
         {
-            return new Dictionary<Guid, string>();
+            return new Dictionary<Guid, ProductLookupDto>();
         }
 
         IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(ids, cancellationToken);
         return products
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+            .ToDictionary(group => group.Key, group => group.First());
     }
+
+    private static async Task<Guid[]> MatchWarehouseIdsAsync(
+        DbConnection connection,
+        IVendorBranchLookupClient vendorBranches,
+        string term,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT w.Id, w.Name, w.Code, w.VendorBranchId
+            FROM [inventory].Warehouses AS w
+            """;
+
+        List<WarehouseMatchRow> warehouses = (await connection.QueryAsync<WarehouseMatchRow>(sql)).AsList();
+
+        IReadOnlyList<VendorBranchLookupItem> branches = await vendorBranches.GetAsync(
+            warehouses
+                .Select(row => row.VendorBranchId)
+                .Where(id => id is Guid branchId && branchId != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToArray(),
+            cancellationToken);
+
+        var byId = branches
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        return [.. warehouses
+            .Where(row => Matches(row, byId, term))
+            .Select(row => row.Id)
+            .Distinct()];
+    }
+
+    private static bool Matches(
+        WarehouseMatchRow row,
+        Dictionary<Guid, VendorBranchLookupItem> branches,
+        string term)
+    {
+        if (Contains(row.Name, term) || Contains(row.Code, term))
+        {
+            return true;
+        }
+
+        if (row.VendorBranchId is not Guid branchId || branchId == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (!branches.TryGetValue(branchId, out VendorBranchLookupItem? branch))
+        {
+            return false;
+        }
+
+        return Contains(branch.Name, term) || Contains(branch.VendorName, term);
+    }
+
+    private static bool Contains(string? value, string term) =>
+        !string.IsNullOrWhiteSpace(value)
+        && value.Contains(term, StringComparison.CurrentCultureIgnoreCase);
 
     internal sealed record StockRow(
         Guid Id,
         Guid ProductId,
         Guid WarehouseId,
+        string? WarehouseName,
         decimal OnHand,
         decimal Reserved,
         decimal Quarantined,
         decimal Available,
         bool IsActive,
         byte[] RowVersion);
+
+    private sealed record WarehouseMatchRow(Guid Id, string Name, string Code, Guid? VendorBranchId);
 }

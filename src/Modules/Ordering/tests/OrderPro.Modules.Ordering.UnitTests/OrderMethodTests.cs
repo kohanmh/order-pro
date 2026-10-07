@@ -24,6 +24,24 @@ public sealed class OrderMethodTests
     }
 
     [Fact]
+    public void Create_treats_null_description_as_empty()
+    {
+        Result<PaymentMethod> result = PaymentMethod.Create(
+            "cash",
+            "Cash",
+            null,
+            0,
+            isDefault: false,
+            isActive: true,
+            usesCustomerCredit: false,
+            usesWallet: false,
+            DateTime.UtcNow);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(string.Empty, result.Value.Description);
+    }
+
+    [Fact]
     public void PaymentCannotUseCreditAndWalletTogether()
     {
         Result<PaymentMethod> result = PaymentMethod.Create(

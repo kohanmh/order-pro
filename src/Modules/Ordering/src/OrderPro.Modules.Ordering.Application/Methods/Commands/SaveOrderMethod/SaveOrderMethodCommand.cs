@@ -9,7 +9,7 @@ public sealed record SaveOrderMethodCommand(
     Guid? MethodId,
     string Code,
     string Name,
-    string Description,
+    string? Description,
     int SortOrder,
     bool IsDefault,
     bool IsActive,

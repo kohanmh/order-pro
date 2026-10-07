@@ -108,12 +108,12 @@ internal sealed class CreateStockCommandHandler(
     private static StockAdminResponse Map(Stock stock) =>
         new(
             stock.Id,
-            stock.ProductId,
-            stock.WarehouseId,
             stock.OnHandQuantity,
             stock.ReservedQuantity,
             stock.QuarantinedQuantity,
             stock.AvailableQuantity,
             stock.IsActive,
-            Convert.ToBase64String(stock.RowVersion ?? []));
+            Convert.ToBase64String(stock.RowVersion ?? []),
+            new StockProductRef(stock.ProductId, string.Empty, string.Empty),
+            new StockNamedRef(stock.WarehouseId, string.Empty));
 }

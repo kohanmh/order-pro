@@ -24,7 +24,7 @@ public sealed class PaymentMethod : Entity
     public static Result<PaymentMethod> Create(
         string code,
         string name,
-        string description,
+        string? description,
         int sortOrder,
         bool isDefault,
         bool isActive,
@@ -56,9 +56,9 @@ public sealed class PaymentMethod : Entity
         return funding.IsFailure ? Result.Failure<PaymentMethod>(funding.Error) : method;
     }
 
-    public Result Configure(string name, string description, int sortOrder, bool isDefault, bool isActive, DateTime now)
+    public Result Configure(string name, string? description, int sortOrder, bool isDefault, bool isActive, DateTime now)
     {
-        string trimmedName = name.Trim();
+        string trimmedName = (name ?? string.Empty).Trim();
         Result validation = MethodRules.ValidateConfiguration(trimmedName, sortOrder, isDefault, isActive);
         if (validation.IsFailure)
         {
@@ -66,7 +66,7 @@ public sealed class PaymentMethod : Entity
         }
 
         Name = trimmedName;
-        Description = description.Trim();
+        Description = (description ?? string.Empty).Trim();
         SortOrder = sortOrder;
         IsDefault = isDefault;
         IsActive = isActive;

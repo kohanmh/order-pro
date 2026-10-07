@@ -15,4 +15,7 @@ public static class WarehouseErrors
 
     public static readonly Error Inactive =
         Error.Problem("Warehouses.Inactive", "Warehouse was not found.");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Warehouses.InvalidCursor", "Cursor value is invalid.");
 }

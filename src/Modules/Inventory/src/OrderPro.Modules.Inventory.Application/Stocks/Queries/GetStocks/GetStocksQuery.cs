@@ -7,4 +7,5 @@ public sealed record GetStocksQuery(
     int Page,
     int PageSize,
     Guid? WarehouseId,
-    Guid? ProductId) : IQuery<PaginatedResult<StockAdminResponse>>;
+    Guid? ProductId,
+    string SearchTerm = "") : IQuery<PaginatedResult<StockAdminResponse>>;

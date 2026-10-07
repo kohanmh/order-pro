@@ -12,10 +12,21 @@ internal sealed class VendorBranchLookupClient(HttpClient httpClient) : IVendorB
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default)
     {
+        IReadOnlyList<VendorBranchLookupItem> items = await GetAsync(vendorBranchIds, cancellationToken);
+        return items
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+    }
+
+    public async Task<IReadOnlyList<VendorBranchLookupItem>> GetAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
         Guid[] ids = vendorBranchIds.Where(id => id != Guid.Empty).Distinct().ToArray();
         if (ids.Length == 0 || httpClient.BaseAddress is null)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
 
         try
@@ -28,24 +39,21 @@ internal sealed class VendorBranchLookupClient(HttpClient httpClient) : IVendorB
 
             if (!response.IsSuccessStatusCode)
             {
-                return new Dictionary<Guid, string>();
+                return [];
             }
 
             VendorBranchLookupItem[] items =
                 await response.Content.ReadFromJsonAsync<VendorBranchLookupItem[]>(Json, cancellationToken) ?? [];
 
-            return items
-                .Where(item => item.Id != Guid.Empty)
-                .GroupBy(item => item.Id)
-                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+            return items;
         }
         catch (HttpRequestException)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
     }
 }

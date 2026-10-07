@@ -22,7 +22,7 @@ public sealed class DeliveryMethod : Entity
     public static Result<DeliveryMethod> Create(
         string code,
         string name,
-        string description,
+        string? description,
         int sortOrder,
         bool isDefault,
         bool isActive,
@@ -46,9 +46,9 @@ public sealed class DeliveryMethod : Entity
         return configured.IsFailure ? Result.Failure<DeliveryMethod>(configured.Error) : method;
     }
 
-    public Result Configure(string name, string description, int sortOrder, bool isDefault, bool isActive, DateTime now)
+    public Result Configure(string name, string? description, int sortOrder, bool isDefault, bool isActive, DateTime now)
     {
-        string trimmedName = name.Trim();
+        string trimmedName = (name ?? string.Empty).Trim();
         Result validation = MethodRules.ValidateConfiguration(trimmedName, sortOrder, isDefault, isActive);
         if (validation.IsFailure)
         {
@@ -56,7 +56,7 @@ public sealed class DeliveryMethod : Entity
         }
 
         Name = trimmedName;
-        Description = description.Trim();
+        Description = (description ?? string.Empty).Trim();
         SortOrder = sortOrder;
         IsDefault = isDefault;
         IsActive = isActive;
