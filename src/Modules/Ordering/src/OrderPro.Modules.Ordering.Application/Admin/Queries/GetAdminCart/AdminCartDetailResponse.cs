@@ -11,6 +11,7 @@ public sealed record AdminCartVendorGroupResponse(
 public sealed record AdminCartDetailItemResponse(
     Guid Id,
     Guid ProductId,
+    AdminCartNamedRef Product,
     Guid VendorProductId,
     Guid PriceId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -125,6 +125,12 @@ public static class OrderingModule
             "Ordering:Pricing:BaseUrl",
             "Ordering.Pricing.VendorBranches");
         AddClient<ICatalogRuleClient, CatalogRuleClient>(services, configuration, "Ordering:Catalog:BaseUrl");
+        AddClient<ICatalogProductLookupClient, CatalogProductLookupClient>(
+            services,
+            configuration,
+            "Ordering:Catalog:BaseUrl",
+            "Ordering.Catalog.Products");
+
         AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
         AddClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "Ordering:Customers:BaseUrl");
         AddClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "Ordering:Identity:BaseUrl");

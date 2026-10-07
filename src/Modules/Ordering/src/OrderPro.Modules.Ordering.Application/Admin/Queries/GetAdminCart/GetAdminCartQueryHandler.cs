@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
@@ -15,7 +16,8 @@ internal sealed class GetAdminCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
     ICustomerDirectoryClient directory,
-    IVendorBranchLookupClient vendorBranches)
+    IVendorBranchLookupClient vendorBranches,
+    ICatalogProductLookupClient products)
     : IQueryHandler<GetAdminCartQuery, AdminCartDetailResponse>
 {
     public async Task<Result<AdminCartDetailResponse>> Handle(
@@ -79,6 +81,13 @@ internal sealed class GetAdminCartQueryHandler(
                 .Select(item => item.VendorBranchId!.Value)
                 .Distinct()
         ];
+        Guid[] productIds =
+        [
+            .. itemRows
+                .Select(item => item.ProductId)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
 
         IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
             await users.GetByIdsAsync(userIds, request.AccessToken, cancellationToken);
@@ -88,6 +97,8 @@ internal sealed class GetAdminCartQueryHandler(
             await directory.GetStoreNamesAsync(storeIds, request.AccessToken, cancellationToken);
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> branchMap =
             await vendorBranches.GetByIdsAsync(branchIds, request.AccessToken, cancellationToken);
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> productMap =
+            await products.GetByIdsAsync(productIds, request.AccessToken, cancellationToken);
 
         userMap.TryGetValue(cart.UserId, out UserDirectoryItem? user);
         string userName = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
@@ -115,7 +126,7 @@ internal sealed class GetAdminCartQueryHandler(
                 new AdminCartNamedRef(
                     group.Key,
                     vendorNames.GetValueOrDefault(group.Key) ?? string.Empty),
-                [.. group.Select(row => MapItem(row, branchMap))]))];
+                [.. group.Select(row => MapItem(row, branchMap, productMap))]))];
 
         string[] coupons = string.IsNullOrWhiteSpace(cart.CouponCodes)
             ? []
@@ -135,7 +146,8 @@ internal sealed class GetAdminCartQueryHandler(
 
     private static AdminCartDetailItemResponse MapItem(
         ItemRow row,
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches,
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> catalogProducts)
     {
         AdminCartNamedRef? vendorBranch = null;
         if (row.VendorBranchId is Guid branchId
@@ -147,9 +159,14 @@ internal sealed class GetAdminCartQueryHandler(
             vendorBranch = new AdminCartNamedRef(branchId, name);
         }
 
+        string productName = catalogProducts.TryGetValue(row.ProductId, out CatalogProductLookupItem? product)
+            ? product.Name
+            : string.Empty;
+
         return new AdminCartDetailItemResponse(
             row.Id,
             row.ProductId,
+            new AdminCartNamedRef(row.ProductId, productName),
             row.VendorProductId,
             row.PriceId,
             vendorBranch,
