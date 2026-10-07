@@ -9,6 +9,9 @@ public static class RoleErrors
     public static Error NameAlreadyExists(string name) =>
         Error.Conflict("Roles.NameAlreadyExists", $"The role name '{name}' is already in use by another role");
 
+    public static readonly Error InvalidApplication =
+        Error.Problem("Roles.InvalidApplication", "A role must belong to one application");
+
     public static Error PermissionsNotFound(List<int> permissionIds) =>
         Error.Problem("Roles.PermissionsNotFound", $"The following permission IDs do not exist: {string.Join(", ", permissionIds)}");
 

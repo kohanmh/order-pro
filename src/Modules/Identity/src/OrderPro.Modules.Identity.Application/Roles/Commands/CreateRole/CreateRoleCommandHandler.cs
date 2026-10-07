@@ -28,7 +28,7 @@ internal sealed class CreateRoleCommandHandler(
             return Result.Failure<int>(RoleErrors.PermissionsNotFound(missingIds));
         }
 
-        Result<Role> roleResult = Role.Create(request.Name, permissions);
+        Result<Role> roleResult = Role.Create(request.Name, request.Application, permissions);
         if (roleResult.IsFailure)
         {
             return Result.Failure<int>(roleResult.Error);
