@@ -6,4 +6,5 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts
 public sealed record GetAdminProductsQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<ProductAdminResponse>>;
+    string SearchTerm = "",
+    bool? HasImage = null) : IQuery<PaginatedResult<ProductAdminResponse>>;

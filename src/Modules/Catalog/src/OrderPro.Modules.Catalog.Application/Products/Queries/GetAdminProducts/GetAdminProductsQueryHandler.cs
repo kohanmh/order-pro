@@ -28,20 +28,45 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         const string whereSql =
             """
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR p.Name LIKE '%' + @Search + '%'
-                OR p.Slug LIKE '%' + @Search + '%'
-                OR p.Sku LIKE '%' + @Search + '%'
-                OR p.Barcode LIKE '%' + @Search + '%'
-                OR p.SearchName LIKE '%' + @Search + '%'
-                OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
+                (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR p.Name LIKE '%' + @Search + '%'
+                    OR p.Slug LIKE '%' + @Search + '%'
+                    OR p.Sku LIKE '%' + @Search + '%'
+                    OR p.Barcode LIKE '%' + @Search + '%'
+                    OR p.SearchName LIKE '%' + @Search + '%'
+                    OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
+                )
+                AND (
+                    @HasImage IS NULL
+                    OR (
+                        @HasImage = 1
+                        AND EXISTS (
+                            SELECT 1
+                            FROM [catalog].ProductImages AS i
+                            WHERE i.ProductId = p.Id
+                              AND i.IsPrimary = 1
+                              AND i.IsArchived = 0
+                        )
+                    )
+                    OR (
+                        @HasImage = 0
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM [catalog].ProductImages AS i
+                            WHERE i.ProductId = p.Id
+                              AND i.IsPrimary = 1
+                              AND i.IsArchived = 0
+                        )
+                    )
+                )
             """;
 
         string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(
             countSql,
-            new { Search = term, Normalized = normalized });
+            new { Search = term, Normalized = normalized, request.HasImage });
 
         string dataSql =
             $"""
@@ -60,10 +85,19 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
                 p.[BasePrice],
                 p.[IsActive],
                 p.[IsFeatured],
-                p.[RowVersion]
+                p.[RowVersion],
+                img.[ImagePath]
             FROM [catalog].Products AS p
             LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
             LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
+            OUTER APPLY (
+                SELECT TOP (1) i.[ImagePath]
+                FROM [catalog].ProductImages AS i
+                WHERE i.ProductId = p.Id
+                  AND i.IsPrimary = 1
+                  AND i.IsArchived = 0
+                ORDER BY i.SortOrder, i.Id
+            ) AS img
             {whereSql}
             ORDER BY p.Name ASC
             OFFSET @Offset ROWS
@@ -74,6 +108,7 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         {
             Search = term,
             Normalized = normalized,
+            request.HasImage,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

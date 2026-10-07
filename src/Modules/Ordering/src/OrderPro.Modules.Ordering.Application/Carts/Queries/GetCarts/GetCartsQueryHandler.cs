@@ -31,6 +31,7 @@ internal sealed class GetCartsQueryHandler(IDbConnectionFactory dbConnectionFact
                 c.RowVersion
             FROM [ordering].Carts AS c
             WHERE c.UserId = @ActorUserId
+              AND c.StoreId = @StoreId
             ORDER BY c.UpdatedAtUtc DESC;
 
             SELECT
@@ -55,11 +56,12 @@ internal sealed class GetCartsQueryHandler(IDbConnectionFactory dbConnectionFact
             FROM [ordering].CartItems AS i
             INNER JOIN [ordering].Carts AS c ON c.Id = i.CartId
             WHERE c.UserId = @ActorUserId
+              AND c.StoreId = @StoreId
             ORDER BY i.Id;
             """;
 
         await using SqlMapper.GridReader grid =
-            await connection.QueryMultipleAsync(sql, new { request.ActorUserId });
+            await connection.QueryMultipleAsync(sql, new { request.ActorUserId, request.StoreId });
 
         List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();

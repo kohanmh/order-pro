@@ -19,6 +19,8 @@ public sealed record ProductAdminResponse(
     bool IsActive,
     bool IsFeatured,
     string RowVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    string? ImagePath,
     IReadOnlyList<ProductAdminCategoryResponse> Categories,
     ProductAdminBrandResponse? Brand,
     ProductAdminTaxRateResponse? TaxRate);

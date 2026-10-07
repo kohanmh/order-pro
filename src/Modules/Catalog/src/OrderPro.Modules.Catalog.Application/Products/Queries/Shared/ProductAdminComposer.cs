@@ -19,7 +19,8 @@ internal sealed record ProductAdminRow(
     decimal BasePrice,
     bool IsActive,
     bool IsFeatured,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    string? ImagePath);
 
 internal static class ProductAdminComposer
 {
@@ -66,6 +67,7 @@ internal static class ProductAdminComposer
             row.IsActive,
             row.IsFeatured,
             Convert.ToBase64String(row.RowVersion),
+            string.IsNullOrWhiteSpace(row.ImagePath) ? null : row.ImagePath,
             categories.GetValueOrDefault(row.Id) ?? [],
             row.BrandId is Guid brandId
                 ? new ProductAdminBrandResponse(brandId, row.BrandName ?? string.Empty)

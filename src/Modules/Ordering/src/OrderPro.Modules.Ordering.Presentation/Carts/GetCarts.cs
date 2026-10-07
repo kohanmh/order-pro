@@ -16,6 +16,7 @@ internal sealed class GetCarts : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/carts/", async (
+            Guid storeId,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -26,7 +27,7 @@ internal sealed class GetCarts : IEndpoint
             }
 
             Result<IReadOnlyList<CartResponse>> result =
-                await sender.Send(new GetCartsQuery(userId), cancellationToken);
+                await sender.Send(new GetCartsQuery(userId, storeId), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -2,4 +2,4 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 
-public sealed record GetCartsQuery(Guid ActorUserId) : IQuery<IReadOnlyList<CartResponse>>;
+public sealed record GetCartsQuery(Guid ActorUserId, Guid StoreId) : IQuery<IReadOnlyList<CartResponse>>;
