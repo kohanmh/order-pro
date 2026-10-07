@@ -1,12 +1,7 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Identity.Application.Session.Queries.GetIdentitySession;
 
 namespace OrderPro.Modules.Identity.Presentation.Session;
@@ -20,11 +15,10 @@ internal sealed class GetIdentitySession : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IdentitySessionResponse> result = await sender.Send(
-                new GetIdentitySessionQuery(
-                    claims.GetUserId(),
-                    claims.GetPermissions().ToArray()),
-                cancellationToken);
+            var query = new GetIdentitySessionQuery(claims.GetUserId(), claims.GetPermissions().ToArray());
+
+            Result<IdentitySessionResponse> result = await sender.Send(query, cancellationToken);
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

@@ -65,10 +65,14 @@ internal sealed class UpdateVendorBranchCommandHandler(
             return Result.Failure(VendorBranchErrors.NotFound(request.Id));
         }
 
-        vendorBranchRepository.SetOriginalRowVersion(branch, rowVersion.Value);
         branch.Rename(request.Name, request.Code);
         branch.Configure(request.Phone, request.Address, request.IsActive);
-        branch.ReplaceMethodRestrictions(payments, deliveries);
+        await vendorBranchRepository.ReplaceMethodRestrictionsAsync(
+            branch.Id,
+            payments,
+            deliveries,
+            cancellationToken);
+        vendorBranchRepository.SetOriginalRowVersion(branch, rowVersion.Value);
 
         if (await vendorBranchRepository.IsCodeTakenAsync(branch.VendorId, branch.Code, branch.Id, cancellationToken))
         {

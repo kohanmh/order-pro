@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Application.PushSubscriptions.Queries.GetNotificationContacts;
 

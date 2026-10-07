@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 
-namespace OrderPro.Modules.Identity.Infrastructure.PushSubscriptions;
+namespace OrderPro.Modules.Identity.Infrastructure.PushSubscriptions.Configurations;
 
 internal sealed class PushSubscriptionConfiguration : IEntityTypeConfiguration<PushSubscription>
 {

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Identity.Domain.Users;
 
-namespace OrderPro.Modules.Identity.Infrastructure.Users;
+namespace OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
 
 internal sealed class UserProductCategoryConfiguration : IEntityTypeConfiguration<UserProductCategory>
 {

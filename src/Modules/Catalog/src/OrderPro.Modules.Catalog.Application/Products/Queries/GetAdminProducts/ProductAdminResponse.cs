@@ -20,7 +20,5 @@ public sealed record ProductAdminResponse(
     bool IsFeatured,
     string RowVersion,
     IReadOnlyList<ProductAdminCategoryResponse> Categories,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     ProductAdminBrandResponse? Brand,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     ProductAdminTaxRateResponse? TaxRate);

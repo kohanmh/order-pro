@@ -3,10 +3,9 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Settings;
 using OrderPro.Modules.Identity.Infrastructure.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
-using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Devices;
-using OrderPro.Modules.Identity.Infrastructure.Users;
+using OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -34,6 +33,7 @@ using OrderPro.Modules.Identity.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
 

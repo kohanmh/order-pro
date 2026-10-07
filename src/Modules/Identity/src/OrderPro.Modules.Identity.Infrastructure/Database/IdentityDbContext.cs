@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.Modules.Identity.Domain.Permissions;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Database;
 

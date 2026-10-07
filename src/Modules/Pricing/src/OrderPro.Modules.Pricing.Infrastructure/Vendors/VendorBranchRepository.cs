@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
@@ -33,4 +34,50 @@ internal sealed class VendorBranchRepository(PricingDbContext context) : IVendor
 
     public void SetOriginalRowVersion(VendorBranch branch, byte[] rowVersion) =>
         context.Entry(branch).Property(x => x.RowVersion).OriginalValue = rowVersion;
+
+    public async Task ReplaceMethodRestrictionsAsync(
+        Guid branchId,
+        IReadOnlyList<Guid> paymentMethodIds,
+        IReadOnlyList<Guid> deliveryMethodIds,
+        CancellationToken cancellationToken = default)
+    {
+        List<VendorBranchMethodRestriction> current = await context.VendorBranchMethodRestrictions
+            .Where(item => item.VendorBranchId == branchId)
+            .ToListAsync(cancellationToken);
+
+        HashSet<(BranchMethodKind Kind, Guid MethodId)> desired = [];
+        foreach (Guid methodId in paymentMethodIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((BranchMethodKind.Payment, methodId));
+        }
+
+        foreach (Guid methodId in deliveryMethodIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((BranchMethodKind.Delivery, methodId));
+        }
+
+        var toRemove = current
+            .Where(item => !desired.Contains((item.Kind, item.MethodId)))
+            .ToList();
+        context.VendorBranchMethodRestrictions.RemoveRange(toRemove);
+
+        var existing = current
+            .Select(item => (item.Kind, item.MethodId))
+            .ToHashSet();
+
+        foreach ((BranchMethodKind kind, Guid methodId) in desired)
+        {
+            if (!existing.Add((kind, methodId)))
+            {
+                continue;
+            }
+
+            Result<VendorBranchMethodRestriction> created =
+                VendorBranchMethodRestriction.Create(branchId, kind, methodId);
+            if (created.IsSuccess)
+            {
+                context.VendorBranchMethodRestrictions.Add(created.Value);
+            }
+        }
+    }
 }

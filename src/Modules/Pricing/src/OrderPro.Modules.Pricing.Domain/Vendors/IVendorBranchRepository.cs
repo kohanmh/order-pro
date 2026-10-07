@@ -9,4 +9,9 @@ public interface IVendorBranchRepository
     Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsCodeTakenAsync(Guid vendorId, string code, Guid? excludeId, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(VendorBranch branch, byte[] rowVersion);
+    Task ReplaceMethodRestrictionsAsync(
+        Guid branchId,
+        IReadOnlyList<Guid> paymentMethodIds,
+        IReadOnlyList<Guid> deliveryMethodIds,
+        CancellationToken cancellationToken = default);
 }

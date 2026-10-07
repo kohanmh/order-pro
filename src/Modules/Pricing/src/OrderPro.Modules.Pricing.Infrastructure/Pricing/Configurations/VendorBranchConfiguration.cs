@@ -30,7 +30,7 @@ internal sealed class VendorBranchConfiguration : IEntityTypeConfiguration<Vendo
         builder.HasMany(x => x.MethodRestrictions)
             .WithOne(x => x.VendorBranch)
             .HasForeignKey(x => x.VendorBranchId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
 
         builder.HasMany(x => x.VendorProducts)
             .WithOne(x => x.VendorBranch)

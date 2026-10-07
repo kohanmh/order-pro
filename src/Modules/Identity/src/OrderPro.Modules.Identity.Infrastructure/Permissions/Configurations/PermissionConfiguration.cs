@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Permissions;
 
-namespace OrderPro.Modules.Identity.Infrastructure.Users.Configurations;
+namespace OrderPro.Modules.Identity.Infrastructure.Permissions.Configurations;
 
 internal sealed class PermissionConfiguration : IEntityTypeConfiguration<Permission>
 {

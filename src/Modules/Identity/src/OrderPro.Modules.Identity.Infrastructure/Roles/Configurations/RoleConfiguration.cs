@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users;
 
-namespace OrderPro.Modules.Identity.Infrastructure.Users.Configurations;
+namespace OrderPro.Modules.Identity.Infrastructure.Roles.Configurations;
 
 internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 {

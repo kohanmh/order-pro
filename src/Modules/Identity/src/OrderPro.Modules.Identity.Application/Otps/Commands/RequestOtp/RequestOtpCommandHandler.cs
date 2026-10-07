@@ -5,6 +5,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 

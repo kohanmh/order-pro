@@ -1,6 +1,6 @@
 using OrderPro.Modules.Identity.Domain.Roles;
 
-namespace OrderPro.Modules.Identity.Domain.Users;
+namespace OrderPro.Modules.Identity.Domain.Permissions;
 
 public sealed class Permission
 {

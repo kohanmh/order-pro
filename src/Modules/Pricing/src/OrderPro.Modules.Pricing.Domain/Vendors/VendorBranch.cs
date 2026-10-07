@@ -57,21 +57,32 @@ public sealed class VendorBranch : Entity
         IReadOnlyList<Guid> paymentMethodIds,
         IReadOnlyList<Guid> deliveryMethodIds)
     {
-        _methodRestrictions.Clear();
-        foreach (Guid methodId in paymentMethodIds.Where(x => x != Guid.Empty).Distinct())
+        HashSet<(BranchMethodKind Kind, Guid MethodId)> desired = [];
+        foreach (Guid methodId in paymentMethodIds.Where(id => id != Guid.Empty).Distinct())
         {
-            Result<VendorBranchMethodRestriction> restriction =
-                VendorBranchMethodRestriction.Create(Id, BranchMethodKind.Payment, methodId);
-            if (restriction.IsSuccess)
-            {
-                _methodRestrictions.Add(restriction.Value);
-            }
+            desired.Add((BranchMethodKind.Payment, methodId));
         }
 
-        foreach (Guid methodId in deliveryMethodIds.Where(x => x != Guid.Empty).Distinct())
+        foreach (Guid methodId in deliveryMethodIds.Where(id => id != Guid.Empty).Distinct())
         {
+            desired.Add((BranchMethodKind.Delivery, methodId));
+        }
+
+        _methodRestrictions.RemoveAll(item => !desired.Contains((item.Kind, item.MethodId)));
+
+        var existing = _methodRestrictions
+            .Select(item => (item.Kind, item.MethodId))
+            .ToHashSet();
+
+        foreach ((BranchMethodKind kind, Guid methodId) in desired)
+        {
+            if (!existing.Add((kind, methodId)))
+            {
+                continue;
+            }
+
             Result<VendorBranchMethodRestriction> restriction =
-                VendorBranchMethodRestriction.Create(Id, BranchMethodKind.Delivery, methodId);
+                VendorBranchMethodRestriction.Create(Id, kind, methodId);
             if (restriction.IsSuccess)
             {
                 _methodRestrictions.Add(restriction.Value);

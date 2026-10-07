@@ -1,8 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.Repositories;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 
-namespace OrderPro.Modules.Identity.Infrastructure.Users;
+namespace OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
 
 internal sealed class UserProductCategoryRepository(IdentityDbContext context) : IUserProductCategoryRepository
 {

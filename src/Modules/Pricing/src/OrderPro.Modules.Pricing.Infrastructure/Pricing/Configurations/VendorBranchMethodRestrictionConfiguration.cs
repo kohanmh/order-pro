@@ -16,6 +16,6 @@ internal sealed class VendorBranchMethodRestrictionConfiguration : IEntityTypeCo
         builder.HasOne(x => x.VendorBranch)
             .WithMany(x => x.MethodRestrictions)
             .HasForeignKey(x => x.VendorBranchId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
     }
 }
