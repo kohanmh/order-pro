@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json.Serialization;
 using Dapper;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
@@ -11,6 +12,7 @@ public sealed record ProductCardResponse(
     string Slug,
     string Sku,
     string Barcode,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     BrandCardResponse? Brand,
     IReadOnlyList<CategoryCardResponse> Categories,
     IReadOnlyList<ProductImageCardResponse> Images,
@@ -29,7 +31,9 @@ public sealed record ProductCardResponse(
     int SortOrder,
     bool IsWishlisted,
     DateTime UpdatedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     decimal? DiscountedPrice,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     decimal? DiscountedPackPrice);
 
 public sealed record BrandCardResponse(

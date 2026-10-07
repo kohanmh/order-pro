@@ -24,9 +24,9 @@ public sealed record ProductAdminDetailResponse(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
     string RowVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     ProductAdminNamedRef? Brand,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     ProductAdminNamedRef? TaxRate,
     IReadOnlyList<ProductAdminNamedRef> ProductCategories,
     IReadOnlyList<ProductAdminNamedRef> CustomerCategories,
