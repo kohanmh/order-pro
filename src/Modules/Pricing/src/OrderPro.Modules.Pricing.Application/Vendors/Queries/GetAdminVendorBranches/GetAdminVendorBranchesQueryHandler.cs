@@ -5,11 +5,14 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
 
-internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorBranchesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IOrderMethodLookupClient orderMethodLookup)
     : IQueryHandler<GetAdminVendorBranchesQuery, PaginatedResult<VendorBranchAdminResponse>>
 {
     public async Task<Result<PaginatedResult<VendorBranchAdminResponse>>> Handle(
@@ -61,7 +64,24 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
                 new { Ids = rows.Select(x => x.Id).ToArray() })).AsList();
         }
 
-        var items = rows.Select(x => VendorBranchAdminMapping.ToResponse(x, restrictions)).ToList();
+        Guid[] paymentIds = [.. restrictions
+            .Where(x => x.Kind == nameof(BranchMethodKind.Payment))
+            .Select(x => x.MethodId)];
+        Guid[] deliveryIds = [.. restrictions
+            .Where(x => x.Kind == nameof(BranchMethodKind.Delivery))
+            .Select(x => x.MethodId)];
+
+        Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
+            orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
+            orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
+        await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
+        IReadOnlyDictionary<Guid, string> paymentNames = await paymentNamesTask;
+        IReadOnlyDictionary<Guid, string> deliveryNames = await deliveryNamesTask;
+
+        var items = rows
+            .Select(x => VendorBranchAdminMapping.ToResponse(x, restrictions, paymentNames, deliveryNames))
+            .ToList();
         return new PaginatedResult<VendorBranchAdminResponse>(items, page, pageSize, totalCount);
     }
 }
@@ -82,7 +102,9 @@ internal static class VendorBranchAdminMapping
 {
     public static VendorBranchAdminResponse ToResponse(
         BranchRow row,
-        IReadOnlyList<RestrictionRow> restrictions) =>
+        IReadOnlyList<RestrictionRow> restrictions,
+        IReadOnlyDictionary<Guid, string> paymentNames,
+        IReadOnlyDictionary<Guid, string> deliveryNames) =>
         new(
             row.Id,
             row.VendorId,
@@ -92,11 +114,16 @@ internal static class VendorBranchAdminMapping
             NullIfEmpty(row.Address),
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
-            Methods(restrictions, row.Id, nameof(BranchMethodKind.Payment)),
-            Methods(restrictions, row.Id, nameof(BranchMethodKind.Delivery)));
+            Named(Methods(restrictions, row.Id, nameof(BranchMethodKind.Payment)), paymentNames),
+            Named(Methods(restrictions, row.Id, nameof(BranchMethodKind.Delivery)), deliveryNames));
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid branchId, string kind) =>
         [.. restrictions.Where(x => x.VendorBranchId == branchId && x.Kind == kind).Select(x => x.MethodId)];
+
+    private static VendorBranchAdminMethodResponse[] Named(
+        IReadOnlyList<Guid> ids,
+        IReadOnlyDictionary<Guid, string> names) =>
+        [.. ids.Select(id => new VendorBranchAdminMethodResponse(id, names.GetValueOrDefault(id, string.Empty)))];
 
     private static string? NullIfEmpty(string? value) =>
         string.IsNullOrEmpty(value) ? null : value;

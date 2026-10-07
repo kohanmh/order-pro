@@ -5,6 +5,9 @@
     },
     "Catalog": {
       "BaseUrl": "http://localhost:5000/"
+    },
+    "Ordering": {
+      "BaseUrl": "http://localhost:5000/"
     }
   }
 }

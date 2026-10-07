@@ -22,6 +22,7 @@ using Polly.Hedging;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Pricing.Infrastructure.Http;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 
@@ -94,6 +95,27 @@ public static class PricingModule
         {
             client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
         }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri orderingBaseAddress = configuration.GetValue<Uri>("Pricing:Ordering:BaseUrl")
+            ?? throw new InvalidOperationException("Pricing:Ordering:BaseUrl is required.");
+        if (!orderingBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Pricing:Ordering:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IOrderMethodLookupClient, OrderMethodLookupClient>(
+            "Pricing.Ordering.Methods",
+            client =>
+            {
+                string absolute = orderingBaseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                client.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 
     private static void AddIdempotentRequestHedging(IHttpClientBuilder builder)

@@ -8,6 +8,8 @@ public sealed record GetAdminVendorBranchesQuery(
     int PageSize,
     string SearchTerm = "") : IQuery<PaginatedResult<VendorBranchAdminResponse>>;
 
+public sealed record VendorBranchAdminMethodResponse(Guid Id, string Name);
+
 public sealed record VendorBranchAdminResponse(
     Guid Id,
     Guid VendorId,
@@ -17,5 +19,5 @@ public sealed record VendorBranchAdminResponse(
     string? Address,
     bool IsActive,
     string RowVersion,
-    IReadOnlyList<Guid> SupportedPaymentMethodIds,
-    IReadOnlyList<Guid> SupportedDeliveryMethodIds);
+    IReadOnlyList<VendorBranchAdminMethodResponse> SupportedPaymentMethods,
+    IReadOnlyList<VendorBranchAdminMethodResponse> SupportedDeliveryMethods);

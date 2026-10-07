@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranch;
 
-internal sealed class GetAdminVendorBranchQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorBranchQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IOrderMethodLookupClient orderMethodLookup)
     : IQueryHandler<GetAdminVendorBranchQuery, VendorBranchAdminResponse>
 {
     public async Task<Result<VendorBranchAdminResponse>> Handle(
@@ -30,8 +33,28 @@ internal sealed class GetAdminVendorBranchQueryHandler(IDbConnectionFactory dbCo
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
         BranchRow? row = await grid.ReadSingleOrDefaultAsync<BranchRow>();
         List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
-        return row is null
-            ? Result.Failure<VendorBranchAdminResponse>(VendorBranchErrors.NotFound(request.Id))
-            : VendorBranchAdminMapping.ToResponse(row, restrictions);
+        if (row is null)
+        {
+            return Result.Failure<VendorBranchAdminResponse>(VendorBranchErrors.NotFound(request.Id));
+        }
+
+        Guid[] paymentIds = [.. restrictions
+            .Where(x => x.Kind == nameof(BranchMethodKind.Payment))
+            .Select(x => x.MethodId)];
+        Guid[] deliveryIds = [.. restrictions
+            .Where(x => x.Kind == nameof(BranchMethodKind.Delivery))
+            .Select(x => x.MethodId)];
+
+        Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
+            orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
+            orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
+        await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
+
+        return VendorBranchAdminMapping.ToResponse(
+            row,
+            restrictions,
+            await paymentNamesTask,
+            await deliveryNamesTask);
     }
 }

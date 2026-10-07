@@ -25,9 +25,8 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string baseSql =
+        const string whereSql =
             """
-            FROM [catalog].Products AS p
             WHERE
                 @Search IS NULL
                 OR @Search = ''
@@ -39,7 +38,7 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
                 OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
             """;
 
-        string countSql = $"SELECT COUNT(*) {baseSql};";
+        string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(
             countSql,
             new { Search = term, Normalized = normalized });
@@ -47,28 +46,25 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         string dataSql =
             $"""
             SELECT
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Sku,
-                p.Barcode,
-                p.BrandId,
-                p.TaxRateId,
-                p.Description,
-                p.Unit,
-                p.MinOrderQuantity,
-                p.MaxOrderQuantity,
-                p.PackSize,
-                p.PiecesPerCarton,
-                p.BasePrice,
-                p.IsActive,
-                p.IsFeatured,
-                p.SortOrder,
-                p.OutsourceId,
-                p.CreatedAtUtc,
-                p.UpdatedAtUtc,
-                p.RowVersion
-            {baseSql}
+                p.[Id],
+                p.[Name],
+                p.[Sku],
+                p.[BrandId],
+                b.[Name] AS BrandName,
+                p.[TaxRateId],
+                t.[Name] AS TaxRateName,
+                t.[Percent] AS TaxRatePercent,
+                p.[Unit],
+                p.[PackSize],
+                p.[PiecesPerCarton],
+                p.[BasePrice],
+                p.[IsActive],
+                p.[IsFeatured],
+                p.[RowVersion]
+            FROM [catalog].Products AS p
+            LEFT JOIN [catalog].Brands AS b ON b.Id = p.BrandId
+            LEFT JOIN [catalog].TaxRates AS t ON t.Id = p.TaxRateId
+            {whereSql}
             ORDER BY p.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;

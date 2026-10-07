@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
@@ -144,12 +143,6 @@ public sealed class Product : Entity
         if (IsActive == isActive)
         {
             return Result.Success();
-        }
-
-        Result categoryGuard = ProductCategoryGuard.RequireCategoryWhenActive(isActive, _categoryMemberships.Count);
-        if (categoryGuard.IsFailure)
-        {
-            return categoryGuard;
         }
 
         IsActive = isActive;

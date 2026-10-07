@@ -7,24 +7,18 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 internal sealed record ProductAdminRow(
     Guid Id,
     string Name,
-    string Slug,
     string Sku,
-    string Barcode,
     Guid? BrandId,
+    string? BrandName,
     Guid? TaxRateId,
-    string Description,
+    string? TaxRateName,
+    decimal? TaxRatePercent,
     string Unit,
-    int MinOrderQuantity,
-    int MaxOrderQuantity,
     int PackSize,
     int PiecesPerCarton,
     decimal BasePrice,
     bool IsActive,
     bool IsFeatured,
-    int SortOrder,
-    string? OutsourceId,
-    DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc,
     byte[] RowVersion);
 
 internal static class ProductAdminComposer
@@ -42,66 +36,47 @@ internal static class ProductAdminComposer
 
         const string categorySql =
             """
-            SELECT [ProductId], [CategoryId]
-            FROM [catalog].ProductCategories
-            WHERE [ProductId] IN @Ids
+            SELECT
+                pc.ProductId,
+                c.Id,
+                c.Name
+            FROM [catalog].ProductCategories AS pc
+            INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
+            WHERE pc.ProductId IN @Ids
+            ORDER BY c.Name, c.Id
             """;
 
         List<ProductCategoryLinkRow> categoryRows =
             (await connection.QueryAsync<ProductCategoryLinkRow>(categorySql, new { Ids = ids })).AsList();
 
-        const string audienceSql =
-            """
-            SELECT [ProductId], [Kind], [AudienceId]
-            FROM [catalog].ProductAudienceRestrictions
-            WHERE [ProductId] IN @Ids
-            """;
-
-        List<ProductAudienceLinkRow> audienceRows =
-            (await connection.QueryAsync<ProductAudienceLinkRow>(audienceSql, new { Ids = ids })).AsList();
-
         var categories = categoryRows
             .GroupBy(x => x.ProductId)
-            .ToDictionary(x => x.Key, x => x.Select(y => y.CategoryId).OrderBy(y => y).ToList());
-
-        var customerCategories = audienceRows
-            .Where(x => x.Kind == "CustomerCategory")
-            .GroupBy(x => x.ProductId)
-            .ToDictionary(x => x.Key, x => x.Select(y => y.AudienceId).OrderBy(y => y).ToList());
-
-        var storeCategories = audienceRows
-            .Where(x => x.Kind == "StoreCategory")
-            .GroupBy(x => x.ProductId)
-            .ToDictionary(x => x.Key, x => x.Select(y => y.AudienceId).OrderBy(y => y).ToList());
+            .ToDictionary(
+                x => x.Key,
+                x => x.Select(y => new ProductAdminCategoryResponse(y.Id, y.Name)).ToList());
 
         return rows.Select(row => new ProductAdminResponse(
             row.Id,
             row.Name,
-            row.Slug,
             row.Sku,
-            row.Barcode ?? string.Empty,
-            row.BrandId,
-            row.TaxRateId,
-            row.Description ?? string.Empty,
             row.Unit,
-            row.MinOrderQuantity,
-            row.MaxOrderQuantity,
             row.PackSize,
             row.PiecesPerCarton,
             row.BasePrice,
             row.IsActive,
             row.IsFeatured,
-            row.SortOrder,
-            row.OutsourceId,
+            Convert.ToBase64String(row.RowVersion),
             categories.GetValueOrDefault(row.Id) ?? [],
-            customerCategories.GetValueOrDefault(row.Id) ?? [],
-            storeCategories.GetValueOrDefault(row.Id) ?? [],
-            row.CreatedAtUtc,
-            row.UpdatedAtUtc,
-            Convert.ToBase64String(row.RowVersion))).ToList();
+            row.BrandId is Guid brandId
+                ? new ProductAdminBrandResponse(brandId, row.BrandName ?? string.Empty)
+                : null,
+            row.TaxRateId is Guid taxRateId
+                ? new ProductAdminTaxRateResponse(
+                    taxRateId,
+                    row.TaxRateName ?? string.Empty,
+                    row.TaxRatePercent ?? 0)
+                : null)).ToList();
     }
 
-    private sealed record ProductCategoryLinkRow(Guid ProductId, Guid CategoryId);
-
-    private sealed record ProductAudienceLinkRow(Guid ProductId, string Kind, Guid AudienceId);
+    private sealed record ProductCategoryLinkRow(Guid ProductId, Guid Id, string Name);
 }
