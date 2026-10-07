@@ -7,9 +7,9 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
 
 internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetStoreAccessGrantsQuery, IReadOnlyList<StoreAccessGrantCustomerResponse>>
+    : IQueryHandler<GetStoreAccessGrantsQuery, StoreAccessGrantsResponse>
 {
-    public async Task<Result<IReadOnlyList<StoreAccessGrantCustomerResponse>>> Handle(
+    public async Task<Result<StoreAccessGrantsResponse>> Handle(
         GetStoreAccessGrantsQuery request,
         CancellationToken cancellationToken)
     {
@@ -18,6 +18,7 @@ internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbCo
         const string sql =
             """
             SELECT
+                m.Id AS MembershipId,
                 c.Id AS CustomerId,
                 c.Name AS CustomerName,
                 g.Id AS GrantId,
@@ -33,6 +34,8 @@ internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbCo
                 FROM [customers].StoreAccessGrants
                 WHERE UserId = @UserId
             ) AS access ON access.CustomerId = c.Id
+            LEFT JOIN [customers].CustomerMemberships AS m
+                ON m.UserId = @UserId AND m.CustomerId = c.Id
             LEFT JOIN [customers].StoreAccessGrants AS g
                 ON g.UserId = @UserId AND g.CustomerId = c.Id
             LEFT JOIN [customers].Stores AS s ON s.Id = g.StoreId
@@ -44,28 +47,30 @@ internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbCo
             new CommandDefinition(sql, new { request.UserId }, cancellationToken: cancellationToken)))
             .AsList();
 
-        IReadOnlyList<StoreAccessGrantCustomerResponse> items = rows
+        StoreAccessGrantCustomerResponse[] customers = rows
             .GroupBy(x => x.CustomerId)
             .Select(group =>
             {
                 StoreAccessGrantRow customer = group.First();
-                StoreAccessGrantStoreResponse[] stores = group
-                    .Where(x => x.GrantId != Guid.Empty && x.StoreId != Guid.Empty)
-                    .Select(x => new StoreAccessGrantStoreResponse(x.GrantId, x.StoreName))
-                    .ToArray();
-
+                Guid? membershipId = customer.MembershipId is Guid id && id != Guid.Empty ? id : null;
                 return new StoreAccessGrantCustomerResponse(
+                    membershipId,
                     customer.CustomerId,
-                    customer.CustomerId,
-                    customer.CustomerName,
-                    stores);
+                    customer.CustomerName);
             })
             .ToArray();
 
-        return Result.Success(items);
+        StoreAccessGrantStoreResponse[] stores = rows
+            .Where(x => x.GrantId != Guid.Empty && x.StoreId != Guid.Empty)
+            .DistinctBy(x => x.GrantId)
+            .Select(x => new StoreAccessGrantStoreResponse(x.GrantId, x.StoreId, x.StoreName))
+            .ToArray();
+
+        return new StoreAccessGrantsResponse(customers, stores);
     }
 
     private sealed record StoreAccessGrantRow(
+        Guid? MembershipId,
         Guid CustomerId,
         string CustomerName,
         Guid GrantId,

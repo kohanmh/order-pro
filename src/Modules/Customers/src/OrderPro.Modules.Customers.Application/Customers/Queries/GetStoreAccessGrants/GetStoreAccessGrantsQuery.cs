@@ -3,12 +3,18 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
 
 public sealed record GetStoreAccessGrantsQuery(Guid UserId)
-    : IQuery<IReadOnlyList<StoreAccessGrantCustomerResponse>>;
+    : IQuery<StoreAccessGrantsResponse>;
 
-public sealed record StoreAccessGrantCustomerResponse(
-    Guid Id,
-    Guid CustomerId,
-    string CustomerName,
+public sealed record StoreAccessGrantsResponse(
+    IReadOnlyList<StoreAccessGrantCustomerResponse> Customers,
     IReadOnlyList<StoreAccessGrantStoreResponse> Stores);
 
-public sealed record StoreAccessGrantStoreResponse(Guid Id, string Name);
+public sealed record StoreAccessGrantCustomerResponse(
+    Guid? Id,
+    Guid CustomerId,
+    string CustomerName);
+
+public sealed record StoreAccessGrantStoreResponse(
+    Guid Id,
+    Guid StoreId,
+    string StoreName);

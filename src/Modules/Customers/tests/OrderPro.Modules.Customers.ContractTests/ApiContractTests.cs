@@ -149,25 +149,30 @@ public sealed class ApiContractTests
     [Fact]
     public void StoreAccessGrantListGroupsStoresUnderCustomer()
     {
+        var envelope = typeof(StoreAccessGrantsResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Customers", envelope);
+        Assert.Contains("Stores", envelope);
+
         var customer = typeof(StoreAccessGrantCustomerResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (string required in new[] { "Id", "CustomerId", "CustomerName", "Stores" })
+        foreach (string required in new[] { "Id", "CustomerId", "CustomerName" })
         {
             Assert.Contains(required, customer);
         }
 
         var store = typeof(StoreAccessGrantStoreResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("Id", store);
-        Assert.Contains("Name", store);
+        Assert.Contains("StoreId", store);
+        Assert.Contains("StoreName", store);
 
         string json = JsonSerializer.Serialize(
-            new StoreAccessGrantCustomerResponse(
-                Guid.Empty,
-                Guid.Empty,
-                "customer",
-                [new StoreAccessGrantStoreResponse(Guid.Empty, "store")]),
+            new StoreAccessGrantsResponse(
+                [new StoreAccessGrantCustomerResponse(Guid.Empty, Guid.Empty, "customer")],
+                [new StoreAccessGrantStoreResponse(Guid.Empty, Guid.Empty, "store")]),
             SerializerOptions);
 
+        Assert.Contains("\"customers\"", json, StringComparison.Ordinal);
         Assert.Contains("\"stores\"", json, StringComparison.Ordinal);
         Assert.Contains("\"customerName\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"storeName\"", json, StringComparison.Ordinal);
     }
 }

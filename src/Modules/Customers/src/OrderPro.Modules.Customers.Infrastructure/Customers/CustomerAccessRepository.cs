@@ -35,6 +35,20 @@ internal sealed class CustomerAccessRepository(CustomersDbContext context) : ICu
         }
     }
 
+    public async Task<bool> RevokeMembershipAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        CustomerMembership? membership = await context.CustomerMemberships
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (membership is null)
+        {
+            return false;
+        }
+
+        context.CustomerMemberships.Remove(membership);
+        return true;
+    }
+
     public async Task<bool> RevokeStoreAccessAsync(Guid id, CancellationToken cancellationToken = default)
     {
         StoreAccessGrant? grant = await context.StoreAccessGrants

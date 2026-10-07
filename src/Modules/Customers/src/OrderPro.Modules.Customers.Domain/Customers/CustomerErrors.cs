@@ -67,6 +67,11 @@ public static class CustomerErrors
             "Customers.StoreAccessGrantNotFound",
             $"The store access grant with the identifier {grantId} was not found");
 
+    public static Error MembershipNotFound(Guid membershipId) =>
+        Error.NotFound(
+            "Customers.MembershipNotFound",
+            $"The customer membership with the identifier {membershipId} was not found");
+
     public static readonly Error CreditIdempotencyConflict =
         Error.Conflict("Customers.CreditIdempotencyConflict", "Idempotency key belongs to another customer");
 
