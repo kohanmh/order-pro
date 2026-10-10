@@ -1,15 +1,16 @@
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Domain.Roles;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;
 
 internal sealed class CreateRoleCommandHandler(
     IRoleRepository roleRepository,
     IPermissionRepository permissionRepository,
+    IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateRoleCommand, int>
 {
     public async Task<Result<int>> Handle(CreateRoleCommand request, CancellationToken cancellationToken)
@@ -28,7 +29,8 @@ internal sealed class CreateRoleCommandHandler(
             return Result.Failure<int>(RoleErrors.PermissionsNotFound(missingIds));
         }
 
-        Result<Role> roleResult = Role.Create(request.Name, request.Application, permissions);
+        Result<Role> roleResult = Role.Create(request.Name, request.Application, permissions, dateTimeProvider.UtcNow);
+
         if (roleResult.IsFailure)
         {
             return Result.Failure<int>(roleResult.Error);

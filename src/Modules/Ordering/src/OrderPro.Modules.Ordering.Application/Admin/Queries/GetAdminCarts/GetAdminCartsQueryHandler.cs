@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
@@ -12,33 +13,68 @@ internal sealed class GetAdminCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users,
     ICustomerDirectoryClient directory)
-    : IQueryHandler<GetAdminCartsQuery, IReadOnlyList<AdminCartResponse>>
+    : IQueryHandler<GetAdminCartsQuery, PaginatedResult<AdminCartResponse>>
 {
-    public async Task<Result<IReadOnlyList<AdminCartResponse>>> Handle(
+    public async Task<Result<PaginatedResult<AdminCartResponse>>> Handle(
         GetAdminCartsQuery request,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+        if (pageSize > 100)
+        {
+            pageSize = 100;
+        }
+
+        Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string baseSql =
             """
-            SELECT TOP (250)
+            FROM [ordering].Carts AS c
+            WHERE (@CustomerId IS NULL OR c.CustomerId = @CustomerId)
+              AND EXISTS (
+                  SELECT 1
+                  FROM [ordering].CartItems AS i
+                  WHERE i.CartId = c.Id)
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) {baseSql};",
+            new { CustomerId = customerId });
+
+        string dataSql =
+            $"""
+            SELECT
                 c.Id,
                 c.UserId,
                 c.CustomerId,
                 c.StoreId,
+                (
+                    SELECT COUNT(*)
+                    FROM [ordering].CartItems AS i
+                    WHERE i.CartId = c.Id
+                ) AS ItemCount,
                 c.CreatedAtUtc
-            FROM [ordering].Carts AS c
-            WHERE (@CustomerId IS NULL OR c.CustomerId = @CustomerId)
-            ORDER BY c.UpdatedAtUtc DESC, c.Id DESC;
+            {baseSql}
+            ORDER BY c.UpdatedAtUtc DESC, c.Id DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
         List<CartListRow> rows = (await connection.QueryAsync<CartListRow>(
-            sql,
-            new { request.CustomerId })).AsList();
+            dataSql,
+            new
+            {
+                CustomerId = customerId,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            })).AsList();
+
         if (rows.Count == 0)
         {
-            return Array.Empty<AdminCartResponse>();
+            return new PaginatedResult<AdminCartResponse>([], page, pageSize, totalCount);
         }
 
         Guid[] userIds = rows.Select(row => row.UserId).Where(id => id != Guid.Empty).Distinct().ToArray();
@@ -56,23 +92,27 @@ internal sealed class GetAdminCartsQueryHandler(
         IReadOnlyDictionary<Guid, string> storeMap =
             await directory.GetStoreNamesAsync(storeIds, request.AccessToken, cancellationToken);
 
-        return rows.Select(row =>
-        {
-            userMap.TryGetValue(row.UserId, out UserDirectoryItem? user);
-            string fullname = user is null
-                ? string.Empty
-                : $"{user.FirstName} {user.LastName}".Trim();
-            customerMap.TryGetValue(row.CustomerId, out string? customerName);
-            string storeName = row.StoreId is Guid storeId && storeMap.TryGetValue(storeId, out string? name)
-                ? name
-                : string.Empty;
-            return new AdminCartResponse(
-                row.Id,
-                new AdminCartUserResponse(row.UserId, fullname, user?.Mobile ?? string.Empty),
-                customerName ?? string.Empty,
-                storeName,
-                row.CreatedAtUtc);
-        }).ToArray();
+        List<AdminCartResponse> items =
+        [
+            .. rows.Select(row =>
+            {
+                userMap.TryGetValue(row.UserId, out UserDirectoryItem? user);
+                string fullname = user is null
+                    ? string.Empty
+                    : $"{user.FirstName} {user.LastName}".Trim();
+                customerMap.TryGetValue(row.CustomerId, out string? customerName);
+                string storeName = row.StoreId is Guid storeId && storeMap.TryGetValue(storeId, out string? name)? name: string.Empty;
+                return new AdminCartResponse(
+                    row.Id,
+                    new AdminCartUserResponse(row.UserId, fullname, user?.Mobile ?? string.Empty),
+                    customerName ?? string.Empty,
+                    storeName,
+                    row.ItemCount,
+                    row.CreatedAtUtc);
+            })
+        ];
+
+        return new PaginatedResult<AdminCartResponse>(items, page, pageSize, totalCount);
     }
 
     private sealed record CartListRow(
@@ -80,5 +120,6 @@ internal sealed class GetAdminCartsQueryHandler(
         Guid UserId,
         Guid CustomerId,
         Guid? StoreId,
+        int ItemCount,
         DateTime CreatedAtUtc);
 }

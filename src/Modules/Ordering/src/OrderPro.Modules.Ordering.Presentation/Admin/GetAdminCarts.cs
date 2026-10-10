@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,19 +16,21 @@ internal sealed class GetAdminCarts : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/carts", async (
+            int page,
+            int pageSize,
             Guid? customerId,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<AdminCartResponse>> result =
+            Result<PaginatedResult<AdminCartResponse>> result =
                 await sender.Send(
-                    new GetAdminCartsQuery(customerId, Bearer(httpContext)),
+                    new GetAdminCartsQuery(page, pageSize, customerId, Bearer(httpContext)),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminCartResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<AdminCartResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
     }

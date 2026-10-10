@@ -7,15 +7,23 @@ namespace OrderPro.Modules.Identity.Domain.Roles;
 public sealed class Role
 {
     private Role() { }
-    private Role(string name)
+    private Role(string name, ApplicationType application, ICollection<Permission> permissions, DateTime CreatedAt)
     {
         Name = name;
+        Application = application;
+        Permissions = permissions;
+        IsSystemic = false;
         IsActive = true;
+        CreatedAtUtc = CreatedAt;
+        UpdatedAtUtc = CreatedAt;
     }
     public int Id { get; private set; }
     public string Name { get; private set; }
     public ApplicationType Application { get; private set; }
+    public bool IsSystemic { get; private set; }
     public bool IsActive { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
     public ICollection<User> Users { get; init; } = [];
     public ICollection<Permission> Permissions { get; init; } = [];
@@ -23,23 +31,20 @@ public sealed class Role
     public static Result<Role> Create(
         string name,
         ApplicationType application,
-        ICollection<Permission> permissions)
+        ICollection<Permission> permissions, DateTime createdAt)
     {
         if (!Enum.IsDefined(application))
         {
             return Result.Failure<Role>(RoleErrors.InvalidApplication);
         }
 
-        return new Role(name)
-        {
-            Application = application,
-            Permissions = permissions
-        };
+        return new Role(name, application, permissions, createdAt);
     }
 
-    public Result Update(string name, IReadOnlyCollection<Permission> permissions)
+    public Result Update(string name, IReadOnlyCollection<Permission> permissions, DateTime updatedAt)
     {
         Name = name;
+        UpdatedAtUtc = updatedAt;
         ReplacePermissions(permissions);
         return Result.Success();
     }

@@ -10,4 +10,5 @@ public sealed record AdminCartResponse(
     AdminCartUserResponse User,
     string Customer,
     string Store,
+    int ItemCount,
     DateTime CreatedAt);

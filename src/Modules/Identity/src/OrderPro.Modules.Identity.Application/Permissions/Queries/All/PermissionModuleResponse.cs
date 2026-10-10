@@ -2,8 +2,10 @@
 
 public sealed record PermissionModuleResponse(
     string Resource,
+    string ResourceFa,
     IReadOnlyList<PermissionItemResponse> Permissions);
 
 public sealed record PermissionItemResponse(
     int Id,
-    string Name);
+    string Name,
+    string DisplayNameFa);

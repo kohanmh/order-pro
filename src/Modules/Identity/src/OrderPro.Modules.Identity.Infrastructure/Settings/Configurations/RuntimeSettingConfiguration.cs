@@ -10,7 +10,8 @@ internal sealed class RuntimeSettingConfiguration : IEntityTypeConfiguration<Run
     {
         builder.ToTable("RuntimeSettings");
         builder.HasKey(item => item.Id);
-        builder.Property(item => item.Key).HasMaxLength(100).IsRequired();
+        builder.Property(item => item.Title).HasMaxLength(200).IsRequired();
+        builder.Property(item => item.Key).HasMaxLength(150).IsRequired();
         builder.Property(item => item.Value).HasMaxLength(4000).IsRequired();
         builder.HasIndex(item => item.Key).IsUnique();
     }

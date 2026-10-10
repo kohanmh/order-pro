@@ -1,0 +1,45 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Domain.Settings;
+
+namespace OrderPro.Modules.Identity.Application.Settings.Set;
+
+internal sealed class UpsertRuntimeSettingCommandHandler(
+    IRuntimeSettingRepository settings,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<UpsertRuntimeSettingCommand, Guid>
+{
+    public async Task<Result<Guid>> Handle(UpsertRuntimeSettingCommand request, CancellationToken cancellationToken)
+    {
+        string key = (request.Key ?? string.Empty).Trim();
+        if (!RuntimeSettingCatalog.TryNormalize(key, request.Value, out string normalized))
+        {
+            return Result.Failure<Guid>(RuntimeSettingErrors.Invalid);
+        }
+
+        RuntimeSetting? existing = await settings.GetByKeyAsync(key, cancellationToken);
+        DateTime now = clock.UtcNow;
+        if (existing is not null)
+        {
+            existing.Replace(normalized, request.UpdatedBy, now);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return existing.Id;
+        }
+
+        Result<RuntimeSetting> created = RuntimeSetting.Create(key, key, normalized, request.UpdatedBy, false, now);
+
+        if (created.IsFailure)
+        {
+            return Result.Failure<Guid>(created.Error);
+        }
+
+        settings.Add(created.Value);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return created.Value.Id;
+    }
+}
+

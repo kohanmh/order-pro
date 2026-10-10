@@ -10,7 +10,11 @@ internal sealed class PermissionConfiguration : IEntityTypeConfiguration<Permiss
     {
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Name).IsRequired().HasMaxLength(250);
+        builder.Property(p => p.DisplayNameFa).IsRequired().HasMaxLength(250);
+        builder.Property(p => p.Module).IsRequired().HasMaxLength(200);
+        builder.Property(p => p.ModuleFa).IsRequired().HasMaxLength(200);
         builder.Property(p => p.Resource).IsRequired().HasMaxLength(200);
+        builder.Property(p => p.ResourceFa).IsRequired().HasMaxLength(200);
         builder.Property(p => p.Application).IsRequired().HasConversion<int>();
     }
 }
