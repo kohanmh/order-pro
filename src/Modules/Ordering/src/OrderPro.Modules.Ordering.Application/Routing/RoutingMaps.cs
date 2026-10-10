@@ -1,6 +1,8 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain.ValueObjects;
+using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing;
@@ -49,13 +51,15 @@ internal static class RoutingMaps
     public static DeliveryRouteResponse Route(
         DeliveryRoute route,
         IEnumerable<RouteStop> stops,
-        bool replayed) =>
+        bool replayed,
+        string vendorBranchName = "",
+        string driverName = "") =>
         new(
             route.Id,
             route.RouteNumber,
-            route.VendorBranchId,
+            new DeliveryRoutePartyRef(route.VendorBranchId, vendorBranchName),
             route.ServiceDate,
-            route.DriverId,
+            new DeliveryRoutePartyRef(route.DriverId, driverName),
             route.VehicleNumber,
             route.Status.ToString(),
             route.DispatchedAtUtc,
@@ -83,13 +87,15 @@ internal static class RoutingMaps
     public static DeliveryRouteResponse Route(
         DeliveryRouteRow route,
         IEnumerable<RouteStopRow> stops,
-        bool replayed) =>
+        bool replayed,
+        string vendorBranchName = "",
+        string driverName = "") =>
         new(
             route.Id,
             route.RouteNumber,
-            route.VendorBranchId,
+            new DeliveryRoutePartyRef(route.VendorBranchId, vendorBranchName),
             DateOnly.FromDateTime(route.ServiceDate),
-            route.DriverId,
+            new DeliveryRoutePartyRef(route.DriverId, driverName),
             route.VehicleNumber,
             route.Status,
             route.DispatchedAtUtc,
@@ -97,6 +103,64 @@ internal static class RoutingMaps
             RowVersionParser.ToBase64(route.RowVersion),
             replayed,
             stops.OrderBy(x => x.Sequence).Select(Stop).ToArray());
+
+    public static async Task<IReadOnlyList<DeliveryRouteResponse>> WithPartyNamesAsync(
+        IReadOnlyList<DeliveryRouteResponse> routes,
+        IVendorBranchLookupClient vendorBranches,
+        IUserDirectoryClient users,
+        string accessToken,
+        CancellationToken cancellationToken)
+    {
+        if (routes.Count == 0)
+        {
+            return routes;
+        }
+
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranches.GetByIdsAsync(
+            [.. routes.Select(route => route.VendorBranch.Id).Distinct()],
+            accessToken,
+            cancellationToken);
+        IReadOnlyDictionary<Guid, UserDirectoryItem> drivers = await users.GetByIdsAsync(
+            [.. routes.Select(route => route.Driver.Id).Distinct()],
+            accessToken,
+            cancellationToken);
+
+        return [.. routes.Select(route => route with
+        {
+            VendorBranch = new DeliveryRoutePartyRef(
+                route.VendorBranch.Id,
+                branches.TryGetValue(route.VendorBranch.Id, out VendorBranchLookupItem? branch)
+                    ? branch.Name
+                    : string.Empty),
+            Driver = new DeliveryRoutePartyRef(route.Driver.Id, DriverName(drivers, route.Driver.Id))
+        })];
+    }
+
+    public static async Task<DeliveryRouteResponse> WithPartyNamesAsync(
+        DeliveryRouteResponse route,
+        IVendorBranchLookupClient vendorBranches,
+        IUserDirectoryClient users,
+        string accessToken,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<DeliveryRouteResponse> enriched = await WithPartyNamesAsync(
+            [route],
+            vendorBranches,
+            users,
+            accessToken,
+            cancellationToken);
+        return enriched[0];
+    }
+
+    private static string DriverName(IReadOnlyDictionary<Guid, UserDirectoryItem> drivers, Guid driverId)
+    {
+        if (!drivers.TryGetValue(driverId, out UserDirectoryItem? driver))
+        {
+            return string.Empty;
+        }
+
+        return $"{driver.FirstName} {driver.LastName}".Trim();
+    }
 
     public static RouteStopResponse Stop(RouteStopRow stop) =>
         new(

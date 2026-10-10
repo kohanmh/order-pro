@@ -1,11 +1,13 @@
 namespace OrderPro.Modules.Ordering.Application.Routing;
 
+public sealed record DeliveryRoutePartyRef(Guid Id, string Name);
+
 public sealed record DeliveryRouteResponse(
     Guid Id,
     string RouteNumber,
-    Guid VendorBranchId,
+    DeliveryRoutePartyRef VendorBranch,
     DateOnly ServiceDate,
-    Guid DriverId,
+    DeliveryRoutePartyRef Driver,
     string VehicleNumber,
     string Status,
     DateTime? DispatchedAtUtc,

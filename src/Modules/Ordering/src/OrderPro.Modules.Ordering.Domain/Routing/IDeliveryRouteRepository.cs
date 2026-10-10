@@ -14,5 +14,7 @@ public interface IDeliveryRouteRepository
         Guid driverId,
         CancellationToken cancellationToken = default);
 
+    Task<bool> ExistsByRouteNumberAsync(string routeNumber, CancellationToken cancellationToken = default);
+
     void Insert(DeliveryRoute route);
 }

@@ -16,16 +16,26 @@ internal sealed class GetDeliveryRoute : IEndpoint
     {
         app.MapGet("ordering/admin/routing/routes/{id:guid}", async (
             Guid id,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<DeliveryRouteResponse> result =
-                await sender.Send(new GetDeliveryRouteQuery(id), cancellationToken);
+                await sender.Send(new GetDeliveryRouteQuery(id, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
         .Produces<Result<DeliveryRouteResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }

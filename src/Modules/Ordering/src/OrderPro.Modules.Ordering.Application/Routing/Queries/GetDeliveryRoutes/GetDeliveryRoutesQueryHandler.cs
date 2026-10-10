@@ -2,11 +2,16 @@ using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoutes;
 
-internal sealed class GetDeliveryRoutesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetDeliveryRoutesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchLookupClient vendorBranches,
+    IUserDirectoryClient users)
     : IQueryHandler<GetDeliveryRoutesQuery, IReadOnlyList<DeliveryRouteResponse>>
 {
     public async Task<Result<IReadOnlyList<DeliveryRouteResponse>>> Handle(
@@ -20,6 +25,11 @@ internal sealed class GetDeliveryRoutesQueryHandler(IDbConnectionFactory dbConne
             request.ServiceDate,
             request.DriverId,
             request.Status);
-        return Result.Success(routes);
+        return Result.Success(await RoutingMaps.WithPartyNamesAsync(
+            routes,
+            vendorBranches,
+            users,
+            request.AccessToken,
+            cancellationToken));
     }
 }

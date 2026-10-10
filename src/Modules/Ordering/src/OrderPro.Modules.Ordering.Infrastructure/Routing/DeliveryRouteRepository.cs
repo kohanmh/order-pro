@@ -42,5 +42,8 @@ internal sealed class DeliveryRouteRepository(OrderingDbContext context) : IDeli
             .OrderByDescending(x => x.ServiceDate)
             .ToListAsync(cancellationToken);
 
+    public Task<bool> ExistsByRouteNumberAsync(string routeNumber, CancellationToken cancellationToken = default) =>
+        context.DeliveryRoutes.AnyAsync(x => x.RouteNumber == routeNumber, cancellationToken);
+
     public void Insert(DeliveryRoute route) => context.DeliveryRoutes.Add(route);
 }

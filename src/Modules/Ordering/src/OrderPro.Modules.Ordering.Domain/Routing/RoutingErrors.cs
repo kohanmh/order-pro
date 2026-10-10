@@ -37,6 +37,9 @@ public static class RoutingErrors
     public static readonly Error InvalidRouteNumber =
         Error.Problem("Routing.InvalidRouteNumber", "Route number is invalid");
 
+    public static readonly Error RouteNumberAlreadyExists =
+        Error.Conflict("Routing.RouteNumberAlreadyExists", "Route number already exists");
+
     public static readonly Error TextTooLong =
         Error.Problem("Routing.TextTooLong", "Text is too long");
 

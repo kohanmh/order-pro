@@ -85,6 +85,11 @@ internal sealed class CreateDeliveryRouteCommandHandler(
                     return Result.Failure<DeliveryRouteResponse>(created.Error);
                 }
 
+                if (await routes.ExistsByRouteNumberAsync(created.Value.RouteNumber, token))
+                {
+                    return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNumberAlreadyExists);
+                }
+
                 List<RouteStop> routeStops = [];
                 foreach ((Guid orderId, int sequence) in normalized)
                 {

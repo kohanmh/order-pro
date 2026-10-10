@@ -3,4 +3,5 @@ using OrderPro.Modules.Ordering.Application.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDriverRoutes;
 
-public sealed record GetDriverRoutesQuery(Guid DriverId) : IQuery<IReadOnlyList<DeliveryRouteResponse>>;
+public sealed record GetDriverRoutesQuery(Guid DriverId, string AccessToken)
+    : IQuery<IReadOnlyList<DeliveryRouteResponse>>;

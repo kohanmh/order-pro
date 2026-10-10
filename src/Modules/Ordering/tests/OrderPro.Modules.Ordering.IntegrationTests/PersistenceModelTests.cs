@@ -100,8 +100,11 @@ public sealed class PersistenceModelTests
                 .SequenceEqual(["VendorBranchId", "ServiceDate", "StartsAt", "EndsAt"]));
 
         Assert.NotNull(context.Model.FindEntityType(typeof(DeliveryRoute)));
-        Assert.True(context.Model.FindEntityType(typeof(DeliveryRoute))!
-            .FindProperty(nameof(DeliveryRoute.RowVersion))!.IsConcurrencyToken);
+        IEntityType deliveryRoute = context.Model.FindEntityType(typeof(DeliveryRoute))!;
+        Assert.True(deliveryRoute.FindProperty(nameof(DeliveryRoute.RowVersion))!.IsConcurrencyToken);
+        Assert.Contains(
+            deliveryRoute.GetIndexes(),
+            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["RouteNumber"]));
         Assert.NotNull(context.Model.FindEntityType(typeof(RouteStop)));
         Assert.True(context.Model.FindEntityType(typeof(RouteStop))!
             .FindProperty(nameof(RouteStop.RowVersion))!.IsConcurrencyToken);
