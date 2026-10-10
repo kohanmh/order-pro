@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.List;
 
@@ -36,9 +37,11 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
                  r.Id,
                  r.Name,
                  r.IsActive,
-                 COUNT(ur.UserId) AS UserCount
+                 COUNT(ur.UserId) AS UserCount,
+                 r.Application,
+                 r.IsSystemic
              {baseSql}
-             GROUP BY r.Id, r.Name, r.IsActive
+             GROUP BY r.Id, r.Name, r.IsActive, r.Application, r.IsSystemic
              ORDER BY r.Name ASC
              OFFSET @Offset ROWS
              FETCH NEXT @PageSize ROWS ONLY;
@@ -47,11 +50,35 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         var parameters = new { Search = request.SearchTerm, Offset = (page - 1) * pageSize, PageSize = pageSize };
 
         List<RoleItemResponse> items =
-            (await connection.QueryAsync<RoleItemResponse>(dataSql, parameters))
+            (await connection.QueryAsync<RoleListRow>(dataSql, parameters))
+            .Select(row => new RoleItemResponse(
+                row.Id,
+                row.Name,
+                row.IsActive,
+                row.UserCount,
+                DisplayName((ApplicationType)row.Application),
+                row.IsSystemic))
             .AsList();
 
         var pagedData = new PaginatedResult<RoleItemResponse>(items, page, pageSize, totalCount);
 
         return pagedData;
     }
+
+    private static string DisplayName(ApplicationType type) => type switch
+    {
+        ApplicationType.Admin => "ادمین",
+        ApplicationType.Customer => "مشتری",
+        ApplicationType.Visitor => "ویزیتور",
+        ApplicationType.Driver => "راننده",
+        _ => type.ToString()
+    };
+
+    private sealed record RoleListRow(
+        int Id,
+        string Name,
+        bool IsActive,
+        int UserCount,
+        int Application,
+        bool IsSystemic);
 }

@@ -4,4 +4,6 @@ public sealed record RoleItemResponse(
     int Id,
     string Name,
     bool IsActive,
-    int UserCount);
+    int UserCount,
+    string Application,
+    bool IsSystemic);
