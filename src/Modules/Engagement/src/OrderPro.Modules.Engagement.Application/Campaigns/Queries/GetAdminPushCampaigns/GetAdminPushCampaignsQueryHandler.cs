@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetAdminPushCampaigns;
 
@@ -34,7 +35,8 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
 
         string dataSql =
             $"""
-            SELECT c.Id, c.Title, c.Body, c.AudienceKind, c.TargetPath, c.MediaObjectKey, c.Status,
+            SELECT c.Id, c.Title, c.Body, c.AudienceKind, c.TargetPath, c.MediaObjectKey, c.MediaKind,
+                   c.PosterObjectKey, c.LastError, c.Status,
                    c.RecipientCount, c.SubscriptionCount, c.SentCount, c.FailedCount, c.CreatedAtUtc,
                    c.RowVersion, c.AudienceSpecification
             {baseSql}
@@ -58,6 +60,9 @@ internal sealed record PushCampaignAdminRow(
     string AudienceKind,
     string TargetPath,
     string? MediaObjectKey,
+    string MediaKind,
+    string? PosterObjectKey,
+    string LastError,
     string Status,
     int RecipientCount,
     int SubscriptionCount,
@@ -102,6 +107,9 @@ internal static class PushCampaignAdminMapping
             row.AudienceKind,
             row.TargetPath,
             row.MediaObjectKey,
+            row.MediaKind ?? nameof(PushMediaKind.None),
+            row.PosterObjectKey,
+            row.LastError ?? string.Empty,
             row.Status,
             row.RecipientCount,
             row.SubscriptionCount,

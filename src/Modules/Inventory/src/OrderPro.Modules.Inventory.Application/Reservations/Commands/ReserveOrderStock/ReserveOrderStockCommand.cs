@@ -1,7 +1,9 @@
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.IntegrationEvents;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -39,7 +41,8 @@ internal sealed class ReserveOrderStockCommandHandler(
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IDateTimeProvider clock,
-    IUnitOfWork unitOfWork) : ICommandHandler<ReserveOrderStockCommand>
+    IUnitOfWork unitOfWork,
+    IEventBus bus) : ICommandHandler<ReserveOrderStockCommand>
 {
     public async Task<Result> Handle(ReserveOrderStockCommand request, CancellationToken cancellationToken)
     {
@@ -92,6 +95,12 @@ internal sealed class ReserveOrderStockCommandHandler(
 
         if (reserved.IsSuccess)
         {
+            await bus.PublishAsync(
+                new InventoryReservedIntegrationEvent(
+                    Guid.NewGuid(),
+                    clock.UtcNow,
+                    request.OrderId),
+                cancellationToken);
             return reserved;
         }
 
@@ -105,7 +114,14 @@ internal sealed class ReserveOrderStockCommandHandler(
             Stock? stock = await FindOutcomeStockAsync(request, ct);
             if (stock is null)
             {
-                return Result.Failure(reserved.Error);
+                await bus.PublishAsync(
+                    new InventoryReservationFailedIntegrationEvent(
+                        Guid.NewGuid(),
+                        clock.UtcNow,
+                        request.OrderId,
+                        reserved.Error.Description),
+                    ct);
+                return Result.Success();
             }
 
             stock.RecordReservationFailed(request.OrderId, reserved.Error.Description);

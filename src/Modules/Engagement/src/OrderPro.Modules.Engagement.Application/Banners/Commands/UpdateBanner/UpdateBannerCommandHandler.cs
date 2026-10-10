@@ -26,7 +26,8 @@ internal sealed class UpdateBannerCommandHandler(
             request.StartsAtUtc,
             request.EndsAtUtc,
             request.IsActive,
-            request.RowVersion);
+            request.RowVersion,
+            request.AudienceJson);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -62,7 +63,9 @@ internal sealed class UpdateBannerCommandHandler(
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            request.IsActive);
+            request.IsActive,
+            dateTimeProvider.UtcNow,
+            request.AudienceJson);
         if (configured.IsFailure)
         {
             return configured;

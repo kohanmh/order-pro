@@ -30,4 +30,9 @@ public sealed record ProductAdminDetailResponse(
     ProductAdminNamedRef? TaxRate,
     IReadOnlyList<ProductAdminNamedRef> ProductCategories,
     IReadOnlyList<ProductAdminNamedRef> CustomerCategories,
-    IReadOnlyList<ProductAdminNamedRef> StoreCategories);
+    IReadOnlyList<ProductAdminNamedRef> StoreCategories,
+    Guid? BrandId,
+    Guid? TaxRateId,
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds);

@@ -10,4 +10,5 @@ public sealed record CreateBannerCommand(
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
     bool IsActive,
-    string IdempotencyKey) : ICommand<Guid>;
+    string IdempotencyKey,
+    string AudienceJson = "{}") : ICommand<Guid>;

@@ -26,4 +26,14 @@ public sealed class PlaceOrderSagaLine
     public Guid? VendorBranchId { get; set; }
     public int Quantity { get; set; }
     public long UnitPriceMinorUnits { get; set; }
+    public long DiscountMinorUnits { get; set; }
+    public decimal TaxPercent { get; set; }
+    public long TaxMinorUnits { get; set; }
+    public string ProductNameSnapshot { get; set; } = string.Empty;
+    public string ProductSkuSnapshot { get; set; } = string.Empty;
+    public string UnitSnapshot { get; set; } = string.Empty;
+    public string VendorNameSnapshot { get; set; } = string.Empty;
+    public long UnitCostMinorUnits { get; set; }
+    public string PricingSource { get; set; } = string.Empty;
+    public string PricingReference { get; set; } = string.Empty;
 }

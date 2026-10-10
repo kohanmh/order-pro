@@ -22,7 +22,7 @@ internal sealed class GetHomepageBannersQueryHandler(
         const string sql =
             """
             SELECT TOP (50)
-                b.Id, b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder
+                b.Id, b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.AudienceJson
             FROM [engagement].Banners AS b
             WHERE b.IsActive = 1
               AND (b.StartsAtUtc IS NULL OR b.StartsAtUtc <= @Now)
@@ -35,7 +35,7 @@ internal sealed class GetHomepageBannersQueryHandler(
             new { Now = dateTimeProvider.UtcNow })).AsList();
 
         HomepageBannerResponse[] items = rows
-            .Where(x => mediaStore.Exists(x.MediaObjectKey))
+            .Where(x => BannerAudienceJson.IsUniversal(x.AudienceJson) && mediaStore.Exists(x.MediaObjectKey))
             .Take(5)
             .Select(x => new HomepageBannerResponse(
                 x.Id,
@@ -53,5 +53,6 @@ internal sealed class GetHomepageBannersQueryHandler(
         string Title,
         string MediaObjectKey,
         string TargetPath,
-        int SortOrder);
+        int SortOrder,
+        string? AudienceJson);
 }

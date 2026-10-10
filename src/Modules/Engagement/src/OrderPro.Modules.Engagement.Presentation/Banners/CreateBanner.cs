@@ -27,7 +27,8 @@ internal sealed class CreateBanner : IEndpoint
                     request.StartsAtUtc,
                     request.EndsAtUtc,
                     request.IsActive,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    request.AudienceJson ?? "{}"),
                 cancellationToken);
 
             return result.Match(id => Results.Created($"/engagement/admin/banners/{id}", new { id }), ApiResults.Problem);
@@ -47,5 +48,6 @@ internal sealed class CreateBanner : IEndpoint
         public DateTime? EndsAtUtc { get; init; }
         public bool IsActive { get; init; } = true;
         public string IdempotencyKey { get; init; } = string.Empty;
+        public string? AudienceJson { get; init; }
     }
 }

@@ -80,7 +80,8 @@ internal sealed class ReserveDiscountsCommandHandler(
                     x.Quantity,
                     x.UnitPriceMinorUnits,
                     x.PiecesPerCarton,
-                    (x.CategoryIds ?? []).ToHashSet()))
+                    (x.CategoryIds ?? []).ToHashSet(),
+                    x.VendorBranchId))
                 .ToArray();
             var audience = new DiscountAudience(
                 quoteInput.CustomerId,

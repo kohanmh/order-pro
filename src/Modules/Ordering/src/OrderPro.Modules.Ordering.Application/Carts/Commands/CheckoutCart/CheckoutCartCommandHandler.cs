@@ -201,7 +201,14 @@ internal sealed class CheckoutCartCommandHandler(
                 order.Id,
                 request.BearerToken,
                 CancellationToken.None);
+            return persisted;
         }
+
+        await discounts.CommitAsync(
+            reservation.Value.ReservationId,
+            order.Id,
+            request.BearerToken,
+            cancellationToken);
 
         return persisted;
     }

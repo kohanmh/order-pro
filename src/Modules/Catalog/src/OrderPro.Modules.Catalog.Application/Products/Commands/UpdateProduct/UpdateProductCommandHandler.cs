@@ -82,8 +82,6 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Failure(ProductErrors.NotFound(request.Id));
         }
 
-        productRepository.SetOriginalRowVersion(product, rowVersion.Value);
-
         Result configureResult = product.Configure(
             request.Name,
             request.Slug,
@@ -121,6 +119,10 @@ internal sealed class UpdateProductCommandHandler(
             fingerprint,
             product.Id,
             dateTimeProvider.UtcNow));
+
+        productRepository.SetOriginalRowVersion(
+            product,
+            RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
 
         return await unitOfWork.SaveAsync(
             ProductErrors.ConcurrencyConflict,

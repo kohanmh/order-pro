@@ -70,7 +70,17 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                             ProductId = line.ProductId,
                             VendorBranchId = line.VendorBranchId,
                             Quantity = line.Quantity,
-                            UnitPriceMinorUnits = line.UnitPriceMinorUnits
+                            UnitPriceMinorUnits = line.UnitPriceMinorUnits,
+                            DiscountMinorUnits = line.DiscountMinorUnits,
+                            TaxPercent = line.TaxPercent,
+                            TaxMinorUnits = line.TaxMinorUnits,
+                            ProductNameSnapshot = line.ProductNameSnapshot,
+                            ProductSkuSnapshot = line.ProductSkuSnapshot,
+                            UnitSnapshot = line.UnitSnapshot,
+                            VendorNameSnapshot = line.VendorNameSnapshot,
+                            UnitCostMinorUnits = line.UnitCostMinorUnits,
+                            PricingSource = line.PricingSource,
+                            PricingReference = line.PricingReference
                         })
                     ];
                 })
@@ -101,7 +111,17 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                             line.OrderLineId,
                             line.ProductId,
                             line.Quantity,
-                            line.UnitPriceMinorUnits))]))
+                            line.UnitPriceMinorUnits,
+                            line.DiscountMinorUnits,
+                            line.TaxPercent,
+                            line.TaxMinorUnits,
+                            line.ProductNameSnapshot,
+                            line.ProductSkuSnapshot,
+                            line.UnitSnapshot,
+                            line.VendorNameSnapshot,
+                            line.UnitCostMinorUnits,
+                            line.PricingSource,
+                            line.PricingReference))]))
                 .TransitionTo(InvoiceIssuancePending),
             When(InventoryReservationFailed)
                 .Publish(context =>

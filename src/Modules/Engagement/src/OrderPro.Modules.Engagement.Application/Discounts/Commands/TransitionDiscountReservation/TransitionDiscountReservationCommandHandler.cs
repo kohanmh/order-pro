@@ -1,8 +1,10 @@
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.ReserveDiscounts;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.TransitionDiscountReservation;
@@ -10,9 +12,12 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.TransitionD
 internal sealed class TransitionDiscountReservationCommandHandler(
     IDiscountRepository discountRepository,
     IDiscountReservationRepository reservationRepository,
+    IDiscountUsageRepository usageRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<TransitionDiscountReservationCommand, DiscountReservationResponse>
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     public async Task<Result<DiscountReservationResponse>> Handle(
         TransitionDiscountReservationCommand request,
         CancellationToken cancellationToken)
@@ -61,6 +66,15 @@ internal sealed class TransitionDiscountReservationCommandHandler(
                     }
                 }
 
+                if (request.Commit)
+                {
+                    Result ledger = WriteLedger(reservation, dateTimeProvider.UtcNow);
+                    if (ledger.IsFailure)
+                    {
+                        return Result.Failure<DiscountReservationResponse>(ledger.Error);
+                    }
+                }
+
                 Result saveResult = await unitOfWork.SaveAsync(
                     DiscountErrors.ConcurrencyConflict,
                     DiscountReservationErrors.IdempotencyConflict,
@@ -85,5 +99,82 @@ internal sealed class TransitionDiscountReservationCommandHandler(
                 await transaction.DisposeAsync();
             }
         }
+    }
+
+    private Result WriteLedger(DiscountReservation reservation, DateTime now)
+    {
+        if (!reservation.CustomerId.HasValue || reservation.CustomerId.Value == Guid.Empty)
+        {
+            return Result.Success();
+        }
+
+        DiscountQuoteResponse? quote;
+        try
+        {
+            quote = JsonSerializer.Deserialize<DiscountQuoteResponse>(reservation.QuoteJson, Json);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure(DiscountReservationErrors.QuoteSnapshotInvalid);
+        }
+
+        if (quote is null)
+        {
+            return Result.Failure(DiscountReservationErrors.QuoteSnapshotInvalid);
+        }
+
+        var seen = new HashSet<(Guid ItemId, Guid DiscountId)>();
+        foreach (DiscountReservationEntry entry in reservation.Entries)
+        {
+            if (entry.AmountMinorUnits <= 0)
+            {
+                continue;
+            }
+
+            Result<DiscountUsage> usage = DiscountUsage.RecordDiscount(
+                entry.DiscountId,
+                reservation.OrderId,
+                reservation.CustomerId.Value,
+                entry.AmountMinorUnits,
+                "Committed discount reservation",
+                null,
+                now);
+            if (usage.IsFailure)
+            {
+                return usage;
+            }
+
+            usageRepository.Insert(usage.Value);
+
+            AppliedDiscountResponse? applied = (quote.Applied ?? [])
+                .FirstOrDefault(x => x.DiscountId == entry.DiscountId);
+            IReadOnlyList<DiscountLineAllocationResponse> allocations =
+                applied?.Allocations ?? [];
+
+            foreach (DiscountLineAllocationResponse allocation in allocations)
+            {
+                if (allocation.AmountMinorUnits <= 0
+                    || !seen.Add((allocation.ItemId, entry.DiscountId)))
+                {
+                    continue;
+                }
+
+                Result<OrderItemDiscount> line = OrderItemDiscount.AllocateDiscount(
+                    allocation.ItemId,
+                    reservation.OrderId,
+                    entry.DiscountId,
+                    usage.Value.Id,
+                    allocation.AmountMinorUnits,
+                    now);
+                if (line.IsFailure)
+                {
+                    return line;
+                }
+
+                usageRepository.Insert(line.Value);
+            }
+        }
+
+        return Result.Success();
     }
 }

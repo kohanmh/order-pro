@@ -10,6 +10,7 @@ namespace OrderPro.Modules.Finance.UnitTests;
 internal sealed class FakeClock : IDateTimeProvider
 {
     public DateTime UtcNow { get; set; } = DateTime.UtcNow;
+    public DateTime Now => UtcNow;
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork

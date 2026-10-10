@@ -38,7 +38,7 @@ public sealed class DiscountUsage : Entity
         Guid customerId,
         long amountMinorUnits,
         string description,
-        Guid actorId,
+        Guid? actorId,
         DateTime now) =>
         Create(null, discountId, orderId, customerId, amountMinorUnits, description, actorId, now);
 

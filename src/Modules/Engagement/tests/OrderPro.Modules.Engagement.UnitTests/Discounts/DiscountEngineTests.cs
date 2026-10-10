@@ -136,6 +136,25 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Vendor_branch_groups_are_evaluated_separately_then_merged()
+    {
+        Discount scheme = Scheme("cart", DiscountCategory.Cart, 10m);
+        var branchA = Guid.NewGuid();
+        var branchB = Guid.NewGuid();
+        DiscountEvaluation evaluation = Evaluate(
+            scheme,
+            Audience(),
+            [
+                Line(quantity: 1, unitPrice: 10_000, vendorBranchId: branchA),
+                Line(quantity: 1, unitPrice: 10_000, vendorBranchId: branchB)
+            ]);
+
+        AppliedDiscount applied = Assert.Single(evaluation.Applied);
+        Assert.Equal(2_000, applied.AmountMinorUnits);
+        Assert.Equal(2, applied.Allocations.Count);
+    }
+
+    [Fact]
     public void Quantity_capacity_is_allowed_only_on_product_discounts()
     {
         Assert.True(DiscountConfigurationPolicy.Validate(DiscountCategory.Product, null, 5).IsSuccess);
@@ -195,7 +214,8 @@ public sealed class DiscountEngineTests
         Guid? productId = null,
         int quantity = 1,
         long unitPrice = 10_000,
-        int piecesPerCarton = 1)
+        int piecesPerCarton = 1,
+        Guid? vendorBranchId = null)
     {
         return new DiscountLine(
             Guid.NewGuid(),
@@ -204,7 +224,8 @@ public sealed class DiscountEngineTests
             quantity,
             unitPrice,
             piecesPerCarton,
-            new HashSet<Guid>());
+            new HashSet<Guid>(),
+            vendorBranchId);
     }
 
     private static Discount Scheme(

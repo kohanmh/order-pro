@@ -28,7 +28,9 @@ public sealed class Banner : Entity
     public bool IsActive { get; private set; } = true;
     public DateTime? StartsAtUtc { get; private set; }
     public DateTime? EndsAtUtc { get; private set; }
+    public string AudienceJson { get; private set; } = "{}";
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public static Result<Banner> Create(
@@ -38,7 +40,8 @@ public sealed class Banner : Entity
         int sort,
         DateTime? start,
         DateTime? end,
-        DateTime now)
+        DateTime now,
+        string? audienceJson = null)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
         {
@@ -54,7 +57,9 @@ public sealed class Banner : Entity
             SortOrder = sort,
             StartsAtUtc = start,
             EndsAtUtc = end,
-            CreatedAtUtc = now
+            AudienceJson = NormalizeAudience(audienceJson),
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 
@@ -70,7 +75,9 @@ public sealed class Banner : Entity
         int sort,
         DateTime? start,
         DateTime? end,
-        bool isActive)
+        bool isActive,
+        DateTime now,
+        string? audienceJson = null)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
         {
@@ -84,8 +91,16 @@ public sealed class Banner : Entity
         StartsAtUtc = start;
         EndsAtUtc = end;
         IsActive = isActive;
+        AudienceJson = NormalizeAudience(audienceJson);
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 
     public void Archive() => IsActive = false;
+
+    private static string NormalizeAudience(string? audienceJson)
+    {
+        string value = string.IsNullOrWhiteSpace(audienceJson) ? "{}" : audienceJson.Trim();
+        return value.Length > 8000 ? "{}" : value;
+    }
 }

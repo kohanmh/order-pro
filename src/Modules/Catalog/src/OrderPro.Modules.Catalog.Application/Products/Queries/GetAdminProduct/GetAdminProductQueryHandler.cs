@@ -111,7 +111,7 @@ internal sealed class GetAdminProductQueryHandler(
             row.OutsourceId,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            Convert.ToBase64String(row.RowVersion),
+            Convert.ToBase64String(row.RowVersion ?? []),
             row.BrandId is Guid brandId
                 ? new ProductAdminNamedRef(brandId, row.BrandName ?? string.Empty)
                 : null,
@@ -120,7 +120,12 @@ internal sealed class GetAdminProductQueryHandler(
                 : null,
             productCategories,
             MapNamed(customerCategoryIds, customerNames),
-            MapNamed(storeCategoryIds, storeNames));
+            MapNamed(storeCategoryIds, storeNames),
+            row.BrandId,
+            row.TaxRateId,
+            [.. productCategories.Select(item => item.Id)],
+            customerCategoryIds,
+            storeCategoryIds);
     }
 
     private static ProductAdminNamedRef[] MapNamed(

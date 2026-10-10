@@ -19,6 +19,9 @@ public sealed class PushCampaign : Entity
     public string AudienceSpecification { get; private set; } = "{}";
     public string TargetPath { get; private set; } = null!;
     public string? MediaObjectKey { get; private set; }
+    public PushMediaKind MediaKind { get; private set; } = PushMediaKind.None;
+    public string? PosterObjectKey { get; private set; }
+    public string LastError { get; private set; } = string.Empty;
     public CampaignStatus Status { get; private set; }
     public int RecipientCount { get; private set; }
     public int SubscriptionCount { get; private set; }
@@ -61,6 +64,8 @@ public sealed class PushCampaign : Entity
             AudienceKind = audienceKind,
             TargetPath = targetPath.Trim(),
             MediaObjectKey = mediaObjectKey?.Trim(),
+            MediaKind = PushMediaKind.None,
+            LastError = string.Empty,
             Status = CampaignStatus.Draft,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -175,6 +180,37 @@ public sealed class PushCampaign : Entity
         CompletedAtUtc = now;
         UpdatedAtUtc = now;
         Status = ResolveCompletionStatus(sentCount, SubscriptionCount);
+        if (Status == CampaignStatus.Failed)
+        {
+            LastError = "push_delivery_failed";
+        }
+
+        return Result.Success();
+    }
+
+    public Result SetMedia(PushMediaKind kind, string? objectKey, string? posterObjectKey, DateTime now)
+    {
+        if (Status != CampaignStatus.Draft)
+        {
+            return Result.Failure(CampaignErrors.OnlyDraftCanEdit);
+        }
+
+        MediaKind = kind;
+        MediaObjectKey = objectKey?.Trim();
+        PosterObjectKey = posterObjectKey?.Trim();
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
+    public Result RecordError(string error, DateTime now)
+    {
+        LastError = (error ?? string.Empty).Trim();
+        if (LastError.Length > 2000)
+        {
+            LastError = LastError[..2000];
+        }
+
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 

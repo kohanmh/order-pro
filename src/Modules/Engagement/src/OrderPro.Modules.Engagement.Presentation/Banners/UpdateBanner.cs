@@ -30,7 +30,8 @@ internal sealed class UpdateBanner : IEndpoint
                     request.EndsAtUtc,
                     request.IsActive,
                     request.IdempotencyKey,
-                    request.RowVersion ?? string.Empty),
+                    request.RowVersion ?? string.Empty,
+                    request.AudienceJson ?? "{}"),
                 cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
@@ -51,5 +52,6 @@ internal sealed class UpdateBanner : IEndpoint
         public bool IsActive { get; init; } = true;
         public string IdempotencyKey { get; init; } = string.Empty;
         public string? RowVersion { get; init; }
+        public string? AudienceJson { get; init; }
     }
 }

@@ -7,7 +7,8 @@ public sealed record QuoteDiscountLine(
     int Quantity,
     long UnitPriceMinorUnits,
     int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorBranchId = null);
 
 public sealed record QuoteDiscountsInput(
     Guid? CustomerId,

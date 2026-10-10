@@ -37,6 +37,9 @@ public static class OrderingErrors
     public static readonly Error DiscountReleaseFailed =
         Error.Problem("Ordering.DiscountReleaseFailed", "discount_release_failed");
 
+    public static readonly Error DiscountCommitFailed =
+        Error.Problem("Ordering.DiscountCommitFailed", "discount_commit_failed");
+
     public static readonly Error PricingQuoteFailed =
         Error.Problem("Ordering.PricingQuoteFailed", "pricing_quote_failed");
 

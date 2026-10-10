@@ -23,7 +23,8 @@ internal sealed class CreateBannerCommandHandler(
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            request.IsActive);
+            request.IsActive,
+            request.AudienceJson);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -47,7 +48,8 @@ internal sealed class CreateBannerCommandHandler(
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            dateTimeProvider.UtcNow);
+            dateTimeProvider.UtcNow,
+            request.AudienceJson);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

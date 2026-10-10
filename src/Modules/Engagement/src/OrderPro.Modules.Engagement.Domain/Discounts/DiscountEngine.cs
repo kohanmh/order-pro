@@ -10,7 +10,8 @@ public sealed record DiscountLine(
     int Quantity,
     long UnitPriceMinorUnits,
     int PiecesPerCarton,
-    IReadOnlySet<Guid> CategoryIds)
+    IReadOnlySet<Guid> CategoryIds,
+    Guid? VendorBranchId = null)
 {
     public long TotalMinorUnits => checked(Quantity * UnitPriceMinorUnits);
 }
@@ -105,6 +106,51 @@ public static class DiscountEngine
             return new DiscountEvaluation(0, 0, 0, []);
         }
 
+        IGrouping<Guid, DiscountLine>[] groups = [.. lines.GroupBy(x => x.VendorBranchId ?? Guid.Empty)];
+        if (groups.Length == 1)
+        {
+            return EvaluateGroup(groups[0].ToArray(), audience, candidates, at);
+        }
+
+        var merged = new Dictionary<Guid, AppliedDiscount>();
+        long subtotal = 0;
+        foreach (IGrouping<Guid, DiscountLine> group in groups)
+        {
+            Result<DiscountEvaluation> part = EvaluateGroup(group.ToArray(), audience, candidates, at);
+            if (part.IsFailure)
+            {
+                return part;
+            }
+
+            subtotal = checked(subtotal + part.Value.SubtotalMinorUnits);
+            foreach (AppliedDiscount applied in part.Value.Applied)
+            {
+                merged[applied.DiscountId] = merged.TryGetValue(applied.DiscountId, out AppliedDiscount? prior)
+                    ? prior with
+                    {
+                        AmountMinorUnits = checked(prior.AmountMinorUnits + applied.AmountMinorUnits),
+                        ReservedQuantity = checked(prior.ReservedQuantity + applied.ReservedQuantity),
+                        Allocations = [.. prior.Allocations, .. applied.Allocations]
+                    }
+                    : applied;
+            }
+        }
+
+        long discount = merged.Values.Sum(x => x.AmountMinorUnits);
+        return new DiscountEvaluation(subtotal, discount, checked(subtotal - discount), [.. merged.Values]);
+    }
+
+    private static Result<DiscountEvaluation> EvaluateGroup(
+        DiscountLine[] lines,
+        DiscountAudience audience,
+        IReadOnlyList<DiscountCandidate> candidates,
+        DateTime at)
+    {
+        if (lines.Length == 0)
+        {
+            return new DiscountEvaluation(0, 0, 0, []);
+        }
+
         if (lines.Any(x => x.ItemId == Guid.Empty || x.ProductId == Guid.Empty || x.Quantity <= 0 || x.UnitPriceMinorUnits < 0))
         {
             return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidLines);
@@ -167,7 +213,7 @@ public static class DiscountEngine
         Calculated[] exclusive = applicable.Where(x => x.Discount.IsExclusive).ToArray();
         Calculated[] chosen = exclusive.Length > 0 ? [exclusive[0]] : applicable.ToArray();
         var applied = new List<AppliedDiscount>();
-        long[] allocatedByLine = new long[lines.Count];
+        long[] allocatedByLine = new long[lines.Length];
         long granted = 0;
         foreach (Calculated entry in chosen)
         {

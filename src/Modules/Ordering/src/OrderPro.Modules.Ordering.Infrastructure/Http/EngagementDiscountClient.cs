@@ -98,6 +98,26 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return response.IsSuccessStatusCode ? Result.Success() : Result.Failure(OrderingErrors.DiscountReleaseFailed);
     }
 
+    public async Task<Result> CommitAsync(
+        Guid reservationId,
+        Guid orderId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/engagement/discounts/commit", bearer);
+        request.Content = JsonContent.Create(new
+        {
+            ReservationId = reservationId,
+            IdempotencyKey = $"order:{orderId:N}:discount-commit"
+        });
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        return response.IsSuccessStatusCode ? Result.Success() : Result.Failure(OrderingErrors.DiscountCommitFailed);
+    }
+
     private static HttpRequestMessage Authorized(HttpMethod method, string path, string bearer)
     {
         var request = new HttpRequestMessage(method, path);

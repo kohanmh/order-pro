@@ -12,4 +12,5 @@ public sealed record UpdateBannerCommand(
     DateTime? EndsAtUtc,
     bool IsActive,
     string IdempotencyKey,
-    string RowVersion) : ICommand;
+    string RowVersion,
+    string AudienceJson = "{}") : ICommand;

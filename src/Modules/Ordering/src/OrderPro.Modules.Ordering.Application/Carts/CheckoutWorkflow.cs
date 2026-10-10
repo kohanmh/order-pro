@@ -112,7 +112,8 @@ internal static class CheckoutWorkflow
                 x.Quantity,
                 x.UnitPriceMinorUnits,
                 fact.PiecesPerCarton,
-                fact.CategoryIds);
+                fact.CategoryIds,
+                x.VendorBranchId);
         }).ToArray();
 
         return new CheckoutContext

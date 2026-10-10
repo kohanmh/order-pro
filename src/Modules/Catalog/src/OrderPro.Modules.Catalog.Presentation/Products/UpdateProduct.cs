@@ -27,16 +27,16 @@ internal sealed class UpdateProduct : IEndpoint
                 IsActive: request.IsActive,
                 IsFeatured: request.IsFeatured,
                 SortOrder: request.SortOrder,
-                RowVersion: request.RowVersion,
+                RowVersion: request.RowVersion ?? string.Empty,
                 IdempotencyKey: request.IdempotencyKey,
                 Barcode: request.Barcode,
-                BrandId: request.BrandId,
-                TaxRateId: request.TaxRateId,
+                BrandId: request.BrandId ?? request.Brand?.Id,
+                TaxRateId: request.TaxRateId ?? request.TaxRate?.Id,
                 Description: request.Description,
                 OutsourceId: request.OutsourceId,
-                CategoryIds: request.CategoryIds,
-                CustomerCategoryIds: request.CustomerCategoryIds,
-                StoreCategoryIds: request.StoreCategoryIds);
+                CategoryIds: CoalesceIds(request.CategoryIds, request.ProductCategories),
+                CustomerCategoryIds: CoalesceIds(request.CustomerCategoryIds, request.CustomerCategories),
+                StoreCategoryIds: CoalesceIds(request.StoreCategoryIds, request.StoreCategories));
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -65,10 +65,34 @@ internal sealed class UpdateProduct : IEndpoint
         public bool IsFeatured { get; init; }
         public int SortOrder { get; init; }
         public string? OutsourceId { get; init; }
+        public NamedRef? Brand { get; init; }
+        public NamedRef? TaxRate { get; init; }
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+        public IReadOnlyList<NamedRef>? ProductCategories { get; init; }
+        public IReadOnlyList<NamedRef>? CustomerCategories { get; init; }
+        public IReadOnlyList<NamedRef>? StoreCategories { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
-        public string RowVersion { get; init; } = string.Empty;
+        public string? RowVersion { get; init; }
+    }
+
+    internal sealed class NamedRef
+    {
+        public Guid Id { get; init; }
+    }
+
+    private static IReadOnlyList<Guid>? CoalesceIds(
+        IReadOnlyList<Guid>? ids,
+        IReadOnlyList<NamedRef>? named)
+    {
+        if (ids is { Count: > 0 })
+        {
+            return ids;
+        }
+
+        return named is null
+            ? ids
+            : [.. named.Select(item => item.Id).Where(item => item != Guid.Empty)];
     }
 }

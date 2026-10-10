@@ -52,6 +52,7 @@ internal sealed class BannerConfiguration : IEntityTypeConfiguration<Banner>
         builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
         builder.Property(x => x.MediaObjectKey).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.TargetPath).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.AudienceJson).HasMaxLength(8000).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => new { x.IsActive, x.SortOrder });
     }

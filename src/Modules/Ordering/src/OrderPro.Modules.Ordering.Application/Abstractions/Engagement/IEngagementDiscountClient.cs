@@ -9,7 +9,8 @@ public sealed record DiscountQuoteLine(
     int Quantity,
     long UnitPriceMinorUnits,
     int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorBranchId = null);
 
 public sealed record DiscountAllocation(Guid ItemId, long AmountMinorUnits);
 
@@ -59,6 +60,12 @@ public interface IEngagementDiscountClient
         CancellationToken cancellationToken);
 
     Task<Result> ReleaseAsync(
+        Guid reservationId,
+        Guid orderId,
+        string bearer,
+        CancellationToken cancellationToken);
+
+    Task<Result> CommitAsync(
         Guid reservationId,
         Guid orderId,
         string bearer,

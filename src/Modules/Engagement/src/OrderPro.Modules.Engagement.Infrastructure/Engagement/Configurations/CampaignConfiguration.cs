@@ -14,6 +14,9 @@ internal sealed class PushCampaignConfiguration : IEntityTypeConfiguration<PushC
         builder.Property(x => x.Body).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.TargetPath).HasMaxLength(500).IsRequired();
         builder.Property(x => x.MediaObjectKey).HasMaxLength(500);
+        builder.Property(x => x.PosterObjectKey).HasMaxLength(500);
+        builder.Property(x => x.LastError).HasMaxLength(2000).IsRequired();
+        builder.Property(x => x.MediaKind).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.AudienceSpecification).HasMaxLength(4000).IsRequired();
         builder.Property(x => x.AudienceKind).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);

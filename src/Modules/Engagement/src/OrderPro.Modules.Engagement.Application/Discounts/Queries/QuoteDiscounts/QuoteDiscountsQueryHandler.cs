@@ -57,7 +57,8 @@ internal static class DiscountQuoteEvaluator
                 x.Quantity,
                 x.UnitPriceMinorUnits,
                 x.PiecesPerCarton,
-                (x.CategoryIds ?? []).ToHashSet()))
+                (x.CategoryIds ?? []).ToHashSet(),
+                x.VendorBranchId))
             .ToArray();
         var audience = new DiscountAudience(
             quote.CustomerId,
