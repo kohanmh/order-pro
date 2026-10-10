@@ -1,9 +1,12 @@
 namespace OrderPro.Modules.Ordering.Application.Routing;
 
+public sealed record DeliverySlotVendorBranchRef(Guid Id, string Name);
+
 public sealed record DeliverySlotResponse(
     Guid Id,
-    Guid VendorBranchId,
+    DeliverySlotVendorBranchRef VendorBranch,
     DateOnly ServiceDate,
+    string ServiceDatePersian,
     TimeOnly StartsAt,
     TimeOnly EndsAt,
     int CapacityOrders,

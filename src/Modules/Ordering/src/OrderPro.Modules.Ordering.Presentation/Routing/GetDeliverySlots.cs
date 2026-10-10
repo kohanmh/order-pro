@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots;
+using OrderPro.BuildingBlocks.Domain.ValueObjects;
 
 namespace OrderPro.Modules.Ordering.Presentation.Routing;
 
@@ -15,20 +16,31 @@ internal sealed class GetDeliverySlots : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/routing/slots", async (
-            DateOnly? serviceDate,
+            PersianDate? serviceDate,
             Guid? vendorBranchId,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var command = new GetDeliverySlotsQuery(serviceDate, vendorBranchId);
-
-            Result<IReadOnlyList<DeliverySlotResponse>> result = await sender.Send(command, cancellationToken);
+            Result<IReadOnlyList<DeliverySlotResponse>> result = await sender.Send(
+                new GetDeliverySlotsQuery(serviceDate, vendorBranchId, Bearer(httpContext)),
+                cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<DeliverySlotResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<IReadOnlyList<DeliverySlotResponse>>(StatusCodes.Status200OK, "application/json")
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }

@@ -17,8 +17,8 @@ internal sealed class ListAdminRuntimeSettingsQueryHandler(IDbConnectionFactory 
         const string sql =
             """
             SELECT
-                s.[Key],
                 s.[Title],
+                s.[Key],
                 s.[Value]
             FROM [identity].RuntimeSettings AS s
             ORDER BY s.[Key]

@@ -31,6 +31,8 @@ public static class InfrastructureConfiguration
         services.AddAuthorizationInternal();
 
         services.TryAddSingleton<IDateTimeProvider, DateTimeProvider>();
+        services.TryAddSingleton<IDateTimeZoneConverter, DateTimeZoneConverter>();
+
         //Outbox
         services.TryAddSingleton<IEventBus, EventBus.EventBus>();
         services.TryAddSingleton<InsertOutboxMessagesInterceptor>();

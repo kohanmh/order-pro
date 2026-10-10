@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Domain.ValueObjects;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Domain.Routing;
 
@@ -5,19 +7,44 @@ namespace OrderPro.Modules.Ordering.Application.Routing;
 
 internal static class RoutingMaps
 {
-    public static DeliverySlotResponse Slot(DeliverySlot slot, bool replayed) =>
-        new(
+    public static DeliverySlotResponse Slot(DeliverySlot slot, bool replayed, string vendorBranchName = "") =>
+        Slot(
             slot.Id,
             slot.VendorBranchId,
+            vendorBranchName,
             slot.ServiceDate,
+            ToPersian(slot.ServiceDate),
             slot.StartsAt,
             slot.EndsAt,
             slot.CapacityOrders,
             slot.ReservedOrders,
             slot.RemainingCapacity,
             slot.IsActive,
-            RowVersionParser.ToBase64(slot.RowVersion),
+            slot.RowVersion,
             replayed);
+
+    public static DeliverySlotResponse Slot(
+        DeliverySlotRow slot,
+        string vendorBranchName,
+        IDateTimeZoneConverter zones)
+    {
+        DateTime local = zones.ToLocal(DateTime.SpecifyKind(slot.ServiceDate, DateTimeKind.Utc));
+        var serviceDate = DateOnly.FromDateTime(local);
+        return Slot(
+            slot.Id,
+            slot.VendorBranchId,
+            vendorBranchName,
+            serviceDate,
+            PersianDate.FromDateTime(local).ToString(),
+            TimeOnly.FromTimeSpan(slot.StartsAt),
+            TimeOnly.FromTimeSpan(slot.EndsAt),
+            slot.CapacityOrders,
+            slot.ReservedOrders,
+            Math.Max(0, slot.CapacityOrders - slot.ReservedOrders),
+            slot.IsActive,
+            slot.RowVersion,
+            false);
+    }
 
     public static DeliveryRouteResponse Route(
         DeliveryRoute route,
@@ -87,17 +114,34 @@ internal static class RoutingMaps
             stop.FailureReason,
             RowVersionParser.ToBase64(stop.RowVersion));
 
-    public static DeliverySlotResponse Slot(DeliverySlotRow slot) =>
+    private static DeliverySlotResponse Slot(
+        Guid id,
+        Guid vendorBranchId,
+        string vendorBranchName,
+        DateOnly serviceDate,
+        string serviceDatePersian,
+        TimeOnly startsAt,
+        TimeOnly endsAt,
+        int capacityOrders,
+        int reservedOrders,
+        int remainingCapacity,
+        bool isActive,
+        byte[] rowVersion,
+        bool replayed) =>
         new(
-            slot.Id,
-            slot.VendorBranchId,
-            DateOnly.FromDateTime(slot.ServiceDate),      // ← DateTime → DateOnly
-            TimeOnly.FromTimeSpan(slot.StartsAt),          // ← TimeSpan → TimeOnly
-            TimeOnly.FromTimeSpan(slot.EndsAt),
-            slot.CapacityOrders,
-            slot.ReservedOrders,
-            Math.Max(0, slot.CapacityOrders - slot.ReservedOrders),
-            slot.IsActive,
-            RowVersionParser.ToBase64(slot.RowVersion),
-            false);
+            id,
+            new DeliverySlotVendorBranchRef(vendorBranchId, vendorBranchName),
+            serviceDate,
+            serviceDatePersian,
+            startsAt,
+            endsAt,
+            capacityOrders,
+            reservedOrders,
+            remainingCapacity,
+            isActive,
+            RowVersionParser.ToBase64(rowVersion),
+            replayed);
+
+    private static string ToPersian(DateOnly serviceDate) =>
+        PersianDate.FromDateTime(serviceDate.ToDateTime(TimeOnly.MinValue)).ToString();
 }
