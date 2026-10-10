@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.Routing;
 

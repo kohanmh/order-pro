@@ -40,4 +40,10 @@ public static class UserErrors
 
     public static readonly Error ProductCategoryCatalogUnavailable =
         Error.Problem("Users.ProductCategoryCatalogUnavailable", "Product category names could not be loaded");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Users.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error InvalidSearchRole =
+        Error.Problem("Users.InvalidSearchRole", "Role filter must be admin, customer, driver, or visitor");
 }
