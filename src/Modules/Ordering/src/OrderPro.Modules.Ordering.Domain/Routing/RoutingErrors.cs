@@ -10,6 +10,15 @@ public static class RoutingErrors
     public static readonly Error InvalidWindow =
         Error.Problem("Routing.InvalidWindow", "Delivery window is invalid");
 
+    public static readonly Error InvalidDatePeriod =
+        Error.Problem("Routing.InvalidDatePeriod", "Date period is invalid");
+
+    public static readonly Error RangeRequiresBounds =
+        Error.Problem("Routing.RangeRequiresBounds", "Range period requires from and to dates");
+
+    public static readonly Error InvalidDateRange =
+        Error.Problem("Routing.InvalidDateRange", "From date cannot be after to date");
+
     public static readonly Error InvalidCapacity =
         Error.Problem("Routing.InvalidCapacity", "Capacity must be positive");
 

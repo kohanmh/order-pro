@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Domain.ValueObjects;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
@@ -7,7 +8,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots;
-using OrderPro.BuildingBlocks.Domain.ValueObjects;
 
 namespace OrderPro.Modules.Ordering.Presentation.Routing;
 
@@ -16,14 +16,21 @@ internal sealed class GetDeliverySlots : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/routing/slots", async (
-            PersianDate? serviceDate,
-            Guid? vendorBranchId,
+            string? period,
+            PersianDate? from,
+            PersianDate? to,
+            string? searchTerm,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<DeliverySlotResponse>> result = await sender.Send(
-                new GetDeliverySlotsQuery(serviceDate, vendorBranchId, Bearer(httpContext)),
+                new GetDeliverySlotsQuery(
+                    period,
+                    from,
+                    to,
+                    searchTerm ?? string.Empty,
+                    Bearer(httpContext)),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -11,7 +11,8 @@ namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots
 internal sealed class GetDeliverySlotsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IVendorBranchLookupClient vendorBranchLookup,
-    IDateTimeZoneConverter zones)
+    IDateTimeZoneConverter zones,
+    IDateTimeProvider clock)
     : IQueryHandler<GetDeliverySlotsQuery, IReadOnlyList<DeliverySlotResponse>>
 {
     public async Task<Result<IReadOnlyList<DeliverySlotResponse>>> Handle(
@@ -19,6 +20,16 @@ internal sealed class GetDeliverySlotsQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Result<(DateTime? From, DateTime? To)> window = DeliverySlotDateWindow.Resolve(
+            request.Period,
+            request.From,
+            request.To,
+            zones.ToLocal(clock.UtcNow));
+        if (window.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<DeliverySlotResponse>>(window.Error);
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
@@ -33,17 +44,18 @@ internal sealed class GetDeliverySlotsQueryHandler(
                 s.[IsActive],
                 s.[RowVersion]
             FROM [ordering].DeliverySlots AS s
-            WHERE (@ServiceDate IS NULL OR s.ServiceDate = @ServiceDate)
-              AND (@VendorBranchId IS NULL OR s.VendorBranchId = @VendorBranchId)
+            WHERE (@From IS NULL OR s.ServiceDate >= @From)
+              AND (@To IS NULL OR s.ServiceDate <= @To)
             ORDER BY s.ServiceDate, s.StartsAt
             """;
 
+        (DateTime? from, DateTime? to) = window.Value;
         List<DeliverySlotRow> rows = (await connection.QueryAsync<DeliverySlotRow>(
             sql,
             new
             {
-                ServiceDate = request.ServiceDate?.ToDateTime(),
-                request.VendorBranchId
+                From = from,
+                To = to
             })).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
@@ -51,7 +63,21 @@ internal sealed class GetDeliverySlotsQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        return rows.Select(row => RoutingMaps.Slot(
+        string searchTerm = request.SearchTerm.Trim();
+        if (searchTerm.Length > 100)
+        {
+            searchTerm = searchTerm[..100];
+        }
+
+        IEnumerable<DeliverySlotRow> filtered = rows;
+        if (searchTerm.Length > 0)
+        {
+            filtered = rows.Where(row =>
+                branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch)
+                && branch.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return filtered.Select(row => RoutingMaps.Slot(
             row,
             branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch) ? branch.Name : string.Empty,
             zones)).ToArray();
