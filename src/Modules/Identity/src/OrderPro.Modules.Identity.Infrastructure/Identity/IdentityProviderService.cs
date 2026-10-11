@@ -160,4 +160,132 @@ internal sealed class IdentityProviderService(
         }
     }
 
+    public async Task<Result<UserLoginResponse>> IssueUserTokensAsync(
+        string clientId,
+        string identityId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(identityId))
+        {
+            return Result.Failure<UserLoginResponse>(IdentityProviderErrors.UserTokenIssueFailed);
+        }
+
+        KeyCloakOptions keyCloakOptions = options.Value;
+        string audienceClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
+
+        Result<string> subjectToken = await RequestConfidentialAccessTokenAsync(
+            httpClient,
+            keyCloakOptions,
+            cancellationToken);
+        if (subjectToken.IsFailure)
+        {
+            return Result.Failure<UserLoginResponse>(subjectToken.Error);
+        }
+
+        var formData = new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
+            ["client_id"] = keyCloakOptions.ConfidentialClientId,
+            ["client_secret"] = keyCloakOptions.ConfidentialClientSecret,
+            ["subject_token"] = subjectToken.Value,
+            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+            ["requested_token_type"] = "urn:ietf:params:oauth:token-type:refresh_token",
+            ["requested_subject"] = identityId.Trim(),
+            ["audience"] = audienceClientId,
+            ["scope"] = "openid email"
+        };
+
+        return await PostTokenAsync(httpClient, formData, "token exchange", cancellationToken);
+    }
+
+    private async Task<Result<string>> RequestConfidentialAccessTokenAsync(
+        HttpClient httpClient,
+        KeyCloakOptions keyCloakOptions,
+        CancellationToken cancellationToken)
+    {
+        var formData = new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = keyCloakOptions.ConfidentialClientId,
+            ["client_secret"] = keyCloakOptions.ConfidentialClientSecret,
+            ["scope"] = "openid"
+        };
+
+        Result<KeycloakTokenResponse> token = await PostTokenResponseAsync(
+            httpClient,
+            formData,
+            requireRefreshToken: false,
+            "client credentials",
+            cancellationToken);
+        return token.IsFailure
+            ? Result.Failure<string>(token.Error)
+            : token.Value.AccessToken;
+    }
+
+    private async Task<Result<UserLoginResponse>> PostTokenAsync(
+        HttpClient httpClient,
+        Dictionary<string, string> formData,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        Result<KeycloakTokenResponse> token = await PostTokenResponseAsync(
+            httpClient,
+            formData,
+            requireRefreshToken: true,
+            operation,
+            cancellationToken);
+        return token.IsFailure
+            ? Result.Failure<UserLoginResponse>(token.Error)
+            : new UserLoginResponse(
+                token.Value.AccessToken,
+                token.Value.RefreshToken,
+                token.Value.ExpiresIn,
+                token.Value.TokenType);
+    }
+
+    private async Task<Result<KeycloakTokenResponse>> PostTokenResponseAsync(
+        HttpClient httpClient,
+        Dictionary<string, string> formData,
+        bool requireRefreshToken,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        using var requestContent = new FormUrlEncodedContent(formData);
+        try
+        {
+            HttpResponseMessage response = await httpClient.PostAsync(
+                "protocol/openid-connect/token",
+                requestContent,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning(
+                    "Keycloak {Operation} failed with status {StatusCode}",
+                    operation,
+                    response.StatusCode);
+                return Result.Failure<KeycloakTokenResponse>(
+                    response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest or HttpStatusCode.Forbidden
+                        ? IdentityProviderErrors.UserTokenIssueFailed
+                        : IdentityProviderErrors.IdentityProviderUnavailable);
+            }
+
+            string jsonResponse = await response.Content.ReadAsStringAsync(cancellationToken);
+            KeycloakTokenResponse? tokenResponse = JsonSerializer.Deserialize<KeycloakTokenResponse>(jsonResponse, _jsonOptions);
+            if (tokenResponse is null
+                || string.IsNullOrWhiteSpace(tokenResponse.AccessToken)
+                || requireRefreshToken && string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
+            {
+                return Result.Failure<KeycloakTokenResponse>(IdentityProviderErrors.InvalidTokenResponse);
+            }
+
+            return tokenResponse;
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "Network error during Keycloak {Operation}", operation);
+            return Result.Failure<KeycloakTokenResponse>(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
 }

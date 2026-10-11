@@ -3,8 +3,10 @@ using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Installations.Commands.TrackInstallation;
 using OrderPro.Modules.Identity.Application.Installations.Queries.GetInstallStats;
+using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 using OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
+using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Domain.Installations;
 using MediatR;
 
@@ -27,8 +29,19 @@ internal sealed class OtpEndpoints : IEndpoint
 
         app.MapPost("auth/otp/verify", async (VerifyOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
         {
+            string? clientId = httpContext.Request.Headers["clientId"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(clientId) || clientId != "admin" && clientId != "customer")
+            {
+                return Results.BadRequest(new
+                {
+                    Code = "Identity.InvalidClientId",
+                    Message = "clientId is required or is invalid."
+                });
+            }
+
             Result<VerifyOtpResponse> result = await sender.Send(
                 new VerifyOtpCommand(
+                    clientId,
                     request.Mobile,
                     request.Code,
                     request.DeviceId,
@@ -41,11 +54,22 @@ internal sealed class OtpEndpoints : IEndpoint
                 return ToResult(result);
             }
 
-            return result.Value.DevicePending
-                ? Results.Json(new { success = true, devicePending = true, userId = result.Value.UserId }, statusCode: StatusCodes.Status202Accepted)
-                : Results.Ok(new { success = true, devicePending = false, userId = result.Value.UserId });
+            if (result.Value.DevicePending)
+            {
+                return Results.Json(
+                    new { success = true, devicePending = true, userId = result.Value.UserId },
+                    statusCode: StatusCodes.Status202Accepted);
+            }
+
+            return result.Value.Tokens is null
+                ? Results.Problem(
+                    statusCode: StatusCodes.Status502BadGateway,
+                    title: IdentityProviderErrors.UserTokenIssueFailed.Code,
+                    detail: IdentityProviderErrors.UserTokenIssueFailed.Description)
+                : Results.Ok(result.Value.Tokens);
         })
         .AllowAnonymous()
+        .Produces<UserLoginResponse>()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
 

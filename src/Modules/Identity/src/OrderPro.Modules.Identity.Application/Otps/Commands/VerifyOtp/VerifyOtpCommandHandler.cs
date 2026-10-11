@@ -2,7 +2,9 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Domain.Users;
@@ -16,7 +18,8 @@ internal sealed class VerifyOtpCommandHandler(
     IDeviceRepository devices,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    IOtpSettings otpSettings) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    IOtpSettings otpSettings,
+    IIdentityProviderService identityProvider) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {
@@ -106,7 +109,18 @@ internal sealed class VerifyOtpCommandHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return new VerifyOtpResponse(pending, user.Id);
+        if (pending)
+        {
+            return new VerifyOtpResponse(true, user.Id, null);
+        }
+
+        Result<UserLoginResponse> tokens = await identityProvider.IssueUserTokensAsync(
+            request.ClientId,
+            user.IdentityId,
+            cancellationToken);
+        return tokens.IsFailure
+            ? Result.Failure<VerifyOtpResponse>(tokens.Error)
+            : new VerifyOtpResponse(false, user.Id, tokens.Value);
     }
 
     private static bool IsDigits(string code)

@@ -20,8 +20,12 @@ public static class IdentityProviderErrors
         "Identity.InvalidTokenResponse",
         "The identity provider returned an invalid or empty token response.");
 
-    public static readonly Error RefreshTokenExpired = Error.Problem(
+    public static readonly Error RefreshTokenExpired = Error.Unauthorized(
         "Identity.ExpiredRefreshToken",
         "Your refresh token expired.");
+
+    public static readonly Error UserTokenIssueFailed = Error.Failure(
+        "Identity.UserTokenIssueFailed",
+        "The identity provider could not issue tokens for the verified user.");
 }
 

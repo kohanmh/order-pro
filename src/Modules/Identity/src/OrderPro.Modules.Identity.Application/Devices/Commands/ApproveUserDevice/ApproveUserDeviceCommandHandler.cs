@@ -6,8 +6,6 @@ using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveUserDevice;
 
-public sealed record ApproveUserDeviceCommand(Guid UserId, Guid DeviceId) : ICommand;
-
 internal sealed class ApproveUserDeviceCommandHandler(
     IDeviceRepository devices,
     IDateTimeProvider clock,
