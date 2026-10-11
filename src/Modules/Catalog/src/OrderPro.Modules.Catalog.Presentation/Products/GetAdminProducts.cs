@@ -14,6 +14,11 @@ internal sealed class GetAdminProducts : IEndpoint
             int pageSize,
             string? searchTerm,
             bool? hasImage,
+            Guid? categoryId,
+            Guid? brandId,
+            Guid? taxRateId,
+            bool? isActive,
+            string? unit,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -21,7 +26,12 @@ internal sealed class GetAdminProducts : IEndpoint
                 Page: page,
                 PageSize: pageSize,
                 searchTerm ?? string.Empty,
-                hasImage);
+                hasImage,
+                categoryId,
+                brandId,
+                taxRateId,
+                isActive,
+                unit);
 
             Result<PaginatedResult<ProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);

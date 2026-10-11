@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
@@ -23,6 +24,21 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
             request.SearchTerm);
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
+
+        string? unit = null;
+        if (!string.IsNullOrWhiteSpace(request.Unit))
+        {
+            if (!Enum.TryParse(request.Unit.Trim(), true, out ProductUnit parsedUnit) || !Enum.IsDefined(parsedUnit))
+            {
+                return Result.Failure<PaginatedResult<ProductAdminResponse>>(ProductErrors.InvalidUnit);
+            }
+
+            unit = parsedUnit.ToString();
+        }
+
+        Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
+        Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
+        Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string whereSql =
@@ -61,12 +77,35 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
                         )
                     )
                 )
+                AND (
+                    @CategoryId IS NULL
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductCategories AS pc
+                        WHERE pc.ProductId = p.Id
+                          AND pc.CategoryId = @CategoryId
+                    )
+                )
+                AND (@BrandId IS NULL OR p.BrandId = @BrandId)
+                AND (@TaxRateId IS NULL OR p.TaxRateId = @TaxRateId)
+                AND (@IsActive IS NULL OR p.IsActive = @IsActive)
+                AND (@Unit IS NULL OR p.Unit = @Unit)
             """;
 
         string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(
             countSql,
-            new { Search = term, Normalized = normalized, request.HasImage });
+            new
+            {
+                Search = term,
+                Normalized = normalized,
+                request.HasImage,
+                CategoryId = categoryId,
+                BrandId = brandId,
+                TaxRateId = taxRateId,
+                request.IsActive,
+                Unit = unit
+            });
 
         string dataSql =
             $"""
@@ -109,6 +148,11 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
             Search = term,
             Normalized = normalized,
             request.HasImage,
+            CategoryId = categoryId,
+            BrandId = brandId,
+            TaxRateId = taxRateId,
+            request.IsActive,
+            Unit = unit,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
