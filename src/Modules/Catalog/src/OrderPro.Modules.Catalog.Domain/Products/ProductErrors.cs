@@ -24,6 +24,9 @@ public static class ProductErrors
     public static readonly Error InvalidBasePrice =
         Error.Problem("Products.InvalidBasePrice", "Base price cannot be negative");
 
+    public static readonly Error BasePriceTooLarge =
+        Error.Problem("Products.BasePriceTooLarge", "Base price cannot exceed 9999999999999.99");
+
     public static readonly Error MaximumBelowMinimum =
         Error.Problem("Products.MaximumBelowMinimum", "Maximum order quantity cannot be below minimum quantity");
 

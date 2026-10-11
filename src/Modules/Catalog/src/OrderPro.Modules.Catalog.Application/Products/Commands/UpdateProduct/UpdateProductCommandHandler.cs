@@ -59,12 +59,6 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Success();
         }
 
-        Result categoryGuard = ProductCategoryGuard.RequireCategoryWhenActive(request.IsActive, categoryIds.Length);
-        if (categoryGuard.IsFailure)
-        {
-            return categoryGuard;
-        }
-
         if (!Enum.TryParse<ProductUnit>(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
         {
             return Result.Failure(ProductErrors.InvalidUnit);
@@ -81,6 +75,9 @@ internal sealed class UpdateProductCommandHandler(
         {
             return Result.Failure(ProductErrors.NotFound(request.Id));
         }
+
+        product.ReplaceCategoryMemberships(categoryIds);
+        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
 
         Result configureResult = product.Configure(
             request.Name,
@@ -105,9 +102,6 @@ internal sealed class UpdateProductCommandHandler(
         {
             return configureResult;
         }
-
-        product.ReplaceCategoryMemberships(categoryIds);
-        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
 
         if (await productRepository.IsSlugTakenAsync(product.Slug, product.Id, cancellationToken))
         {

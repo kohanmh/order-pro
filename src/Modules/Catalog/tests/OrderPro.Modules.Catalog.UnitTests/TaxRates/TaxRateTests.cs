@@ -27,6 +27,7 @@ public sealed class TaxRateTests
         Assert.True(child.Configure(parent.Id, new HashSet<Guid>(), null, 0, categoryRate.Id, true).IsSuccess);
 
         Product withProductTax = Product.Create("Milk", "milk", "SKU1", ProductUnit.Piece, 1, 0, 1, 0, 100m, now).Value;
+        withProductTax.ReplaceCategoryMemberships([child.Id]);
         Assert.True(withProductTax.Configure(
             "Milk",
             "milk",
