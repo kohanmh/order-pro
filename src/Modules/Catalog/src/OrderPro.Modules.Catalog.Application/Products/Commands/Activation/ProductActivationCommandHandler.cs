@@ -14,7 +14,7 @@ internal sealed class ProductActivationCommandHandler(
 {
     public async Task<Result> Handle(ProductActivationCommand request, CancellationToken cancellationToken)
     {
-        Product? product = await productRepository.GetAsync(request.Id, cancellationToken);
+        Product? product = await productRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (product is null)
         {
             return Result.Failure(ProductErrors.NotFound(request.Id));

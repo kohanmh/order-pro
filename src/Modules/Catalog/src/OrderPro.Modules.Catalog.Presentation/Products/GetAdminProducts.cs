@@ -19,6 +19,7 @@ internal sealed class GetAdminProducts : IEndpoint
             Guid? taxRateId,
             bool? isActive,
             string? unit,
+            string? categoryIds,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -31,7 +32,8 @@ internal sealed class GetAdminProducts : IEndpoint
                 brandId,
                 taxRateId,
                 isActive,
-                unit);
+                unit,
+                categoryIds);
 
             Result<PaginatedResult<ProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);

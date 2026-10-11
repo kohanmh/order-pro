@@ -39,73 +39,25 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
         Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
         Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
-
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string whereSql =
-            """
-            WHERE
-                (
-                    @Search IS NULL
-                    OR @Search = ''
-                    OR p.Name LIKE '%' + @Search + '%'
-                    OR p.Slug LIKE '%' + @Search + '%'
-                    OR p.Sku LIKE '%' + @Search + '%'
-                    OR p.Barcode LIKE '%' + @Search + '%'
-                    OR p.SearchName LIKE '%' + @Search + '%'
-                    OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
-                )
-                AND (
-                    @HasImage IS NULL
-                    OR (
-                        @HasImage = 1
-                        AND EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductImages AS i
-                            WHERE i.ProductId = p.Id
-                              AND i.IsPrimary = 1
-                              AND i.IsArchived = 0
-                        )
-                    )
-                    OR (
-                        @HasImage = 0
-                        AND NOT EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductImages AS i
-                            WHERE i.ProductId = p.Id
-                              AND i.IsPrimary = 1
-                              AND i.IsArchived = 0
-                        )
-                    )
-                )
-                AND (
-                    @CategoryId IS NULL
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [catalog].ProductCategories AS pc
-                        WHERE pc.ProductId = p.Id
-                          AND pc.CategoryId = @CategoryId
-                    )
-                )
-                AND (@BrandId IS NULL OR p.BrandId = @BrandId)
-                AND (@TaxRateId IS NULL OR p.TaxRateId = @TaxRateId)
-                AND (@IsActive IS NULL OR p.IsActive = @IsActive)
-                AND (@Unit IS NULL OR p.Unit = @Unit)
-            """;
+        Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
+            connection,
+            AdminProductListSql.ParseCategoryIds(request.CategoryIds),
+            cancellationToken);
+        const string whereSql = AdminProductListSql.Where;
 
         string countSql = $"SELECT COUNT(*) FROM [catalog].Products AS p {whereSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            countSql,
-            new
-            {
-                Search = term,
-                Normalized = normalized,
-                request.HasImage,
-                CategoryId = categoryId,
-                BrandId = brandId,
-                TaxRateId = taxRateId,
-                request.IsActive,
-                Unit = unit
-            });
+        DynamicParameters countParameters = AdminProductListSql.Parameters(
+            term,
+            normalized,
+            request.HasImage,
+            categoryId,
+            categoryIds,
+            brandId,
+            taxRateId,
+            request.IsActive,
+            unit);
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, countParameters);
 
         string dataSql =
             $"""
@@ -143,19 +95,18 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new
-        {
-            Search = term,
-            Normalized = normalized,
+        DynamicParameters parameters = AdminProductListSql.Parameters(
+            term,
+            normalized,
             request.HasImage,
-            CategoryId = categoryId,
-            BrandId = brandId,
-            TaxRateId = taxRateId,
+            categoryId,
+            categoryIds,
+            brandId,
+            taxRateId,
             request.IsActive,
-            Unit = unit,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
+            unit);
+        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("PageSize", pageSize);
 
         List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(dataSql, parameters)).AsList();
         List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(connection, rows);

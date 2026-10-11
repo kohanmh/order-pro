@@ -145,6 +145,11 @@ public sealed class Product : Entity
             return Result.Success();
         }
 
+        if (isActive && _categoryMemberships.Count == 0)
+        {
+            return Result.Failure(ProductErrors.ActiveProductRequiresCategory);
+        }
+
         IsActive = isActive;
         UpdatedAtUtc = now;
         return Result.Success();

@@ -9,6 +9,11 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
     public async Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Products.FindAsync([id], cancellationToken);
 
+    public Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default) =>
+        context.Products
+            .Include(x => x.CategoryMemberships)
+            .FirstOrDefaultAsync(x => x.Sku == sku, cancellationToken);
+
     public Task<Product?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Products
             .Include(x => x.CategoryMemberships)

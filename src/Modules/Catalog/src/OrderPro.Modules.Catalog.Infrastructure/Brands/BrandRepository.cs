@@ -9,6 +9,9 @@ internal sealed class BrandRepository(CatalogDbContext context) : IBrandReposito
     public async Task<Brand?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Brands.FindAsync([id], cancellationToken);
 
+    public Task<Brand?> GetByNameAsync(string name, CancellationToken cancellationToken = default) =>
+        context.Brands.FirstOrDefaultAsync(x => x.Name == name, cancellationToken);
+
     public void Insert(Brand brand) => context.Brands.Add(brand);
 
     public void Delete(Brand brand) => context.Brands.Remove(brand);
