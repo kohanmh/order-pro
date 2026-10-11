@@ -7,4 +7,9 @@ public sealed record GetAdminProductsQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    bool? HasImage = null) : IQuery<PaginatedResult<ProductAdminResponse>>;
+    bool? HasImage = null,
+    Guid? CategoryId = null,
+    Guid? BrandId = null,
+    Guid? TaxRateId = null,
+    bool? IsActive = null,
+    string? Unit = null) : IQuery<PaginatedResult<ProductAdminResponse>>;
