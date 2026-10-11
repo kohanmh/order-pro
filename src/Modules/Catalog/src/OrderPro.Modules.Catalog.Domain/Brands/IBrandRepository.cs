@@ -3,6 +3,7 @@ namespace OrderPro.Modules.Catalog.Domain.Brands;
 public interface IBrandRepository
 {
     Task<Brand?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Brand?> GetByNameAsync(string name, CancellationToken cancellationToken = default);
     void Insert(Brand brand);
     void Delete(Brand brand);
     Task<bool> IsSlugTakenAsync(string slug, Guid? excludeId, CancellationToken cancellationToken = default);
