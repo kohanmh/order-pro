@@ -36,6 +36,26 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
             unit = parsedUnit.ToString();
         }
 
+        string sortKey = "name";
+        bool sortDescending = false;
+        if (!string.IsNullOrWhiteSpace(request.SortBy))
+        {
+            string? resolvedKey = ResolveSortKey(request.SortBy.Trim());
+            if (resolvedKey is null)
+            {
+                return Result.Failure<PaginatedResult<ProductAdminResponse>>(ProductErrors.InvalidSortField);
+            }
+
+            bool? descending = ResolveSortDescending(request.SortDirection);
+            if (descending is null)
+            {
+                return Result.Failure<PaginatedResult<ProductAdminResponse>>(ProductErrors.InvalidSortDirection);
+            }
+
+            sortKey = resolvedKey;
+            sortDescending = descending.Value;
+        }
+
         Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
         Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
         Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
@@ -138,7 +158,25 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
                 ORDER BY i.SortOrder, i.Id
             ) AS img
             {whereSql}
-            ORDER BY p.Name ASC
+            ORDER BY
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'name' THEN p.Name END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'name' THEN p.Name END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'sku' THEN p.Sku END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'sku' THEN p.Sku END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'price' THEN p.BasePrice END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'price' THEN p.BasePrice END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'unit' THEN p.Unit END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'unit' THEN p.Unit END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'packSize' THEN p.PackSize END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'packSize' THEN p.PackSize END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'isActive' THEN p.IsActive END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'isActive' THEN p.IsActive END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'brand' THEN b.Name END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'brand' THEN b.Name END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'taxRate' THEN t.[Percent] END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'taxRate' THEN t.[Percent] END DESC,
+                CASE WHEN @SortDesc = 0 THEN p.Id END ASC,
+                CASE WHEN @SortDesc = 1 THEN p.Id END DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -153,6 +191,8 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
             TaxRateId = taxRateId,
             request.IsActive,
             Unit = unit,
+            SortKey = sortKey,
+            SortDesc = sortDescending,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
@@ -162,4 +202,28 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);
     }
+
+    private static string? ResolveSortKey(string sortBy) =>
+        sortBy.ToUpperInvariant() switch
+        {
+            "NAME" => "name",
+            "SKU" => "sku",
+            "PRICE" => "price",
+            "UNIT" => "unit",
+            "PACKSIZE" => "packSize",
+            "ISACTIVE" => "isActive",
+            "BRAND" => "brand",
+            "TAXRATE" => "taxRate",
+            _ => null
+        };
+
+    private static bool? ResolveSortDescending(string? sortDirection) =>
+        string.IsNullOrWhiteSpace(sortDirection)
+            ? false
+            : sortDirection.Trim().ToUpperInvariant() switch
+            {
+                "ASC" => false,
+                "DESC" => true,
+                _ => null
+            };
 }

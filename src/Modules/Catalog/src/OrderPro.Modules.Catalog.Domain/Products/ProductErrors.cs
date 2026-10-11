@@ -57,6 +57,12 @@ public static class ProductErrors
     public static readonly Error InvalidUnit =
         Error.Problem("Products.InvalidUnit", "Invalid product unit");
 
+    public static readonly Error InvalidSortField =
+        Error.Problem("Products.InvalidSortField", "Invalid product sort field");
+
+    public static readonly Error InvalidSortDirection =
+        Error.Problem("Products.InvalidSortDirection", "Sort direction must be asc or desc");
+
     public static readonly Error InvalidProductIds =
         Error.Problem("Products.InvalidProductIds", "Product id list is invalid");
 
