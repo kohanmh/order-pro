@@ -54,4 +54,10 @@ public static class OrderErrors
 
     public static readonly Error NotesTooLong =
         Error.Problem("Orders.NotesTooLong", "Order notes are too long.");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("Orders.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error InvalidSearchStatus =
+        Error.Problem("Orders.InvalidSearchStatus", "Status filter is invalid");
 }
