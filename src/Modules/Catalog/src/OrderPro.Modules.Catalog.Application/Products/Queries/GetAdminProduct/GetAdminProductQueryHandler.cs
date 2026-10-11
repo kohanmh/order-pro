@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
@@ -92,6 +93,10 @@ internal sealed class GetAdminProductQueryHandler(
         IReadOnlyDictionary<Guid, string> storeNames =
             await audienceLookup.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
 
+        Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
+            connection,
+            [new ProductTaxInput(row.Id, row.TaxRateId, [.. productCategories.Select(item => item.Id)])]);
+
         return new ProductAdminDetailResponse(
             row.Id,
             row.Name,
@@ -125,7 +130,8 @@ internal sealed class GetAdminProductQueryHandler(
             row.TaxRateId,
             [.. productCategories.Select(item => item.Id)],
             customerCategoryIds,
-            storeCategoryIds);
+            storeCategoryIds,
+            effectiveTaxes.GetValueOrDefault(row.Id));
     }
 
     private static ProductAdminNamedRef[] MapNamed(

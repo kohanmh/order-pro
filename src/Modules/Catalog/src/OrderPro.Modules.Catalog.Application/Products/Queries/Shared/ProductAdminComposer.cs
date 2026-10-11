@@ -56,6 +56,15 @@ internal static class ProductAdminComposer
                 x => x.Key,
                 x => x.Select(y => new ProductAdminCategoryResponse(y.Id, y.Name)).ToList());
 
+        Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
+            connection,
+            [.. rows.Select(row => new ProductTaxInput(
+                row.Id,
+                row.TaxRateId,
+                categories.TryGetValue(row.Id, out List<ProductAdminCategoryResponse>? assigned)
+                    ? [.. assigned.Select(x => x.Id)]
+                    : []))]);
+
         return rows.Select(row => new ProductAdminResponse(
             row.Id,
             row.Name,
@@ -77,7 +86,8 @@ internal static class ProductAdminComposer
                     taxRateId,
                     row.TaxRateName ?? string.Empty,
                     row.TaxRatePercent ?? 0)
-                : null)).ToList();
+                : null,
+            effectiveTaxes.GetValueOrDefault(row.Id))).ToList();
     }
 
     private sealed record ProductCategoryLinkRow(Guid ProductId, Guid Id, string Name);
