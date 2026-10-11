@@ -39,7 +39,7 @@ internal static class RouteAssignmentPolicy
         VendorOrderStatus? branchStatus,
         string? deliveryAddress)
     {
-        if (status is not (OrderStatus.Confirmed or OrderStatus.Shipped))
+        if (status is not (OrderStatus.Approved or OrderStatus.Processing or OrderStatus.PartiallyShipped or OrderStatus.Shipped))
         {
             return Result.Failure(RoutingErrors.OrderNotLoadable);
         }

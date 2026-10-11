@@ -89,7 +89,7 @@ public sealed class ApiContractTests
     public void StateContractCarriesConcurrencyAndReplay()
     {
         string json = JsonSerializer.Serialize(
-            new OrderStateResponse(Guid.NewGuid(), "Confirmed", "AQID", true),
+            new OrderStateResponse(Guid.NewGuid(), "Approved", "AQID", true),
             SerializerOptions);
         Assert.Contains("\"rowVersion\":\"AQID\"", json, StringComparison.Ordinal);
         Assert.Contains("\"isReplay\":true", json, StringComparison.Ordinal);

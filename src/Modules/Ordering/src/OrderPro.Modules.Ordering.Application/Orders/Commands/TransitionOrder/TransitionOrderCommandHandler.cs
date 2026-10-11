@@ -58,7 +58,7 @@ internal sealed class TransitionOrderCommandHandler(
                     true);
         }
 
-        if (!Enum.TryParse(request.Action, true, out OrderStatus next))
+        if (!OrderStatusParser.TryParse(request.Action, out OrderStatus next))
         {
             return Result.Failure<OrderStateResponse>(OrderErrors.InvalidTransition);
         }

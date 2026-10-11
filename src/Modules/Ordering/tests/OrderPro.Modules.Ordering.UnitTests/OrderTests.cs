@@ -8,8 +8,8 @@ public sealed class OrderTests
     private static readonly DateTime PricedAt = new(2026, 8, 18, 10, 0, 0, DateTimeKind.Utc);
 
     [Theory]
-    [InlineData(OrderStatus.Submitted, OrderStatus.Confirmed)]
-    [InlineData(OrderStatus.Confirmed, OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Pending, OrderStatus.Approved)]
+    [InlineData(OrderStatus.Approved, OrderStatus.Shipped)]
     [InlineData(OrderStatus.Shipped, OrderStatus.Delivered)]
     public void FulfillmentTransitionsMatchLegacyLifecycle(OrderStatus from, OrderStatus to)
     {
@@ -45,7 +45,7 @@ public sealed class OrderTests
             PricedAt.AddHours(1)).IsSuccess);
         Assert.True(order.Submit().IsSuccess);
 
-        Assert.Equal(OrderStatus.Submitted, order.Status);
+        Assert.Equal(OrderStatus.Pending, order.Status);
         Assert.Equal(375_000, order.TotalMinorUnits);
     }
 

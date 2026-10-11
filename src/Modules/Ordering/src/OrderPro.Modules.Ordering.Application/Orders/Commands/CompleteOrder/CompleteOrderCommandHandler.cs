@@ -20,7 +20,12 @@ internal sealed class CompleteOrderCommandHandler(
             return Result.Failure(OrderErrors.NotFound(request.OrderId));
         }
 
-        if (order.Status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered)
+        if (order.Status is OrderStatus.Approved
+            or OrderStatus.Processing
+            or OrderStatus.PartiallyShipped
+            or OrderStatus.Shipped
+            or OrderStatus.PartiallyDelivered
+            or OrderStatus.Delivered)
         {
             order.RecordCompleted();
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -28,7 +33,7 @@ internal sealed class CompleteOrderCommandHandler(
         }
 
         OrderStatus from = order.Status;
-        Result transitioned = order.Transition(OrderStatus.Confirmed);
+        Result transitioned = order.Transition(OrderStatus.Approved);
         if (transitioned.IsFailure)
         {
             return transitioned;
@@ -37,7 +42,7 @@ internal sealed class CompleteOrderCommandHandler(
         order.RecordHistory(OrderStatusHistory.Create(
             order.Id,
             from.ToString(),
-            OrderStatus.Confirmed.ToString(),
+            OrderStatus.Approved.ToString(),
             Guid.Empty,
             "complete-order",
             dateTimeProvider.UtcNow));

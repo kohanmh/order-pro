@@ -27,7 +27,7 @@ public sealed class StrictFulfillmentWorkflowMigrationTests
             [(item.DeliveredQuantity, item.DamagedQuantity)]).Value;
         Assert.True(line.RecordFulfillment(totals.Delivered, totals.Damaged, totals.Backordered).IsSuccess);
         Assert.True(shipment.Deliver(Now.AddMinutes(2), false).IsSuccess);
-        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Confirmed, OrderStatus.Shipped).IsSuccess);
+        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Approved, OrderStatus.Shipped).IsSuccess);
         Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Shipped, OrderStatus.Delivered).IsSuccess);
 
         Assert.Equal(ShipmentStatus.Delivered, shipment.Status);

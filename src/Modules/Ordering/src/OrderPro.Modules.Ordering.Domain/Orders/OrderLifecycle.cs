@@ -8,11 +8,21 @@ public static class OrderLifecycle
     {
         bool allowed = (current, next) switch
         {
-            (OrderStatus.Submitted, OrderStatus.Confirmed) => true,
-            (OrderStatus.Submitted, OrderStatus.Cancelled) => true,
-            (OrderStatus.Confirmed, OrderStatus.Cancelled) => true,
-            (OrderStatus.Confirmed, OrderStatus.Shipped) => true,
+            (OrderStatus.Pending, OrderStatus.Approved) => true,
+            (OrderStatus.Pending, OrderStatus.Cancelled) => true,
+            (OrderStatus.Pending, OrderStatus.Rejected) => true,
+            (OrderStatus.Approved, OrderStatus.Processing) => true,
+            (OrderStatus.Approved, OrderStatus.Shipped) => true,
+            (OrderStatus.Approved, OrderStatus.Cancelled) => true,
+            (OrderStatus.Approved, OrderStatus.Rejected) => true,
+            (OrderStatus.Processing, OrderStatus.PartiallyShipped) => true,
+            (OrderStatus.Processing, OrderStatus.Shipped) => true,
+            (OrderStatus.Processing, OrderStatus.Cancelled) => true,
+            (OrderStatus.PartiallyShipped, OrderStatus.Shipped) => true,
+            (OrderStatus.PartiallyShipped, OrderStatus.PartiallyDelivered) => true,
+            (OrderStatus.Shipped, OrderStatus.PartiallyDelivered) => true,
             (OrderStatus.Shipped, OrderStatus.Delivered) => true,
+            (OrderStatus.PartiallyDelivered, OrderStatus.Delivered) => true,
             _ => false
         };
 

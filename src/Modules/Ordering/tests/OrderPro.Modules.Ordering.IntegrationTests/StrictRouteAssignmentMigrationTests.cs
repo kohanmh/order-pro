@@ -50,7 +50,7 @@ public sealed class StrictRouteAssignmentMigrationTests
     public void APendingOrderCannotBeLoaded()
     {
         Result result = RouteAssignmentPolicy.EnsureOrderCanBeLoaded(
-            OrderStatus.Submitted,
+            OrderStatus.Pending,
             VendorOrderStatus.Pending,
             "address");
         Assert.True(result.IsFailure);
@@ -71,7 +71,7 @@ public sealed class StrictRouteAssignmentMigrationTests
     [Fact]
     public void AnOrderFromAnotherBranchIsRefused()
     {
-        Result result = RouteAssignmentPolicy.EnsureOrderCanBeLoaded(OrderStatus.Confirmed, null, "address");
+        Result result = RouteAssignmentPolicy.EnsureOrderCanBeLoaded(OrderStatus.Approved, null, "address");
         Assert.True(result.IsFailure);
         Assert.Equal(RoutingErrors.OrderBranchNotLoadable, result.Error);
     }
@@ -227,7 +227,7 @@ public sealed class StrictRouteAssignmentMigrationTests
             0,
             0).IsSuccess);
         Assert.True(order.Submit().IsSuccess);
-        Assert.True(order.Transition(OrderStatus.Confirmed).IsSuccess);
+        Assert.True(order.Transition(OrderStatus.Approved).IsSuccess);
         return order;
     }
 }

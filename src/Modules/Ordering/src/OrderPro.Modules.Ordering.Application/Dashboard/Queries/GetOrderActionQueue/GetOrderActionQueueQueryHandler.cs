@@ -15,8 +15,8 @@ internal sealed class GetOrderActionQueueQueryHandler(
 {
     private static readonly string[] OpenStatuses =
     [
-        nameof(OrderStatus.Submitted),
-        nameof(OrderStatus.Confirmed),
+        nameof(OrderStatus.Pending),
+        nameof(OrderStatus.Approved),
         nameof(OrderStatus.Shipped)
     ];
 
@@ -62,8 +62,8 @@ internal sealed class GetOrderActionQueueQueryHandler(
         var openByStatus = openRows.ToDictionary(x => x.Status, StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<OrderActionQueueStatusCount> openCounts =
         [
-            CountFor(nameof(OrderStatus.Submitted)),
-            CountFor(nameof(OrderStatus.Confirmed)),
+            CountFor(nameof(OrderStatus.Pending)),
+            CountFor(nameof(OrderStatus.Approved)),
             CountFor(nameof(OrderStatus.Shipped))
         ];
 
@@ -98,7 +98,7 @@ internal sealed class GetOrderActionQueueQueryHandler(
                 o.Currency,
                 o.CreatedAtUtc
             FROM [ordering].Orders AS o
-            WHERE o.Status = @Submitted
+            WHERE o.Status = @Pending
             ORDER BY o.CreatedAtUtc ASC, o.Id ASC
             OFFSET 0 ROWS
             FETCH NEXT @Take ROWS ONLY;
@@ -108,7 +108,7 @@ internal sealed class GetOrderActionQueueQueryHandler(
             (await connection.QueryAsync<OrderActionQueueItemResponse>(
                 new CommandDefinition(
                     attentionSql,
-                    new { Submitted = nameof(OrderStatus.Submitted), Take = attentionLimit },
+                    new { Pending = nameof(OrderStatus.Pending), Take = attentionLimit },
                     cancellationToken: cancellationToken)))
             .AsList();
 

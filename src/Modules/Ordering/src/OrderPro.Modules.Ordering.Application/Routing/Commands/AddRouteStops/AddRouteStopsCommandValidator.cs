@@ -7,7 +7,13 @@ internal sealed class AddRouteStopsCommandValidator : AbstractValidator<AddRoute
     public AddRouteStopsCommandValidator()
     {
         RuleFor(x => x.RouteId).NotEmpty();
-        RuleFor(x => x.OrderId).NotEmpty();
-        RuleFor(x => x.Sequence).GreaterThan(0);
+        RuleFor(x => x.Stops).NotEmpty();
+        RuleForEach(x => x.Stops).ChildRules(stop =>
+        {
+            stop.RuleFor(x => x.OrderId).NotEmpty();
+            stop.RuleFor(x => x.Sequence)
+                .GreaterThan(0)
+                .When(x => x.Sequence is not null);
+        });
     }
 }

@@ -21,7 +21,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
-            && Enum.TryParse(request.Status, true, out OrderStatus parsed))
+            && OrderStatusParser.TryParse(request.Status, out OrderStatus parsed))
         {
             status = parsed.ToString();
         }

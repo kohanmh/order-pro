@@ -20,16 +20,24 @@ internal sealed class AddRouteStops : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<RouteStopResponse> result = await sender.Send(
-                new AddRouteStopsCommand(routeId, request.OrderId, request.Sequence),
+            IReadOnlyList<RouteStopRequest> stops =
+            [
+                .. (request.Stops ?? []).Select(stop =>
+                    new RouteStopRequest(stop.OrderId, stop.Sequence > 0 ? stop.Sequence : null))
+            ];
+
+            Result<DeliveryRouteResponse> result = await sender.Send(
+                new AddRouteStopsCommand(routeId, stops),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<RouteStopResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<DeliveryRouteResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);
     }
 
-    internal sealed record Request(Guid RouteId, Guid OrderId, int Sequence);
+    internal sealed record Request(Guid RouteId, IReadOnlyList<Stop>? Stops);
+
+    internal sealed record Stop(Guid OrderId, int Sequence);
 }

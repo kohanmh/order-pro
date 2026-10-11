@@ -42,8 +42,8 @@ public sealed class StrictFinancialHistoryMigrationTests
     [Fact]
     public void StatusChangesRequireAuditedTransitionService()
     {
-        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Submitted, OrderStatus.Delivered).IsFailure);
-        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Submitted, OrderStatus.Confirmed).IsSuccess);
+        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Pending, OrderStatus.Delivered).IsFailure);
+        Assert.True(OrderLifecycle.EnsureTransition(OrderStatus.Pending, OrderStatus.Approved).IsSuccess);
     }
 
     [Fact]
@@ -67,11 +67,11 @@ public sealed class StrictFinancialHistoryMigrationTests
     {
         Order order = Record();
         Assert.True(order.Submit().IsSuccess);
-        Assert.Equal(OrderStatus.Submitted, order.Status);
+        Assert.Equal(OrderStatus.Pending, order.Status);
         Result failed = order.Transition(OrderStatus.Delivered);
         Assert.True(failed.IsFailure);
         Assert.Equal(OrderErrors.InvalidTransition, failed.Error);
-        Assert.Equal(OrderStatus.Submitted, order.Status);
+        Assert.Equal(OrderStatus.Pending, order.Status);
     }
 
     private static Order Record()

@@ -142,7 +142,7 @@ internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConne
             return Result.Success<string?>(null);
         }
 
-        return Enum.TryParse(status.Trim(), true, out OrderStatus parsed)
+        return OrderStatusParser.TryParse(status, out OrderStatus parsed)
             ? parsed.ToString()
             : Result.Failure<string?>(OrderErrors.InvalidSearchStatus);
     }

@@ -234,7 +234,7 @@ public sealed class Order : Entity
             return Result.Failure(OrderErrors.OnlyDraftCanSubmit);
         }
 
-        Status = OrderStatus.Submitted;
+        Status = OrderStatus.Pending;
 
         Raise(new OrderSubmittedDomainEvent(Id));
 
