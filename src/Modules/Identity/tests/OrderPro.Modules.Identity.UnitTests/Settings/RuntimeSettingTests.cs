@@ -8,15 +8,15 @@ public sealed class RuntimeSettingTests
     public void Create_requires_non_empty_key()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        Assert.True(RuntimeSetting.Create(" ", "value", Guid.NewGuid(), now).IsFailure);
-        Assert.True(RuntimeSetting.Create(new string('k', 101), "value", null, now).IsFailure);
+        Assert.True(RuntimeSetting.Create(" ", "SMS", "value", Guid.NewGuid(), autoload: false, now).IsFailure);
+        Assert.True(RuntimeSetting.Create(new string('k', 101), "SMS", "value", null, autoload: false, now).IsFailure);
     }
 
     [Fact]
     public void Replace_updates_value_and_actor()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        RuntimeSetting setting = RuntimeSetting.Create("sms.enabled", "false", null, now).Value;
+        RuntimeSetting setting = RuntimeSetting.Create("sms.enabled", "SMS", "false", null, autoload: false, now).Value;
         var actor = Guid.NewGuid();
         DateTime later = now.AddHours(1);
 

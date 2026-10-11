@@ -43,7 +43,7 @@ public sealed class UserTests
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
-        Role role = Role.Create("buyer", ApplicationType.OrderPro, []).Value;
+        Role role = Role.Create("buyer", ApplicationType.Admin, [], now).Value;
 
         Assert.True(user.AddRole(role).IsSuccess);
         Assert.True(user.AddRole(role).IsSuccess);
