@@ -29,7 +29,8 @@ internal sealed class GetProductImages : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<PaginatedResult<ProductImageAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.ProductImages);

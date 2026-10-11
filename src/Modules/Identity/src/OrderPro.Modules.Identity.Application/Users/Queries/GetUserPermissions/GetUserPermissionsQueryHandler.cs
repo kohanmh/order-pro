@@ -43,12 +43,28 @@ internal sealed class GetUserPermissionsQueryHandler(IDbConnectionFactory dbConn
 
         List<UserPermission> permissions = (await connection.QueryAsync<UserPermission>(sql, request)).AsList();
 
-        if (!permissions.Any())
+        PermissionsResponse response;
+        if (permissions.Count > 0)
         {
-            return Result.Failure<PermissionsResponse>(UserErrors.NotFound(request.IdentityId));
+            response = new PermissionsResponse(permissions[0].UserId, permissions.Select(p => p.Permission).ToHashSet());
         }
+        else
+        {
+            const string userSql =
+                """
+                SELECT u.Id
+                FROM [identity].Users u
+                WHERE u.IdentityId = @IdentityId
+                """;
 
-        var response = new PermissionsResponse(permissions[0].UserId, permissions.Select(p => p.Permission).ToHashSet());
+            Guid? userId = await connection.QuerySingleOrDefaultAsync<Guid?>(userSql, request);
+            if (userId is null)
+            {
+                return Result.Failure<PermissionsResponse>(UserErrors.NotFound(request.IdentityId));
+            }
+
+            response = new PermissionsResponse(userId.Value, []);
+        }
 
         await cacheService.SetAsync(cacheKey, response, CacheDuration, cancellationToken);
 

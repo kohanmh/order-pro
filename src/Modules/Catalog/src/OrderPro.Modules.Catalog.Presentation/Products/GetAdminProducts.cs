@@ -42,7 +42,8 @@ internal sealed class GetAdminProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<PaginatedResult<ProductAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);

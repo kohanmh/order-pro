@@ -24,7 +24,8 @@ internal sealed class ArchiveProduct : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }
