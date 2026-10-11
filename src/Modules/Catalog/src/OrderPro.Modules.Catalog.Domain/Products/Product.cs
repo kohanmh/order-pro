@@ -9,6 +9,8 @@ namespace OrderPro.Modules.Catalog.Domain.Products;
 
 public sealed class Product : Entity
 {
+    public const decimal MaxBasePrice = 9_999_999_999_999.99m;
+
     private readonly List<ProductCategoryMembership> _categoryMemberships = [];
     private readonly List<ProductAudienceRestriction> _audienceRestrictions = [];
     private readonly List<ProductImage> _images = [];
@@ -117,6 +119,12 @@ public sealed class Product : Entity
             return rules;
         }
 
+        Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(isActive, _categoryMemberships.Count);
+        if (categoryRule.IsFailure)
+        {
+            return categoryRule;
+        }
+
         Name = name.Trim();
         Slug = slug.Trim().ToLowerInvariant();
         Barcode = (barcode ?? string.Empty).Trim();
@@ -145,9 +153,10 @@ public sealed class Product : Entity
             return Result.Success();
         }
 
-        if (isActive && _categoryMemberships.Count == 0)
+        Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(isActive, _categoryMemberships.Count);
+        if (categoryRule.IsFailure)
         {
-            return Result.Failure(ProductErrors.ActiveProductRequiresCategory);
+            return categoryRule;
         }
 
         IsActive = isActive;
@@ -257,6 +266,11 @@ public sealed class Product : Entity
         if (basePrice < 0)
         {
             return Result.Failure(ProductErrors.InvalidBasePrice);
+        }
+
+        if (decimal.Round(basePrice, 2, MidpointRounding.ToEven) > MaxBasePrice)
+        {
+            return Result.Failure(ProductErrors.BasePriceTooLarge);
         }
 
         if (maximum > 0 && maximum < minimum)

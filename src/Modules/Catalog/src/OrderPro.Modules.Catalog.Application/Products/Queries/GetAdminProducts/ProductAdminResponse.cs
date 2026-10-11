@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
@@ -23,4 +24,6 @@ public sealed record ProductAdminResponse(
     string? ImagePath,
     IReadOnlyList<ProductAdminCategoryResponse> Categories,
     ProductAdminBrandResponse? Brand,
-    ProductAdminTaxRateResponse? TaxRate);
+    ProductAdminTaxRateResponse? TaxRate,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    ProductEffectiveTaxResponse? EffectiveTax);

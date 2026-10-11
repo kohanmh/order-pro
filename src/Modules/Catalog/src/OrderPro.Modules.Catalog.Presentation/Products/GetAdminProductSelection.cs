@@ -34,7 +34,8 @@ internal sealed class GetAdminProductSelection : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<IReadOnlyList<ProductSelectionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
@@ -58,7 +59,8 @@ internal sealed class GetAdminProductSelection : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<IReadOnlyList<ProductSelectionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);

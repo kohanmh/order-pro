@@ -34,7 +34,8 @@ internal sealed class UpdateProductImage : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.ProductImages);
     }

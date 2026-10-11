@@ -26,6 +26,10 @@ internal sealed class AdminProductListBody
 
     public IReadOnlyList<Guid>? CategoryIds { get; init; }
 
+    public string? SortBy { get; init; }
+
+    public string? SortDirection { get; init; }
+
     public string Search => SearchTerm ?? string.Empty;
 
     public string? CategoryIdsText =>

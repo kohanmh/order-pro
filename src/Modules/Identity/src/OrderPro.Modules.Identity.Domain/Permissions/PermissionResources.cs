@@ -13,4 +13,6 @@ public static class PermissionResources
     public const string Quotes = "Quotes";
     public const string Vendors = "Vendors";
     public const string VendorPrices = "VendorPrices";
+    // Catalog
+    public const string Products = "Products";
 }

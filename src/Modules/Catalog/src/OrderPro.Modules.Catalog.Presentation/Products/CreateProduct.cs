@@ -40,7 +40,8 @@ internal sealed class CreateProduct : IEndpoint
 
             return result.Match(id => Results.Created($"/catalog/admin/products/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }

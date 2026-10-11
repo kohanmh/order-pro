@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 
@@ -70,27 +71,20 @@ internal sealed class GetProductDiscountFactsQueryHandler(
 
         const string categorySql =
             """
-            SELECT [Id], [ParentId], [TaxRateId], [IsActive]
+            SELECT [Id], [Name], [ParentId], [TaxRateId], [IsActive]
             FROM [catalog].Categories
             """;
-        List<CategoryTaxRow> categories = (await connection.QueryAsync<CategoryTaxRow>(categorySql)).AsList();
-        var categoryMap = categories.ToDictionary(x => x.Id);
+        var categoryMap = (await connection.QueryAsync<TaxCategoryNode>(categorySql)).ToDictionary(x => x.Id);
 
         const string taxSql =
             """
-            SELECT [Id], [Percent], [IsDefault], [CreatedAtUtc]
+            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
             FROM [catalog].TaxRates
             WHERE [IsActive] = 1
             """;
-        List<TaxCardRow> taxes = (await connection.QueryAsync<TaxCardRow>(taxSql)).AsList();
-        var taxMap = taxes.ToDictionary(x => x.Id);
+        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(taxSql)).ToDictionary(x => x.Id);
 
-        var assigned = categoryIds
-            .Where(id => categoryMap.TryGetValue(id, out CategoryTaxRow? category) && category.IsActive)
-            .Select(id => categoryMap[id])
-            .ToList();
-
-        decimal taxPercent = ResolveTax(product, assigned, categoryMap, taxMap);
+        decimal taxPercent = TaxPolicy.Resolve(product.TaxRateId, categoryIds, categoryMap, taxMap)?.Rate.Percent ?? 0m;
 
         List<MethodRow> restrictions = [];
         if (categoryIds.Length > 0)
@@ -142,70 +136,6 @@ internal sealed class GetProductDiscountFactsQueryHandler(
         return allowed?.Order().ToArray();
     }
 
-    private static decimal ResolveTax(
-        ProductFactsRow product,
-        IReadOnlyList<CategoryTaxRow> assigned,
-        IReadOnlyDictionary<Guid, CategoryTaxRow> allCategories,
-        IReadOnlyDictionary<Guid, TaxCardRow> activeTaxRates)
-    {
-        if (product.TaxRateId.HasValue && activeTaxRates.TryGetValue(product.TaxRateId.Value, out TaxCardRow? productRate))
-        {
-            return productRate.Percent;
-        }
-
-        var categoryRates = new Dictionary<Guid, (int Depth, decimal Percent)>();
-        foreach (CategoryTaxRow assignedCategory in assigned)
-        {
-            CategoryTaxRow? current = assignedCategory;
-            var visited = new HashSet<Guid>();
-            while (current is not null && visited.Add(current.Id))
-            {
-                if (current.TaxRateId.HasValue && activeTaxRates.TryGetValue(current.TaxRateId.Value, out TaxCardRow? rate))
-                {
-                    categoryRates[current.Id] = (HierarchyDepth(current, allCategories), rate.Percent);
-                }
-
-                if (!current.ParentId.HasValue || !allCategories.TryGetValue(current.ParentId.Value, out current))
-                {
-                    break;
-                }
-            }
-        }
-
-        decimal? categoryRate = categoryRates.Values
-            .OrderByDescending(x => x.Depth)
-            .Select(x => (decimal?)x.Percent)
-            .FirstOrDefault();
-        if (categoryRate.HasValue)
-        {
-            return categoryRate.Value;
-        }
-
-        return activeTaxRates.Values
-            .Where(x => x.IsDefault)
-            .OrderBy(x => x.CreatedAtUtc)
-            .Select(x => x.Percent)
-            .FirstOrDefault();
-    }
-
-    private static int HierarchyDepth(
-        CategoryTaxRow category,
-        IReadOnlyDictionary<Guid, CategoryTaxRow> allCategories)
-    {
-        int depth = 0;
-        CategoryTaxRow current = category;
-        var visited = new HashSet<Guid> { current.Id };
-        while (current.ParentId.HasValue
-            && allCategories.TryGetValue(current.ParentId.Value, out CategoryTaxRow? parent)
-            && visited.Add(parent.Id))
-        {
-            depth++;
-            current = parent;
-        }
-
-        return depth;
-    }
-
     private sealed record ProductFactsRow(
         Guid Id,
         string Name,
@@ -216,8 +146,6 @@ internal sealed class GetProductDiscountFactsQueryHandler(
         int PackSize,
         int PiecesPerCarton,
         Guid? TaxRateId);
-
-    private sealed record CategoryTaxRow(Guid Id, Guid? ParentId, Guid? TaxRateId, bool IsActive);
 
     private sealed record MethodRow(Guid CategoryId, string Kind, Guid MethodId);
 }

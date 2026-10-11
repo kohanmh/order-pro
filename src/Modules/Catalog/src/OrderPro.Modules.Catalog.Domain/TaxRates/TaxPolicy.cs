@@ -11,45 +11,49 @@ public static class TaxPolicy
         IReadOnlyDictionary<Guid, Category> allCategories,
         IReadOnlyDictionary<Guid, TaxRate> activeTaxRates)
     {
-        if (product.TaxRateId.HasValue && activeTaxRates.TryGetValue(product.TaxRateId.Value, out TaxRate? productRate))
+        var nodes = allCategories.Values
+            .Concat(productCategories)
+            .DistinctBy(x => x.Id)
+            .ToDictionary(
+                x => x.Id,
+                x => new TaxCategoryNode(x.Id, x.Name, x.ParentId, x.TaxRateId, x.IsActive));
+        var rates = activeTaxRates.Values.ToDictionary(
+            x => x.Id,
+            x => new TaxRateCandidate(x.Id, x.Name, x.Percent, x.IsDefault, x.IsActive, x.CreatedAtUtc));
+
+        return Resolve(product.TaxRateId, productCategories.Select(x => x.Id), nodes, rates)?.Rate.Percent ?? 0m;
+    }
+
+    /// <summary>
+    /// Product rate first, then the deepest active category (memberships and their ancestors) with an active rate,
+    /// then the oldest active default rate. Equal-depth categories are ordered by name (ordinal), then id.
+    /// Inactive rates are never used; inactive assigned categories are skipped.
+    /// </summary>
+    public static EffectiveTaxRate? Resolve(
+        Guid? productTaxRateId,
+        IEnumerable<Guid> assignedCategoryIds,
+        IReadOnlyDictionary<Guid, TaxCategoryNode> categories,
+        IReadOnlyDictionary<Guid, TaxRateCandidate> taxRates)
+    {
+        if (productTaxRateId is Guid productRateId
+            && TryGetActiveRate(taxRates, productRateId, out TaxRateCandidate? productRate))
         {
-            return productRate.Percent;
+            return new EffectiveTaxRate(productRate, TaxRateSource.Product, null);
         }
 
-        var categoryRates = new Dictionary<Guid, (int Depth, decimal Percent)>();
-        foreach (Category assigned in productCategories)
+        EffectiveTaxRate? categoryRate = ResolveFromCategories(assignedCategoryIds, categories, taxRates);
+        if (categoryRate is not null)
         {
-            Category? current = assigned;
-            var visited = new HashSet<Guid>();
-            while (current is not null && visited.Add(current.Id))
-            {
-                if (current.TaxRateId.HasValue && activeTaxRates.TryGetValue(current.TaxRateId.Value, out TaxRate? rate))
-                {
-                    categoryRates[current.Id] = (HierarchyDepth(current, allCategories), rate.Percent);
-                }
-
-                if (!current.ParentId.HasValue || !allCategories.TryGetValue(current.ParentId.Value, out current))
-                {
-                    break;
-                }
-            }
+            return categoryRate;
         }
 
-        decimal? categoryRate = categoryRates.Values
-            .OrderByDescending(x => x.Depth)
-            .Select(x => (decimal?)x.Percent)
-            .FirstOrDefault();
-
-        if (categoryRate.HasValue)
-        {
-            return categoryRate.Value;
-        }
-
-        return activeTaxRates.Values
-            .Where(x => x.IsDefault)
+        TaxRateCandidate? defaultRate = taxRates.Values
+            .Where(x => x.IsActive && x.IsDefault)
             .OrderBy(x => x.CreatedAtUtc)
-            .Select(x => x.Percent)
+            .ThenBy(x => x.Id)
             .FirstOrDefault();
+
+        return defaultRate is null ? null : new EffectiveTaxRate(defaultRate, TaxRateSource.Default, null);
     }
 
     public static decimal CalculateLineTax(decimal taxableAmount, decimal percent)
@@ -62,19 +66,66 @@ public static class TaxPolicy
         return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
-    private static int HierarchyDepth(Category category, IReadOnlyDictionary<Guid, Category> allCategories)
+    private static EffectiveTaxRate? ResolveFromCategories(
+        IEnumerable<Guid> assignedCategoryIds,
+        IReadOnlyDictionary<Guid, TaxCategoryNode> categories,
+        IReadOnlyDictionary<Guid, TaxRateCandidate> taxRates)
     {
-        int depth = 0;
-        Category current = category;
-        var visited = new HashSet<Guid> { current.Id };
-        while (current.ParentId.HasValue
-            && allCategories.TryGetValue(current.ParentId.Value, out Category? parent)
-            && visited.Add(parent.Id))
+        EffectiveTaxRate? best = null;
+        int bestDepth = -1;
+        var inspected = new HashSet<Guid>();
+
+        IEnumerable<TaxCategoryNode> candidates = assignedCategoryIds
+            .Select(id => categories.GetValueOrDefault(id))
+            .OfType<TaxCategoryNode>()
+            .Where(x => x.IsActive)
+            .SelectMany(x => SelfAndAncestors(x, categories))
+            .Where(x => inspected.Add(x.Id));
+
+        foreach (TaxCategoryNode category in candidates)
         {
-            depth++;
-            current = parent;
+            if (category.TaxRateId is not Guid rateId
+                || !TryGetActiveRate(taxRates, rateId, out TaxRateCandidate? rate))
+            {
+                continue;
+            }
+
+            int depth = SelfAndAncestors(category, categories).Count() - 1;
+            if (best is null || depth > bestDepth || depth == bestDepth && Precedes(category, best.Category!))
+            {
+                best = new EffectiveTaxRate(rate, TaxRateSource.Category, category);
+                bestDepth = depth;
+            }
         }
 
-        return depth;
+        return best;
+    }
+
+    private static bool Precedes(TaxCategoryNode candidate, TaxCategoryNode current)
+    {
+        int byName = string.CompareOrdinal(candidate.Name, current.Name);
+        return byName < 0 || byName == 0 && candidate.Id.CompareTo(current.Id) < 0;
+    }
+
+    private static IEnumerable<TaxCategoryNode> SelfAndAncestors(
+        TaxCategoryNode category,
+        IReadOnlyDictionary<Guid, TaxCategoryNode> categories)
+    {
+        var visited = new HashSet<Guid>();
+        TaxCategoryNode? current = category;
+        while (current is not null && visited.Add(current.Id))
+        {
+            yield return current;
+            current = current.ParentId is Guid parentId ? categories.GetValueOrDefault(parentId) : null;
+        }
+    }
+
+    private static bool TryGetActiveRate(
+        IReadOnlyDictionary<Guid, TaxRateCandidate> taxRates,
+        Guid id,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TaxRateCandidate? rate)
+    {
+        rate = taxRates.TryGetValue(id, out TaxRateCandidate? found) && found.IsActive ? found : null;
+        return rate is not null;
     }
 }

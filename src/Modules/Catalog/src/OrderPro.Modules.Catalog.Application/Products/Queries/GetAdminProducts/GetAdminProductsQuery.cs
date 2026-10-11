@@ -13,4 +13,6 @@ public sealed record GetAdminProductsQuery(
     Guid? TaxRateId = null,
     bool? IsActive = null,
     string? Unit = null,
-    string? CategoryIds = null) : IQuery<PaginatedResult<ProductAdminResponse>>;
+    string? CategoryIds = null,
+    string? SortBy = null,
+    string? SortDirection = null) : IQuery<PaginatedResult<ProductAdminResponse>>;

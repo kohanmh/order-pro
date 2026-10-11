@@ -34,7 +34,8 @@ internal sealed class ExportAdminProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ExportProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<IReadOnlyList<ProductExportResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
@@ -58,7 +59,8 @@ internal sealed class ExportAdminProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ExportProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<IReadOnlyList<ProductExportResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);

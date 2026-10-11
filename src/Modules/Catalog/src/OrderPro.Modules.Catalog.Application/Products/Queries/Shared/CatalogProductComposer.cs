@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Dapper;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -148,15 +149,17 @@ internal static class CatalogProductComposer
             """;
         List<CategoryCardRow> allCategories = (await connection.QueryAsync<CategoryCardRow>(categorySql)).AsList();
         var categoryMap = allCategories.ToDictionary(x => x.Id);
+        var taxCategories = allCategories.ToDictionary(
+            x => x.Id,
+            x => new TaxCategoryNode(x.Id, x.Name, x.ParentId, x.TaxRateId, x.IsActive));
 
         const string taxSql =
             """
-            SELECT [Id], [Percent], [IsDefault], [CreatedAtUtc]
+            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
             FROM [catalog].TaxRates
             WHERE [IsActive] = 1
             """;
-        List<TaxCardRow> taxes = (await connection.QueryAsync<TaxCardRow>(taxSql)).AsList();
-        var taxMap = taxes.ToDictionary(x => x.Id);
+        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(taxSql)).ToDictionary(x => x.Id);
 
         const string imageSql =
             """
@@ -187,7 +190,11 @@ internal static class CatalogProductComposer
                 .Select(x => categoryMap[x.CategoryId])
                 .ToList();
 
-            decimal taxPercent = ResolveTax(row, assigned, categoryMap, taxMap);
+            decimal taxPercent = TaxPolicy.Resolve(
+                row.TaxRateId,
+                assigned.Select(x => x.Id),
+                taxCategories,
+                taxMap)?.Rate.Percent ?? 0m;
             int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, row.PackSize);
 
             BrandCardResponse? brand = null;
@@ -258,68 +265,6 @@ internal static class CatalogProductComposer
     }
 
     public static string SearchName(string term) => PersianSearchNormalizer.NormalizeCollapsed(term);
-
-    private static decimal ResolveTax(
-        ProductCardRow product,
-        IReadOnlyList<CategoryCardRow> assigned,
-        Dictionary<Guid, CategoryCardRow> allCategories,
-        IReadOnlyDictionary<Guid, TaxCardRow> activeTaxRates)
-    {
-        if (product.TaxRateId.HasValue && activeTaxRates.TryGetValue(product.TaxRateId.Value, out TaxCardRow? productRate))
-        {
-            return productRate.Percent;
-        }
-
-        var categoryRates = new Dictionary<Guid, (int Depth, decimal Percent)>();
-        foreach (CategoryCardRow assignedCategory in assigned)
-        {
-            CategoryCardRow? current = assignedCategory;
-            var visited = new HashSet<Guid>();
-            while (current is not null && visited.Add(current.Id))
-            {
-                if (current.TaxRateId.HasValue && activeTaxRates.TryGetValue(current.TaxRateId.Value, out TaxCardRow? rate))
-                {
-                    categoryRates[current.Id] = (HierarchyDepth(current, allCategories), rate.Percent);
-                }
-
-                if (!current.ParentId.HasValue || !allCategories.TryGetValue(current.ParentId.Value, out current))
-                {
-                    break;
-                }
-            }
-        }
-
-        decimal? categoryRate = categoryRates.Values
-            .OrderByDescending(x => x.Depth)
-            .Select(x => (decimal?)x.Percent)
-            .FirstOrDefault();
-        if (categoryRate.HasValue)
-        {
-            return categoryRate.Value;
-        }
-
-        return activeTaxRates.Values
-            .Where(x => x.IsDefault)
-            .OrderBy(x => x.CreatedAtUtc)
-            .Select(x => x.Percent)
-            .FirstOrDefault();
-    }
-
-    private static int HierarchyDepth(CategoryCardRow category, Dictionary<Guid, CategoryCardRow> allCategories)
-    {
-        int depth = 0;
-        CategoryCardRow current = category;
-        var visited = new HashSet<Guid> { current.Id };
-        while (current.ParentId.HasValue
-            && allCategories.TryGetValue(current.ParentId.Value, out CategoryCardRow? parent)
-            && visited.Add(parent.Id))
-        {
-            depth++;
-            current = parent;
-        }
-
-        return depth;
-    }
 }
 
 internal sealed record ProductCardRow(
@@ -365,8 +310,6 @@ internal sealed record CategoryCardRow(
 internal sealed record CategoryTreeRow(Guid Id, Guid? ParentId, string Slug);
 
 internal sealed record ProductCategoryRow(Guid ProductId, Guid CategoryId);
-
-internal sealed record TaxCardRow(Guid Id, decimal Percent, bool IsDefault, DateTime CreatedAtUtc);
 
 internal sealed record ImageCardRow(
     Guid Id,

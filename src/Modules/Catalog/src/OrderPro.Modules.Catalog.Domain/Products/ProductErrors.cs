@@ -24,6 +24,9 @@ public static class ProductErrors
     public static readonly Error InvalidBasePrice =
         Error.Problem("Products.InvalidBasePrice", "Base price cannot be negative");
 
+    public static readonly Error BasePriceTooLarge =
+        Error.Problem("Products.BasePriceTooLarge", "Base price cannot exceed 9999999999999.99");
+
     public static readonly Error MaximumBelowMinimum =
         Error.Problem("Products.MaximumBelowMinimum", "Maximum order quantity cannot be below minimum quantity");
 
@@ -56,6 +59,12 @@ public static class ProductErrors
 
     public static readonly Error InvalidUnit =
         Error.Problem("Products.InvalidUnit", "Invalid product unit");
+
+    public static readonly Error InvalidSortField =
+        Error.Problem("Products.InvalidSortField", "Invalid product sort field");
+
+    public static readonly Error InvalidSortDirection =
+        Error.Problem("Products.InvalidSortDirection", "Sort direction must be asc or desc");
 
     public static readonly Error InvalidProductIds =
         Error.Problem("Products.InvalidProductIds", "Product id list is invalid");

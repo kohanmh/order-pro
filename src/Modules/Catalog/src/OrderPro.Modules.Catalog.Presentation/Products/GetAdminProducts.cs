@@ -20,6 +20,8 @@ internal sealed class GetAdminProducts : IEndpoint
             bool? isActive,
             string? unit,
             string? categoryIds,
+            string? sortBy,
+            string? sortDirection,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -33,14 +35,17 @@ internal sealed class GetAdminProducts : IEndpoint
                 taxRateId,
                 isActive,
                 unit,
-                categoryIds);
+                categoryIds,
+                sortBy,
+                sortDirection);
 
             Result<PaginatedResult<ProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
+        .Produces(StatusCodes.Status403Forbidden)
         .Produces<Result<PaginatedResult<ProductAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
