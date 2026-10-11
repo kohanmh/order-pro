@@ -9,9 +9,18 @@ internal sealed class RefreshToken : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("auth/refresh-token", async (Request request, ISender sender) =>
+        app.MapPost("auth/refresh-token", async (Request request, HttpRequest httpRequest, ISender sender) =>
         {
-            var command = new RefreshTokenCommand(request.RefreshToken);
+            string? clientId = httpRequest.Headers["clientId"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(clientId) || clientId != "admin" && clientId != "customer")
+            {
+                return Results.BadRequest(new
+                {
+                    Code = "Identity.InvalidClientId",
+                    Message = "clientId is required or is invalid."
+                });
+            }
+            var command = new RefreshTokenCommand(clientId, request.RefreshToken);
 
             Result<UserLoginResponse> result = await sender.Send(command);
 

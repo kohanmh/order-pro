@@ -9,7 +9,7 @@ internal sealed class RefreshTokenCommandHandler(IIdentityProviderService identi
 {
     public async Task<Result<UserLoginResponse>> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
-        Result<UserLoginResponse> result = await identityProviderService.RefreshTokenAsync(request.RefreshToken, cancellationToken);
+        Result<UserLoginResponse> result = await identityProviderService.RefreshTokenAsync(request.ClientId, request.RefreshToken, cancellationToken);
 
         return result;
     }

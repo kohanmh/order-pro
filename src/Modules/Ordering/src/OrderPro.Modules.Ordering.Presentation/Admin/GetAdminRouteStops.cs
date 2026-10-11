@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,16 +16,18 @@ internal sealed class GetAdminRouteStops : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/route-stops", async (
+            int page,
+            int pageSize,
             Guid? routeId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<AdminRouteStopResponse>> result =
-                await sender.Send(new GetAdminRouteStopsQuery(routeId), cancellationToken);
+            Result<PaginatedResult<AdminRouteStopResponse>> result =
+                await sender.Send(new GetAdminRouteStopsQuery(page, pageSize, routeId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminRouteStopResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<AdminRouteStopResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
     }

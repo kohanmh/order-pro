@@ -1,11 +1,12 @@
 namespace OrderPro.Modules.Ordering.Application.Admin;
 
+public sealed record AdminRouteStopRouteRef(Guid Id, string Name);
+
+public sealed record AdminRouteStopOrderRef(Guid Id, string Customer);
+
 public sealed record AdminRouteStopResponse(
     Guid Id,
-    Guid RouteId,
-    Guid OrderId,
-    int Sequence,
+    AdminRouteStopRouteRef Route,
+    AdminRouteStopOrderRef Order,
     string Status,
-    string DeliveryAddressSnapshot,
-    string RecipientName,
-    string RecipientPhone);
+    string RecipientName);

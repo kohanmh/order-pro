@@ -105,16 +105,18 @@ internal sealed class IdentityProviderService(
         }
     }
 
-    public async Task<Result<UserLoginResponse>> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
+    public async Task<Result<UserLoginResponse>> RefreshTokenAsync(string clientId, string refreshToken, CancellationToken cancellationToken = default)
     {
         KeyCloakOptions keyCloakOptions = options.Value;
+
+        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
 
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
         var formData = new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
-            ["client_id"] = keyCloakOptions.PublicClientId,
+            ["client_id"] = identityClientId,
             ["refresh_token"] = refreshToken
         };
 
