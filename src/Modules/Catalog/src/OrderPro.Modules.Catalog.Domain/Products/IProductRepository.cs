@@ -3,6 +3,7 @@ namespace OrderPro.Modules.Catalog.Domain.Products;
 public interface IProductRepository
 {
     Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default);
     Task<Product?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
     void Insert(Product product);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);

@@ -86,4 +86,10 @@ public static class ProductErrors
 
     public static readonly Error AssignCategoryNotFound =
         Error.NotFound("Products.AssignCategoryNotFound", "Assign category was not found");
+
+    public static Error ImportRejected(string report) =>
+        Error.Problem("Products.ImportRejected", report);
+
+    public static readonly Error EmptySelection =
+        Error.Problem("Products.EmptySelection", "Select at least one product");
 }

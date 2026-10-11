@@ -19,6 +19,7 @@ internal sealed class GetAdminProducts : IEndpoint
             Guid? taxRateId,
             bool? isActive,
             string? unit,
+            string? categoryIds,
             string? sortBy,
             string? sortDirection,
             ISender sender,
@@ -34,6 +35,7 @@ internal sealed class GetAdminProducts : IEndpoint
                 taxRateId,
                 isActive,
                 unit,
+                categoryIds,
                 sortBy,
                 sortDirection);
 
