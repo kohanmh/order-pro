@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Domain.Planning;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Verification;
@@ -140,9 +141,21 @@ public sealed class StrictVisitServicesMigrationTests
     public void DailySummaryCountsOutcomes()
     {
         RouteVisit visit = Visit();
-        Assert.True(visit.Complete("ordered", null, null, DateTime.UtcNow).IsSuccess);
+        Assert.True(visit.Complete("ordered", null, Guid.NewGuid(), DateTime.UtcNow).IsSuccess);
         DailyVisitCounts value = DailyVisitSummaryPolicy.Summarize([visit]);
         Assert.Equal(new DailyVisitCounts(1, 1, 0, 1, 1), value);
+    }
+
+    [Fact]
+    public void OrderedOutcomeWithoutOrderIsRejected()
+    {
+        RouteVisit visit = Visit();
+        Result missing = visit.Complete("ordered", null, null, DateTime.UtcNow);
+        Assert.True(missing.IsFailure);
+        Assert.Equal(SalesRouteErrors.OrderRequired.Code, missing.Error.Code);
+        Result empty = visit.Complete("ordered", null, Guid.Empty, DateTime.UtcNow);
+        Assert.True(empty.IsFailure);
+        Assert.Equal(SalesRouteErrors.OrderRequired.Code, empty.Error.Code);
     }
 
     [Fact]

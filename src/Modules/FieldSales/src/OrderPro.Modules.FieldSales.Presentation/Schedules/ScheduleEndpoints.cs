@@ -31,7 +31,7 @@ internal sealed class CreateRouteSchedule : IEndpoint
                 schedule => Results.Created($"/fieldsales/admin/schedules/{schedule.Id}", schedule),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);
     }
@@ -70,7 +70,7 @@ internal sealed class UpdateRouteSchedule : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);
     }
@@ -100,7 +100,7 @@ internal sealed class GetScheduleExceptions : IEndpoint
                 await sender.Send(new GetScheduleExceptionsQuery(day), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<ScheduleExceptionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);
@@ -129,7 +129,7 @@ internal sealed class CreateScheduleDayOverride : IEndpoint
                 exception => Results.Created($"/fieldsales/admin/exceptions/{exception.Id}", exception),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);
     }
@@ -167,7 +167,7 @@ internal sealed class UpdateScheduleDayOverride : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);
     }

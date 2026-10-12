@@ -19,7 +19,7 @@ internal sealed class GetVerificationPolicies : IEndpoint
                 await sender.Send(new GetVerificationPoliciesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<VisitVerificationPolicyResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Policies);
@@ -50,7 +50,7 @@ internal sealed class CreateVerificationPolicy : IEndpoint
                 policy => Results.Created($"/fieldsales/admin/policies/{policy.Id}", policy),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Policies);
     }
@@ -93,7 +93,7 @@ internal sealed class UpdateVerificationPolicy : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Policies);
     }

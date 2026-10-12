@@ -20,7 +20,10 @@ public sealed record RouteScheduleResponse(
     int CycleWeeks,
     int CycleOffset,
     bool IsActive,
-    string RowVersion);
+    string RowVersion,
+    Guid? RouteSalesLineId = null,
+    Guid? VisitorSalesLineId = null,
+    bool LinesMatch = true);
 
 public sealed record ScheduleExceptionResponse(
     Guid Id,
@@ -54,7 +57,10 @@ internal static class ScheduleMapper
             row.CycleWeeks,
             row.CycleOffset,
             row.IsActive,
-            Convert.ToBase64String(row.RowVersion ?? []));
+            Convert.ToBase64String(row.RowVersion ?? []),
+            row.RouteSalesLineId,
+            row.VisitorSalesLineId,
+            row.LinesMatch);
 
     internal static ScheduleExceptionResponse Map(ScheduleException exception) =>
         new(
@@ -75,7 +81,10 @@ internal static class ScheduleMapper
         int CycleWeeks,
         int CycleOffset,
         bool IsActive,
-        byte[] RowVersion);
+        byte[] RowVersion,
+        Guid? RouteSalesLineId,
+        Guid? VisitorSalesLineId,
+        bool LinesMatch);
 }
 
 public sealed record GetRouteSchedulesQuery() : IQuery<IReadOnlyList<RouteScheduleResponse>>;
@@ -90,8 +99,19 @@ internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConne
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT s.Id, s.RouteId, s.VisitorId, s.Weekday, s.CycleWeeks, s.CycleOffset, s.IsActive, s.RowVersion
+            SELECT
+                s.Id, s.RouteId, s.VisitorId, s.Weekday, s.CycleWeeks, s.CycleOffset, s.IsActive, s.RowVersion,
+                r.SalesLineId AS RouteSalesLineId,
+                vp.SalesLineId AS VisitorSalesLineId,
+                CAST(
+                    CASE
+                        WHEN (r.SalesLineId IS NULL AND vp.SalesLineId IS NULL)
+                          OR (r.SalesLineId = vp.SalesLineId)
+                        THEN 1 ELSE 0
+                    END AS bit) AS LinesMatch
             FROM [fieldsales].RouteSchedules AS s
+            INNER JOIN [fieldsales].SalesRoutes AS r ON r.Id = s.RouteId
+            INNER JOIN [fieldsales].VisitorProfiles AS vp ON vp.Id = s.VisitorId
             ORDER BY s.Weekday, s.RouteId, s.VisitorId;
             """;
 

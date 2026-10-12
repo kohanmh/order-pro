@@ -129,7 +129,7 @@ public sealed class RouteVisit : Entity
         UpdatedAtUtc = now;
     }
 
-    public Result OverrideVerification(Guid supervisorId, string reason, DateTime now)
+    public Result OverrideVerification(Guid supervisorId, string reason, DateTime now, Guid? policyId = null)
     {
         if (supervisorId == Guid.Empty)
         {
@@ -152,7 +152,8 @@ public sealed class RouteVisit : Entity
             originalEvidence = VerificationDetail,
             overrideBy = supervisorId,
             overrideReason = trimmed,
-            overriddenAtUtc = now
+            overriddenAtUtc = now,
+            policyId
         });
         Verification = "overridden";
         UpdatedAtUtc = now;
@@ -171,6 +172,11 @@ public sealed class RouteVisit : Entity
             return Result.Failure(SalesRouteErrors.InvalidOutcome);
         }
 
+        if (outcome == "ordered" && (assistedOrderId is null || assistedOrderId == Guid.Empty))
+        {
+            return Result.Failure(SalesRouteErrors.OrderRequired);
+        }
+
         if (StartedAtUtc is null)
         {
             StartedAtUtc = now;
@@ -183,7 +189,7 @@ public sealed class RouteVisit : Entity
         string trimmedNote = (note ?? string.Empty).Trim();
         Outcome = outcome;
         OutcomeNote = trimmedNote[..Math.Min(trimmedNote.Length, 300)];
-        AssistedOrderId = assistedOrderId;
+        AssistedOrderId = assistedOrderId is null || assistedOrderId == Guid.Empty ? null : assistedOrderId;
         Status = "done";
         CompletedAtUtc = now;
         UpdatedAtUtc = now;

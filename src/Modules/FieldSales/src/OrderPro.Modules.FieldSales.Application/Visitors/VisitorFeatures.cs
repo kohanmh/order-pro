@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Dapper;
 using FluentValidation;
+using MediatR;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -44,6 +45,18 @@ public sealed record SalesLineScopeResponse(
     bool Restricted,
     Guid? SalesLineId,
     IReadOnlyCollection<Guid> ProductIds);
+
+/// <summary>
+/// Visitor catalog must call GET fieldsales/sales-line-scope and filter products client-side.
+/// Empty ProductIds means unrestricted (Python parity). Use validate to check a candidate set.
+/// </summary>
+public sealed record ValidateSalesLineScopeResponse(
+    bool Restricted,
+    Guid? SalesLineId,
+    IReadOnlyList<Guid> Allowed,
+    IReadOnlyList<Guid> Denied);
+
+public sealed record EffectiveVendorBranchResponse(Guid? VendorBranchId);
 
 internal static class VisitorProfileMapper
 {
@@ -212,6 +225,71 @@ internal sealed class GetSalesLineScopeQueryHandler(
         return products.Length == 0
             ? new SalesLineScopeResponse(false, null, [])
             : new SalesLineScopeResponse(true, resolved, products);
+    }
+}
+
+public sealed record ValidateSalesLineScopeQuery(Guid SubjectId, IReadOnlyList<Guid> ProductIds)
+    : IQuery<ValidateSalesLineScopeResponse>;
+
+internal sealed class ValidateSalesLineScopeQueryHandler(ISender sender)
+    : IQueryHandler<ValidateSalesLineScopeQuery, ValidateSalesLineScopeResponse>
+{
+    public async Task<Result<ValidateSalesLineScopeResponse>> Handle(
+        ValidateSalesLineScopeQuery request,
+        CancellationToken cancellationToken)
+    {
+        Result<SalesLineScopeResponse> scope =
+            await sender.Send(new GetSalesLineScopeQuery(request.SubjectId), cancellationToken);
+        if (scope.IsFailure)
+        {
+            return Result.Failure<ValidateSalesLineScopeResponse>(scope.Error);
+        }
+
+        Guid[] candidates = (request.ProductIds ?? [])
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToArray();
+
+        if (!scope.Value.Restricted)
+        {
+            return new ValidateSalesLineScopeResponse(false, scope.Value.SalesLineId, candidates, []);
+        }
+
+        var allowedSet = scope.Value.ProductIds.ToHashSet();
+        Guid[] allowed = candidates.Where(allowedSet.Contains).ToArray();
+        Guid[] denied = candidates.Where(id => !allowedSet.Contains(id)).ToArray();
+        return new ValidateSalesLineScopeResponse(true, scope.Value.SalesLineId, allowed, denied);
+    }
+}
+
+public sealed record GetEffectiveVendorBranchQuery(Guid SubjectId) : IQuery<EffectiveVendorBranchResponse>;
+
+internal sealed class GetEffectiveVendorBranchQueryHandler(
+    IVisitorProfileRepository visitorProfiles,
+    ISalesLineRepository salesLines)
+    : IQueryHandler<GetEffectiveVendorBranchQuery, EffectiveVendorBranchResponse>
+{
+    public async Task<Result<EffectiveVendorBranchResponse>> Handle(
+        GetEffectiveVendorBranchQuery request,
+        CancellationToken cancellationToken)
+    {
+        VisitorProfile? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
+        if (profile is null || !profile.IsActive)
+        {
+            return new EffectiveVendorBranchResponse(null);
+        }
+
+        Guid? lineBranch = null;
+        if (profile.SalesLineId is Guid salesLineId)
+        {
+            SalesLine? line = await salesLines.GetAsync(salesLineId, cancellationToken);
+            if (line is { IsActive: true })
+            {
+                lineBranch = line.VendorBranchId;
+            }
+        }
+
+        return new EffectiveVendorBranchResponse(lineBranch ?? profile.VendorBranchId);
     }
 }
 

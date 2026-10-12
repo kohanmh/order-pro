@@ -22,7 +22,7 @@ internal sealed class GetRouteStores : IEndpoint
                 await sender.Send(new GetRouteStoresQuery(routeId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<RouteStoreResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.RouteStores);
@@ -55,7 +55,7 @@ internal sealed class CreateRouteStore : IEndpoint
                 store => Results.Created($"/fieldsales/admin/route-stores/{store.Id}", store),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.RouteStores);
     }
@@ -101,7 +101,7 @@ internal sealed class UpdateRouteStore : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.RouteStores);
     }

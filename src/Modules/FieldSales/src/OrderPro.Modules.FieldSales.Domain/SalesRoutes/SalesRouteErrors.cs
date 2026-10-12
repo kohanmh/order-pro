@@ -28,6 +28,12 @@ public static class SalesRouteErrors
     public static readonly Error InvalidOutcome =
         Error.Problem("RouteVisits.InvalidOutcome", "Invalid visit outcome");
 
+    public static readonly Error OrderRequired =
+        Error.Problem("RouteVisits.OrderRequired", "Assisted order is required when outcome is ordered");
+
+    public static readonly Error OrderMismatch =
+        Error.Problem("RouteVisits.OrderMismatch", "Assisted order does not match this visit");
+
     public static readonly Error SupervisorRequired =
         Error.Problem("RouteVisits.SupervisorRequired", "Supervisor is required");
 
@@ -78,4 +84,16 @@ public static class SalesRouteErrors
 
     public static readonly Error InvalidAction =
         Error.Problem("ScheduleExceptions.InvalidAction", "Schedule exception action is invalid");
+
+    public static readonly Error StoreNotOnRoute =
+        Error.Problem("RouteVisits.StoreNotOnRoute", "Store is not an active stop on the route");
+
+    public static readonly Error CustomerMismatch =
+        Error.Problem("RouteVisits.CustomerMismatch", "Customer does not match the route store stop");
+
+    public static readonly Error ScheduleExceptionSkip =
+        Error.Problem("RouteVisits.ScheduleExceptionSkip", "Schedule exception skips visits for this day");
+
+    public static readonly Error VisitorNotScheduled =
+        Error.Problem("RouteVisits.VisitorNotScheduled", "Visitor is not scheduled for this route on the visit date");
 }

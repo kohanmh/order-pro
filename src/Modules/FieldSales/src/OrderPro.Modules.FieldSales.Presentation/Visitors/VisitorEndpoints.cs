@@ -64,6 +64,8 @@ internal sealed class GetSalesLineScope : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
+        // Visitor catalog must call this and filter products client-side.
+        // Empty productIds = unrestricted line (Python parity).
         app.MapGet("fieldsales/sales-line-scope", async (
             ClaimsPrincipal claims,
             ISender sender,
@@ -85,6 +87,63 @@ internal sealed class GetSalesLineScope : IEndpoint
     }
 }
 
+internal sealed class ValidateSalesLineScope : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("fieldsales/sales-line-scope/validate", async (
+            Request request,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetId(claims, out Guid subjectId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<ValidateSalesLineScopeResponse> result = await sender.Send(
+                new ValidateSalesLineScopeQuery(subjectId, request.ProductIds ?? []),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<ValidateSalesLineScopeResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+
+    internal sealed class Request
+    {
+        public IReadOnlyList<Guid>? ProductIds { get; init; }
+    }
+}
+
+internal sealed class GetEffectiveVendorBranch : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("fieldsales/effective-vendor-branch", async (
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            if (!CurrentUser.TryGetId(claims, out Guid subjectId))
+            {
+                return Results.Unauthorized();
+            }
+
+            Result<EffectiveVendorBranchResponse> result =
+                await sender.Send(new GetEffectiveVendorBranchQuery(subjectId), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .Produces<Result<EffectiveVendorBranchResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visitors);
+    }
+}
+
 internal sealed class GetVisitorProfiles : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -95,7 +154,7 @@ internal sealed class GetVisitorProfiles : IEndpoint
                 await sender.Send(new GetVisitorProfilesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<VisitorProfileResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
@@ -124,7 +183,7 @@ internal sealed class CreateVisitorProfile : IEndpoint
                 profile => Results.Created($"/fieldsales/admin/profiles/{profile.Id}", profile),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
     }
@@ -163,7 +222,7 @@ internal sealed class UpdateVisitorProfile : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
     }

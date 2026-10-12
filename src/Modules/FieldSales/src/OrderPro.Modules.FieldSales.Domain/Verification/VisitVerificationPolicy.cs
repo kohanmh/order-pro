@@ -28,6 +28,9 @@ public static class VerificationErrors
     public static readonly Error OverrideNotAllowed =
         Error.Conflict("Verification.OverrideNotAllowed", "Supervisor override is not allowed");
 
+    public static readonly Error OverrideForbidden =
+        Error.Problem("Verification.OverrideForbidden", "Actor is not the visitor supervisor and lacks manage permission");
+
     public static readonly Error InvalidMode =
         Error.Problem("Verification.InvalidMode", "Verification mode is invalid");
 }

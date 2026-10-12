@@ -6,12 +6,18 @@ public interface IRouteStoreRepository
 
     Task<RouteStore?> GetActiveStopAsync(Guid routeId, Guid storeId, CancellationToken cancellationToken = default);
 
+    Task<RouteStore?> GetStopAsync(Guid routeId, Guid storeId, CancellationToken cancellationToken = default);
+
     void Insert(RouteStore store);
 }
 
 public interface IRouteScheduleRepository
 {
     Task<RouteSchedule?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RouteSchedule>> ListActiveForRouteAsync(
+        Guid routeId,
+        CancellationToken cancellationToken = default);
 
     void Insert(RouteSchedule schedule);
 
@@ -21,6 +27,10 @@ public interface IRouteScheduleRepository
 public interface IScheduleExceptionRepository
 {
     Task<ScheduleException?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ScheduleException>> ListForDayAsync(
+        DateOnly day,
+        CancellationToken cancellationToken = default);
 
     void Insert(ScheduleException exception);
 }
@@ -38,6 +48,8 @@ public interface IRouteVisitRepository
 
 public interface IAssistedOrderRepository
 {
+    Task<AssistedOrder?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
     Task<AssistedOrder?> GetByClientOperationAsync(string clientOperationId, CancellationToken cancellationToken = default);
 
     void Insert(AssistedOrder order);

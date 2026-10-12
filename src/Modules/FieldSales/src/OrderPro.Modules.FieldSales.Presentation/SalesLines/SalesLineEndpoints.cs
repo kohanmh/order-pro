@@ -19,7 +19,7 @@ internal sealed class GetSalesLines : IEndpoint
                 await sender.Send(new GetSalesLinesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<SalesLineResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesLines);
@@ -42,7 +42,7 @@ internal sealed class CreateSalesLine : IEndpoint
                 line => Results.Created($"/fieldsales/admin/sales-lines/{line.Id}", line),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesLines);
     }
@@ -77,7 +77,7 @@ internal sealed class UpdateSalesLine : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesLines);
     }
@@ -105,7 +105,7 @@ internal sealed class GetSalesLineProducts : IEndpoint
                 await sender.Send(new GetSalesLineProductsQuery(salesLineId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<SalesLineProductResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesLines);
@@ -127,7 +127,7 @@ internal sealed class ReplaceSalesLineProducts : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesLines);
     }

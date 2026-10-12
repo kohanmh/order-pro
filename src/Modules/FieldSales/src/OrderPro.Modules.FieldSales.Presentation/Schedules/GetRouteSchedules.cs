@@ -19,7 +19,7 @@ internal sealed class GetRouteSchedules : IEndpoint
                 await sender.Send(new GetRouteSchedulesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .Produces<Result<IReadOnlyList<RouteScheduleResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Schedules);

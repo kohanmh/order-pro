@@ -7,12 +7,15 @@ using MediatR;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Concurrency;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Planning;
 using OrderPro.Modules.FieldSales.Application.SalesRoutes;
 using OrderPro.Modules.FieldSales.Application.Visitors;
 using OrderPro.Modules.FieldSales.Domain;
+using OrderPro.Modules.FieldSales.Domain.Planning;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Verification;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
@@ -36,7 +39,10 @@ public sealed record RouteVisitResponse(
     DateTime UpdatedAtUtc,
     string Verification,
     string VerificationStrength,
-    int? CheckInDistanceMeters);
+    int? CheckInDistanceMeters,
+    bool NfcReady = false,
+    bool QrReady = false,
+    bool GpsReady = false);
 
 public sealed record VisitSyncPageResponse(
     IReadOnlyList<RouteVisitResponse> Items,
@@ -57,7 +63,12 @@ public sealed record VisitCheckInResponse(
     bool Verified,
     string Verification,
     string Strength,
-    int? DistanceMeters);
+    int? DistanceMeters,
+    string VerificationDetail,
+    IReadOnlyList<string> Passed,
+    IReadOnlyList<string> Failed,
+    IReadOnlyList<string> Unavailable,
+    IReadOnlyList<string> Reasons);
 
 public sealed record AdminRouteVisitResponse(
     Guid Id,
@@ -144,8 +155,13 @@ internal sealed class GetVisitorVisitsQueryHandler(
                 v.AssistedOrderId,
                 (SELECT TOP (1) o.Status FROM [fieldsales].AssistedOrders AS o WHERE o.VisitId = v.Id) AS AssistedOrderStatus,
                 v.StartedAtUtc, v.CompletedAtUtc, v.UpdatedAtUtc, v.Verification, v.VerificationStrength,
-                v.CheckInDistanceMeters
+                v.CheckInDistanceMeters,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.NfcTagUid)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS NfcReady,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.QrCode)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS QrReady,
+                CAST(CASE WHEN rs.Latitude IS NOT NULL AND rs.Longitude IS NOT NULL THEN 1 ELSE 0 END AS bit) AS GpsReady
             FROM [fieldsales].RouteVisits AS v
+            LEFT JOIN [fieldsales].RouteStores AS rs
+                ON rs.RouteId = v.RouteId AND rs.StoreId = v.StoreId
             WHERE v.VisitorId = @VisitorId AND (@Day IS NULL OR v.VisitDate = @Day)
             ORDER BY v.VisitDate, v.Sequence, v.Id;
             """;
@@ -185,8 +201,13 @@ internal sealed class GetVisitorVisitQueryHandler(
                 v.AssistedOrderId,
                 (SELECT TOP (1) o.Status FROM [fieldsales].AssistedOrders AS o WHERE o.VisitId = v.Id) AS AssistedOrderStatus,
                 v.StartedAtUtc, v.CompletedAtUtc, v.UpdatedAtUtc, v.Verification, v.VerificationStrength,
-                v.CheckInDistanceMeters
+                v.CheckInDistanceMeters,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.NfcTagUid)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS NfcReady,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.QrCode)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS QrReady,
+                CAST(CASE WHEN rs.Latitude IS NOT NULL AND rs.Longitude IS NOT NULL THEN 1 ELSE 0 END AS bit) AS GpsReady
             FROM [fieldsales].RouteVisits AS v
+            LEFT JOIN [fieldsales].RouteStores AS rs
+                ON rs.RouteId = v.RouteId AND rs.StoreId = v.StoreId
             WHERE v.VisitorId = @VisitorId AND v.Id = @VisitId;
             """;
 
@@ -239,8 +260,13 @@ internal sealed class GetVisitSyncQueryHandler(
                 v.AssistedOrderId,
                 (SELECT TOP (1) o.Status FROM [fieldsales].AssistedOrders AS o WHERE o.VisitId = v.Id) AS AssistedOrderStatus,
                 v.StartedAtUtc, v.CompletedAtUtc, v.UpdatedAtUtc, v.Verification, v.VerificationStrength,
-                v.CheckInDistanceMeters
+                v.CheckInDistanceMeters,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.NfcTagUid)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS NfcReady,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(rs.QrCode)), '') IS NOT NULL THEN 1 ELSE 0 END AS bit) AS QrReady,
+                CAST(CASE WHEN rs.Latitude IS NOT NULL AND rs.Longitude IS NOT NULL THEN 1 ELSE 0 END AS bit) AS GpsReady
             FROM [fieldsales].RouteVisits AS v
+            LEFT JOIN [fieldsales].RouteStores AS rs
+                ON rs.RouteId = v.RouteId AND rs.StoreId = v.StoreId
             WHERE v.VisitorId = @VisitorId
               AND (v.UpdatedAtUtc > @AfterUtc OR (v.UpdatedAtUtc = @AfterUtc AND v.Id > @AfterId))
             ORDER BY v.UpdatedAtUtc, v.Id
@@ -324,38 +350,68 @@ internal sealed class GetTodayPlanQueryHandler(IDateTimeProvider clock, ISender 
     }
 }
 
-public sealed record GetAdminVisitsQuery(DateOnly? Day, string? Status, Guid? VisitorId)
-    : IQuery<IReadOnlyList<AdminRouteVisitResponse>>;
+public sealed record GetAdminVisitsQuery(
+    DateOnly? Day,
+    string? Status,
+    Guid? VisitorId,
+    Guid? RouteId,
+    int Page,
+    int PageSize) : IQuery<PaginatedResult<AdminRouteVisitResponse>>;
 
 internal sealed class GetAdminVisitsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetAdminVisitsQuery, IReadOnlyList<AdminRouteVisitResponse>>
+    : IQueryHandler<GetAdminVisitsQuery, PaginatedResult<AdminRouteVisitResponse>>
 {
-    public async Task<Result<IReadOnlyList<AdminRouteVisitResponse>>> Handle(
+    public async Task<Result<PaginatedResult<AdminRouteVisitResponse>>> Handle(
         GetAdminVisitsQuery request,
         CancellationToken cancellationToken)
     {
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize switch
+        {
+            < 1 => 1,
+            > 100 => 100,
+            _ => request.PageSize
+        };
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        const string filters =
             """
-            SELECT TOP (250)
+            FROM [fieldsales].RouteVisits AS v
+            WHERE (@Day IS NULL OR v.VisitDate = @Day)
+              AND (@VisitorId IS NULL OR v.VisitorId = @VisitorId)
+              AND (@RouteId IS NULL OR v.RouteId = @RouteId)
+              AND (@Status IS NULL OR v.Status = @Status)
+            """;
+
+        string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status;
+        var day = request.Day?.ToDateTime(TimeOnly.MinValue);
+        var parameters = new
+        {
+            Day = day,
+            request.VisitorId,
+            request.RouteId,
+            Status = status,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {filters};", parameters);
+        string dataSql =
+            $"""
+            SELECT
                 v.Id, v.RouteId, v.VisitorId, v.StoreId, v.CustomerId, v.VisitDate, v.Sequence, v.Status,
                 v.Outcome, v.OutcomeNote, v.AssistedOrderId, v.ClientOperationId, v.StartedAtUtc, v.CompletedAtUtc,
                 v.Verification, v.VerificationStrength, v.CheckInLatitude, v.CheckInLongitude,
                 v.CheckInDistanceMeters, v.VerificationDetail, v.ScannedNfcTagUid, v.ScannedQrCode,
                 v.CreatedAtUtc, v.UpdatedAtUtc
-            FROM [fieldsales].RouteVisits AS v
-            WHERE (@Day IS NULL OR v.VisitDate = @Day)
-              AND (@VisitorId IS NULL OR v.VisitorId = @VisitorId)
-              AND (@Status IS NULL OR v.Status = @Status)
-            ORDER BY v.VisitDate DESC, v.Sequence, v.Id;
+            {filters}
+            ORDER BY v.VisitDate DESC, v.Sequence, v.Id
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status;
-        var day = request.Day?.ToDateTime(TimeOnly.MinValue);
-        List<AdminRouteVisitResponse> rows = (await connection.QueryAsync<AdminRouteVisitResponse>(
-            sql,
-            new { Day = day, request.VisitorId, Status = status })).AsList();
-        return rows;
+        List<AdminRouteVisitResponse> rows =
+            (await connection.QueryAsync<AdminRouteVisitResponse>(dataSql, parameters)).AsList();
+        return new PaginatedResult<AdminRouteVisitResponse>(rows, page, pageSize, totalCount);
     }
 }
 
@@ -383,6 +439,9 @@ internal sealed class PlanVisitCommandValidator : AbstractValidator<PlanVisitCom
 internal sealed class PlanVisitCommandHandler(
     IVisitorProfileRepository visitorProfiles,
     ISalesRouteRepository routes,
+    IRouteStoreRepository stores,
+    IRouteScheduleRepository schedules,
+    IScheduleExceptionRepository exceptions,
     IRouteVisitRepository visits,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<PlanVisitCommand, FieldSalesResourceResponse>
@@ -415,6 +474,18 @@ internal sealed class PlanVisitCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.NotFound(request.RouteId));
             }
 
+            Result scheduleGate = await ValidatePlanContextAsync(
+                visitor.Value.Id,
+                request,
+                stores,
+                schedules,
+                exceptions,
+                ct);
+            if (scheduleGate.IsFailure)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(scheduleGate.Error);
+            }
+
             Result<RouteVisit> planned = RouteVisit.Plan(
                 request.RouteId,
                 visitor.Value.Id,
@@ -435,6 +506,73 @@ internal sealed class PlanVisitCommandHandler(
         FieldSalesErrors.ConcurrencyConflict,
         FieldSalesErrors.IdempotencyConflict,
         cancellationToken);
+
+    private static async Task<Result> ValidatePlanContextAsync(
+        Guid visitorId,
+        PlanVisitCommand request,
+        IRouteStoreRepository stores,
+        IRouteScheduleRepository schedules,
+        IScheduleExceptionRepository exceptions,
+        CancellationToken cancellationToken)
+    {
+        RouteStore? stop = await stores.GetActiveStopAsync(request.RouteId, request.StoreId, cancellationToken);
+        if (stop is null)
+        {
+            return Result.Failure(SalesRouteErrors.StoreNotOnRoute);
+        }
+
+        if (stop.CustomerId != request.CustomerId)
+        {
+            return Result.Failure(SalesRouteErrors.CustomerMismatch);
+        }
+
+        var visitDay = DateOnly.FromDateTime(request.VisitDate);
+        IReadOnlyList<RouteSchedule> routeSchedules =
+            await schedules.ListActiveForRouteAsync(request.RouteId, cancellationToken);
+        RouteSchedule[] due = routeSchedules.Where(x => x.OccursOn(visitDay)).ToArray();
+        IReadOnlyList<ScheduleException> dayExceptions =
+            await exceptions.ListForDayAsync(visitDay, cancellationToken);
+
+        RouteSchedule? linked = due.FirstOrDefault(x => x.VisitorId == visitorId);
+        linked ??= due.FirstOrDefault(schedule =>
+        {
+            ScheduleException? matched = MostSpecific(dayExceptions, schedule);
+            return matched?.Action == ScheduleExceptionAction.Reassign
+                && matched.ReplacementVisitorId == visitorId;
+        });
+
+        if (linked is null)
+        {
+            // Manual plan: no OccursOn schedule for this visitor — stop already validated.
+            return Result.Success();
+        }
+
+        ScheduleException? exception = MostSpecific(dayExceptions, linked);
+        if (exception?.Action == ScheduleExceptionAction.Skip)
+        {
+            return Result.Failure(SalesRouteErrors.ScheduleExceptionSkip);
+        }
+
+        if (exception?.Action == ScheduleExceptionAction.Reassign)
+        {
+            Guid? replacement = exception.ReplacementVisitorId;
+            if (visitorId != linked.VisitorId && visitorId != replacement)
+            {
+                return Result.Failure(SalesRouteErrors.VisitorNotScheduled);
+            }
+        }
+
+        return Result.Success();
+    }
+
+    private static ScheduleException? MostSpecific(
+        IEnumerable<ScheduleException> values,
+        RouteSchedule schedule) =>
+        values
+            .Where(x => (x.RouteId is null || x.RouteId == schedule.RouteId)
+                && (x.VisitorId is null || x.VisitorId == schedule.VisitorId))
+            .OrderByDescending(x => (x.RouteId.HasValue ? 1 : 0) + (x.VisitorId.HasValue ? 1 : 0))
+            .FirstOrDefault();
 
     private static bool Same(RouteVisit visit, Guid visitorId, PlanVisitCommand request) =>
         visit.RouteId == request.RouteId
@@ -591,14 +729,49 @@ internal sealed class CheckInVisitCommandHandler(
 
         return save.IsFailure
             ? Result.Failure<VisitCheckInResponse>(save.Error)
-            : new VisitCheckInResponse(
-                visit.Id,
-                false,
-                result.Verified,
-                result.Status,
-                result.Strength,
-                result.DistanceMeters);
+            : MapCheckIn(visit.Id, result);
     }
+
+    private static VisitCheckInResponse MapCheckIn(Guid visitId, VisitVerificationResult result)
+    {
+        IReadOnlyList<string> passed = result.Passed;
+        IReadOnlyList<string> failed = result.Failed;
+        IReadOnlyList<string> unavailable = result.Unavailable;
+        IReadOnlyList<string> reasons = result.Reasons;
+        if (passed.Count == 0 && failed.Count == 0 && unavailable.Count == 0 && reasons.Count == 0)
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(result.DetailJson);
+                passed = ReadStringArray(doc.RootElement, "passed");
+                failed = ReadStringArray(doc.RootElement, "failed");
+                unavailable = ReadStringArray(doc.RootElement, "unavailable");
+                reasons = ReadStringArray(doc.RootElement, "reasons");
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Detail parse is best-effort for clients; verification already persisted.
+            }
+        }
+
+        return new VisitCheckInResponse(
+            visitId,
+            false,
+            result.Verified,
+            result.Status,
+            result.Strength,
+            result.DistanceMeters,
+            result.DetailJson,
+            passed,
+            failed,
+            unavailable,
+            reasons);
+    }
+
+    private static string[] ReadStringArray(System.Text.Json.JsonElement root, string name) =>
+        root.TryGetProperty(name, out System.Text.Json.JsonElement node) && node.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? node.EnumerateArray().Select(x => x.GetString() ?? string.Empty).Where(x => x.Length > 0).ToArray()
+            : [];
 
     private static decimal? CleanLat(decimal? value) => value is >= -90 and <= 90 ? value : null;
 
@@ -626,6 +799,7 @@ internal sealed class CompleteVisitCommandValidator : AbstractValidator<Complete
 internal sealed class CompleteVisitCommandHandler(
     IVisitorProfileRepository visitorProfiles,
     IRouteVisitRepository visits,
+    IAssistedOrderRepository orders,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CompleteVisitCommand, FieldSalesResourceResponse>
 {
@@ -657,6 +831,24 @@ internal sealed class CompleteVisitCommandHandler(
                     : Result.Failure<FieldSalesResourceResponse>(FieldSalesErrors.IdempotencyConflict);
         }
 
+        if (string.Equals(request.Outcome, "ordered", StringComparison.Ordinal))
+        {
+            if (request.AssistedOrderId is null || request.AssistedOrderId == Guid.Empty)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.OrderRequired);
+            }
+
+            AssistedOrder? assisted = await orders.GetAsync(request.AssistedOrderId.Value, cancellationToken);
+            if (assisted is not null
+                && (assisted.VisitId != visit.Id
+                    || assisted.CustomerId != visit.CustomerId
+                    || assisted.StoreId != visit.StoreId
+                    || assisted.VisitorId != visit.VisitorId))
+            {
+                return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.OrderMismatch);
+            }
+        }
+
         Result completed = visit.Complete(request.Outcome, request.Note, request.AssistedOrderId, clock.UtcNow);
         if (completed.IsFailure)
         {
@@ -674,7 +866,7 @@ internal sealed class CompleteVisitCommandHandler(
     }
 }
 
-public sealed record OverrideVisitCommand(Guid VisitId, Guid ActorId, string Reason)
+public sealed record OverrideVisitCommand(Guid VisitId, Guid ActorId, string Reason, bool HasManagePermission)
     : ICommand<AdminRouteVisitResponse>;
 
 internal sealed class OverrideVisitCommandValidator : AbstractValidator<OverrideVisitCommand>
@@ -689,6 +881,8 @@ internal sealed class OverrideVisitCommandValidator : AbstractValidator<Override
 
 internal sealed class OverrideVisitCommandHandler(
     IRouteVisitRepository visits,
+    ISalesRouteRepository routes,
+    IVisitorProfileRepository visitorProfiles,
     IVisitVerificationPolicyRepository policies,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<OverrideVisitCommand, AdminRouteVisitResponse>
@@ -703,13 +897,42 @@ internal sealed class OverrideVisitCommandHandler(
             return Result.Failure<AdminRouteVisitResponse>(SalesRouteErrors.VisitNotFound(request.VisitId));
         }
 
-        VisitVerificationPolicy? policy = await policies.GetDefaultAsync(cancellationToken);
-        if (policy is null || !policy.AllowSupervisorOverride)
+        SalesRoute? route = await routes.GetAsync(visit.RouteId, cancellationToken);
+        VisitVerificationPolicy? routePolicy = route?.VerificationPolicyId is Guid policyId
+            ? await policies.GetAsync(policyId, cancellationToken)
+            : null;
+        VisitVerificationPolicy? defaultPolicy = await policies.GetDefaultAsync(cancellationToken);
+        Result<VisitVerificationPolicy> resolved =
+            VerificationPolicyResolution.Resolve(routePolicy, defaultPolicy, clock.UtcNow);
+        if (resolved.IsFailure)
+        {
+            return Result.Failure<AdminRouteVisitResponse>(resolved.Error);
+        }
+
+        VisitVerificationPolicy policy = resolved.Value;
+        if (!policy.AllowSupervisorOverride)
         {
             return Result.Failure<AdminRouteVisitResponse>(VerificationErrors.OverrideNotAllowed);
         }
 
-        Result overridden = visit.OverrideVerification(request.ActorId, request.Reason, clock.UtcNow);
+        if (!request.HasManagePermission)
+        {
+            Result actorAllowed = await IsSupervisorOfVisitorAsync(
+                visitorProfiles,
+                visit.VisitorId,
+                request.ActorId,
+                cancellationToken);
+            if (actorAllowed.IsFailure)
+            {
+                return Result.Failure<AdminRouteVisitResponse>(actorAllowed.Error);
+            }
+        }
+
+        Result overridden = visit.OverrideVerification(
+            request.ActorId,
+            request.Reason,
+            clock.UtcNow,
+            policy.Id);
         if (overridden.IsFailure)
         {
             return Result.Failure<AdminRouteVisitResponse>(overridden.Error);
@@ -724,6 +947,135 @@ internal sealed class OverrideVisitCommandHandler(
             ? Result.Failure<AdminRouteVisitResponse>(save.Error)
             : VisitReadModel.MapAdmin(visit);
     }
+
+    private static async Task<Result> IsSupervisorOfVisitorAsync(
+        IVisitorProfileRepository visitorProfiles,
+        Guid visitorId,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        VisitorProfile? visitor = await visitorProfiles.GetAsync(visitorId, cancellationToken);
+        if (visitor?.SupervisorId is not Guid supervisorId)
+        {
+            return Result.Failure(VerificationErrors.OverrideForbidden);
+        }
+
+        if (supervisorId == actorId)
+        {
+            return Result.Success();
+        }
+
+        VisitorProfile? supervisor = await visitorProfiles.GetAsync(supervisorId, cancellationToken);
+        return supervisor is not null && supervisor.UserId == actorId
+            ? Result.Success()
+            : Result.Failure(VerificationErrors.OverrideForbidden);
+    }
+}
+
+public sealed record GenerateDailyVisitsDayResult(DateOnly Day, int Planned, int Created, int Existing);
+
+public sealed record GenerateDailyVisitsResponse(
+    IReadOnlyList<GenerateDailyVisitsDayResult> Days,
+    int Planned,
+    int Created,
+    int Existing);
+
+public sealed record GenerateDailyVisitsCommand(DateOnly? Day, int? DaysAhead)
+    : ICommand<GenerateDailyVisitsResponse>;
+
+internal sealed class GenerateDailyVisitsCommandValidator : AbstractValidator<GenerateDailyVisitsCommand>
+{
+    public GenerateDailyVisitsCommandValidator()
+    {
+        RuleFor(x => x.DaysAhead)
+            .InclusiveBetween(1, 14)
+            .When(x => x.DaysAhead.HasValue);
+    }
+}
+
+internal sealed class GenerateDailyVisitsCommandHandler(
+    IRoutePlanningReadPort planning,
+    IRouteVisitRepository visits,
+    IDateTimeProvider clock,
+    IUnitOfWork unitOfWork) : ICommandHandler<GenerateDailyVisitsCommand, GenerateDailyVisitsResponse>
+{
+    public Task<Result<GenerateDailyVisitsResponse>> Handle(
+        GenerateDailyVisitsCommand request,
+        CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(async ct =>
+        {
+            DateOnly start = request.Day ?? DateOnly.FromDateTime(clock.UtcNow);
+            int daysAhead = Math.Clamp(request.DaysAhead ?? 1, 1, 14);
+            IReadOnlyList<PlanningRoute> routes = await planning.ListRoutesAsync(ct);
+            IReadOnlyList<PlanningVisitor> visitors = await planning.ListVisitorsAsync(ct);
+            IReadOnlyList<PlanningSchedule> schedules = await planning.ListSchedulesAsync(ct);
+            IReadOnlyList<PlanningStop> stops = await planning.ListStopsAsync(ct);
+
+            var dayResults = new List<GenerateDailyVisitsDayResult>();
+            int plannedTotal = 0;
+            int createdTotal = 0;
+            int existingTotal = 0;
+            DateTime now = clock.UtcNow;
+
+            for (int offset = 0; offset < daysAhead; offset++)
+            {
+                DateOnly day = start.AddDays(offset);
+                IReadOnlyList<PlanningExceptionRule> exceptions =
+                    await planning.ListExceptionsAsync(day, ct);
+                IReadOnlyList<PlannedVisit> planned = RoutePlanningPolicy.Plan(
+                    day,
+                    schedules,
+                    routes,
+                    visitors,
+                    stops,
+                    exceptions);
+                IReadOnlyList<ExistingVisitKey> existingKeys =
+                    await planning.ListExistingVisitKeysAsync(day, ct);
+                IReadOnlyList<PlannedVisit> missing =
+                    RoutePlanningPolicy.MissingVisits(planned, existingKeys);
+
+                int created = 0;
+                int existing = planned.Count - missing.Count;
+                foreach (PlannedVisit row in missing)
+                {
+                    string clientKey =
+                        $"plan:{row.VisitorId:D}:{row.StoreId:D}:{row.VisitDate:yyyy-MM-dd}";
+                    RouteVisit? byClient = await visits.GetByClientOperationAsync(clientKey, ct);
+                    if (byClient is not null)
+                    {
+                        existing++;
+                        continue;
+                    }
+
+                    Result<RouteVisit> insert = RouteVisit.Plan(
+                        row.RouteId,
+                        row.VisitorId,
+                        row.StoreId,
+                        row.CustomerId,
+                        row.VisitDate.ToDateTime(TimeOnly.MinValue),
+                        row.Sequence,
+                        clientKey,
+                        now);
+                    if (insert.IsFailure)
+                    {
+                        return Result.Failure<GenerateDailyVisitsResponse>(insert.Error);
+                    }
+
+                    visits.Insert(insert.Value);
+                    created++;
+                }
+
+                dayResults.Add(new GenerateDailyVisitsDayResult(day, planned.Count, created, existing));
+                plannedTotal += planned.Count;
+                createdTotal += created;
+                existingTotal += existing;
+            }
+
+            return new GenerateDailyVisitsResponse(dayResults, plannedTotal, createdTotal, existingTotal);
+        },
+        FieldSalesErrors.ConcurrencyConflict,
+        FieldSalesErrors.IdempotencyConflict,
+        cancellationToken);
 }
 
 public sealed record SubmitAssistedOrderCommand(Guid SubjectId, Guid VisitId, string ClientOperationId)

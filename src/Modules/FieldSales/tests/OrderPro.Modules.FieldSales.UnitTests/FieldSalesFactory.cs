@@ -27,7 +27,7 @@ internal static class FieldSalesFactory
             visitorId ?? Guid.NewGuid(),
             storeId ?? Guid.NewGuid(),
             customerId ?? Guid.NewGuid(),
-            date ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            (date ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToDateTime(TimeOnly.MinValue),
             sequence,
             clientKey,
             now ?? DateTime.UtcNow));

@@ -314,11 +314,13 @@ internal sealed class OverrideVisit : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<AdminRouteVisitResponse> result =
-                await sender.Send(new OverrideVisitCommand(id, actorId, request.Reason), cancellationToken);
+            bool hasManage = CurrentUser.HasPermission(claims, Permissions.ManageFieldSales);
+            Result<AdminRouteVisitResponse> result = await sender.Send(
+                new OverrideVisitCommand(id, actorId, request.Reason, hasManage),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }
@@ -326,5 +328,32 @@ internal sealed class OverrideVisit : IEndpoint
     internal sealed class Request
     {
         public string Reason { get; init; } = string.Empty;
+    }
+}
+
+internal sealed class PlanForDay : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("fieldsales/admin/plan-for-day", async (
+            Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<GenerateDailyVisitsResponse> result = await sender.Send(
+                new GenerateDailyVisitsCommand(request.Day, request.DaysAhead),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.ManageFieldSales)
+        .Produces<Result<GenerateDailyVisitsResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Visits);
+    }
+
+    internal sealed class Request
+    {
+        public DateOnly? Day { get; init; }
+        public int? DaysAhead { get; init; }
     }
 }

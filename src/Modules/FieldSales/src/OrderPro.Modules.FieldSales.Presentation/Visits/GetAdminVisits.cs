@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,15 +18,19 @@ internal sealed class GetAdminVisits : IEndpoint
             DateOnly? day,
             string? status,
             Guid? visitorId,
+            Guid? routeId,
+            int? page,
+            int? pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<AdminRouteVisitResponse>> result =
-                await sender.Send(new GetAdminVisitsQuery(day, status, visitorId), cancellationToken);
+            Result<PaginatedResult<AdminRouteVisitResponse>> result = await sender.Send(
+                new GetAdminVisitsQuery(day, status, visitorId, routeId, page ?? 1, pageSize ?? 20),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminRouteVisitResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.ReadFieldSales)
+        .Produces<Result<PaginatedResult<AdminRouteVisitResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }

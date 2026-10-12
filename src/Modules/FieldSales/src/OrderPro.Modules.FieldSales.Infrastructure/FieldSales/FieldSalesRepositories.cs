@@ -110,7 +110,15 @@ internal sealed class RouteStoreRepository(FieldSalesDbContext context) : IRoute
         Guid storeId,
         CancellationToken cancellationToken = default) =>
         await context.RouteStores.FirstOrDefaultAsync(
-            x => x.RouteId == routeId && x.StoreId == storeId && x.IsActive,
+            x => x.RouteId == routeId && x.StoreId == storeId && x.IsActive && x.StoreIsActive,
+            cancellationToken);
+
+    public async Task<RouteStore?> GetStopAsync(
+        Guid routeId,
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        await context.RouteStores.FirstOrDefaultAsync(
+            x => x.RouteId == routeId && x.StoreId == storeId,
             cancellationToken);
 
     public void Insert(RouteStore store) => context.RouteStores.Add(store);
@@ -120,6 +128,13 @@ internal sealed class RouteScheduleRepository(FieldSalesDbContext context) : IRo
 {
     public async Task<RouteSchedule?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.RouteSchedules.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<RouteSchedule>> ListActiveForRouteAsync(
+        Guid routeId,
+        CancellationToken cancellationToken = default) =>
+        await context.RouteSchedules
+            .Where(x => x.RouteId == routeId && x.IsActive)
+            .ToListAsync(cancellationToken);
 
     public void Insert(RouteSchedule schedule) => context.RouteSchedules.Add(schedule);
 
@@ -131,6 +146,11 @@ internal sealed class ScheduleExceptionRepository(FieldSalesDbContext context) :
 {
     public async Task<ScheduleException?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.ScheduleExceptions.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<ScheduleException>> ListForDayAsync(
+        DateOnly day,
+        CancellationToken cancellationToken = default) =>
+        await context.ScheduleExceptions.Where(x => x.Date == day).ToListAsync(cancellationToken);
 
     public void Insert(ScheduleException exception) => context.ScheduleExceptions.Add(exception);
 }
@@ -160,6 +180,9 @@ internal sealed class RouteVisitRepository(FieldSalesDbContext context) : IRoute
 
 internal sealed class AssistedOrderRepository(FieldSalesDbContext context) : IAssistedOrderRepository
 {
+    public async Task<AssistedOrder?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.AssistedOrders.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
     public async Task<AssistedOrder?> GetByClientOperationAsync(
         string clientOperationId,
         CancellationToken cancellationToken = default) =>

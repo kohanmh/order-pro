@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Planning;
 using OrderPro.Modules.FieldSales.Domain.SalesLines;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Verification;
@@ -49,6 +50,7 @@ public static class FieldSalesModule
         services.AddScoped<IScheduleExceptionRepository, ScheduleExceptionRepository>();
         services.AddScoped<IRouteVisitRepository, RouteVisitRepository>();
         services.AddScoped<IAssistedOrderRepository, AssistedOrderRepository>();
+        services.AddScoped<IRoutePlanningReadPort, RoutePlanningReadPort>();
     }
 }
 // => Migration & Update Database

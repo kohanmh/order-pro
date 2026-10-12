@@ -15,7 +15,13 @@ public sealed record VisitVerificationResult(
     string Status,
     string Strength,
     int? DistanceMeters,
-    string DetailJson);
+    string DetailJson)
+{
+    public IReadOnlyList<string> Passed { get; init; } = [];
+    public IReadOnlyList<string> Failed { get; init; } = [];
+    public IReadOnlyList<string> Unavailable { get; init; } = [];
+    public IReadOnlyList<string> Reasons { get; init; } = [];
+}
 
 public static class VisitVerificationEngine
 {
@@ -65,7 +71,13 @@ public static class VisitVerificationEngine
             ["reasons"] = reasons
         });
 
-        return new VisitVerificationResult(verified, status, strength, rounded, detail);
+        return new VisitVerificationResult(verified, status, strength, rounded, detail)
+        {
+            Passed = passed,
+            Failed = failed,
+            Unavailable = unavailable,
+            Reasons = reasons
+        };
     }
 
     public static double HaversineMetres(double lat1, double lon1, double lat2, double lon2)
@@ -153,6 +165,7 @@ public static class VisitVerificationEngine
             return;
         }
 
+        // null = plain tag (no crypto); false = crypto signature failed; true = crypto ok.
         if (evidence.NfcSignatureValid == false)
         {
             failed.Add("nfc");
@@ -257,6 +270,7 @@ public static class VisitVerificationEngine
             return method;
         }
 
+        // null signature => plain; only explicit true is crypto.
         return evidence.NfcSignatureValid == true ? "nfc_crypto" : "nfc_plain";
     }
 

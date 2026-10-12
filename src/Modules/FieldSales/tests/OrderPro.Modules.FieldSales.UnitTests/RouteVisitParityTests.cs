@@ -15,11 +15,14 @@ public sealed class RouteVisitParityTests
     }
 
     [Fact]
-    public void OrderedOutcomeMayBeRecordedBeforeOrderSynchronization()
+    public void OrderedOutcomeRequiresAssistedOrderId()
     {
         RouteVisit visit = Visit(DateTime.UtcNow);
-        Assert.True(visit.Complete("ordered", null, null, DateTime.UtcNow).IsSuccess);
+        Assert.True(visit.Complete("ordered", null, null, DateTime.UtcNow).IsFailure);
+        var orderId = Guid.NewGuid();
+        Assert.True(visit.Complete("ordered", null, orderId, DateTime.UtcNow).IsSuccess);
         Assert.Equal("ordered", visit.Outcome);
+        Assert.Equal(orderId, visit.AssistedOrderId);
     }
 
     [Fact]
