@@ -15,4 +15,13 @@ public static class ProductImageErrors
 
     public static readonly Error InvalidRowVersion =
         Error.Problem("ProductImages.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error FileRequired =
+        Error.Problem("ProductImages.FileRequired", "An image file is required");
+
+    public static readonly Error FileTooLarge =
+        Error.Problem("ProductImages.FileTooLarge", "The image exceeds the allowed size");
+
+    public static readonly Error FileTypeNotAllowed =
+        Error.Problem("ProductImages.FileTypeNotAllowed", "The image type is not allowed");
 }

@@ -24,7 +24,7 @@ internal sealed class SearchProductIds : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadProducts)
         .Produces<Result<IReadOnlyList<Guid>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);

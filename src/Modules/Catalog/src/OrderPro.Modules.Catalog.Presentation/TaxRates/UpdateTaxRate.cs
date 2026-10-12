@@ -27,7 +27,7 @@ internal sealed class UpdateTaxRate : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateTaxRates)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.TaxRates);
     }

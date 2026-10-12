@@ -28,7 +28,7 @@ internal sealed class CreateProductImage : IEndpoint
                 id => Results.Created($"/catalog/admin/products/{productId}/images/{id}", new { id }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.CreateProducts)
+        .RequireAuthorization(Permissions.CreateProductImages)
         .Produces(StatusCodes.Status403Forbidden)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.ProductImages);

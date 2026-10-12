@@ -34,7 +34,7 @@ internal sealed class CreateHomepageSection : IEndpoint
                 id => Results.Created($"/catalog/admin/homepage-sections/{id}", new { id }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateHomepageSections)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);
     }

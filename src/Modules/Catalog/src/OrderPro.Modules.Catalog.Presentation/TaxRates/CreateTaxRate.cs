@@ -24,7 +24,7 @@ internal sealed class CreateTaxRate : IEndpoint
 
             return result.Match(id => Results.Created($"/catalog/admin/tax-rates/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateTaxRates)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.TaxRates);
     }

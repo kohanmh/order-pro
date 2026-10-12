@@ -24,7 +24,7 @@ internal sealed class ArchiveHomepageSection : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteHomepageSections)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);
     }

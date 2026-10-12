@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Domain.Homepage;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Http;
 
@@ -64,4 +66,106 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
             return new Dictionary<Guid, string>();
         }
     }
+
+    public Task<Result<IReadOnlyList<Guid>>> GetAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        customerId == Guid.Empty
+            ? Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]))
+            : ReadIdsAsync($"v1/customers/{customerId}/categories", cancellationToken);
+
+    public Task<Result<IReadOnlyList<Guid>>> GetAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        storeId == Guid.Empty
+            ? Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]))
+            : ReadIdsAsync($"v1/stores/{storeId}/categories", cancellationToken);
+
+    public async Task<Result<bool>> IsActiveStoreForCustomerAsync(
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return false;
+        }
+
+        Result<StoreRow[]> stores = await ReadAsync<StoreRow[]>(
+            $"v1/customers/{customerId}/stores",
+            cancellationToken);
+        if (stores.IsFailure)
+        {
+            return Result.Failure<bool>(stores.Error);
+        }
+
+        return stores.Value.Any(store => store.Id == storeId && store.IsActive);
+    }
+
+    public async Task<Result<bool>> HasPositiveStockAsync(
+        Guid storeId,
+        Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty || productId == Guid.Empty)
+        {
+            return false;
+        }
+
+        Result<AvailabilityRow> availability = await ReadAsync<AvailabilityRow>(
+            $"v1/inventory/products/{productId}/availability?storeId={storeId}",
+            cancellationToken);
+        return availability.IsFailure
+            ? Result.Failure<bool>(availability.Error)
+            : availability.Value.Available > 0;
+    }
+
+    private async Task<Result<IReadOnlyList<Guid>>> ReadIdsAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        Result<IdRow[]> rows = await ReadAsync<IdRow[]>(path, cancellationToken);
+        if (rows.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(rows.Error);
+        }
+
+        return rows.Value.Select(row => row.Id).Where(id => id != Guid.Empty).Distinct().ToArray();
+    }
+
+    private async Task<Result<T>> ReadAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        if (httpClient.BaseAddress is null)
+        {
+            return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.GetAsync(path, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
+            }
+
+            T? body = await response.Content.ReadFromJsonAsync<T>(Json, cancellationToken);
+            return body is null
+                ? Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable)
+                : body;
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
+        }
+    }
+
+    private sealed record IdRow(Guid Id);
+
+    private sealed record StoreRow(Guid Id, bool IsActive);
+
+    private sealed record AvailabilityRow(decimal Available);
 }

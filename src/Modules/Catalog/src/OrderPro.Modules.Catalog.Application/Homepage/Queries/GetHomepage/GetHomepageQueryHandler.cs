@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Homepage;
@@ -13,7 +14,8 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetHomepage;
 internal sealed class GetHomepageQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    IUserProductAccess productAccess)
+    IUserProductAccess productAccess,
+    IAudienceCategoryLookupClient audienceLookup)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {
     public async Task<Result<IReadOnlyList<HomepageSectionResponse>>> Handle(
@@ -29,7 +31,7 @@ internal sealed class GetHomepageQueryHandler(
             WHERE IsActive = 1
                 AND (StartsAtUtc IS NULL OR StartsAtUtc <= @Now)
                 AND (EndsAtUtc IS NULL OR EndsAtUtc >= @Now)
-            ORDER BY Title ASC;
+            ORDER BY SortOrder ASC, Title ASC, Id ASC;
             """;
 
         List<SectionRow> sections = (await connection.QueryAsync<SectionRow>(sectionSql, new { Now = now })).AsList();
@@ -55,14 +57,51 @@ internal sealed class GetHomepageQueryHandler(
             .Select(x => x!)
             .ToArray();
 
-        Guid[] empty = [];
+        Result<IReadOnlyList<Guid>> customerCategories = await audienceLookup.GetAssignedCustomerCategoryIdsAsync(
+            request.CustomerId,
+            cancellationToken);
+        if (customerCategories.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        Result<IReadOnlyList<Guid>> storeCategories = await audienceLookup.GetAssignedStoreCategoryIdsAsync(
+            request.StoreId,
+            cancellationToken);
+        if (storeCategories.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        if (request.StoreId != Guid.Empty)
+        {
+            if (request.CustomerId == Guid.Empty)
+            {
+                return Array.Empty<HomepageSectionResponse>();
+            }
+
+            Result<bool> storeAllowed = await audienceLookup.IsActiveStoreForCustomerAsync(
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken);
+            if (storeAllowed.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(HomepageSectionErrors.StoreUnavailable);
+            }
+
+            if (!storeAllowed.Value)
+            {
+                return Array.Empty<HomepageSectionResponse>();
+            }
+        }
+
         sections = sections
             .Where(section => HomepageDashboardPolicy.AudienceMatches(
                 section.Id,
                 restrictions,
                 request.CustomerId,
-                empty,
-                empty))
+                customerCategories.Value,
+                storeCategories.Value))
             .ToList();
         if (sections.Count == 0)
         {
@@ -138,11 +177,48 @@ internal sealed class GetHomepageQueryHandler(
             var map = composed
                 .Where(card => UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id)))
                 .ToDictionary(x => x.Id);
-            var products = ids
-                .Where(map.ContainsKey)
-                .Select(x => map[x])
-                .Take(section.MaxProducts)
-                .ToList();
+            var products = new List<ProductCardResponse>();
+            foreach (Guid productId in ids)
+            {
+                if (!map.TryGetValue(productId, out ProductCardResponse? card))
+                {
+                    continue;
+                }
+
+                if (request.StoreId != Guid.Empty)
+                {
+                    if (card.Brand is { IsActive: false })
+                    {
+                        continue;
+                    }
+
+                    bool priced = card.BasePrice > 0 || card.DiscountedPrice is > 0;
+                    if (!priced)
+                    {
+                        continue;
+                    }
+
+                    Result<bool> stock = await audienceLookup.HasPositiveStockAsync(
+                        request.StoreId,
+                        productId,
+                        cancellationToken);
+                    if (stock.IsFailure)
+                    {
+                        return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(HomepageSectionErrors.StockUnavailable);
+                    }
+
+                    if (!stock.Value)
+                    {
+                        continue;
+                    }
+                }
+
+                products.Add(card);
+                if (products.Count >= section.MaxProducts)
+                {
+                    break;
+                }
+            }
             if (products.Count == 0)
             {
                 continue;

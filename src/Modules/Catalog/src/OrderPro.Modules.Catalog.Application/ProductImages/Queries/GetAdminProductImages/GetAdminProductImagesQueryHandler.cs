@@ -25,13 +25,16 @@ internal sealed class GetAdminProductImagesQueryHandler(IDbConnectionFactory dbC
         const string baseSql =
             """
             FROM [catalog].ProductImages AS i
+            INNER JOIN [catalog].Products AS p ON p.Id = i.ProductId
             WHERE
                 i.IsArchived = 0
                 AND (
                     @Search IS NULL
                     OR @Search = ''
                     OR i.ImagePath LIKE '%' + @Search + '%'
-                    OR i.AltText LIKE '%' + @Search + '%')
+                    OR i.AltText LIKE '%' + @Search + '%'
+                    OR p.Name LIKE '%' + @Search + '%'
+                    OR p.Sku LIKE '%' + @Search + '%')
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
@@ -46,9 +49,11 @@ internal sealed class GetAdminProductImagesQueryHandler(IDbConnectionFactory dbC
                 i.AltText,
                 i.IsPrimary,
                 i.SortOrder,
-                i.RowVersion
+                i.RowVersion,
+                p.Name AS ProductName,
+                p.Sku AS ProductSku
             {baseSql}
-            ORDER BY i.ProductId ASC
+            ORDER BY i.IsPrimary DESC, i.SortOrder ASC, p.Name ASC, i.Id ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

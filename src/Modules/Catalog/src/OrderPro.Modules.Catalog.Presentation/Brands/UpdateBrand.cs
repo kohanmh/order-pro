@@ -30,7 +30,7 @@ internal sealed class UpdateBrand : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateBrands)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Brands);
     }

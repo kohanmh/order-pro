@@ -24,7 +24,7 @@ internal sealed class ArchiveTaxRate : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteTaxRates)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.TaxRates);
     }

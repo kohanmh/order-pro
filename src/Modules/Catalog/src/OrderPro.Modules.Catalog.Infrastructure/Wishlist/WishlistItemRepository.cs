@@ -14,6 +14,9 @@ internal sealed class WishlistItemRepository(CatalogDbContext context) : IWishli
             x => x.UserId == userId && x.ProductId == productId,
             cancellationToken);
 
+    public Task<WishlistItem?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        context.WishlistItems.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
     public void Insert(WishlistItem item) => context.WishlistItems.Add(item);
 
     public void Delete(WishlistItem item) => context.WishlistItems.Remove(item);

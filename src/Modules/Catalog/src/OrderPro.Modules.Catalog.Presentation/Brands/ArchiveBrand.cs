@@ -24,7 +24,7 @@ internal sealed class ArchiveBrand : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteBrands)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Brands);
     }

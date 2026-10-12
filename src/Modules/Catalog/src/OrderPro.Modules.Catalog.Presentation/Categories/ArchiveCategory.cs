@@ -20,11 +20,11 @@ internal sealed class ArchiveCategory : IEndpoint
                 RowVersion: rowVersion ?? string.Empty,
                 IdempotencyKey: idempotencyKey ?? string.Empty);
 
-            Result result = await sender.Send(command, cancellationToken);
+            Result<ArchiveCategoryResponse> result = await sender.Send(command, cancellationToken);
 
-            return result.Match(() => Results.NoContent(), ApiResults.Problem);
+            return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteCategories)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Categories);
     }

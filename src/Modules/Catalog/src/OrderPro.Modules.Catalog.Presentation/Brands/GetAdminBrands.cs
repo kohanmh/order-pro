@@ -23,7 +23,7 @@ internal sealed class GetAdminBrands : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadBrands)
         .Produces<Result<PaginatedResult<BrandAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Brands);
