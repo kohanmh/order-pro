@@ -52,23 +52,24 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string warehouseSql =
             """
-            SELECT TOP (1) w.Id
+            SELECT w.Id
             FROM [inventory].Warehouses AS w
             WHERE w.IsActive = 1
               AND w.VendorBranchId = @VendorBranchId
             ORDER BY w.Code, w.Id;
             """;
 
-        Guid warehouseId = await connection.QuerySingleOrDefaultAsync<Guid>(
+        List<Guid> warehouseIds = (await connection.QueryAsync<Guid>(
             new CommandDefinition(
                 warehouseSql,
                 new { VendorBranchId = vendorBranchId },
-                cancellationToken: cancellationToken));
-        if (warehouseId == Guid.Empty)
+                cancellationToken: cancellationToken))).AsList();
+        if (warehouseIds.Count == 0)
         {
             return Zero(request);
         }
 
+        Guid warehouseId = warehouseIds[0];
         const string stockSql =
             """
             SELECT
@@ -92,9 +93,10 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
         return new StoreProductAvailabilityResponse(
             request.ProductId,
             request.StoreId,
-            available ?? 0);
+            available ?? 0,
+            warehouseIds.Count);
     }
 
     private static StoreProductAvailabilityResponse Zero(GetStoreProductAvailabilityQuery request) =>
-        new(request.ProductId, request.StoreId, 0);
+        new(request.ProductId, request.StoreId, 0, 0);
 }

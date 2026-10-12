@@ -11,9 +11,16 @@ public sealed class CustomerEvent
     public Guid? CustomerId { get; private set; }
     public Guid? UserId { get; private set; }
     public string PayloadJson { get; private set; } = "{}";
+    public string? EventKey { get; private set; }
     public DateTime OccurredAtUtc { get; private set; }
 
-    public static CustomerEvent Track(string name, Guid? customerId, Guid? userId, string? payloadJson, DateTime now) =>
+    public static CustomerEvent Track(
+        string name,
+        Guid? customerId,
+        Guid? userId,
+        string? payloadJson,
+        DateTime now,
+        string? eventKey = null) =>
         new()
         {
             Id = Guid.NewGuid(),
@@ -21,6 +28,7 @@ public sealed class CustomerEvent
             CustomerId = EmptyToNull(customerId),
             UserId = EmptyToNull(userId),
             PayloadJson = string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson.Trim(),
+            EventKey = string.IsNullOrWhiteSpace(eventKey) ? null : Trim(eventKey, 64),
             OccurredAtUtc = now
         };
 

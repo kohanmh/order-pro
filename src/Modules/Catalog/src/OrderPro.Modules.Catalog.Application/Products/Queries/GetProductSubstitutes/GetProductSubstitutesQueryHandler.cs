@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubstitutes;
 
-internal sealed class GetProductSubstitutesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetProductSubstitutesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IAudienceCategoryLookupClient audienceLookup)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductCardResponse>>> Handle(
@@ -16,6 +19,22 @@ internal sealed class GetProductSubstitutesQueryHandler(IDbConnectionFactory dbC
         CancellationToken cancellationToken)
     {
         int limit = Math.Clamp(request.Limit, 1, 10);
+
+        Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
+            audienceLookup,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        if (storefront.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<ProductCardResponse>>(storefront.Error);
+        }
+
+        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        {
+            return Array.Empty<ProductCardResponse>();
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<ProductCardRow> sourceRows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
@@ -52,18 +71,52 @@ internal sealed class GetProductSubstitutesQueryHandler(IDbConnectionFactory dbC
                         )
                     )
                 )
+                AND (
+                    @ApplyAudience = 0
+                    OR (
+                        (
+                            NOT EXISTS (
+                                SELECT 1
+                                FROM [catalog].ProductAudienceRestrictions AS par
+                                WHERE par.ProductId = p.Id AND par.Kind = N'CustomerCategory'
+                            )
+                            OR EXISTS (
+                                SELECT 1
+                                FROM [catalog].ProductAudienceRestrictions AS par
+                                WHERE par.ProductId = p.Id
+                                    AND par.Kind = N'CustomerCategory'
+                                    AND par.AudienceId IN @CustomerCategoryIds
+                            )
+                        )
+                        AND (
+                            NOT EXISTS (
+                                SELECT 1
+                                FROM [catalog].ProductAudienceRestrictions AS par
+                                WHERE par.ProductId = p.Id AND par.Kind = N'StoreCategory'
+                            )
+                            OR EXISTS (
+                                SELECT 1
+                                FROM [catalog].ProductAudienceRestrictions AS par
+                                WHERE par.ProductId = p.Id
+                                    AND par.Kind = N'StoreCategory'
+                                    AND par.AudienceId IN @StoreCategoryIds
+                            )
+                        )
+                    )
+                )
             ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.Name ASC
             OFFSET 0 ROWS FETCH NEXT @Limit ROWS ONLY;
             """;
 
-        var parameters = new
+        DynamicParameters parameters = new(new
         {
             request.Id,
             source.BrandId,
             HasCategories = hasCategories ? 1 : 0,
-            CategoryIds = hasCategories ? categoryIds : [Guid.Empty],
+            CategoryIds = hasCategories ? categoryIds : new[] { Guid.Empty },
             Limit = limit
-        };
+        });
+        parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
 
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
         return (await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows)).ToArray();

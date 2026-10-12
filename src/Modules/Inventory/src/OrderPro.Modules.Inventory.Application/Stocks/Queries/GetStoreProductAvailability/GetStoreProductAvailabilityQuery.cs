@@ -5,7 +5,8 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductA
 public sealed record StoreProductAvailabilityResponse(
     Guid ProductId,
     Guid StoreId,
-    decimal Available);
+    decimal Available,
+    int WarehouseCount);
 
 public sealed record GetStoreProductAvailabilityQuery(Guid ProductId, Guid StoreId, Guid? VendorBranchId = null)
     : IQuery<StoreProductAvailabilityResponse>;

@@ -1,0 +1,158 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.Products;
+
+namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+
+internal sealed record CatalogStorefrontContext(
+    Guid CustomerId,
+    Guid StoreId,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds);
+
+/// <summary>
+/// Resolves customer/store audience for catalog storefront reads (Python filter_catalog_products parity).
+/// When <see cref="CatalogStorefrontContext.StoreId"/> is set, the store must belong to the customer.
+/// </summary>
+internal static class CatalogStorefrontScope
+{
+    internal const string AudienceSql =
+        """
+        AND (
+            @ApplyAudience = 0
+            OR (
+                (
+                    NOT EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductAudienceRestrictions AS par
+                        WHERE par.ProductId = p.Id AND par.Kind = N'CustomerCategory'
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductAudienceRestrictions AS par
+                        WHERE par.ProductId = p.Id
+                            AND par.Kind = N'CustomerCategory'
+                            AND par.AudienceId IN @CustomerCategoryIds
+                    )
+                )
+                AND (
+                    NOT EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductAudienceRestrictions AS par
+                        WHERE par.ProductId = p.Id AND par.Kind = N'StoreCategory'
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [catalog].ProductAudienceRestrictions AS par
+                        WHERE par.ProductId = p.Id
+                            AND par.Kind = N'StoreCategory'
+                            AND par.AudienceId IN @StoreCategoryIds
+                    )
+                )
+            )
+        )
+        """;
+
+    public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
+        IAudienceCategoryLookupClient audienceLookup,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return (CatalogStorefrontContext?)null;
+        }
+
+        if (customerId == Guid.Empty)
+        {
+            return (CatalogStorefrontContext?)null;
+        }
+
+        Result<bool> storeAllowed = await audienceLookup.IsActiveStoreForCustomerAsync(
+            customerId,
+            storeId,
+            cancellationToken);
+        if (storeAllowed.IsFailure)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.StoreUnavailable);
+        }
+
+        if (!storeAllowed.Value)
+        {
+            return (CatalogStorefrontContext?)null;
+        }
+
+        Result<IReadOnlyList<Guid>> customerCategories = await audienceLookup.GetAssignedCustomerCategoryIdsAsync(
+            customerId,
+            cancellationToken);
+        if (customerCategories.IsFailure)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        Result<IReadOnlyList<Guid>> storeCategories = await audienceLookup.GetAssignedStoreCategoryIdsAsync(
+            storeId,
+            cancellationToken);
+        if (storeCategories.IsFailure)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        return new CatalogStorefrontContext(
+            customerId,
+            storeId,
+            customerCategories.Value,
+            storeCategories.Value);
+    }
+
+    public static object AudienceParameters(CatalogStorefrontContext? context) =>
+        new
+        {
+            ApplyAudience = context is null ? 0 : 1,
+            CustomerCategoryIds = context is null || context.CustomerCategoryIds.Count == 0
+                ? new[] { Guid.Empty }
+                : context.CustomerCategoryIds.ToArray(),
+            StoreCategoryIds = context is null || context.StoreCategoryIds.Count == 0
+                ? new[] { Guid.Empty }
+                : context.StoreCategoryIds.ToArray()
+        };
+
+    public static async Task<bool> AllowsProductAsync(
+        DbConnection connection,
+        Guid productId,
+        CatalogStorefrontContext? context)
+    {
+        if (context is null)
+        {
+            return true;
+        }
+
+        const string sql =
+            """
+            SELECT Kind, AudienceId
+            FROM [catalog].ProductAudienceRestrictions
+            WHERE ProductId = @ProductId
+            """;
+        List<AudienceRow> rows = (await connection.QueryAsync<AudienceRow>(sql, new { ProductId = productId })).AsList();
+        var customerTargets = rows
+            .Where(x => string.Equals(x.Kind, nameof(CatalogAudienceKind.CustomerCategory), StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.AudienceId)
+            .ToHashSet();
+        var storeTargets = rows
+            .Where(x => string.Equals(x.Kind, nameof(CatalogAudienceKind.StoreCategory), StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.AudienceId)
+            .ToHashSet();
+
+        return CatalogPresentationPolicy.AudienceMatches(
+            customerTargets,
+            storeTargets,
+            context.CustomerCategoryIds.ToHashSet(),
+            context.StoreCategoryIds.ToHashSet());
+    }
+
+    private sealed record AudienceRow(string Kind, Guid AudienceId);
+}

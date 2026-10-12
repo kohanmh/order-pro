@@ -257,6 +257,10 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EventKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("PayloadJson")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -266,6 +270,10 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventKey")
+                        .IsUnique()
+                        .HasFilter("[EventKey] IS NOT NULL");
 
                     b.HasIndex("OccurredAtUtc");
 

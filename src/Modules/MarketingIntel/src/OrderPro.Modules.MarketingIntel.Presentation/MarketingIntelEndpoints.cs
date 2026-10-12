@@ -34,7 +34,9 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
     {
         app.MapPost("marketing-intel/events", async (TrackBody body, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(new TrackCustomerEventCommand(body.Name, body.CustomerId, body.UserId, body.PayloadJson), cancellationToken);
+            Result<Guid> result = await sender.Send(
+                new TrackCustomerEventCommand(body.Name, body.CustomerId, body.UserId, body.PayloadJson, body.EventKey),
+                cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
@@ -345,6 +347,7 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         public Guid? CustomerId { get; init; }
         public Guid? UserId { get; init; }
         public string? PayloadJson { get; init; }
+        public string? EventKey { get; init; }
     }
 
     internal sealed class ConsentBody
