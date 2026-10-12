@@ -23,13 +23,63 @@ internal static class BannerAudienceJson
         }
     }
 
-    private static bool HasIds(JsonElement root, string name)
+    /// <summary>
+    /// Universal banners are visible to everyone. Targeted banners require a matching
+    /// customer id or overlapping customer category (OR), matching Django Banner M2M.
+    /// </summary>
+    public static bool Matches(
+        string? json,
+        Guid? customerId,
+        IReadOnlyCollection<Guid>? customerCategoryIds)
     {
-        if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        if (IsUniversal(json))
+        {
+            return true;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            JsonElement root = document.RootElement;
+            Guid[] customers = ReadIds(root, "customerIds");
+            Guid[] categories = ReadIds(root, "customerCategoryIds");
+
+            if (customerId is Guid id && id != Guid.Empty && customers.Contains(id))
+            {
+                return true;
+            }
+
+            if (customerCategoryIds is { Count: > 0 } && categories.Length > 0)
+            {
+                return categories.Any(customerCategoryIds.Contains);
+            }
+
+            return false;
+        }
+        catch (JsonException)
         {
             return false;
         }
+    }
 
-        return value.EnumerateArray().Any();
+    private static bool HasIds(JsonElement root, string name) => ReadIds(root, name).Length > 0;
+
+    private static Guid[] ReadIds(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var ids = new List<Guid>();
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.TryGetGuid(out Guid id) && id != Guid.Empty)
+            {
+                ids.Add(id);
+            }
+        }
+
+        return [.. ids];
     }
 }

@@ -24,7 +24,7 @@ internal sealed class GetAdminBanner : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .Produces<Result<BannerAdminResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Banners);

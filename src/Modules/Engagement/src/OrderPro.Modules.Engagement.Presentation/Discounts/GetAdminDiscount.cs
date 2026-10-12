@@ -35,7 +35,7 @@ internal sealed class GetAdminDiscount : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetDiscounts)
         .Produces<Result<DiscountAdminResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);

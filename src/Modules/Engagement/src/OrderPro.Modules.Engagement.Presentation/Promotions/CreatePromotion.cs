@@ -34,7 +34,7 @@ internal sealed class CreatePromotion : IEndpoint
 
             return result.Match(id => Results.Created($"/engagement/admin/promotions/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Promotions);
     }

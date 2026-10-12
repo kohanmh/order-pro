@@ -19,8 +19,10 @@ internal sealed class GetAdminDiscountUsageQueryHandler(IDbConnectionFactory dbC
         const string sql =
             """
             SELECT u.Id, u.PromotionId, u.DiscountId, u.OrderId, u.CustomerId, u.Amount,
-                   u.Description, u.CreatedBy, u.CreatedAtUtc
+                   u.Description, u.CreatedBy, u.CreatedAtUtc,
+                   d.Code AS DiscountCode, d.Name AS DiscountName
             FROM [engagement].DiscountUsages AS u
+            LEFT JOIN [engagement].Discounts AS d ON d.Id = u.DiscountId
             WHERE u.Id = @Id;
             """;
         DiscountUsageAdminResponse? row =

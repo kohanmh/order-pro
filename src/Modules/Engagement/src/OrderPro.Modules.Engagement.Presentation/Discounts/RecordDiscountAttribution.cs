@@ -15,6 +15,7 @@ internal sealed class RecordDiscountAttribution : IEndpoint
     {
         app.MapPost("engagement/admin/discount-attributions", async (
             Request request,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -22,12 +23,13 @@ internal sealed class RecordDiscountAttribution : IEndpoint
                 new RecordDiscountAttributionCommand(
                     request.DiscountUsageId,
                     request.Lines ?? [],
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    AccessToken.From(httpContext)),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);
     }

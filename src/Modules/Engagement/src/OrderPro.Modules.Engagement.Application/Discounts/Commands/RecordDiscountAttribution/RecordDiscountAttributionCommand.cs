@@ -7,7 +7,8 @@ public sealed record DiscountAllocationLineInput(Guid OrderItemId, decimal Amoun
 public sealed record RecordDiscountAttributionCommand(
     Guid DiscountUsageId,
     IReadOnlyList<DiscountAllocationLineInput> Lines,
-    string IdempotencyKey) : ICommand<DiscountAttributionResponse>;
+    string IdempotencyKey,
+    string AccessToken = "") : ICommand<DiscountAttributionResponse>;
 
 public sealed record DiscountAttributionResponse(
     Guid DiscountUsageId,

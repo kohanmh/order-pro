@@ -47,7 +47,7 @@ internal sealed class GetAdminBannersQueryHandler(IDbConnectionFactory dbConnect
                 b.[AudienceJson],
                 b.[RowVersion]
             {baseSql}
-            ORDER BY b.CreatedAtUtc DESC
+            ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

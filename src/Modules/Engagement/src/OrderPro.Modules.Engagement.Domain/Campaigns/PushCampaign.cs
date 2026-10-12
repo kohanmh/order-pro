@@ -137,6 +137,37 @@ public sealed class PushCampaign : Entity
         return Result.Success();
     }
 
+    /// <summary>
+    /// Freeze delivery targets before leaving Draft. Call while still Draft, then Queue/Start.
+    /// </summary>
+    public Result SnapshotRecipients(IReadOnlyList<(Guid UserId, string SubscriptionReference)> targets, DateTime now)
+    {
+        if (Status != CampaignStatus.Draft)
+        {
+            return Result.Failure(CampaignErrors.OnlyDraftCanQueue);
+        }
+
+        if (_recipients.Count > 0)
+        {
+            return Result.Failure(CampaignErrors.OperationConflict);
+        }
+
+        foreach ((Guid userId, string subscriptionReference) in targets)
+        {
+            Result<PushCampaignRecipient> created =
+                PushCampaignRecipient.Create(Id, userId, subscriptionReference, now);
+            if (created.IsFailure)
+            {
+                return Result.Failure(created.Error);
+            }
+
+            _recipients.Add(created.Value);
+        }
+
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result Start(int recipientCount, int subscriptionCount, DateTime now)
     {
         if (Status is not (CampaignStatus.Queued or CampaignStatus.Sending))

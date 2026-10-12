@@ -23,7 +23,11 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(IDbConnectionFactory db
         const string baseSql =
             """
             FROM [engagement].DiscountUsages AS u
-            WHERE @Search IS NULL OR @Search = '' OR u.Description LIKE '%' + @Search + '%'
+            LEFT JOIN [engagement].Discounts AS d ON d.Id = u.DiscountId
+            WHERE @Search IS NULL OR @Search = ''
+               OR u.Description LIKE '%' + @Search + '%'
+               OR d.Code LIKE '%' + @Search + '%'
+               OR d.Name LIKE '%' + @Search + '%'
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -34,7 +38,8 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(IDbConnectionFactory db
         string dataSql =
             $"""
             SELECT u.Id, u.PromotionId, u.DiscountId, u.OrderId, u.CustomerId, u.Amount,
-                   u.Description, u.CreatedBy, u.CreatedAtUtc
+                   u.Description, u.CreatedBy, u.CreatedAtUtc,
+                   d.Code AS DiscountCode, d.Name AS DiscountName
             {baseSql}
             ORDER BY u.CreatedAtUtc DESC
             OFFSET @Offset ROWS

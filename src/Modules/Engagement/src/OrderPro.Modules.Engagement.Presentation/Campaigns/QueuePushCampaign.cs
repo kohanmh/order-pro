@@ -31,7 +31,7 @@ internal sealed class QueuePushCampaign : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.PushSend)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);
     }

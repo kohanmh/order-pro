@@ -14,4 +14,6 @@ public sealed record OrderItemDiscountAdminResponse(
     Guid? DiscountId,
     Guid DiscountUsageId,
     decimal Amount,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? DiscountCode = null,
+    string? DiscountName = null);

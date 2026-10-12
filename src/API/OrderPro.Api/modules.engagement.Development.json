@@ -1,14 +1,17 @@
-{
-  "Engagement": {
-    "InternalApiKey": "dev-notification-internal-key",
-    "Customers": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
-    },
-    "Notification": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
-    },
-    "MarketingIntel": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
-    }
-  }
+﻿{
+    "Engagement":  {
+                       "InternalApiKey":  "dev-notification-internal-key",
+                       "Customers":  {
+                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                     },
+                       "Notification":  {
+                                            "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                        },
+                       "MarketingIntel":  {
+                                              "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                          },
+                       "Ordering":  {
+                                        "BaseUrl":  "http://localhost:5000/"
+                                    }
+                   }
 }

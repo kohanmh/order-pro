@@ -69,9 +69,35 @@ internal sealed class PushMediaStore : IPushMediaStore
             : null;
     }
 
-    private async Task<string> WriteAsync(byte[] bytes, string extension, CancellationToken cancellationToken)
+    public async Task<Result<PushMediaSaveResult>> SaveBannerImageAsync(
+        byte[] content,
+        string fileName,
+        CancellationToken cancellationToken = default)
     {
-        string key = $"push_campaigns/{Guid.NewGuid():N}{extension}";
+        Result validation = PushMediaPolicy.Validate(PushMediaKind.Image, fileName, content);
+        if (validation.IsFailure)
+        {
+            return Result.Failure<PushMediaSaveResult>(validation.Error);
+        }
+
+        string key = await WriteAsync(
+            content,
+            Path.GetExtension(fileName).ToLowerInvariant(),
+            "banners",
+            cancellationToken);
+        return new PushMediaSaveResult(key, null, PushMediaKind.Image.ToString(), PushMediaPolicy.PublicAssetWarning);
+    }
+
+    private async Task<string> WriteAsync(byte[] bytes, string extension, CancellationToken cancellationToken) =>
+        await WriteAsync(bytes, extension, "push_campaigns", cancellationToken);
+
+    private async Task<string> WriteAsync(
+        byte[] bytes,
+        string extension,
+        string folder,
+        CancellationToken cancellationToken)
+    {
+        string key = $"{folder}/{Guid.NewGuid():N}{extension}";
         string path = Path.Combine(_root, key.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using var output = new FileStream(

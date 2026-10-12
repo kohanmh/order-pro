@@ -13,6 +13,11 @@ public interface IPushMediaStore
         string? posterName,
         CancellationToken cancellationToken = default);
 
+    Task<Result<PushMediaSaveResult>> SaveBannerImageAsync(
+        byte[] content,
+        string fileName,
+        CancellationToken cancellationToken = default);
+
     MediaAsset? TryOpen(string key);
 
     bool Exists(string key);

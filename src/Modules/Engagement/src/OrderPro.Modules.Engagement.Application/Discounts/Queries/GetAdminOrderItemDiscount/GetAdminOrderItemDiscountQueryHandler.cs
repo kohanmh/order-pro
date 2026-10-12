@@ -18,10 +18,11 @@ internal sealed class GetAdminOrderItemDiscountQueryHandler(IDbConnectionFactory
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT d.Id, d.OrderItemId, d.OrderId, d.PromotionId, d.DiscountId, d.DiscountUsageId,
-                   d.Amount, d.CreatedAtUtc
-            FROM [engagement].OrderItemDiscounts AS d
-            WHERE d.Id = @Id;
+            SELECT oid.Id, oid.OrderItemId, oid.OrderId, oid.PromotionId, oid.DiscountId, oid.DiscountUsageId,
+                   oid.Amount, oid.CreatedAtUtc, d.Code AS DiscountCode, d.Name AS DiscountName
+            FROM [engagement].OrderItemDiscounts AS oid
+            LEFT JOIN [engagement].Discounts AS d ON d.Id = oid.DiscountId
+            WHERE oid.Id = @Id;
             """;
         OrderItemDiscountAdminResponse? row =
             await connection.QuerySingleOrDefaultAsync<OrderItemDiscountAdminResponse>(sql, new { request.Id });

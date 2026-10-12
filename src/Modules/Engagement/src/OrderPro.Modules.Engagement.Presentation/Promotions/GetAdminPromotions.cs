@@ -26,7 +26,7 @@ internal sealed class GetAdminPromotions : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .Produces<Result<PaginatedResult<PromotionAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Promotions);

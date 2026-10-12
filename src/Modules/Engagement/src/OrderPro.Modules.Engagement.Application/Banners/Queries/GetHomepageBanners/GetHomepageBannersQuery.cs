@@ -2,7 +2,9 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetHomepageBanners;
 
-public sealed record GetHomepageBannersQuery() : IQuery<IReadOnlyList<HomepageBannerResponse>>;
+public sealed record GetHomepageBannersQuery(
+    Guid? CustomerId = null,
+    IReadOnlyList<Guid>? CustomerCategoryIds = null) : IQuery<IReadOnlyList<HomepageBannerResponse>>;
 
 public sealed record HomepageBannerResponse(
     Guid Id,

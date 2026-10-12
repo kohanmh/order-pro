@@ -32,7 +32,7 @@ internal sealed class DeletePushCampaign : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Archive)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);
     }

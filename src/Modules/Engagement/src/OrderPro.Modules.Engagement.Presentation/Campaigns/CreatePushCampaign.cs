@@ -42,7 +42,7 @@ internal sealed class CreatePushCampaign : IEndpoint
 
             return result.Match(id => Results.Created($"/engagement/admin/push-campaigns/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);
     }

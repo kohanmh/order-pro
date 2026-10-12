@@ -52,10 +52,38 @@ internal sealed class QueuePushCampaignCommandHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
+        bool broadcast = campaign.AudienceKind == CampaignAudienceKind.All;
+        IReadOnlyList<Guid> userIds = [];
+        if (!broadcast)
+        {
+            Result<IReadOnlyList<Guid>> resolved = await ResolveAudienceAsync(campaign, request.AccessToken, cancellationToken);
+            if (resolved.IsFailure)
+            {
+                return Result.Failure(resolved.Error);
+            }
+
+            userIds = resolved.Value;
+            (Guid UserId, string SubscriptionReference)[] targets =
+                [.. userIds.Select(id => (id, $"user:{id:N}"))];
+            Result snapshot = campaign.SnapshotRecipients(targets, now);
+            if (snapshot.IsFailure)
+            {
+                return snapshot;
+            }
+        }
+
         Result queued = campaign.Queue(now);
         if (queued.IsFailure)
         {
             return queued;
+        }
+
+        int recipientCount = broadcast ? 0 : userIds.Count;
+        int subscriptionCount = broadcast ? 1 : userIds.Count;
+        Result started = campaign.Start(recipientCount, subscriptionCount, now);
+        if (started.IsFailure)
+        {
+            return started;
         }
 
         campaignRepository.SetOriginalRowVersion(campaign, rowVersion.Value);
@@ -80,17 +108,9 @@ internal sealed class QueuePushCampaignCommandHandler(
             return saved;
         }
 
-        bool broadcast = campaign.AudienceKind == CampaignAudienceKind.All;
-        IReadOnlyList<Guid> userIds = [];
-        if (!broadcast)
+        if (campaign.Status == CampaignStatus.NoRecipients)
         {
-            Result<IReadOnlyList<Guid>> resolved = await ResolveAudienceAsync(campaign, request.AccessToken, cancellationToken);
-            if (resolved.IsFailure)
-            {
-                return Result.Failure(resolved.Error);
-            }
-
-            userIds = resolved.Value;
+            return Result.Success();
         }
 
         Result<int> sent = await notificationClient.EnqueuePushAsync(
@@ -104,7 +124,34 @@ internal sealed class QueuePushCampaignCommandHandler(
             $"campaign:{campaign.Id:N}:push",
             request.AccessToken,
             cancellationToken);
-        return sent.IsFailure ? Result.Failure(sent.Error) : Result.Success();
+
+        if (sent.IsFailure)
+        {
+            campaign.RecordError(sent.Error.Description, dateTimeProvider.UtcNow);
+            await unitOfWork.SaveAsync(
+                CampaignErrors.ConcurrencyConflict,
+                CampaignErrors.OperationConflict,
+                cancellationToken);
+            return Result.Failure(sent.Error);
+        }
+
+        int delivered = Math.Clamp(sent.Value, 0, campaign.SubscriptionCount);
+        int failed = campaign.SubscriptionCount - delivered;
+        Result completed = campaign.Complete(delivered, failed, dateTimeProvider.UtcNow);
+        if (completed.IsFailure)
+        {
+            campaign.RecordError(completed.Error.Description, dateTimeProvider.UtcNow);
+            await unitOfWork.SaveAsync(
+                CampaignErrors.ConcurrencyConflict,
+                CampaignErrors.OperationConflict,
+                cancellationToken);
+            return completed;
+        }
+
+        return await unitOfWork.SaveAsync(
+            CampaignErrors.ConcurrencyConflict,
+            CampaignErrors.OperationConflict,
+            cancellationToken);
     }
 
     private async Task<Result<IReadOnlyList<Guid>>> ResolveAudienceAsync(

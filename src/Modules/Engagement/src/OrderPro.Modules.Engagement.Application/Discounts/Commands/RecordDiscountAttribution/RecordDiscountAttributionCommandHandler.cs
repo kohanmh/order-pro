@@ -2,12 +2,17 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Application.Abstractions.Ordering;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.RecordDiscountAttribution;
 
 internal sealed class RecordDiscountAttributionCommandHandler(
     IDiscountUsageRepository usageRepository,
+    ICampaignMutationReceiptRepository receiptRepository,
+    IOrderingClient orderingClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<RecordDiscountAttributionCommand, DiscountAttributionResponse>
 {
@@ -21,6 +26,37 @@ internal sealed class RecordDiscountAttributionCommandHandler(
             || lines.Select(x => x.OrderItemId).Distinct().Count() != lines.Count)
         {
             return Result.Failure<DiscountAttributionResponse>(DiscountErrors.InvalidAllocation);
+        }
+
+        string fingerprint = IdempotencyFingerprint.Compute(
+            request.DiscountUsageId,
+            string.Join(',', lines.OrderBy(x => x.OrderItemId).Select(x => $"{x.OrderItemId:N}:{x.Amount}")));
+        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            cancellationToken);
+        if (replay.Error is not null)
+        {
+            return Result.Failure<DiscountAttributionResponse>(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            DiscountUsage? replayedUsage = await usageRepository.GetAsync(request.DiscountUsageId, cancellationToken);
+            if (replayedUsage is null)
+            {
+                return Result.Failure<DiscountAttributionResponse>(DiscountErrors.UsageNotFound(request.DiscountUsageId));
+            }
+
+            IReadOnlyList<OrderItemDiscount> replayedLines =
+                await usageRepository.GetLinesByUsageIdAsync(replayedUsage.Id, cancellationToken);
+            return new DiscountAttributionResponse(
+                replayedUsage.Id,
+                replayedUsage.Amount,
+                replayedLines.Sum(x => x.Amount),
+                replayedLines.Count,
+                true);
         }
 
         DiscountUsage? usage = await usageRepository.GetAsync(request.DiscountUsageId, cancellationToken);
@@ -37,6 +73,16 @@ internal sealed class RecordDiscountAttributionCommandHandler(
             return oldTotal == usage.Amount
                 ? new DiscountAttributionResponse(usage.Id, usage.Amount, oldTotal, existing.Count, true)
                 : Result.Failure<DiscountAttributionResponse>(DiscountErrors.AllocationConflict);
+        }
+
+        Result ownership = await orderingClient.EnsureOrderItemsBelongToOrderAsync(
+            usage.OrderId,
+            lines.Select(x => x.OrderItemId).ToArray(),
+            request.AccessToken,
+            cancellationToken);
+        if (ownership.IsFailure)
+        {
+            return Result.Failure<DiscountAttributionResponse>(ownership.Error);
         }
 
         decimal total = lines.Sum(x => x.Amount);
@@ -81,6 +127,18 @@ internal sealed class RecordDiscountAttributionCommandHandler(
             }
 
             usageRepository.Insert(allocated.Value);
+        }
+
+        Result receipt = MutationReceiptWriter.Insert(
+            receiptRepository,
+            request.IdempotencyKey,
+            fingerprint,
+            usage.Id,
+            "discount-attribution",
+            now);
+        if (receipt.IsFailure)
+        {
+            return Result.Failure<DiscountAttributionResponse>(receipt.Error);
         }
 
         Result saveResult = await unitOfWork.SaveAsync(

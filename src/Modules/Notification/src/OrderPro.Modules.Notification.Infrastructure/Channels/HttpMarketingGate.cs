@@ -21,7 +21,8 @@ internal sealed class HttpMarketingGate(HttpClient http, IOptions<MarketingGateO
         MarketingGateOptions configured = options.Value;
         if (string.IsNullOrWhiteSpace(configured.BaseUrl) || string.IsNullOrWhiteSpace(configured.InternalApiKey))
         {
-            return new MarketingDecision(true, false, "unconfigured");
+            // Fail closed: marketing/non-OTP traffic must not send when consent gate is unavailable.
+            return new MarketingDecision(false, true, "unconfigured");
         }
 
         try

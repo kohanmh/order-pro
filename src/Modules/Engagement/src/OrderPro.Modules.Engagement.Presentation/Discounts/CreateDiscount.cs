@@ -54,7 +54,7 @@ internal sealed class CreateDiscount : IEndpoint
 
             return result.Match(id => Results.Created($"/engagement/admin/discounts/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);
     }

@@ -7,7 +7,9 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Campaigns;
 internal sealed class PushCampaignRepository(EngagementDbContext context) : IPushCampaignRepository
 {
     public async Task<PushCampaign?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.PushCampaigns.FindAsync([id], cancellationToken);
+        await context.PushCampaigns
+            .Include(x => x.Recipients)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public void Insert(PushCampaign campaign) => context.PushCampaigns.Add(campaign);
 

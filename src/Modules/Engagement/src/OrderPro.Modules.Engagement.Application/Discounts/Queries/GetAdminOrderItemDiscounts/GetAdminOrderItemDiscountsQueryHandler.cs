@@ -22,10 +22,13 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(IDbConnectionFactor
 
         const string baseSql =
             """
-            FROM [engagement].OrderItemDiscounts AS d
+            FROM [engagement].OrderItemDiscounts AS oid
+            LEFT JOIN [engagement].Discounts AS d ON d.Id = oid.DiscountId
             WHERE @Search IS NULL OR @Search = ''
-               OR CONVERT(nvarchar(36), d.OrderItemId) LIKE '%' + @Search + '%'
-               OR CONVERT(nvarchar(36), d.OrderId) LIKE '%' + @Search + '%'
+               OR CONVERT(nvarchar(36), oid.OrderItemId) LIKE '%' + @Search + '%'
+               OR CONVERT(nvarchar(36), oid.OrderId) LIKE '%' + @Search + '%'
+               OR d.Code LIKE '%' + @Search + '%'
+               OR d.Name LIKE '%' + @Search + '%'
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -35,10 +38,10 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(IDbConnectionFactor
 
         string dataSql =
             $"""
-            SELECT d.Id, d.OrderItemId, d.OrderId, d.PromotionId, d.DiscountId, d.DiscountUsageId,
-                   d.Amount, d.CreatedAtUtc
+            SELECT oid.Id, oid.OrderItemId, oid.OrderId, oid.PromotionId, oid.DiscountId, oid.DiscountUsageId,
+                   oid.Amount, oid.CreatedAtUtc, d.Code AS DiscountCode, d.Name AS DiscountName
             {baseSql}
-            ORDER BY d.CreatedAtUtc DESC
+            ORDER BY oid.CreatedAtUtc DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

@@ -46,7 +46,7 @@ internal sealed class UploadPushMedia : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .DisableAntiforgery()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);

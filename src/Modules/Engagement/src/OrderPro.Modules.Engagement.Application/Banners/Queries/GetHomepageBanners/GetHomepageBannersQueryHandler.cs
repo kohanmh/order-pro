@@ -27,7 +27,7 @@ internal sealed class GetHomepageBannersQueryHandler(
             WHERE b.IsActive = 1
               AND (b.StartsAtUtc IS NULL OR b.StartsAtUtc <= @Now)
               AND (b.EndsAtUtc IS NULL OR b.EndsAtUtc >= @Now)
-            ORDER BY b.CreatedAtUtc DESC;
+            ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC;
             """;
 
         List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(
@@ -35,7 +35,9 @@ internal sealed class GetHomepageBannersQueryHandler(
             new { Now = dateTimeProvider.UtcNow })).AsList();
 
         HomepageBannerResponse[] items = rows
-            .Where(x => BannerAudienceJson.IsUniversal(x.AudienceJson) && mediaStore.Exists(x.MediaObjectKey))
+            .Where(x =>
+                BannerAudienceJson.Matches(x.AudienceJson, request.CustomerId, request.CustomerCategoryIds)
+                && mediaStore.Exists(x.MediaObjectKey))
             .Take(5)
             .Select(x => new HomepageBannerResponse(
                 x.Id,

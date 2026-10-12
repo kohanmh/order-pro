@@ -72,4 +72,9 @@ public static class DiscountErrors
 
     public static readonly Error UsageSourceMissing =
         Error.Problem("Discounts.UsageSourceMissing", "Discount usage source is missing");
+
+    public static readonly Error OrderItemOrderMismatch =
+        Error.Problem(
+            "Discounts.OrderItemOrderMismatch",
+            "One or more order items do not belong to the discount usage order");
 }

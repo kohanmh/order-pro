@@ -1,7 +1,9 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
+using OrderPro.Modules.Engagement.Application.Abstractions.Ordering;
 using OrderPro.Modules.Engagement.Infrastructure.MarketingIntel;
+using OrderPro.Modules.Engagement.Infrastructure.Ordering;
 using OrderPro.Modules.Engagement.Application.Abstractions.Security;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
@@ -106,6 +108,27 @@ public static class EngagementModule
 
                 httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
                 httpClient.Timeout = TimeSpan.FromSeconds(15);
+            });
+
+        services.Configure<OrderingClientOptions>(configuration.GetSection(OrderingClientOptions.SectionName));
+        services
+            .AddHttpClient<IOrderingClient, OrderingHttpClient>("Engagement.Ordering", (serviceProvider, httpClient) =>
+            {
+                OrderingClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<OrderingClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("Engagement:Ordering:BaseUrl is required.");
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(10);
             });
 
         services.AddSingleton<IPushMediaStore>(serviceProvider =>

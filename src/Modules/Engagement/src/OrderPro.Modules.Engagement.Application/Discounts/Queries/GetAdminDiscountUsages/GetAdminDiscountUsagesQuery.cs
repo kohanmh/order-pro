@@ -15,4 +15,6 @@ public sealed record DiscountUsageAdminResponse(
     decimal Amount,
     string Description,
     Guid? CreatedBy,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? DiscountCode = null,
+    string? DiscountName = null);

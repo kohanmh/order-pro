@@ -26,7 +26,7 @@ internal sealed class GetAdminPushCampaigns : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .Produces<Result<PaginatedResult<PushCampaignAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);

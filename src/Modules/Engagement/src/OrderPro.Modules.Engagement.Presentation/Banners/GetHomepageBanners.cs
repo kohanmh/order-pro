@@ -13,10 +13,15 @@ internal sealed class GetHomepageBanners : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("engagement/banners", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("engagement/banners", async (
+            Guid? customerId,
+            string? customerCategoryIds,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
+            Guid[] categories = ParseIds(customerCategoryIds);
             Result<IReadOnlyList<HomepageBannerResponse>> result =
-                await sender.Send(new GetHomepageBannersQuery(), cancellationToken);
+                await sender.Send(new GetHomepageBannersQuery(customerId, categories), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -24,5 +29,19 @@ internal sealed class GetHomepageBanners : IEndpoint
         .Produces<Result<IReadOnlyList<HomepageBannerResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Banners);
+    }
+
+    private static Guid[] ParseIds(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        return raw
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => Guid.TryParse(x, out Guid id) ? id : Guid.Empty)
+            .Where(x => x != Guid.Empty)
+            .ToArray();
     }
 }
