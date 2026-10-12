@@ -8,4 +8,7 @@ public sealed record UpdateCustomerCategoryCommand(
     string Slug,
     string Description,
     string Color,
-    int SortOrder) : ICommand;
+    int SortOrder,
+    bool IsActive,
+    string? RowVersion = null,
+    string? IdempotencyKey = null) : ICommand;

@@ -31,20 +31,49 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         const string baseSql =
             """
             FROM [customers].Customers AS c
-            WHERE c.IsDeleted = 0
+            WHERE (@IncludeDeleted = 1 OR c.IsDeleted = 0)
+            AND (@IsActive IS NULL OR c.IsActive = @IsActive)
             AND (
-                @Search IS NULL 
-                OR @Search = '' 
+                @Search IS NULL
+                OR @Search = ''
                 OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
                 OR c.NationalCode = @Search
                 OR c.EconomicCode = @Search
+                OR c.Code = @Search
+            )
+            AND (
+                @CustomerCategoryId IS NULL
+                OR EXISTS (
+                    SELECT 1
+                    FROM [customers].CustomerCategoryMemberships AS m
+                    WHERE m.CustomerId = c.Id AND m.CategoryId = @CustomerCategoryId)
+            )
+            AND (
+                (@VendorId IS NULL AND @VendorBranchId IS NULL)
+                OR EXISTS (
+                    SELECT 1
+                    FROM [customers].Stores AS s
+                    INNER JOIN [customers].StoreVendorBranches AS svb ON svb.StoreId = s.Id
+                    WHERE s.CustomerId = c.Id
+                      AND (@VendorId IS NULL OR svb.VendorId = @VendorId)
+                      AND (@VendorBranchId IS NULL OR svb.VendorBranchId = @VendorBranchId))
             )
             """;
 
+        var filter = new
+        {
+            Search = term,
+            request.IsActive,
+            request.CustomerCategoryId,
+            request.VendorId,
+            request.VendorBranchId,
+            IncludeDeleted = request.IncludeDeleted ? 1 : 0
+        };
+
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
 
         string dataSql =
             $"""
@@ -63,6 +92,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 c.CreditLimit,
                 c.CurrentCredit,
                 c.IsActive,
+                c.IsDeleted,
                 c.CreatedAt,
                 c.RowVersion
             {baseSql}
@@ -71,7 +101,17 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        var parameters = new
+        {
+            filter.Search,
+            filter.IsActive,
+            filter.CustomerCategoryId,
+            filter.VendorId,
+            filter.VendorBranchId,
+            filter.IncludeDeleted,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
         List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(dataSql, parameters)).AsList();
         Guid[] ids = [.. rows.Select(x => x.Id)];
 
@@ -161,6 +201,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         decimal CreditLimit,
         decimal CurrentCredit,
         bool IsActive,
+        bool IsDeleted,
         DateTime CreatedAt,
         byte[] RowVersion);
 

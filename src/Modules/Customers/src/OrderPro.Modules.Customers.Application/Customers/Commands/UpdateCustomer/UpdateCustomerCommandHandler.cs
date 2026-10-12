@@ -66,7 +66,11 @@ internal sealed class UpdateCustomerCommandHandler(
 
         if (!string.IsNullOrWhiteSpace(request.Code))
         {
-            customer.SetCode(request.Code);
+            Result codeResult = customer.SetCode(request.Code);
+            if (codeResult.IsFailure)
+            {
+                return codeResult;
+            }
         }
 
         customer.UpdateProfile(

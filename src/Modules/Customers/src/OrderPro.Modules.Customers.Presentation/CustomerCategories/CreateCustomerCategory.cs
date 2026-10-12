@@ -26,7 +26,7 @@ internal sealed class CreateCustomerCategory : IEndpoint
 
             return result.Match(id => Results.Created($"/customer-categories/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }

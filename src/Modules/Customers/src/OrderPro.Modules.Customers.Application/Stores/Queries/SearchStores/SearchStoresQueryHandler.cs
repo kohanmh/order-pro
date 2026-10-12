@@ -38,7 +38,9 @@ internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnection
                 s.[Name],
                 s.[CreatedAt]
             FROM [customers].Stores AS s
+            INNER JOIN [customers].Customers AS c ON c.[Id] = s.[CustomerId]
             WHERE s.[IsActive] = 1
+              AND c.[IsDeleted] = 0
               AND (@CustomerId IS NULL OR s.[CustomerId] = @CustomerId)
               AND (@Search IS NULL OR LOWER(s.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
               AND (

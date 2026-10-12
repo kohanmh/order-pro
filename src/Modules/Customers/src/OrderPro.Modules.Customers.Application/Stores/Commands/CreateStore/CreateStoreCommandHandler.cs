@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
 using OrderPro.Modules.Customers.Domain.Cities;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
@@ -15,6 +16,7 @@ internal sealed class CreateStoreCommandHandler(
     IStoreRepository storeRepository,
     ICityRepository cityRepository,
     IStoreCategoryRepository storeCategoryRepository,
+    IOrderingMethodsClient orderingMethodsClient,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateStoreCommand, Guid>
@@ -75,6 +77,23 @@ internal sealed class CreateStoreCommandHandler(
         if (!await storeCategoryRepository.ExistAllAsync(categories, cancellationToken))
         {
             return Result.Failure<Guid>(StoreErrors.InvalidCategories);
+        }
+
+        OrderingMethodValidationResult methods =
+            await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
+        if (!methods.Succeeded)
+        {
+            return Result.Failure<Guid>(CustomerErrors.OrderingMethodsUnavailable);
+        }
+
+        if (!methods.PaymentValid)
+        {
+            return Result.Failure<Guid>(CustomerErrors.InvalidPaymentMethods);
+        }
+
+        if (!methods.DeliveryValid)
+        {
+            return Result.Failure<Guid>(CustomerErrors.InvalidDeliveryMethods);
         }
 
         Result<Store> createResult = Store.Create(

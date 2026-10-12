@@ -3,6 +3,8 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendors;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class GetStoreVendors : IEndpoint
@@ -24,6 +26,7 @@ internal sealed class GetStoreVendors : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

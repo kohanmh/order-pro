@@ -33,7 +33,7 @@ internal sealed class CreateStoreCategory : IEndpoint
                 ApiResults.Problem
             );
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.StoreCategories);
     }

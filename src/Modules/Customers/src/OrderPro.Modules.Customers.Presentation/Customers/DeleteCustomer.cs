@@ -1,12 +1,9 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Customers.Application.Customers.Commands.CreateCustomer;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustomer;
+using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 
@@ -16,16 +13,22 @@ internal sealed class DeleteCustomer : IEndpoint
     {
         app.MapDelete("customers/{id:guid}", async (
             Guid id,
+            string? reason,
+            ClaimsPrincipal user,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var command = new DeleteCustomerCommand(id);
+            Guid? actorUserId = Guid.TryParse(user.FindFirstValue("sub") ?? user.FindFirstValue(ClaimTypes.NameIdentifier), out Guid parsed)
+                ? parsed
+                : null;
 
-            Result result = await sender.Send(command, cancellationToken);
+            Result result = await sender.Send(
+                new DeleteCustomerCommand(id, actorUserId, reason),
+                cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

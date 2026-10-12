@@ -35,7 +35,7 @@ internal sealed class UpdateStoreCategory : IEndpoint
                 ApiResults.Problem
             );
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.StoreCategories);
     }

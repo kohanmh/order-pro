@@ -1,11 +1,8 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Commands.Update;
+using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.CustomerCategories;
 
@@ -25,7 +22,10 @@ internal sealed class UpdateCustomerCategory : IEndpoint
                 request.Slug,
                 request.Description,
                 request.Color,
-                request.SortOrder);
+                request.SortOrder,
+                request.IsActive,
+                request.RowVersion,
+                request.IdempotencyKey);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -34,7 +34,7 @@ internal sealed class UpdateCustomerCategory : IEndpoint
                 ApiResults.Problem
             );
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }
@@ -46,5 +46,8 @@ internal sealed class UpdateCustomerCategory : IEndpoint
         public string Description { get; init; } = string.Empty;
         public string Color { get; init; } = string.Empty;
         public int SortOrder { get; init; }
+        public bool IsActive { get; init; } = true;
+        public string? RowVersion { get; init; }
+        public string? IdempotencyKey { get; init; }
     }
 }

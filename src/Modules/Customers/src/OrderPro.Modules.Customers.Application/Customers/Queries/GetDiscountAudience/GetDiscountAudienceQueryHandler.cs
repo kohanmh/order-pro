@@ -34,13 +34,13 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
 
         const string customerSql =
             """
-            SELECT Id, Name, IsActive, Phone, [Address], [PostalCode], NationalCode, EconomicCode
+            SELECT Id, Name, IsActive, IsDeleted, Phone, [Address], [PostalCode], NationalCode, EconomicCode
             FROM [customers].Customers
             WHERE Id = @CustomerId;
             """;
 
         CustomerRow? customer = await connection.QuerySingleOrDefaultAsync<CustomerRow>(customerSql, new { CustomerId = customerId });
-        if (customer is null)
+        if (customer is null || customer.IsDeleted)
         {
             return null;
         }
@@ -194,6 +194,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         Guid Id,
         string Name,
         bool IsActive,
+        bool IsDeleted,
         string Phone,
         string Address,
         string PostalCode,

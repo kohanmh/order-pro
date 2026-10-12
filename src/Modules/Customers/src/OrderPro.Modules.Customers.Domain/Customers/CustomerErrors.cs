@@ -77,4 +77,22 @@ public static class CustomerErrors
 
     public static readonly Error InvalidCursor =
         Error.Problem("Customers.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error CodeImmutable =
+        Error.Problem("Customers.CodeImmutable", "Customer code cannot be changed after create");
+
+    public static readonly Error NotDeleted =
+        Error.Problem("Customers.NotDeleted", "Customer is not archived");
+
+    public static readonly Error AlreadyDeleted =
+        Error.Conflict("Customers.AlreadyDeleted", "Customer is already archived");
+
+    public static readonly Error InvalidPaymentMethods =
+        Error.Problem("Customers.InvalidPaymentMethods", "One or more payment methods are invalid or inactive");
+
+    public static readonly Error InvalidDeliveryMethods =
+        Error.Problem("Customers.InvalidDeliveryMethods", "One or more delivery methods are invalid or inactive");
+
+    public static readonly Error OrderingMethodsUnavailable =
+        Error.Failure("Customers.OrderingMethodsUnavailable", "Ordering methods could not be validated");
 }

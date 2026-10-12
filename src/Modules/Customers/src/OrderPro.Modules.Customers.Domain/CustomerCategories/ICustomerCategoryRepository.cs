@@ -7,4 +7,5 @@ public interface ICustomerCategoryRepository
     void Delete(CustomerCategory customerCategory);
     Task<bool> IsSlugUniqueAsync(Guid id, string slug, CancellationToken cancellationToken);
     Task<bool> AreAllActiveAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+    void SetOriginalRowVersion(CustomerCategory category, byte[] rowVersion);
 }

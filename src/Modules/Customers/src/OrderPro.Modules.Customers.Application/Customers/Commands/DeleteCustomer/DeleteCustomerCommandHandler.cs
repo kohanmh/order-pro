@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
@@ -7,18 +8,19 @@ namespace OrderPro.Modules.Customers.Application.Customers.Commands.DeleteCustom
 
 internal sealed class DeleteCustomerCommandHandler(
     ICustomerRepository customerRepository,
+    IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<DeleteCustomerCommand>
 {
     public async Task<Result> Handle(DeleteCustomerCommand request, CancellationToken cancellationToken)
     {
-        Customer customer = await customerRepository.GetAsync(request.Id, cancellationToken);
+        Customer? customer = await customerRepository.GetForUpdateAsync(request.Id, cancellationToken);
 
-        if (customer is null)
+        if (customer is null || customer.IsDeleted)
         {
             return Result.Failure(CustomerErrors.NotFound(request.Id));
         }
 
-        customer.Delete();
+        customer.Delete(request.ActorUserId, request.Reason, dateTimeProvider.UtcNow);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

@@ -36,7 +36,7 @@ internal sealed class AdjustCustomerCredit : IEndpoint
             Result result = await sender.Send(command, cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Credit)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

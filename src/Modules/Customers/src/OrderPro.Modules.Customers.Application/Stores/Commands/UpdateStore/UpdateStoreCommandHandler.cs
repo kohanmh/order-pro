@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
 using OrderPro.Modules.Customers.Domain.Cities;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
@@ -14,6 +15,7 @@ internal sealed class UpdateStoreCommandHandler(
     IStoreRepository storeRepository,
     ICityRepository cityRepository,
     IStoreCategoryRepository storeCategoryRepository,
+    IOrderingMethodsClient orderingMethodsClient,
     ICustomerMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCommand>
@@ -72,14 +74,28 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Failure(StoreErrors.InvalidCategories);
         }
 
+        OrderingMethodValidationResult methods =
+            await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
+        if (!methods.Succeeded)
+        {
+            return Result.Failure(CustomerErrors.OrderingMethodsUnavailable);
+        }
 
+        if (!methods.PaymentValid)
+        {
+            return Result.Failure(CustomerErrors.InvalidPaymentMethods);
+        }
+
+        if (!methods.DeliveryValid)
+        {
+            return Result.Failure(CustomerErrors.InvalidDeliveryMethods);
+        }
 
         Store? store = await storeRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (store is null)
         {
             return Result.Failure(StoreErrors.NotFound(request.Id));
         }
-
 
         if (!string.IsNullOrWhiteSpace(request.Name) && !string.IsNullOrWhiteSpace(request.Code))
         {
@@ -94,18 +110,19 @@ internal sealed class UpdateStoreCommandHandler(
             store.UpdateIdentity(store.Name, request.Code);
         }
 
+        // Explicit null / empty from the client clears optional fields (omit is not used on this full PUT).
         Result configureResult = store.Configure(
-            request.Phone ?? store.Phone,
-            request.Fax ?? store.Fax,
-            request.Address ?? store.Address,
-            request.PostalCode ?? store.PostalCode,
-            request.Latitude ?? store.Latitude,
-            request.Longitude ?? store.Longitude,
-            request.CityId ?? store.CityId,
-            request.TagCode ?? store.TagCode,
-            request.NfcTagUid ?? store.NfcTagGuid,
-            request.VisitQrCode ?? store.VisitQrCode,
-            request.Description ?? store.Description,
+            request.Phone ?? string.Empty,
+            request.Fax,
+            request.Address ?? string.Empty,
+            request.PostalCode ?? string.Empty,
+            request.Latitude,
+            request.Longitude,
+            request.CityId,
+            request.TagCode ?? string.Empty,
+            request.NfcTagUid ?? string.Empty,
+            request.VisitQrCode ?? string.Empty,
+            request.Description ?? string.Empty,
             request.DiscountPercent,
             request.IsActive,
             dateTimeProvider.UtcNow);

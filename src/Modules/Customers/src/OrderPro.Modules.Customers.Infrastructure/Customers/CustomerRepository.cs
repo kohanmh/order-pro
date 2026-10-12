@@ -18,6 +18,7 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
 
     public async Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Customers
+            .Include(x => x.Stores)
             .Include(x => x.CategoryMemberships)
             .Include(x => x.Memberships)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -25,10 +26,12 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
     public void Insert(Customer customer) => context.Customers.Add(customer);
 
     public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Customers.AnyAsync(x => x.Id == id, cancellationToken);
+        await context.Customers.AnyAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
 
     public async Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        await context.Customers.AnyAsync(x => x.Code == code && (excludeId == null || x.Id != excludeId), cancellationToken);
+        await context.Customers.AnyAsync(
+            x => x.Code == code && !x.IsDeleted && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
 
     public void SetOriginalRowVersion(Customer customer, byte[] rowVersion) =>
         context.Entry(customer).Property(x => x.RowVersion).OriginalValue = rowVersion;

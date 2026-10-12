@@ -18,7 +18,7 @@ internal sealed class GetStoreAccessGrants : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Access)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

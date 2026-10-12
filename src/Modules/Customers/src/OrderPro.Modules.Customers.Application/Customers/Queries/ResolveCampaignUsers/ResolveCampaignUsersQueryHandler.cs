@@ -24,9 +24,15 @@ internal sealed class ResolveCampaignUsersQueryHandler(IDbConnectionFactory dbCo
                 """
                 SELECT DISTINCT m.UserId
                 FROM [customers].CustomerMemberships AS m
-                INNER JOIN [customers].CustomerCategoryMemberships AS c
-                    ON c.CustomerId = m.CustomerId
-                WHERE c.CategoryId IN @Ids
+                INNER JOIN [customers].Customers AS c ON c.Id = m.CustomerId
+                INNER JOIN [customers].CustomerCategoryMemberships AS cm
+                    ON cm.CustomerId = m.CustomerId
+                INNER JOIN [customers].CustomerCategories AS cc
+                    ON cc.Id = cm.CategoryId
+                WHERE cm.CategoryId IN @Ids
+                  AND c.IsDeleted = 0
+                  AND c.IsActive = 1
+                  AND cc.IsActive = 1
                 """;
             foreach (Guid userId in await connection.QueryAsync<Guid>(sql, new { Ids = customerCategories }))
             {
@@ -40,9 +46,16 @@ internal sealed class ResolveCampaignUsersQueryHandler(IDbConnectionFactory dbCo
                 """
                 SELECT DISTINCT g.UserId
                 FROM [customers].StoreAccessGrants AS g
-                INNER JOIN [customers].StoreCategoryMemberships AS s
-                    ON s.StoreId = g.StoreId
-                WHERE s.CategoryId IN @Ids
+                INNER JOIN [customers].Customers AS c ON c.Id = g.CustomerId
+                INNER JOIN [customers].Stores AS s ON s.Id = g.StoreId
+                INNER JOIN [customers].StoreCategoryMemberships AS scm
+                    ON scm.StoreId = g.StoreId
+                INNER JOIN [customers].StoreCategories AS sc
+                    ON sc.Id = scm.CategoryId
+                WHERE scm.CategoryId IN @Ids
+                  AND c.IsDeleted = 0
+                  AND c.IsActive = 1
+                  AND s.IsActive = 1
                 """;
             foreach (Guid userId in await connection.QueryAsync<Guid>(sql, new { Ids = storeCategories }))
             {

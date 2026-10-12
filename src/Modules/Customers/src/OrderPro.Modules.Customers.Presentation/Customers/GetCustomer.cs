@@ -31,7 +31,7 @@ internal sealed class GetCustomer : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

@@ -19,6 +19,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(x => x.RegistrationNumber).HasMaxLength(100);
         builder.Property(x => x.Phone).HasMaxLength(50);
         builder.Property(x => x.PostalCode).HasMaxLength(20);
+        builder.Property(x => x.DeleteReason).HasMaxLength(500);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.CreditLimit).HasPrecision(15, 2);
         builder.Property(x => x.CurrentCredit).HasPrecision(15, 2);

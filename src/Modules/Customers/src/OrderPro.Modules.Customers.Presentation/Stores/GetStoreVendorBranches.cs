@@ -2,6 +2,8 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class GetStoreVendorBranches : IEndpoint
@@ -17,6 +19,7 @@ internal sealed class GetStoreVendorBranches : IEndpoint
                 await sender.Send(new GetStoreVendorBranchesQuery(storeId), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
-        });
+        })
+        .RequireAuthorization(Permissions.Read);
     }
 }

@@ -26,6 +26,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Http;
 
@@ -87,6 +88,12 @@ public static class CustomersModule
         services.AddHttpClient<IPricingClient, PricingClient>(client =>
         {
             client.BaseAddress = new Uri(configuration["Customers:Vendors:BaseUrl"]!);
+        }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.AddHttpClient<IOrderingMethodsClient, OrderingMethodsClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["Customers:Ordering:BaseUrl"]!);
+            client.Timeout = TimeSpan.FromSeconds(10);
         }).AddHttpMessageHandler<AuthTokenHandler>();
     }
     private static void AddIdempotentRequestHedging(IHttpClientBuilder builder)

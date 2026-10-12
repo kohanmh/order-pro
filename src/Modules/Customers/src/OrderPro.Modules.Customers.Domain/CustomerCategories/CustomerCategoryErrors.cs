@@ -9,4 +9,10 @@ public static class CustomerCategoryErrors
 
     public static Error SlugAlreadyExists(string slug) =>
         Error.Conflict("CustomerCategories.SlugAlreadyExists", $"The category with the slug '{slug}' already exists. Please choose a different slug.");
+
+    public static readonly Error ConcurrencyConflict =
+        Error.Conflict("CustomerCategories.ConcurrencyConflict", "Customer category changed since it was loaded");
+
+    public static readonly Error InvalidRowVersion =
+        Error.Problem("CustomerCategories.InvalidRowVersion", "Invalid row version");
 }

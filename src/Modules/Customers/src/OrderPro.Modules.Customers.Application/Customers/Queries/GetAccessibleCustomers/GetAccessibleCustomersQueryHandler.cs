@@ -26,6 +26,7 @@ internal sealed class GetAccessibleCustomersQueryHandler(IDbConnectionFactory db
                 c.Address
             FROM [customers].Customers AS c
             WHERE c.IsActive = 1
+              AND c.IsDeleted = 0
               AND EXISTS (
                     SELECT 1
                     FROM [customers].CustomerMemberships AS m

@@ -29,7 +29,7 @@ internal sealed class GetAllStoreCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<StoreCategorySearchResponse>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.StoreCategories);

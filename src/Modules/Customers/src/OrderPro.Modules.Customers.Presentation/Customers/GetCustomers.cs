@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Presentation;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 
@@ -17,14 +18,19 @@ internal sealed class GetCustomers : IEndpoint
             var query = new GetCustomersQuery(
                 Page: request.Page,
                 PageSize: request.PageSize ?? 10,
-                SearchTerm: request.SearchTerm ?? "");
+                SearchTerm: request.SearchTerm ?? "",
+                IsActive: request.IsActive,
+                CustomerCategoryId: request.CustomerCategoryId,
+                VendorId: request.VendorId,
+                VendorBranchId: request.VendorBranchId,
+                IncludeDeleted: request.IncludeDeleted ?? false);
 
             Result<PaginatedResult<CustomerItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<PaginatedResult<CustomerItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Customers);
@@ -36,4 +42,9 @@ internal sealed class GetCustomersRequest
     public int Page { get; init; } = 1;
     public int? PageSize { get; init; } = 10;
     public string? SearchTerm { get; init; }
+    public bool? IsActive { get; init; }
+    public Guid? CustomerCategoryId { get; init; }
+    public Guid? VendorId { get; init; }
+    public Guid? VendorBranchId { get; init; }
+    public bool? IncludeDeleted { get; init; }
 }

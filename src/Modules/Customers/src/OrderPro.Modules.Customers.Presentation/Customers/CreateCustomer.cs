@@ -46,7 +46,7 @@ internal sealed class CreateCustomer : IEndpoint
 
             return result.Match(id => Results.Created($"/customers/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Manage)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

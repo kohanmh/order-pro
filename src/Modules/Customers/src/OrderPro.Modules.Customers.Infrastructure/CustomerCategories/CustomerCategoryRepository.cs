@@ -31,5 +31,8 @@ internal sealed class CustomerCategoryRepository(CustomersDbContext context) : I
 
         return count == ids.Count;
     }
+
+    public void SetOriginalRowVersion(CustomerCategory category, byte[] rowVersion) =>
+        context.Entry(category).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }
 

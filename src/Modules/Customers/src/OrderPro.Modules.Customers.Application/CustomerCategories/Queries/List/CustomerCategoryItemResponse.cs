@@ -6,4 +6,5 @@ public sealed record CustomerCategoryItemResponse(
     string Slug,
     string Color,
     int SortOrder,
-    bool IsActive);
+    bool IsActive,
+    string RowVersion = "");

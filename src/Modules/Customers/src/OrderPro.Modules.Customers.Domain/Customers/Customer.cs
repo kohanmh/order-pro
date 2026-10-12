@@ -32,6 +32,8 @@ public sealed class Customer : Entity
     public decimal RemainingCredit => CreditLimit - CurrentCredit;
     public bool IsDeleted { get; private set; }
     public DateTime? DeletedAt { get; private set; }
+    public Guid? DeletedByUserId { get; private set; }
+    public string? DeleteReason { get; private set; }
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = null!;
     public DateTime CreatedAt { get; private set; }
@@ -119,22 +121,57 @@ public sealed class Customer : Entity
         return Result.Success();
     }
 
-    public void SetCode(string code) => Code = code.Trim().ToUpperInvariant();
+    public Result SetCode(string code)
+    {
+        string normalized = code.Trim().ToUpperInvariant();
+        if (string.Equals(Code, normalized, StringComparison.Ordinal))
+        {
+            return Result.Success();
+        }
+
+        return Result.Failure(CustomerErrors.CodeImmutable);
+    }
 
     public void SetActive(bool isActive, DateTime updatedAt)
     {
         IsActive = isActive;
         UpdatedAt = updatedAt;
     }
-    public void Delete()
+
+    public void Delete(Guid? deletedByUserId, string? reason, DateTime now)
     {
         if (IsDeleted)
         {
             return;
         }
+
         IsDeleted = true;
-        DeletedAt = DateTime.UtcNow;
-        UpdatedAt = DateTime.UtcNow;
+        IsActive = false;
+        DeletedAt = now;
+        DeletedByUserId = deletedByUserId;
+        DeleteReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        UpdatedAt = now;
+
+        foreach (Store store in _stores)
+        {
+            store.SetActive(false, now);
+        }
+    }
+
+    public Result Restore(DateTime now)
+    {
+        if (!IsDeleted)
+        {
+            return Result.Failure(CustomerErrors.NotDeleted);
+        }
+
+        IsDeleted = false;
+        DeletedAt = null;
+        DeletedByUserId = null;
+        DeleteReason = null;
+        IsActive = true;
+        UpdatedAt = now;
+        return Result.Success();
     }
 
     public Result SetCreditLimit(decimal creditLimit)

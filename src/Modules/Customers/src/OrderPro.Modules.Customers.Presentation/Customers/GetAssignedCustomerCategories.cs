@@ -18,7 +18,7 @@ internal sealed class GetAssignedCustomerCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<CustomerCategoryResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Customers);

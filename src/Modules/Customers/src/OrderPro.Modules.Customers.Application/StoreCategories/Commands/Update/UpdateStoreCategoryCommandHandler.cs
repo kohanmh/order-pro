@@ -2,17 +2,20 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
+using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Commands.Update;
 
 internal sealed class UpdateStoreCategoryCommandHandler(
     IStoreCategoryRepository categoryRepository,
+    IOrderingMethodsClient orderingMethodsClient,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateStoreCategoryCommand>
 {
     public async Task<Result> Handle(UpdateStoreCategoryCommand request, CancellationToken cancellationToken)
     {
-        StoreCategory category = await categoryRepository.GetByIdAsync(request.Id, cancellationToken);
+        StoreCategory? category = await categoryRepository.GetByIdAsync(request.Id, cancellationToken);
         if (category is null)
         {
             return Result.Failure(StoreCategoryErrors.NotFound(request.Id));
@@ -34,11 +37,35 @@ internal sealed class UpdateStoreCategoryCommandHandler(
         }
 
         category.Update(request.Name, request.DiscountPercent, request.IsDefault, request.SortOrder);
-        await categoryRepository.ReplaceMethodRestrictionsAsync(
-            category.Id,
-            IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds),
-            IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds),
-            cancellationToken);
+
+        if (request.AllowedPaymentMethodIds is not null || request.AllowedDeliveryMethodIds is not null)
+        {
+            Guid[] payments = IdentifierNormalizer.Normalize(request.AllowedPaymentMethodIds);
+            Guid[] deliveries = IdentifierNormalizer.Normalize(request.AllowedDeliveryMethodIds);
+
+            OrderingMethodValidationResult methods =
+                await orderingMethodsClient.ValidateAsync(payments, deliveries, cancellationToken);
+            if (!methods.Succeeded)
+            {
+                return Result.Failure(CustomerErrors.OrderingMethodsUnavailable);
+            }
+
+            if (!methods.PaymentValid)
+            {
+                return Result.Failure(CustomerErrors.InvalidPaymentMethods);
+            }
+
+            if (!methods.DeliveryValid)
+            {
+                return Result.Failure(CustomerErrors.InvalidDeliveryMethods);
+            }
+
+            await categoryRepository.ReplaceMethodRestrictionsAsync(
+                category.Id,
+                payments,
+                deliveries,
+                cancellationToken);
+        }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

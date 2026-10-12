@@ -5,7 +5,7 @@ internal static class CountryEndpoints
     public static RouteGroupBuilder MapCountryApi(this IEndpointRouteBuilder app)
     {
         return app.MapGroup("countries")
-            .RequireAuthorization()
+            .RequireAuthorization(Permissions.Geography)
             .HasApiVersion(ApiVersions.V1)
             .WithTags(Tags.Countries);
     }

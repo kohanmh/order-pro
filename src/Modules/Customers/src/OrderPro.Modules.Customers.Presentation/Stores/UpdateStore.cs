@@ -2,6 +2,8 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class UpdateStore : IEndpoint
@@ -40,7 +42,8 @@ internal sealed class UpdateStore : IEndpoint
             Result result = await sender.Send(command, cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        });
+        })
+        .RequireAuthorization(Permissions.Manage);
     }
 
     internal sealed class Request

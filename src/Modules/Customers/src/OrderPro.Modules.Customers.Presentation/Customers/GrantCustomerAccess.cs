@@ -23,7 +23,7 @@ internal sealed class GrantCustomerAccess : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Access)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

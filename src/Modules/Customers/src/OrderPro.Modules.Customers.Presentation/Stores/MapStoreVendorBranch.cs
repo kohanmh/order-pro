@@ -2,6 +2,8 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class MapStoreVendorBranch : IEndpoint
@@ -26,7 +28,8 @@ internal sealed class MapStoreVendorBranch : IEndpoint
             return result.Match(
                 id => Results.Created($"/stores/{storeId}/vendor-branches/{id}", new { id }),
                 ApiResults.Problem);
-        });
+        })
+        .RequireAuthorization(Permissions.Manage);
     }
 
     internal sealed class Request

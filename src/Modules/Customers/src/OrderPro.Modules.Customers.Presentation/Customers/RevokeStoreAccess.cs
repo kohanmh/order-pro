@@ -21,7 +21,7 @@ internal sealed class RevokeStoreAccess : IEndpoint
             Result result = await sender.Send(new RevokeStoreAccessCommand(id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Access)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

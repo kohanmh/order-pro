@@ -2,6 +2,8 @@ using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Customers.Application.Stores.Commands.Activation;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class ActivateStore : IEndpoint
@@ -21,7 +23,8 @@ internal sealed class ActivateStore : IEndpoint
             Result result = await sender.Send(command, cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        });
+        })
+        .RequireAuthorization(Permissions.Manage);
     }
 
     internal sealed class Request

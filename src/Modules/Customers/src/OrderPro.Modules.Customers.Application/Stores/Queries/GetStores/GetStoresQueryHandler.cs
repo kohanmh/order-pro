@@ -23,8 +23,8 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
             """
             FROM [customers].Stores AS s
             INNER JOIN [customers].Customers AS c ON s.CustomerId = c.Id
-            WHERE
-                (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
+            WHERE c.IsDeleted = 0
+                AND (@CustomerId IS NULL OR s.CustomerId = @CustomerId)
                 AND (
                     @Search IS NULL
                     OR @Search = N''

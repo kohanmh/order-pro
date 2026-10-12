@@ -3,6 +3,8 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
 
+using OrderPro.Modules.Customers.Presentation;
+
 namespace OrderPro.Modules.Customers.Presentation.Stores;
 
 internal sealed class GetStore : IEndpoint
@@ -30,6 +32,7 @@ internal sealed class GetStore : IEndpoint
             }
 
             return result.Match(Results.Ok, ApiResults.Problem);
-        });
+        })
+        .RequireAuthorization(Permissions.Read);
     }
 }

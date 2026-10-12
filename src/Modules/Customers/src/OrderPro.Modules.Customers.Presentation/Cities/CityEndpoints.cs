@@ -5,7 +5,7 @@ internal static class CityEndpoints
     public static RouteGroupBuilder MapCityApi(this IEndpointRouteBuilder app)
     {
         return app.MapGroup("cities")
-            .RequireAuthorization()
+            .RequireAuthorization(Permissions.Geography)
             .HasApiVersion(ApiVersions.V1)
             .WithTags(Tags.Cities);
     }

@@ -19,7 +19,7 @@ internal sealed class GetCustomerCategoriesByIds : IEndpoint
                 await sender.Send(new GetCustomerCategoriesByIdsQuery(request.Ids ?? []), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MasterData)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CustomerCategories);
     }
