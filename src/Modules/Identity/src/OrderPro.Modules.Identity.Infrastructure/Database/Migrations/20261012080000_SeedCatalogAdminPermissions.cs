@@ -1,13 +1,9 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using OrderPro.Modules.Identity.Infrastructure.Database;
 
 #nullable disable
 
 namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations;
 
-[DbContext(typeof(IdentityDbContext))]
-[Migration("20261012080000_SeedCatalogAdminPermissions")]
 public partial class SeedCatalogAdminPermissions : Migration
 {
         private const string PermissionNames =
