@@ -26,8 +26,11 @@ internal sealed class GetAdminProductImageQueryHandler(IDbConnectionFactory dbCo
                 i.AltText,
                 i.IsPrimary,
                 i.SortOrder,
-                i.RowVersion
+                i.RowVersion,
+                p.Name AS ProductName,
+                p.Sku AS ProductSku
             FROM [catalog].ProductImages AS i
+            INNER JOIN [catalog].Products AS p ON p.Id = i.ProductId
             WHERE i.Id = @Id AND i.IsArchived = 0;
             """;
 

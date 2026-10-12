@@ -29,7 +29,7 @@ internal sealed class CreateCategory : IEndpoint
 
             return result.Match(id => Results.Created($"/catalog/admin/categories/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateCategories)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Categories);
     }

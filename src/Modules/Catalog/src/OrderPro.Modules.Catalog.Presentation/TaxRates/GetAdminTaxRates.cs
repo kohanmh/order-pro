@@ -23,7 +23,7 @@ internal sealed class GetAdminTaxRates : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadTaxRates)
         .Produces<Result<PaginatedResult<TaxRateAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.TaxRates);

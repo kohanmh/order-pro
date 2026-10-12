@@ -24,7 +24,10 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using Microsoft.Extensions.Hosting;
+using OrderPro.Modules.Catalog.Application.Abstractions.Media;
 using OrderPro.Modules.Catalog.Infrastructure.Http;
+using OrderPro.Modules.Catalog.Infrastructure.Media;
 using OrderPro.Modules.Catalog.Infrastructure.Identity;
 using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
@@ -87,6 +90,16 @@ public static class CatalogModule
             {
                 client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
             }
+        });
+
+        services.AddSingleton<ICatalogImageStore>(serviceProvider =>
+        {
+            IHostEnvironment environment = serviceProvider.GetRequiredService<IHostEnvironment>();
+            string? configured = configuration["Catalog:PublicMediaRoot"];
+            string root = string.IsNullOrWhiteSpace(configured)
+                ? Path.Combine(environment.ContentRootPath, "public-media")
+                : configured;
+            return new CatalogImageStore(root);
         });
 
         services.AddHttpContextAccessor();

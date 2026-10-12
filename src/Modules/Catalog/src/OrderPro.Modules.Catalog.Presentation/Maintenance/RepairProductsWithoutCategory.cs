@@ -29,7 +29,7 @@ internal sealed class RepairProductsWithoutCategory : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MaintainCatalog)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Maintenance);
     }

@@ -35,7 +35,7 @@ internal sealed class UpdateHomepageSection : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateHomepageSections)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);
     }

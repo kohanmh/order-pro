@@ -57,7 +57,7 @@ internal sealed class GetAdminHomepageSectionProductsQueryHandler(IDbConnectionF
                 p.Name AS ProductName,
                 p.Sku AS ProductSku
             {baseSql}
-            ORDER BY s.Title ASC, sp.SortOrder ASC, p.Name ASC
+            ORDER BY s.SortOrder ASC, s.Title ASC, s.Id ASC, sp.SortOrder ASC, p.Name ASC, p.Id ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

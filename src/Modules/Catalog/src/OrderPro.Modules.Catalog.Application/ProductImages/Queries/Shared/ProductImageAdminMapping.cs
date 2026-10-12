@@ -9,7 +9,9 @@ internal sealed record ProductImageAdminRow(
     string AltText,
     bool IsPrimary,
     int SortOrder,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    string ProductName,
+    string ProductSku);
 
 internal static class ProductImageAdminMapping
 {
@@ -21,5 +23,7 @@ internal static class ProductImageAdminMapping
             row.AltText ?? string.Empty,
             row.IsPrimary,
             row.SortOrder,
-            Convert.ToBase64String(row.RowVersion));
+            Convert.ToBase64String(row.RowVersion),
+            row.ProductName ?? string.Empty,
+            row.ProductSku ?? string.Empty);
 }

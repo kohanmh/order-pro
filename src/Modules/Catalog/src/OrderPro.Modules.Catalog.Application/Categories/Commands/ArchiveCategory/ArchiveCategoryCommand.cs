@@ -5,4 +5,6 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.ArchiveCatego
 public sealed record ArchiveCategoryCommand(
     Guid Id,
     string RowVersion,
-    string IdempotencyKey) : ICommand;
+    string IdempotencyKey) : ICommand<ArchiveCategoryResponse>;
+
+public sealed record ArchiveCategoryResponse(int ArchivedCount);

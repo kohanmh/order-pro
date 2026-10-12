@@ -7,4 +7,6 @@ public sealed record ProductImageAdminResponse(
     string AltText,
     bool IsPrimary,
     int SortOrder,
-    string RowVersion);
+    string RowVersion,
+    string ProductName,
+    string ProductSku);

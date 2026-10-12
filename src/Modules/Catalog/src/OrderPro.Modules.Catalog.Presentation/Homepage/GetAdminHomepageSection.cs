@@ -18,7 +18,7 @@ internal sealed class GetAdminHomepageSection : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadHomepageSections)
         .Produces<Result<HomepageSectionAdminDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);

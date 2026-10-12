@@ -23,7 +23,7 @@ internal sealed class GetProductsWithoutCategory : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.MaintainCatalog)
         .Produces<Result<ProductCategoryAuditResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Maintenance);

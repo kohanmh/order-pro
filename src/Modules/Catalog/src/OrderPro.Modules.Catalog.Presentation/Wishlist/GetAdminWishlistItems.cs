@@ -33,7 +33,7 @@ internal sealed class GetAdminWishlistItems : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadWishlist)
         .Produces<Result<PaginatedResult<WishlistItemAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wishlist);

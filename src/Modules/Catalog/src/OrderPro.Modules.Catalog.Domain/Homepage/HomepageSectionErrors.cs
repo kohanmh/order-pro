@@ -21,4 +21,13 @@ public static class HomepageSectionErrors
 
     public static readonly Error InvalidDisplayType =
         Error.Problem("HomepageSections.InvalidDisplayType", "Invalid homepage display type");
+
+    public static readonly Error AudienceUnavailable =
+        Error.Problem("Homepage.AudienceUnavailable", "Homepage audience could not be resolved");
+
+    public static readonly Error StoreUnavailable =
+        Error.Problem("Homepage.StoreUnavailable", "Homepage store could not be resolved");
+
+    public static readonly Error StockUnavailable =
+        Error.Problem("Homepage.StockUnavailable", "Homepage stock could not be resolved");
 }

@@ -32,7 +32,7 @@ internal sealed class UpdateCategory : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateCategories)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Categories);
     }
