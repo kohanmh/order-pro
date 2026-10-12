@@ -18,4 +18,7 @@ public static class WarehouseErrors
 
     public static readonly Error InvalidCursor =
         Error.Problem("Warehouses.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error BranchOwnershipLocked =
+        Error.Problem("Warehouses.BranchOwnershipLocked", "warehouse_vendor_branch_locked_after_inventory");
 }

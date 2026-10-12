@@ -22,7 +22,7 @@ internal sealed class GetAssistantIncoming : IEndpoint
                 await sender.Send(new GetAssistantIncomingQuery(productId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<AssistantIncomingResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);

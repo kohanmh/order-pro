@@ -19,7 +19,7 @@ internal sealed class GetServiceCapabilities : IEndpoint
                 await sender.Send(new GetServiceCapabilitiesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<ServiceCapabilityResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Inventory);

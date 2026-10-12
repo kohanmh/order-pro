@@ -4,6 +4,7 @@ using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
@@ -35,30 +36,46 @@ public sealed record StockTransferDetailResponse(
 
 public sealed record StockTransferLineRequest(Guid ProductId, Guid? LotId, decimal Quantity);
 
-public sealed record GetStockTransfersQuery(string? Status) : IQuery<IReadOnlyList<StockTransferResponse>>;
+public sealed record GetStockTransfersQuery(
+    int Page,
+    int PageSize,
+    string? Status,
+    Guid? WarehouseId) : IQuery<PaginatedResult<StockTransferResponse>>;
 
 internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetStockTransfersQuery, IReadOnlyList<StockTransferResponse>>
+    : IQueryHandler<GetStockTransfersQuery, PaginatedResult<StockTransferResponse>>
 {
-    public async Task<Result<IReadOnlyList<StockTransferResponse>>> Handle(
+    public async Task<Result<PaginatedResult<StockTransferResponse>>> Handle(
         GetStockTransfersQuery request,
         CancellationToken cancellationToken)
     {
+        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        var filter = new { request.Status, request.WarehouseId };
+        const string fromSql =
             """
-            SELECT TOP (250)
+            FROM [inventory].StockTransfers AS t
+            WHERE (@Status IS NULL OR t.Status = @Status)
+              AND (@WarehouseId IS NULL
+                   OR t.SourceWarehouseId = @WarehouseId
+                   OR t.DestinationWarehouseId = @WarehouseId)
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
+        List<TransferRow> rows = (await connection.QueryAsync<TransferRow>(
+            $"""
+            SELECT
                 t.Id, t.TransferNumber, t.SourceWarehouseId, t.DestinationWarehouseId, t.Status,
                 t.DispatchedAtUtc, t.ReceivedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].StockTransferLines l WHERE l.TransferId = t.Id) AS LineCount,
                 t.RowVersion
-            FROM [inventory].StockTransfers AS t
-            WHERE (@Status IS NULL OR t.Status = @Status)
-            ORDER BY t.CreatedAtUtc DESC;
-            """;
+            {fromSql}
+            ORDER BY t.CreatedAtUtc DESC
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+            """,
+            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
-        List<TransferRow> rows = (await connection.QueryAsync<TransferRow>(sql, new { request.Status })).AsList();
-        return rows.Select(x => Map(x)).ToList();
+        return new PaginatedResult<StockTransferResponse>([.. rows.Select(x => Map(x))], page, pageSize, totalCount);
     }
 
     internal static StockTransferResponse Map(TransferRow row, bool replayed = false) =>
@@ -138,6 +155,7 @@ internal sealed class CreateStockTransferCommandValidator : AbstractValidator<Cr
 
 internal sealed class CreateStockTransferCommandHandler(
     IWarehouseRepository warehouses,
+    IInventoryLotRepository lots,
     IStockTransferRepository transfers,
     IInventoryOperationRepository operations,
     IDateTimeProvider clock,
@@ -152,9 +170,16 @@ internal sealed class CreateStockTransferCommandHandler(
             return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        string fingerprint = IdempotencyFingerprint.Compute(
-            request.TransferNumber, request.SourceWarehouseId, request.DestinationWarehouseId,
-            string.Join(';', request.Lines.Select(x => $"{x.ProductId}:{x.LotId}:{x.Quantity}")));
+        string fingerprint = IdempotencyFingerprint.Canonical(
+            request.TransferNumber,
+            request.SourceWarehouseId,
+            request.DestinationWarehouseId,
+            string.Join(
+                ';',
+                request.Lines
+                    .OrderBy(x => x.ProductId)
+                    .ThenBy(x => x.LotId)
+                    .Select(x => $"{x.ProductId:N}:{x.LotId:N}:{x.Quantity}")));
 
         IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
             operations, "create_transfer", request.IdempotencyKey, fingerprint, cancellationToken);
@@ -178,6 +203,34 @@ internal sealed class CreateStockTransferCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        foreach (StockTransferLineRequest line in request.Lines)
+        {
+            if (!line.LotId.HasValue)
+            {
+                continue;
+            }
+
+            InventoryLot? lot = await lots.GetAsync(line.LotId.Value, cancellationToken);
+            if (lot is null)
+            {
+                return Result.Failure<StockTransferResponse>(InventoryLotErrors.NotFound(line.LotId.Value));
+            }
+
+            if (lot.ProductId != line.ProductId)
+            {
+                return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferLotProductMismatch);
+            }
+
+            if (lot.WarehouseId != request.SourceWarehouseId || !lot.IsSellable(today))
+            {
+                return Result.Failure<StockTransferResponse>(
+                    lot.WarehouseId != request.SourceWarehouseId
+                        ? InventoryDocumentErrors.TransferLotWrongWarehouse
+                        : InventoryDocumentErrors.TransferLotNotSellable);
+            }
+        }
+
         Result<StockTransfer> create = StockTransfer.Create(
             request.TransferNumber,
             request.SourceWarehouseId,
@@ -364,6 +417,16 @@ public sealed class StockTransferWorkflow(
                         if (sourceLot.WarehouseId != doc.SourceWarehouseId)
                         {
                             return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferLotWrongWarehouse);
+                        }
+
+                        if (sourceLot.ProductId != line.ProductId)
+                        {
+                            return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferLotProductMismatch);
+                        }
+
+                        if (!sourceLot.IsSellable(DateOnly.FromDateTime(now)))
+                        {
+                            return Result.Failure<StockTransferResponse>(InventoryDocumentErrors.TransferLotNotSellable);
                         }
 
                         Result dispatched = sourceLot.Dispatch(line.Quantity, now);

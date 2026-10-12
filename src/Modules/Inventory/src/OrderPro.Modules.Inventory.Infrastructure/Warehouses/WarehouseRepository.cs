@@ -31,6 +31,23 @@ internal sealed class WarehouseRepository(InventoryDbContext context) : IWarehou
             x => x.Code == code && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
+    public async Task<bool> HasOccupancyAsync(Guid warehouseId, CancellationToken cancellationToken = default)
+    {
+        if (await context.Stocks.AnyAsync(x => x.WarehouseId == warehouseId, cancellationToken))
+        {
+            return true;
+        }
+
+        if (await context.InventoryLots.AnyAsync(x => x.WarehouseId == warehouseId, cancellationToken))
+        {
+            return true;
+        }
+
+        return await context.StockMovements.AnyAsync(
+            movement => context.Stocks.Any(stock => stock.Id == movement.StockId && stock.WarehouseId == warehouseId),
+            cancellationToken);
+    }
+
     public void Insert(Warehouse warehouse) => context.Warehouses.Add(warehouse);
 
     public void Delete(Warehouse warehouse) => context.Warehouses.Remove(warehouse);

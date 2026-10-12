@@ -60,6 +60,21 @@ public static class InventoryLotErrors
 
     public static readonly Error InvalidStatus =
         Error.Problem("InventoryLots.InvalidStatus", "Lot status is invalid.");
+
+    public static readonly Error StockMissing =
+        Error.NotFound("InventoryLots.StockMissing", "Aggregate stock for the lot was not found.");
+
+    public static readonly Error InspectionRequired =
+        Error.Problem("InventoryLots.InspectionRequired", "quality_inspection_reference_required");
+
+    public static readonly Error InspectionNotSellable =
+        Error.Problem("InventoryLots.InspectionNotSellable", "quality_inspection_must_be_sellable");
+
+    public static readonly Error ExpiredCannotRelease =
+        Error.Problem("InventoryLots.ExpiredCannotRelease", "expired_lot_cannot_be_released");
+
+    public static readonly Error QuarantineBalanceMismatch =
+        Error.Problem("InventoryLots.QuarantineBalanceMismatch", "aggregate_quarantine_does_not_cover_lot");
 }
 
 public sealed class InventoryLot : Entity
@@ -259,11 +274,34 @@ public sealed class InventoryLot : Entity
         return variance;
     }
 
+    public static bool ContributesToAggregateQuarantine(InventoryLotStatus status) =>
+        status != InventoryLotStatus.Active;
+
+    public static decimal AggregateQuarantineDelta(
+        InventoryLotStatus from,
+        InventoryLotStatus to,
+        decimal quantity)
+    {
+        bool fromQuarantine = ContributesToAggregateQuarantine(from);
+        bool toQuarantine = ContributesToAggregateQuarantine(to);
+        if (fromQuarantine == toQuarantine)
+        {
+            return 0;
+        }
+
+        return InventoryQuantity.Money(toQuarantine ? quantity : -quantity);
+    }
+
     public Result SetQualityState(InventoryLotStatus status, string reason, Guid actor, DateTime now)
     {
         if (actor == Guid.Empty)
         {
             return Result.Failure(InventoryLotErrors.ActorRequired);
+        }
+
+        if (Status == status)
+        {
+            return Result.Success();
         }
 
         Result<string> quarantineReason = InventoryText.Optional(reason, 255, InventoryLotErrors.TextTooLong);

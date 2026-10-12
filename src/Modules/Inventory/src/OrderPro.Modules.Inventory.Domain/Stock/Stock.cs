@@ -134,6 +134,29 @@ public sealed class Stock : Entity
         return Result.Success();
     }
 
+    public Result ChangeQuarantine(decimal delta, DateTime now)
+    {
+        if (delta == 0)
+        {
+            return Result.Success();
+        }
+
+        decimal next = InventoryQuantity.Money(QuarantinedQuantity + delta);
+        if (next < 0)
+        {
+            return Result.Failure(StockErrors.QuarantineExceedsOnHand);
+        }
+
+        if (next > OnHandQuantity || ReservedQuantity + next > OnHandQuantity)
+        {
+            return Result.Failure(StockErrors.AllocationBroken);
+        }
+
+        QuarantinedQuantity = next;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result ReceiveRouteReturn(decimal sellable, decimal damaged, DateTime now)
     {
         if (sellable < 0 || damaged < 0 || sellable + damaged <= 0)

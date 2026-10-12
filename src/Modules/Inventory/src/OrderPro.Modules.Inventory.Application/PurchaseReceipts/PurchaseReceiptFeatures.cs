@@ -4,6 +4,7 @@ using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
@@ -48,30 +49,44 @@ public sealed record PurchaseReceiptLineRequest(
     DateOnly? ExpiresAt,
     decimal UnitCost);
 
-public sealed record GetPurchaseReceiptsQuery(string? Status) : IQuery<IReadOnlyList<PurchaseReceiptResponse>>;
+public sealed record GetPurchaseReceiptsQuery(
+    int Page,
+    int PageSize,
+    string? Status,
+    Guid? WarehouseId) : IQuery<PaginatedResult<PurchaseReceiptResponse>>;
 
 internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetPurchaseReceiptsQuery, IReadOnlyList<PurchaseReceiptResponse>>
+    : IQueryHandler<GetPurchaseReceiptsQuery, PaginatedResult<PurchaseReceiptResponse>>
 {
-    public async Task<Result<IReadOnlyList<PurchaseReceiptResponse>>> Handle(
+    public async Task<Result<PaginatedResult<PurchaseReceiptResponse>>> Handle(
         GetPurchaseReceiptsQuery request,
         CancellationToken cancellationToken)
     {
+        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+        var filter = new { request.Status, request.WarehouseId };
+        const string fromSql =
             """
-            SELECT TOP (250)
+            FROM [inventory].PurchaseReceipts AS r
+            WHERE (@Status IS NULL OR r.Status = @Status)
+              AND (@WarehouseId IS NULL OR r.WarehouseId = @WarehouseId)
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
+        List<ReceiptRow> rows = (await connection.QueryAsync<ReceiptRow>(
+            $"""
+            SELECT
                 r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
                 r.PostedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].PurchaseReceiptLines l WHERE l.ReceiptId = r.Id) AS LineCount,
                 r.RowVersion
-            FROM [inventory].PurchaseReceipts AS r
-            WHERE (@Status IS NULL OR r.Status = @Status)
-            ORDER BY r.CreatedAtUtc DESC;
-            """;
+            {fromSql}
+            ORDER BY r.CreatedAtUtc DESC
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+            """,
+            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
-        List<ReceiptRow> rows = (await connection.QueryAsync<ReceiptRow>(sql, new { request.Status })).AsList();
-        return rows.Select(row => Map(row)).ToList();
+        return new PaginatedResult<PurchaseReceiptResponse>([.. rows.Select(row => Map(row))], page, pageSize, totalCount);
     }
 
     internal static PurchaseReceiptResponse Map(ReceiptRow row, bool replayed = false) =>
@@ -196,13 +211,19 @@ internal sealed class CreatePurchaseReceiptCommandHandler(
             return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.InvalidLineCount);
         }
 
-        string fingerprint = IdempotencyFingerprint.Compute(
+        string fingerprint = IdempotencyFingerprint.Canonical(
             request.ReceiptNumber,
             request.WarehouseId,
             request.VendorBranchId,
             request.SupplierDocumentNumber,
             request.ReceivedAtUtc,
-            string.Join(';', request.Lines.Select(x => $"{x.ProductId}:{x.LotNumber}:{x.Quantity}")));
+            string.Join(
+                ';',
+                request.Lines
+                    .OrderBy(x => x.ProductId)
+                    .ThenBy(x => x.LotNumber, StringComparer.Ordinal)
+                    .Select(x =>
+                        $"{x.ProductId:N}:{x.LotNumber}:{x.Quantity}:{x.ManufacturedAt}:{x.ExpiresAt}:{x.UnitCost}")));
 
         IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
             operations, "create_receipt", request.IdempotencyKey, fingerprint, cancellationToken);
@@ -219,9 +240,15 @@ internal sealed class CreatePurchaseReceiptCommandHandler(
                 : GetPurchaseReceiptsQueryHandler.Map(existing, existing.Lines.Count, true);
         }
 
-        if (!await warehouses.IsActiveAsync(request.WarehouseId, cancellationToken))
+        Warehouse? warehouse = await warehouses.GetAsync(request.WarehouseId, cancellationToken);
+        if (warehouse is null || !warehouse.IsActive)
         {
             return Result.Failure<PurchaseReceiptResponse>(WarehouseErrors.NotFound(request.WarehouseId));
+        }
+
+        if (warehouse.VendorBranchId != request.VendorBranchId)
+        {
+            return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.WarehouseVendorBranchMismatch);
         }
 
         Result<PurchaseReceipt> create = PurchaseReceipt.Create(
@@ -301,6 +328,7 @@ internal sealed class PostPurchaseReceiptCommandValidator : AbstractValidator<Po
 
 internal sealed class PostPurchaseReceiptCommandHandler(
     IPurchaseReceiptRepository receipts,
+    IWarehouseRepository warehouses,
     IInventoryLotRepository lots,
     IStockRepository stocks,
     IStockMovementRepository movements,
@@ -330,6 +358,17 @@ internal sealed class PostPurchaseReceiptCommandHandler(
             if (replay.ShouldReplay)
             {
                 return GetPurchaseReceiptsQueryHandler.Map(receipt, receipt.Lines.Count, true);
+            }
+
+            Warehouse? warehouse = await warehouses.GetAsync(receipt.WarehouseId, ct);
+            if (warehouse is null || !warehouse.IsActive)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(WarehouseErrors.NotFound(receipt.WarehouseId));
+            }
+
+            if (warehouse.VendorBranchId != receipt.VendorBranchId)
+            {
+                return Result.Failure<PurchaseReceiptResponse>(InventoryDocumentErrors.WarehouseVendorBranchMismatch);
             }
 
             Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);

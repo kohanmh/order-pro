@@ -29,6 +29,24 @@ public static class RouteReturnErrors
 
     public static readonly Error DamagedLotNotQuarantined =
         Error.Problem("RouteReturns.DamagedLotNotQuarantined", "route_return_damaged_lot_not_quarantined");
+
+    public static readonly Error RouteNotFound =
+        Error.NotFound("RouteReturns.RouteNotFound", "Delivery route was not found.");
+
+    public static readonly Error ShipmentItemNotFound =
+        Error.NotFound("RouteReturns.ShipmentItemNotFound", "Shipment item was not found.");
+
+    public static readonly Error RouteShipmentMismatch =
+        Error.Problem("RouteReturns.RouteShipmentMismatch", "route_does_not_own_shipment_item");
+
+    public static readonly Error NotDelivered =
+        Error.Problem("RouteReturns.NotDelivered", "shipment_item_not_delivered");
+
+    public static readonly Error ReservationOrderMismatch =
+        Error.Problem("RouteReturns.ReservationOrderMismatch", "reservation_does_not_match_shipment_order_line");
+
+    public static readonly Error LotSnapshotRejected =
+        Error.Problem("RouteReturns.LotSnapshotRejected", "lot_snapshot_does_not_match_allocation");
 }
 
 public sealed class RouteReturnReceipt : Entity

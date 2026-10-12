@@ -23,7 +23,13 @@ internal sealed class UpdateWarehouseCommandHandler(
             return Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId));
         }
 
-        Result update = warehouse.Update(request.Name, request.Code, request.VendorBranchId, request.IsActive);
+        bool occupancyLock = await warehouseRepository.HasOccupancyAsync(warehouse.Id, cancellationToken);
+        Result update = warehouse.Update(
+            request.Name,
+            request.Code,
+            request.VendorBranchId,
+            request.IsActive,
+            occupancyLock);
         if (update.IsFailure)
         {
             return Result.Failure<WarehouseResponse>(update.Error);

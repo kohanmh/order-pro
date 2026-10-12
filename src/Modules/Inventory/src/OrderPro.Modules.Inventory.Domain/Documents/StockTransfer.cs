@@ -228,7 +228,7 @@ public sealed class CycleCountLine : Entity
     public CycleCount CycleCount { get; private set; } = null!;
     public InventoryLot Lot { get; private set; } = null!;
 
-    public static Result<CycleCountLine> Create(Guid cycleCountId, Guid lotId, decimal counted)
+    public static Result<CycleCountLine> Create(Guid cycleCountId, Guid lotId, decimal counted, string? reason = null)
     {
         Result<decimal> amount = InventoryQuantity.NonNegative(counted, InventoryDocumentErrors.InvalidQuantity);
         if (amount.IsFailure)
@@ -241,7 +241,8 @@ public sealed class CycleCountLine : Entity
             Id = Guid.NewGuid(),
             CycleCountId = cycleCountId,
             LotId = lotId,
-            CountedQuantity = amount.Value
+            CountedQuantity = amount.Value,
+            Reason = (reason ?? string.Empty).Trim()
         };
     }
 
@@ -254,7 +255,12 @@ public sealed class CycleCountLine : Entity
 
         SystemQuantity = InventoryQuantity.Money(system);
         VarianceQuantity = InventoryQuantity.Money(CountedQuantity - system);
-        Reason = (reason ?? string.Empty).Trim();
+        string postedReason = (reason ?? string.Empty).Trim();
+        if (postedReason.Length > 0)
+        {
+            Reason = postedReason;
+        }
+
         return Result.Success();
     }
 }

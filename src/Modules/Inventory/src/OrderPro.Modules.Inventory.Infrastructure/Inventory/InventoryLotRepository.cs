@@ -35,7 +35,10 @@ internal sealed class InventoryLotRepository(InventoryDbContext context) : IInve
         int limit,
         CancellationToken cancellationToken = default) =>
         await context.InventoryLots
-            .Where(x => x.Status == InventoryLotStatus.Active && x.ExpiresAt.HasValue && x.ExpiresAt.Value < today)
+            .Where(x => x.Status == InventoryLotStatus.Active
+                && x.Quantity > 0
+                && x.ExpiresAt.HasValue
+                && x.ExpiresAt.Value < today)
             .OrderBy(x => x.ExpiresAt)
             .Take(limit)
             .ToListAsync(cancellationToken);

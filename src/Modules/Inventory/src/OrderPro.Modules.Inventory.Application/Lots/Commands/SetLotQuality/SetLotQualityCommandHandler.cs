@@ -8,12 +8,15 @@ using OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.SetLotQuality;
 
 internal sealed class SetLotQualityCommandHandler(
     IInventoryLotRepository lots,
+    IStockRepository stocks,
+    IStockMovementRepository movements,
     IWarehouseRepository warehouses,
     IInventoryOperationRepository operations,
     ICatalogClient catalog,
@@ -57,34 +60,71 @@ internal sealed class SetLotQualityCommandHandler(
             return Result.Failure<InventoryLotResponse>(version.Error);
         }
 
-        lots.SetOriginalRowVersion(lot, version.Value);
-        DateTime now = clock.UtcNow;
-        Result quality = lot.SetQualityState(status, request.Reason, request.ActorUserId, now);
-        if (quality.IsFailure)
+        return await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            return Result.Failure<InventoryLotResponse>(quality.Error);
-        }
+            InventoryLot? locked = await lots.GetAsync(request.LotId, ct);
+            if (locked is null)
+            {
+                return Result.Failure<InventoryLotResponse>(InventoryLotErrors.NotFound(request.LotId));
+            }
 
-        Result<InventoryOperation> claim = InventoryOperation.Create(
-            "lot_quality",
-            request.IdempotencyKey,
-            fingerprint,
-            request.LotId,
-            now);
+            lots.SetOriginalRowVersion(locked, version.Value);
+            DateTime now = clock.UtcNow;
+            InventoryLotStatus from = locked.Status;
+            Result quality = locked.SetQualityState(status, request.Reason, request.ActorUserId, now);
+            if (quality.IsFailure)
+            {
+                return Result.Failure<InventoryLotResponse>(quality.Error);
+            }
 
-        if (claim.IsFailure)
-        {
-            return Result.Failure<InventoryLotResponse>(claim.Error);
-        }
+            if (from != status)
+            {
+                Stock? stock = await stocks.GetByProductWarehouseAsync(locked.ProductId, locked.WarehouseId, ct);
+                if (stock is null)
+                {
+                    return Result.Failure<InventoryLotResponse>(InventoryLotErrors.StockMissing);
+                }
 
-        operations.Insert(claim.Value);
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict,
-            InventoryErrors.IdempotencyConflict,
-            cancellationToken);
+                Result sync = LotQualityStockSync.Apply(
+                    locked,
+                    from,
+                    status,
+                    stock,
+                    movements,
+                    MovementType(status),
+                    request.IdempotencyKey,
+                    request.LotId,
+                    now);
+                if (sync.IsFailure)
+                {
+                    return Result.Failure<InventoryLotResponse>(sync.Error);
+                }
+            }
 
-        return save.IsFailure
-            ? Result.Failure<InventoryLotResponse>(save.Error)
-            : await InventoryLotMapping.MapAsync(lot, warehouses, catalog, cancellationToken);
+            Result<InventoryOperation> claim = InventoryOperation.Create(
+                "lot_quality",
+                request.IdempotencyKey,
+                fingerprint,
+                request.LotId,
+                now);
+
+            if (claim.IsFailure)
+            {
+                return Result.Failure<InventoryLotResponse>(claim.Error);
+            }
+
+            operations.Insert(claim.Value);
+            return await InventoryLotMapping.MapAsync(locked, warehouses, catalog, ct);
+        },
+        InventoryErrors.ConcurrencyConflict,
+        InventoryErrors.IdempotencyConflict,
+        cancellationToken);
     }
+
+    private static string MovementType(InventoryLotStatus status) => status switch
+    {
+        InventoryLotStatus.Active => "release",
+        InventoryLotStatus.Expired => "damage",
+        _ => "lot_quality"
+    };
 }
