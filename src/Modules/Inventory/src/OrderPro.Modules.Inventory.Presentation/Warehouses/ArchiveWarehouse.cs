@@ -21,7 +21,7 @@ internal sealed class ArchiveWarehouse : IEndpoint
             Result result = await sender.Send(new ArchiveWarehouseCommand(id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Warehouses);
     }

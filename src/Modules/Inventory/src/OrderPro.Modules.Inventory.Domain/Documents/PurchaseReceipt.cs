@@ -71,6 +71,15 @@ public static class InventoryDocumentErrors
 
     public static readonly Error CountLotWrongWarehouse =
         Error.Problem("CycleCounts.LotWrongWarehouse", "count_lot_wrong_warehouse");
+
+    public static readonly Error WarehouseVendorBranchMismatch =
+        Error.Problem("PurchaseReceipts.WarehouseVendorBranchMismatch", "receipt_vendor_branch_must_match_warehouse");
+
+    public static readonly Error TransferLotProductMismatch =
+        Error.Problem("StockTransfers.LotProductMismatch", "transfer_lot_product_mismatch");
+
+    public static readonly Error TransferLotNotSellable =
+        Error.Problem("StockTransfers.LotNotSellable", "transfer_lot_not_sellable");
 }
 
 public sealed class PurchaseReceipt : Entity

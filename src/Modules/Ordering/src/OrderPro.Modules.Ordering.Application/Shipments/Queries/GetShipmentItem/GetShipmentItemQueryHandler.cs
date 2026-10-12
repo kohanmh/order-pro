@@ -1,0 +1,45 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+
+namespace OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipmentItem;
+
+internal sealed class GetShipmentItemQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetShipmentItemQuery, ShipmentItemLookupResponse>
+{
+    public async Task<Result<ShipmentItemLookupResponse>> Handle(
+        GetShipmentItemQuery request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string sql =
+            """
+            SELECT
+                i.Id,
+                i.ShipmentId,
+                s.OrderId,
+                i.OrderLineId,
+                s.RouteStopId,
+                s.Status AS ShipmentStatus,
+                i.Quantity,
+                i.DeliveredQuantity,
+                i.DamagedQuantity,
+                s.WarehouseId
+            FROM [ordering].ShipmentItems AS i
+            INNER JOIN [ordering].Shipments AS s ON s.Id = i.ShipmentId
+            WHERE i.Id = @ShipmentItemId;
+            """;
+
+        ShipmentItemLookupResponse? row = await connection.QuerySingleOrDefaultAsync<ShipmentItemLookupResponse>(
+            sql,
+            new { request.ShipmentItemId });
+
+        return row is null
+            ? Result.Failure<ShipmentItemLookupResponse>(ShipmentErrors.ItemNotFound(request.ShipmentItemId))
+            : row;
+    }
+}

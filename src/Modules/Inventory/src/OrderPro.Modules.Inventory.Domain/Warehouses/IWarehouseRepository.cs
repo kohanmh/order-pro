@@ -7,6 +7,7 @@ public interface IWarehouseRepository
     Task<Warehouse?> GetActiveByVendorBranchAsync(Guid vendorBranchId, CancellationToken cancellationToken = default);
     Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<bool> HasOccupancyAsync(Guid warehouseId, CancellationToken cancellationToken = default);
     void Insert(Warehouse warehouse);
     void Delete(Warehouse warehouse);
 }

@@ -25,7 +25,7 @@ internal sealed class GetWarehouses : IEndpoint
                 await sender.Send(new GetWarehousesQuery(page, pageSize, searchTerm ?? ""), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<PaginatedResult<WarehouseResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Warehouses);

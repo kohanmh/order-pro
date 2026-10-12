@@ -15,4 +15,7 @@ public static class InventoryErrors
 
     public static readonly Error InvalidRowVersion =
         Error.Problem("Inventory.InvalidRowVersion", "Invalid row version");
+
+    public static readonly Error SnapshotNotFound =
+        Error.NotFound("Inventory.SnapshotNotFound", "Related ordering snapshot was not found.");
 }

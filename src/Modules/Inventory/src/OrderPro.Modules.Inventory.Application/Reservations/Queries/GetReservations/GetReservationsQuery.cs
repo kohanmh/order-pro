@@ -1,11 +1,9 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Domain.Stock;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 
-public sealed record GetReservationsQuery(string? Status) : IQuery<IReadOnlyList<ReservationAdminResponse>>;
-
+public sealed record GetReservationsQuery(
+    int Page,
+    int PageSize,
+    string? Status) : IQuery<PaginatedResult<ReservationAdminResponse>>;

@@ -24,7 +24,7 @@ internal sealed class ExpireReservationsMaintenance : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Maintenance);
     }

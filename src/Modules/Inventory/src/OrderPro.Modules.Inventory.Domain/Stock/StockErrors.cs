@@ -72,4 +72,16 @@ public static class StockErrors
 
     public static readonly Error InvalidOperation =
         Error.Problem("Stocks.InvalidOperation", "Stock operation input is invalid.");
+
+    public static readonly Error OrderItemNotFound =
+        Error.NotFound("StockReservations.OrderItemNotFound", "Order item snapshot was not found.");
+
+    public static readonly Error OrderItemProductMismatch =
+        Error.Problem("StockReservations.OrderItemProductMismatch", "reservation_product_does_not_match_order_item");
+
+    public static readonly Error OrderItemQuantityExceeded =
+        Error.Problem("StockReservations.OrderItemQuantityExceeded", "reservation_exceeds_order_item_remaining");
+
+    public static readonly Error OrderingUnavailable =
+        Error.Failure("Inventory.OrderingUnavailable", "Ordering snapshot could not be loaded.");
 }

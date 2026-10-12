@@ -13,6 +13,7 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 using OrderPro.Modules.Inventory.Application.Abstractions.Customers;
+using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Infrastructure.Http;
 using OrderPro.Modules.Inventory.Infrastructure.Inventory;
@@ -122,6 +123,21 @@ public static class InventoryModule
             client =>
             {
                 client.BaseAddress = customersBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri orderingBaseAddress = configuration.GetValue<Uri>("Inventory:Ordering:BaseUrl")
+            ?? throw new InvalidOperationException("Inventory:Ordering:BaseUrl is required.");
+        if (!orderingBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Inventory:Ordering:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IOrderingClient, OrderingClient>(
+            "Inventory.Ordering",
+            client =>
+            {
+                client.BaseAddress = orderingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
 

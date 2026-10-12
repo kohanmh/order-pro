@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,16 +16,19 @@ internal sealed class GetStockTransfers : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/transfers", async (
+            int page,
+            int pageSize,
             string? status,
+            Guid? warehouseId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<StockTransferResponse>> result =
-                await sender.Send(new GetStockTransfersQuery(status), cancellationToken);
+            Result<PaginatedResult<StockTransferResponse>> result =
+                await sender.Send(new GetStockTransfersQuery(page, pageSize, status, warehouseId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<StockTransferResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetWarehouses)
+        .Produces<Result<PaginatedResult<StockTransferResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Transfers);
     }
@@ -43,7 +47,7 @@ internal sealed class GetStockTransfer : IEndpoint
                 await sender.Send(new GetStockTransferQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<StockTransferDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Transfers);
@@ -78,7 +82,7 @@ internal sealed class CreateStockTransfer : IEndpoint
                 transfer => Results.Created($"/inventory/admin/transfers/{transfer.Id}", transfer),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Transfers);
     }
@@ -108,7 +112,7 @@ internal sealed class DispatchStockTransfer : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Transfers);
     }
@@ -129,7 +133,7 @@ internal sealed class ReceiveStockTransfer : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Transfers);
     }

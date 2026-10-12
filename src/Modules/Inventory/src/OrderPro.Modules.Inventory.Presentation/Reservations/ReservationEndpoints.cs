@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -19,16 +20,18 @@ internal sealed class GetReservations : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/reservations", async (
+            int page,
+            int pageSize,
             string? status,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ReservationAdminResponse>> result =
-                await sender.Send(new GetReservationsQuery(status), cancellationToken);
+            Result<PaginatedResult<ReservationAdminResponse>> result =
+                await sender.Send(new GetReservationsQuery(page, pageSize, status), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<ReservationAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetWarehouses)
+        .Produces<Result<PaginatedResult<ReservationAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -46,7 +49,7 @@ internal sealed class GetReservation : IEndpoint
             Result<ReservationAdminResponse> result = await sender.Send(new GetReservationQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<ReservationAdminResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
@@ -74,7 +77,7 @@ internal sealed class ReserveStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -106,7 +109,7 @@ internal sealed class CommitReservation : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -127,7 +130,7 @@ internal sealed class ReleaseReservation : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -148,7 +151,7 @@ internal sealed class ExpireReservation : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -166,7 +169,7 @@ internal sealed class CommitOrderItemReservations : IEndpoint
             Result<int> result = await sender.Send(new CommitOrderItemReservationsCommand(id), cancellationToken);
             return result.Match(count => Results.Ok(new { Count = count }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -184,7 +187,7 @@ internal sealed class ReleaseOrderItemReservations : IEndpoint
             Result<int> result = await sender.Send(new ReleaseOrderItemReservationsCommand(id), cancellationToken);
             return result.Match(count => Results.Ok(new { Count = count }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
@@ -202,7 +205,7 @@ internal sealed class ReverseCommittedOrderItem : IEndpoint
             Result result = await sender.Send(new ReverseCommittedOrderItemCommand(id), cancellationToken);
             return result.Match(() => Results.Ok(new { Id = id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Reservations);
     }
