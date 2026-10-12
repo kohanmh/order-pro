@@ -139,6 +139,7 @@ public sealed record SendGate(bool Allowed, string Reason);
 public interface IMarketingIntelRepository
 {
     void AddEvent(CustomerEvent customerEvent);
+    Task<CustomerEvent?> FindEventByKeyAsync(string eventKey, CancellationToken cancellationToken);
     void AddConsent(ConsentRecord consent);
     Task<ConsentRecord?> LatestConsentAsync(Guid? userId, string destination, IntelChannel channel, CancellationToken cancellationToken);
     Task<IReadOnlyList<KillSwitch>> GetKillSwitchesAsync(CancellationToken cancellationToken);

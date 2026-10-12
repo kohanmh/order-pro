@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -13,7 +14,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByB
 internal sealed class SearchProductByBarcodeQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
-    IProductPricePreview pricePreview)
+    IProductPricePreview pricePreview,
+    IAudienceCategoryLookupClient audienceLookup)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
@@ -24,6 +26,21 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         if (key.Length is 0 or > 100)
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeRequired);
+        }
+
+        Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
+            audienceLookup,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        if (storefront.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(storefront.Error);
+        }
+
+        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
         string sku = key.ToUpperInvariant();
@@ -39,6 +56,11 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         List<ProductCardRow> rows =
             (await connection.QueryAsync<ProductCardRow>(sql, new { Key = key, Sku = sku })).AsList();
         if (rows.Count == 0)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+        }
+
+        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, rows[0].Id, storefront.Value))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }

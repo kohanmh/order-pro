@@ -2,22 +2,45 @@ using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
-internal sealed class GetProductQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetProductQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IAudienceCategoryLookupClient audienceLookup)
     : IQueryHandler<GetProductQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
         GetProductQuery request,
         CancellationToken cancellationToken)
     {
+        Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
+            audienceLookup,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        if (storefront.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(storefront.Error);
+        }
+
+        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
         if (rows.Count == 0)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+        }
+
+        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
         }

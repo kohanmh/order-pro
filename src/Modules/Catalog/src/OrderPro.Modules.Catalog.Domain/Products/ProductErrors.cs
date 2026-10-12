@@ -92,4 +92,10 @@ public static class ProductErrors
 
     public static readonly Error EmptySelection =
         Error.Problem("Products.EmptySelection", "Select at least one product");
+
+    public static readonly Error StoreUnavailable =
+        Error.Problem("Products.StoreUnavailable", "Active customer store is required for storefront catalog");
+
+    public static readonly Error AudienceUnavailable =
+        Error.Problem("Products.AudienceUnavailable", "Product audience could not be resolved");
 }

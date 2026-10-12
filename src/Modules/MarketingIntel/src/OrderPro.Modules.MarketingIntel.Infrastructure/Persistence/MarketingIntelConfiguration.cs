@@ -12,7 +12,11 @@ internal sealed class CustomerEventConfiguration : IEntityTypeConfiguration<Cust
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Name).HasMaxLength(120).IsRequired();
         builder.Property(item => item.PayloadJson).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.EventKey).HasMaxLength(64);
         builder.HasIndex(item => item.OccurredAtUtc);
+        builder.HasIndex(item => item.EventKey)
+            .IsUnique()
+            .HasFilter("[EventKey] IS NOT NULL");
     }
 }
 

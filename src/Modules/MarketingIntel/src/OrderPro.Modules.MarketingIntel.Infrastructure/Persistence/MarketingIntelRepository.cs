@@ -8,6 +8,11 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 {
     public void AddEvent(CustomerEvent customerEvent) => db.CustomerEvents.Add(customerEvent);
 
+    public Task<CustomerEvent?> FindEventByKeyAsync(string eventKey, CancellationToken cancellationToken) =>
+        db.CustomerEvents.FirstOrDefaultAsync(
+            item => item.EventKey == eventKey,
+            cancellationToken);
+
     public void AddConsent(ConsentRecord consent) => db.ConsentRecords.Add(consent);
 
     public async Task<ConsentRecord?> LatestConsentAsync(

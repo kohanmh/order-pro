@@ -7,7 +7,12 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Commands;
 
-public sealed record TrackCustomerEventCommand(string Name, Guid? CustomerId, Guid? UserId, string? PayloadJson) : ICommand<Guid>;
+public sealed record TrackCustomerEventCommand(
+    string Name,
+    Guid? CustomerId,
+    Guid? UserId,
+    string? PayloadJson,
+    string? EventKey = null) : ICommand<Guid>;
 
 internal sealed class TrackCustomerEventCommandHandler(
     IMarketingIntelRepository store,
@@ -23,7 +28,23 @@ internal sealed class TrackCustomerEventCommandHandler(
             return Result.Failure<Guid>(MarketingIntelErrors.Invalid);
         }
 
-        var tracked = CustomerEvent.Track(request.Name, request.CustomerId, request.UserId, request.PayloadJson, clock.UtcNow);
+        string? eventKey = string.IsNullOrWhiteSpace(request.EventKey) ? null : request.EventKey.Trim();
+        if (eventKey is not null)
+        {
+            CustomerEvent? existing = await store.FindEventByKeyAsync(eventKey, cancellationToken);
+            if (existing is not null)
+            {
+                return existing.Id;
+            }
+        }
+
+        var tracked = CustomerEvent.Track(
+            request.Name,
+            request.CustomerId,
+            request.UserId,
+            request.PayloadJson,
+            clock.UtcNow,
+            eventKey);
         store.AddEvent(tracked);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await webhooks.DispatchAsync(

@@ -3,17 +3,35 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 
-internal sealed class GetWishlistQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetWishlistQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IAudienceCategoryLookupClient audienceLookup)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductCardResponse>>> Handle(
         GetWishlistQuery request,
         CancellationToken cancellationToken)
     {
+        Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
+            audienceLookup,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        if (storefront.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<ProductCardResponse>>(storefront.Error);
+        }
+
+        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        {
+            return Array.Empty<ProductCardResponse>();
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string wishSql =
             """
@@ -28,7 +46,24 @@ internal sealed class GetWishlistQueryHandler(IDbConnectionFactory dbConnectionF
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
-        var map = composed.ToDictionary(x => x.Id);
-        return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
+
+        var visible = new List<ProductCardResponse>();
+        foreach (Guid id in ids)
+        {
+            ProductCardResponse? card = composed.FirstOrDefault(x => x.Id == id);
+            if (card is null)
+            {
+                continue;
+            }
+
+            if (!await CatalogStorefrontScope.AllowsProductAsync(connection, card.Id, storefront.Value))
+            {
+                continue;
+            }
+
+            visible.Add(card);
+        }
+
+        return visible.ToArray();
     }
 }
