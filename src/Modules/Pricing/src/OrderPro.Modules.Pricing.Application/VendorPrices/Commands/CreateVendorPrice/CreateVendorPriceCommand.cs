@@ -13,4 +13,5 @@ public sealed record CreateVendorPriceCommand(
     Guid? CustomerId = null,
     Guid? StoreId = null,
     DateTime? ValidUntilUtc = null,
-    bool IsActive = true) : ICommand<Guid>;
+    bool IsActive = true,
+    Guid? CreatedByUserId = null) : ICommand<Guid>;

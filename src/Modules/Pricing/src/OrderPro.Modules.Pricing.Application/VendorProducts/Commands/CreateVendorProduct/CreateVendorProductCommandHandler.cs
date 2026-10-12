@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Domain.Receipts;
@@ -13,6 +14,7 @@ internal sealed class CreateVendorProductCommandHandler(
     IVendorBranchRepository vendorBranchRepository,
     IVendorProductRepository vendorProductRepository,
     IPricingMutationReceiptRepository receiptRepository,
+    ICatalogClient catalogClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorProductCommand, Guid>
 {
@@ -46,6 +48,17 @@ internal sealed class CreateVendorProductCommandHandler(
             return Result.Failure<Guid>(VendorBranchErrors.NotFound(request.VendorBranchId));
         }
 
+        Result catalogCheck = await VendorProductCatalogRules.EnsureOrderQuantityAsync(
+            catalogClient,
+            request.ProductId,
+            request.MinimumQuantity,
+            cancellationToken);
+
+        if (catalogCheck.IsFailure)
+        {
+            return Result.Failure<Guid>(catalogCheck.Error);
+        }
+
         if (await vendorProductRepository.ExistsForBranchAndProductAsync(
                 request.VendorBranchId,
                 request.ProductId,
@@ -69,6 +82,8 @@ internal sealed class CreateVendorProductCommandHandler(
 
         VendorProduct offer = createResult.Value;
         Result configureResult = offer.Configure(
+            request.VendorBranchId,
+            request.ProductId,
             request.VendorSku,
             request.MinimumQuantity,
             request.IsActive,

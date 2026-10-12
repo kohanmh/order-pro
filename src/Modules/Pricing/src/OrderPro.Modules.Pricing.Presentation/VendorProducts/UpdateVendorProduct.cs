@@ -33,7 +33,7 @@ internal sealed class UpdateVendorProduct : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateVendorProducts)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);
     }

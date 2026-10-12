@@ -21,7 +21,21 @@ public sealed record PromotionDiscoveryResponse(
     string Description,
     DateTime? EndsAtUtc,
     bool EndingSoon,
-    LadderProgressResponse? Progress);
+    LadderProgressResponse? Progress,
+    string DiscountType,
+    decimal DiscountValue,
+    decimal DiscountPercent,
+    decimal DiscountAmount,
+    bool IsExclusive,
+    decimal MinimumPurchaseAmount,
+    int MinimumQuantity,
+    decimal MaximumDiscountAmount,
+    int MaximumDiscountedQuantity,
+    DateTime? StartsAtUtc,
+    bool AutoApply,
+    string AutoApplyNote,
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<Guid> CategoryIds);
 
 public sealed record DiscountHintResponse(
     Guid DiscountId,

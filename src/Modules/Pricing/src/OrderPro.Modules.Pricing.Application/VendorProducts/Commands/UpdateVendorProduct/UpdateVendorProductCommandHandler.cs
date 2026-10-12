@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Domain;
@@ -14,6 +15,7 @@ internal sealed class UpdateVendorProductCommandHandler(
     IVendorBranchRepository vendorBranchRepository,
     IVendorProductRepository vendorProductRepository,
     IPricingMutationReceiptRepository receiptRepository,
+    ICatalogClient catalogClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVendorProductCommand>
 {
@@ -55,14 +57,36 @@ internal sealed class UpdateVendorProductCommandHandler(
             return Result.Failure(VendorBranchErrors.NotFound(request.VendorBranchId));
         }
 
+        Result catalogCheck = await VendorProductCatalogRules.EnsureOrderQuantityAsync(
+            catalogClient,
+            request.ProductId,
+            request.MinimumQuantity,
+            cancellationToken);
+
+        if (catalogCheck.IsFailure)
+        {
+            return Result.Failure(catalogCheck.Error);
+        }
+
         VendorProduct? offer = await vendorProductRepository.GetAsync(request.Id, cancellationToken);
         if (offer is null)
         {
             return Result.Failure(VendorProductErrors.NotFound(request.Id));
         }
 
+        if (await vendorProductRepository.ExistsForBranchAndProductAsync(
+                request.VendorBranchId,
+                request.ProductId,
+                offer.Id,
+                cancellationToken))
+        {
+            return Result.Failure(VendorProductErrors.AlreadyExists);
+        }
+
         vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
         Result configureResult = offer.Configure(
+            request.VendorBranchId,
+            request.ProductId,
             request.VendorSku,
             request.MinimumQuantity,
             request.IsActive,

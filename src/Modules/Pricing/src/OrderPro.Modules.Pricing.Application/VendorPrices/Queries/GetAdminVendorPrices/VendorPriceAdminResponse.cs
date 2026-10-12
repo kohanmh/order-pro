@@ -12,9 +12,16 @@ public sealed record VendorPriceAdminResponse(
     decimal UnitCost,
     DateTime ValidFromUtc,
     DateTime? ValidUntilUtc,
+    DateTime? ValidToUtc,
     bool IsActive,
     DateTime CreatedAtUtc,
     string RowVersion,
+    string ScopeKind,
+    Guid? CustomerId,
+    string? CustomerName,
+    Guid? StoreId,
+    string? StoreName,
+    Guid? CreatedByUserId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VendorPriceNamedRef? Customer,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -22,4 +29,8 @@ public sealed record VendorPriceAdminResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VendorPriceNamedRef? Product,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? Vendor);
+    VendorPriceNamedRef? Vendor,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    VendorPriceNamedRef? VendorProduct,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? VendorProductLabel);

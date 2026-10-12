@@ -33,7 +33,7 @@ internal sealed class CreateVendorBranch : IEndpoint
 
             return result.Match(id => Results.Created($"/pricing/admin/branches/{id}", new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateVendorBranches)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);
     }

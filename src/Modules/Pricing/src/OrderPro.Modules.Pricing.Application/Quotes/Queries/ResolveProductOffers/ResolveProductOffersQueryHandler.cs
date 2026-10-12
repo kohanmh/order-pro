@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
@@ -15,6 +16,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffe
 internal sealed class ResolveProductOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomersClient customersClient,
+    ICatalogClient catalogClient,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveProductOffersQuery, ResolvedProductOffersResponse>
 {
@@ -81,10 +83,17 @@ internal sealed class ResolveProductOffersQueryHandler(
                 new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() })).AsList();
         }
 
+        IReadOnlyList<ProductLookupDto> catalogProducts =
+            await catalogClient.GetProductsAsync(productIds, cancellationToken);
+        var basePrices = catalogProducts
+            .Where(x => x.Id != Guid.Empty)
+            .GroupBy(x => x.Id)
+            .ToDictionary(g => g.Key, g => g.First().BasePrice);
+
         var output = new List<ResolvedProductOfferResponse>();
         foreach (ProductOfferLineRequest line in request.Lines)
         {
-            var candidates = new List<(OfferRow Offer, EffectivePriceRow Price)>();
+            var candidates = new List<(OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil)>();
             foreach (OfferRow offer in offers.Where(x => x.ProductId == line.ProductId))
             {
                 EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
@@ -97,16 +106,41 @@ internal sealed class ResolveProductOffersQueryHandler(
 
                 if (price is not null)
                 {
-                    candidates.Add((offer, price));
+                    candidates.Add((
+                        offer,
+                        price.Price,
+                        price.UnitCost,
+                        price.Id,
+                        "vendor_price",
+                        $"vendor-price:{price.Id}",
+                        price.ValidFromUtc,
+                        price.ValidUntilUtc));
+                    continue;
                 }
+
+                if (!basePrices.TryGetValue(offer.ProductId, out decimal basePrice))
+                {
+                    continue;
+                }
+
+                candidates.Add((
+                    offer,
+                    basePrice,
+                    0m,
+                    Guid.Empty,
+                    BasePriceFallback.Source,
+                    $"base-price:{offer.ProductId}",
+                    atUtc,
+                    null));
             }
 
-            (OfferRow Offer, EffectivePriceRow Price) selected = candidates
-                .OrderBy(x => x.Price.Price)
-                .ThenBy(x => x.Offer.MinimumQuantity)
-                .ThenBy(x => x.Offer.VendorBranchId)
-                .ThenBy(x => x.Offer.Id)
-                .FirstOrDefault();
+            (OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil) selected =
+                candidates
+                    .OrderBy(x => x.SellPrice)
+                    .ThenBy(x => x.Offer.MinimumQuantity)
+                    .ThenBy(x => x.Offer.VendorBranchId)
+                    .ThenBy(x => x.Offer.Id)
+                    .FirstOrDefault();
 
             if (selected.Offer is null)
             {
@@ -116,22 +150,22 @@ internal sealed class ResolveProductOffersQueryHandler(
 
             Guid[] payments = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Payment));
             Guid[] deliveries = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Delivery));
-            var quote = new VerifiedOfferQuoteResponse(
+            VerifiedOfferQuoteResponse quote = new(
                 selected.Offer.Id,
                 selected.Offer.ProductId,
                 selected.Offer.VendorId,
                 selected.Offer.VendorBranchId,
-                selected.Price.Id,
-                selected.Price.Price,
-                selected.Price.UnitCost,
-                "vendor_price",
-                $"vendor-price:{selected.Price.Id}",
+                selected.PriceId,
+                selected.SellPrice,
+                selected.UnitCost,
+                selected.Source,
+                selected.Reference,
                 selected.Offer.VendorName,
                 selected.Offer.VendorBranchName,
                 "IRR",
                 atUtc,
-                selected.Price.ValidFromUtc,
-                selected.Price.ValidUntilUtc,
+                selected.ValidFrom,
+                selected.ValidUntil,
                 selected.Offer.MinimumQuantity,
                 payments.Length == 0 ? null : payments,
                 deliveries.Length == 0 ? null : deliveries);

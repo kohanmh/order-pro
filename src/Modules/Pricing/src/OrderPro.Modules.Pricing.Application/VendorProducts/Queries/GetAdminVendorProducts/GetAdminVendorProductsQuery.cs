@@ -7,4 +7,6 @@ public sealed record GetAdminVendorProductsQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    Guid? VendorId = null) : IQuery<PaginatedResult<VendorProductAdminResponse>>;
+    Guid? VendorId = null,
+    Guid? BranchId = null,
+    bool? IsActive = null) : IQuery<PaginatedResult<VendorProductAdminResponse>>;

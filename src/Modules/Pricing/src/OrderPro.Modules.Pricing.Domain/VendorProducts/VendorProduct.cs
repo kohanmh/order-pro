@@ -54,19 +54,35 @@ public sealed class VendorProduct : Entity
             : vendorProduct;
     }
 
-    public Result Configure(string? sku, int minimum, bool isActive, DateTime now)
+    public Result Configure(
+        Guid vendorBranchId,
+        Guid productId,
+        string? sku,
+        int minimum,
+        bool isActive,
+        DateTime now)
     {
+        if (vendorBranchId == Guid.Empty || productId == Guid.Empty)
+        {
+            return Result.Failure(VendorProductErrors.IdentifiersRequired);
+        }
+
         if (minimum < 1)
         {
             return Result.Failure(VendorProductErrors.InvalidMinimumQuantity);
         }
 
+        VendorBranchId = vendorBranchId;
+        ProductId = productId;
         VendorSku = (sku ?? string.Empty).Trim();
         MinimumQuantity = minimum;
         IsActive = isActive;
         UpdatedAtUtc = now;
         return Result.Success();
     }
+
+    public Result Configure(string? sku, int minimum, bool isActive, DateTime now) =>
+        Configure(VendorBranchId, ProductId, sku, minimum, isActive, now);
 
     public Result<int> FirstValidOrderQuantity(int productMinimum, int productMaximum, int packSize)
     {

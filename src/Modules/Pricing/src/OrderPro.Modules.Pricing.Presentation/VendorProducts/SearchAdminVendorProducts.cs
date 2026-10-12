@@ -36,7 +36,7 @@ internal sealed class SearchAdminVendorProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadVendorProducts)
         .Produces<Result<SearchAdminVendorProductsResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);

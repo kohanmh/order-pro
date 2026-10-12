@@ -27,7 +27,7 @@ internal sealed class GetAdminVendorBranches : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadVendorBranches)
         .Produces<Result<PaginatedResult<VendorBranchAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);

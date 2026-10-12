@@ -42,6 +42,7 @@ internal sealed class SearchVendorsQueryHandler(IDbConnectionFactory dbConnectio
                     @Search IS NULL
                     OR LOWER(v.[Name]) LIKE N'%' + LOWER(@Search) + N'%'
                     OR LOWER(v.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR LOWER(ISNULL(v.[EconomicCode], N'')) LIKE N'%' + LOWER(@Search) + N'%'
                   )
               AND (
                     @CreatedAt IS NULL

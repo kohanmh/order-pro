@@ -15,4 +15,5 @@ public sealed record UpdateVendorPriceCommand(
     string AccessToken,
     Guid? CustomerId = null,
     Guid? StoreId = null,
-    DateTime? ValidUntilUtc = null) : ICommand;
+    DateTime? ValidUntilUtc = null,
+    Guid? ActorUserId = null) : ICommand;

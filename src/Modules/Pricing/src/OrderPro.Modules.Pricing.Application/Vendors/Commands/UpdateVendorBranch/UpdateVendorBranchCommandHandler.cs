@@ -65,6 +65,12 @@ internal sealed class UpdateVendorBranchCommandHandler(
             return Result.Failure(VendorBranchErrors.NotFound(request.Id));
         }
 
+        Result reassign = branch.ReassignVendor(request.VendorId);
+        if (reassign.IsFailure)
+        {
+            return Result.Failure(reassign.Error);
+        }
+
         branch.Rename(request.Name, request.Code);
         branch.Configure(request.Phone, request.Address, request.IsActive);
         await vendorBranchRepository.ReplaceMethodRestrictionsAsync(

@@ -19,6 +19,8 @@ internal sealed class GetAdminVendorProducts : IEndpoint
             int pageSize,
             string? searchTerm,
             Guid? vendorId,
+            Guid? branchId,
+            bool? isActive,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -26,13 +28,15 @@ internal sealed class GetAdminVendorProducts : IEndpoint
                 Page: page,
                 PageSize: pageSize,
                 searchTerm ?? string.Empty,
-                vendorId);
+                vendorId,
+                branchId,
+                isActive);
             Result<PaginatedResult<VendorProductAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadVendorProducts)
         .Produces<Result<PaginatedResult<VendorProductAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);

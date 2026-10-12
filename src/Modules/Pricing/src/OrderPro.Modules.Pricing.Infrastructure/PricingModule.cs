@@ -76,6 +76,7 @@ public static class PricingModule
         services.AddScoped<IVendorBranchRepository, VendorBranchRepository>();
         services.AddScoped<IVendorProductRepository, VendorProductRepository>();
         services.AddScoped<IVendorPriceRepository, VendorPriceRepository>();
+        services.AddScoped<IVendorPriceHistoryRepository, VendorPriceHistoryRepository>();
         services.AddScoped<IPricingMutationReceiptRepository, PricingMutationReceiptRepository>();
 
         //HttpClient

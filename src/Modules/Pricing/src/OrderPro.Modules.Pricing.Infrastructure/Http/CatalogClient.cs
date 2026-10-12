@@ -19,6 +19,75 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
         }
 
         using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+            "v1/catalog/products/by-ids",
+            new { productIds = ids },
+            Json,
+            cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return await GetLookupFallbackAsync(ids, cancellationToken);
+        }
+
+        IReadOnlyList<CatalogProductCardDto>? cards =
+            await response.Content.ReadFromJsonAsync<IReadOnlyList<CatalogProductCardDto>>(Json, cancellationToken);
+
+        if (cards is null || cards.Count == 0)
+        {
+            return await GetLookupFallbackAsync(ids, cancellationToken);
+        }
+
+        return cards
+            .Where(x => x.Id != Guid.Empty)
+            .Select(x => new ProductLookupDto(
+                x.Id,
+                x.Name ?? string.Empty,
+                x.Sku ?? string.Empty,
+                x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
+                x.MaxOrderQuantity,
+                x.PackSize <= 0 ? 1 : x.PackSize,
+                x.BasePrice))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<ProductLookupDto>> SearchProductsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm) || httpClient.BaseAddress is null)
+        {
+            return [];
+        }
+
+        string q = Uri.EscapeDataString(searchTerm.Trim());
+        using HttpResponseMessage response = await httpClient.GetAsync(
+            $"v1/catalog/products/search?q={q}&limit=100",
+            cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return [];
+        }
+
+        CatalogProductSearchPageDto? page =
+            await response.Content.ReadFromJsonAsync<CatalogProductSearchPageDto>(Json, cancellationToken);
+
+        if (page?.Items is null || page.Items.Count == 0)
+        {
+            return [];
+        }
+
+        return page.Items
+            .Where(x => x.Id != Guid.Empty)
+            .Select(x => new ProductLookupDto(x.Id, x.Name ?? string.Empty))
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<ProductLookupDto>> GetLookupFallbackAsync(
+        Guid[] ids,
+        CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
             "v1/catalog/products/lookup",
             new { ids },
             Json,
@@ -29,9 +98,28 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
             return [];
         }
 
-        IReadOnlyList<ProductLookupDto>? products =
-            await response.Content.ReadFromJsonAsync<IReadOnlyList<ProductLookupDto>>(Json, cancellationToken);
+        IReadOnlyList<CatalogLookupDto>? products =
+            await response.Content.ReadFromJsonAsync<IReadOnlyList<CatalogLookupDto>>(Json, cancellationToken);
 
-        return products ?? [];
+        return products?
+            .Where(x => x.Id != Guid.Empty)
+            .Select(x => new ProductLookupDto(x.Id, x.Name ?? string.Empty, x.Sku ?? string.Empty))
+            .ToList()
+            ?? [];
     }
+
+    private sealed record CatalogLookupDto(Guid Id, string? Name, string? Sku);
+
+    private sealed record CatalogProductCardDto(
+        Guid Id,
+        string? Name,
+        string? Sku,
+        int MinOrderQuantity,
+        int MaxOrderQuantity,
+        int PackSize,
+        decimal BasePrice);
+
+    private sealed record CatalogSearchItemDto(Guid Id, string? Name);
+
+    private sealed record CatalogProductSearchPageDto(IReadOnlyList<CatalogSearchItemDto>? Items);
 }

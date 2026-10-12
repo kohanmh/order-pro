@@ -18,16 +18,21 @@ internal sealed class GetAdminVendors : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            bool? isActive,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetAdminVendorsQuery(Page: page, PageSize: pageSize, searchTerm ?? string.Empty);
+            var query = new GetAdminVendorsQuery(
+                Page: page,
+                PageSize: pageSize,
+                searchTerm ?? string.Empty,
+                isActive);
             Result<PaginatedResult<VendorAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReadVendors)
         .Produces<Result<PaginatedResult<VendorAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);

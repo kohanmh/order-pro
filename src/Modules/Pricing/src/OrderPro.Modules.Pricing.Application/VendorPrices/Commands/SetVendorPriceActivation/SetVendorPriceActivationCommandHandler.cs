@@ -11,6 +11,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPr
 
 internal sealed class SetVendorPriceActivationCommandHandler(
     IVendorPriceRepository vendorPriceRepository,
+    IVendorPriceHistoryRepository historyRepository,
     IPricingMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<SetVendorPriceActivationCommand>
@@ -56,11 +57,17 @@ internal sealed class SetVendorPriceActivationCommandHandler(
             return activation;
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
+        historyRepository.Insert(VendorPriceHistory.Capture(
+            price,
+            request.IsActive ? "activated" : "archived",
+            now,
+            request.ActorUserId));
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
             price.Id,
-            dateTimeProvider.UtcNow));
+            now));
 
         return await unitOfWork.SaveAsync(
             VendorPriceErrors.ConcurrencyConflict,

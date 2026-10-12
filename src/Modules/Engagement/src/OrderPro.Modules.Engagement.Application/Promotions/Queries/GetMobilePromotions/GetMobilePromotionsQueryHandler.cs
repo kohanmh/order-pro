@@ -38,14 +38,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
             .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
             .OrderBy(x => x.Scheme.Name)
             .ThenBy(x => x.Scheme.Id)
-            .Select(x => new PromotionDiscoveryResponse(
-                x.Scheme.Id,
-                x.Scheme.Name,
-                x.Scheme.Category.ToString(),
-                DiscoveryText.Describe(x.Scheme, x.Tiers),
-                x.Scheme.EndsAtUtc,
-                x.Scheme.EndsAtUtc.HasValue && x.Scheme.EndsAtUtc <= soon,
-                null))
+            .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))
             .ToList();
 
         int totalCount = items.Count;

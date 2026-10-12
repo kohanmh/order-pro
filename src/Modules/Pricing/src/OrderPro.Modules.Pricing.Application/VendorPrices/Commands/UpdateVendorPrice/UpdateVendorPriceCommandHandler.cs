@@ -14,6 +14,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.UpdateVendo
 internal sealed class UpdateVendorPriceCommandHandler(
     IVendorProductRepository vendorProductRepository,
     IVendorPriceRepository vendorPriceRepository,
+    IVendorPriceHistoryRepository historyRepository,
     IPricingMutationReceiptRepository receiptRepository,
     ICustomersClient customersClient,
     IDateTimeProvider dateTimeProvider,
@@ -80,6 +81,9 @@ internal sealed class UpdateVendorPriceCommandHandler(
 
         vendorPriceRepository.SetOriginalRowVersion(price, rowVersion.Value);
         Result configureResult = price.Configure(
+            request.VendorProductId,
+            request.CustomerId,
+            request.StoreId,
             request.MinimumQuantity,
             request.Price,
             request.UnitCost,
@@ -92,11 +96,13 @@ internal sealed class UpdateVendorPriceCommandHandler(
             return Result.Failure(configureResult.Error);
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
+        historyRepository.Insert(VendorPriceHistory.Capture(price, "updated", now, request.ActorUserId));
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
             price.Id,
-            dateTimeProvider.UtcNow));
+            now));
 
         return await unitOfWork.SaveAsync(
             VendorPriceErrors.ConcurrencyConflict,

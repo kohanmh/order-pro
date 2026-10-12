@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -16,9 +17,11 @@ internal sealed class CreateVendorPrice : IEndpoint
         app.MapPost("pricing/admin/vendor-prices", async (
             Request request,
             HttpContext httpContext,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid? createdBy = CurrentUser.TryGetId(claims, out Guid userId) ? userId : null;
             var command = new CreateVendorPriceCommand(
                 VendorProductId: request.VendorProductId,
                 MinimumQuantity: request.MinimumQuantity,
@@ -30,7 +33,8 @@ internal sealed class CreateVendorPrice : IEndpoint
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 ValidUntilUtc: request.ValidUntilUtc,
-                IsActive: request.IsActive);
+                IsActive: request.IsActive,
+                CreatedByUserId: createdBy);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
@@ -38,7 +42,7 @@ internal sealed class CreateVendorPrice : IEndpoint
                 id => Results.Created($"/pricing/admin/vendor-prices/{id}", new { id }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateVendorPrices)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorPrices);
     }

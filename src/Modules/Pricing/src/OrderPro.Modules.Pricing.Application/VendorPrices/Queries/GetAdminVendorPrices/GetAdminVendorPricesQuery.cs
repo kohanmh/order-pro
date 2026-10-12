@@ -6,4 +6,12 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVend
 public sealed record GetAdminVendorPricesQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<VendorPriceAdminResponse>>;
+    string SearchTerm = "",
+    Guid? VendorId = null,
+    Guid? BranchId = null,
+    Guid? VendorProductId = null,
+    Guid? CustomerId = null,
+    Guid? StoreId = null,
+    bool? IsActive = null,
+    DateTime? ValidFromUtc = null,
+    DateTime? ValidToUtc = null) : IQuery<PaginatedResult<VendorPriceAdminResponse>>;

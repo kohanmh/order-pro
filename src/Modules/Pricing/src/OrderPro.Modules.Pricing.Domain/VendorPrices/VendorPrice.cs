@@ -21,6 +21,7 @@ public sealed class VendorPrice : Entity
     public DateTime ValidFromUtc { get; private set; }
     public DateTime? ValidUntilUtc { get; private set; }
     public bool IsActive { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
@@ -35,7 +36,8 @@ public sealed class VendorPrice : Entity
         decimal unitCost,
         DateTime validFromUtc,
         DateTime? validUntilUtc,
-        DateTime now)
+        DateTime now,
+        Guid? createdByUserId = null)
     {
         if (vendorProductId == Guid.Empty)
         {
@@ -49,10 +51,14 @@ public sealed class VendorPrice : Entity
             CustomerId = customerId,
             StoreId = storeId,
             IsActive = true,
+            CreatedByUserId = createdByUserId is Guid userId && userId != Guid.Empty ? userId : null,
             CreatedAtUtc = now
         };
 
         Result configured = vendorPrice.Configure(
+            vendorProductId,
+            customerId,
+            storeId,
             minimumQuantity,
             price,
             unitCost,
@@ -66,6 +72,9 @@ public sealed class VendorPrice : Entity
     }
 
     public Result Configure(
+        Guid vendorProductId,
+        Guid? customerId,
+        Guid? storeId,
         int minimum,
         decimal price,
         decimal unitCost,
@@ -73,7 +82,12 @@ public sealed class VendorPrice : Entity
         DateTime? validUntilUtc,
         bool isActive)
     {
-        if (StoreId.HasValue && !CustomerId.HasValue)
+        if (vendorProductId == Guid.Empty)
+        {
+            return Result.Failure(VendorPriceErrors.VendorProductRequired);
+        }
+
+        if (storeId.HasValue && !customerId.HasValue)
         {
             return Result.Failure(VendorPriceErrors.StoreRequiresCustomer);
         }
@@ -103,6 +117,9 @@ public sealed class VendorPrice : Entity
             return Result.Failure(VendorPriceErrors.InvalidValidityWindow);
         }
 
+        VendorProductId = vendorProductId;
+        CustomerId = customerId;
+        StoreId = storeId;
         MinimumQuantity = minimum;
         Price = decimal.Round(price, 2, MidpointRounding.ToEven);
         UnitCost = decimal.Round(unitCost, 2, MidpointRounding.ToEven);
@@ -112,6 +129,24 @@ public sealed class VendorPrice : Entity
         return Result.Success();
     }
 
+    public Result Configure(
+        int minimum,
+        decimal price,
+        decimal unitCost,
+        DateTime validFromUtc,
+        DateTime? validUntilUtc,
+        bool isActive) =>
+        Configure(
+            VendorProductId,
+            CustomerId,
+            StoreId,
+            minimum,
+            price,
+            unitCost,
+            validFromUtc,
+            validUntilUtc,
+            isActive);
+
     public Result SetActive(bool isActive)
     {
         IsActive = isActive;
@@ -119,4 +154,22 @@ public sealed class VendorPrice : Entity
     }
 
     public void Deactivate() => IsActive = false;
+
+    public string ScopeKind
+    {
+        get
+        {
+            if (StoreId.HasValue)
+            {
+                return "store";
+            }
+
+            if (CustomerId.HasValue)
+            {
+                return "customer";
+            }
+
+            return "global";
+        }
+    }
 }

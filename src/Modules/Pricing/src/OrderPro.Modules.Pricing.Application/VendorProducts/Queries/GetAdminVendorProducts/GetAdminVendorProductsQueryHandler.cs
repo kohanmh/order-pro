@@ -22,6 +22,15 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             request.SearchTerm);
 
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
+        Guid? branchId = request.BranchId is Guid branch && branch != Guid.Empty ? branch : null;
+
+        Guid[]? catalogProductIds = null;
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            IReadOnlyList<ProductLookupDto> matched =
+                await catalogClient.SearchProductsAsync(term, cancellationToken);
+            catalogProductIds = [.. matched.Select(x => x.Id).Where(x => x != Guid.Empty).Distinct()];
+        }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
@@ -31,17 +40,33 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
                 (@VendorId IS NULL OR b.VendorId = @VendorId)
+                AND (@BranchId IS NULL OR p.VendorBranchId = @BranchId)
+                AND (@IsActive IS NULL OR p.IsActive = @IsActive)
                 AND (
                     @Search IS NULL
                     OR @Search = ''
                     OR p.VendorSku LIKE '%' + @Search + '%'
                     OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
+                    OR (
+                        @HasCatalogMatches = 1
+                        AND p.ProductId IN @CatalogProductIds
+                    )
                 )
             """;
 
+        var parameters = new
+        {
+            Search = term,
+            VendorId = vendorId,
+            BranchId = branchId,
+            request.IsActive,
+            HasCatalogMatches = catalogProductIds is { Length: > 0 } ? 1 : 0,
+            CatalogProductIds = catalogProductIds is { Length: > 0 } ? catalogProductIds : [Guid.Empty]
+        };
+
         int totalCount = await connection.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, VendorId = vendorId });
+            parameters);
 
         string dataSql =
             $"""
@@ -57,7 +82,17 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         List<VendorProductRow> rows = (await connection.QueryAsync<VendorProductRow>(
             dataSql,
-            new { Search = term, VendorId = vendorId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new
+            {
+                parameters.Search,
+                parameters.VendorId,
+                parameters.BranchId,
+                parameters.IsActive,
+                parameters.HasCatalogMatches,
+                parameters.CatalogProductIds,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            })).AsList();
 
         if (rows.Count == 0)
         {

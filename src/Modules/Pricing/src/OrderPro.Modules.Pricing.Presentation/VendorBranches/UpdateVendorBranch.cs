@@ -36,7 +36,7 @@ internal sealed class UpdateVendorBranch : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateVendorBranches)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);
     }

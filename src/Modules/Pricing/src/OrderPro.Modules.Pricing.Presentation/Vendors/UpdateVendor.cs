@@ -35,7 +35,7 @@ internal sealed class UpdateVendor : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateVendors)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);
     }

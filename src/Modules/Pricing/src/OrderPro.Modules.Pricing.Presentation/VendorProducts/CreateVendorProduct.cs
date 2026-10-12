@@ -32,7 +32,7 @@ internal sealed class CreateVendorProduct : IEndpoint
                 id => Results.Created($"/pricing/admin/vendor-products/{id}", new { id }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreateVendorProducts)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);
     }

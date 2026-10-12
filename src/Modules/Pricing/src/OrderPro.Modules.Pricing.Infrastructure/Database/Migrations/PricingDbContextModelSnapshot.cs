@@ -93,6 +93,9 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -133,6 +136,62 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                     b.HasIndex("VendorProductId", "CustomerId", "StoreId", "IsActive", "ValidFromUtc");
 
                     b.ToTable("VendorPrices", "pricing");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Pricing.Domain.VendorPrices.VendorPriceHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MinimumQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("decimal(15,2)");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("decimal(15,2)");
+
+                    b.Property<DateTime>("ValidFromUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ValidUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VendorPriceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VendorPriceId", "ChangedAtUtc");
+
+                    b.ToTable("VendorPriceHistories", "pricing");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Pricing.Domain.VendorProducts.VendorProduct", b =>

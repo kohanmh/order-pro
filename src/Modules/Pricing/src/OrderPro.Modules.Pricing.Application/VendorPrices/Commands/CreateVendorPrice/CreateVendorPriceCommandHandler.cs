@@ -13,6 +13,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.CreateVendo
 internal sealed class CreateVendorPriceCommandHandler(
     IVendorProductRepository vendorProductRepository,
     IVendorPriceRepository vendorPriceRepository,
+    IVendorPriceHistoryRepository historyRepository,
     IPricingMutationReceiptRepository receiptRepository,
     ICustomersClient customersClient,
     IDateTimeProvider dateTimeProvider,
@@ -29,7 +30,8 @@ internal sealed class CreateVendorPriceCommandHandler(
             request.UnitCost,
             request.ValidFromUtc,
             request.ValidUntilUtc,
-            request.IsActive);
+            request.IsActive,
+            request.CreatedByUserId);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -63,6 +65,7 @@ internal sealed class CreateVendorPriceCommandHandler(
             return Result.Failure<Guid>(VendorProductErrors.NotFound(request.VendorProductId));
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
         Result<VendorPrice> createResult = VendorPrice.Create(
             request.VendorProductId,
             request.CustomerId,
@@ -72,7 +75,8 @@ internal sealed class CreateVendorPriceCommandHandler(
             request.UnitCost,
             request.ValidFromUtc,
             request.ValidUntilUtc,
-            dateTimeProvider.UtcNow);
+            now,
+            request.CreatedByUserId);
 
         if (createResult.IsFailure)
         {
@@ -81,6 +85,9 @@ internal sealed class CreateVendorPriceCommandHandler(
 
         VendorPrice price = createResult.Value;
         Result configureResult = price.Configure(
+            request.VendorProductId,
+            request.CustomerId,
+            request.StoreId,
             request.MinimumQuantity,
             request.Price,
             request.UnitCost,
@@ -94,11 +101,12 @@ internal sealed class CreateVendorPriceCommandHandler(
         }
 
         vendorPriceRepository.Insert(price);
+        historyRepository.Insert(VendorPriceHistory.Capture(price, "created", now, request.CreatedByUserId));
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
             price.Id,
-            dateTimeProvider.UtcNow));
+            now));
 
         Result saveResult = await unitOfWork.SaveAsync(
             VendorPriceErrors.ConcurrencyConflict,

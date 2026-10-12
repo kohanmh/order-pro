@@ -53,6 +53,17 @@ public sealed class VendorBranch : Entity
         IsActive = isActive;
     }
 
+    public Result ReassignVendor(Guid vendorId)
+    {
+        if (vendorId == Guid.Empty)
+        {
+            return Result.Failure(VendorBranchErrors.VendorRequired);
+        }
+
+        VendorId = vendorId;
+        return Result.Success();
+    }
+
     public void ReplaceMethodRestrictions(
         IReadOnlyList<Guid> paymentMethodIds,
         IReadOnlyList<Guid> deliveryMethodIds)

@@ -16,6 +16,7 @@ public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options)
     internal DbSet<VendorBranchMethodRestriction> VendorBranchMethodRestrictions { get; set; }
     internal DbSet<VendorProduct> VendorProducts { get; set; }
     internal DbSet<VendorPrice> VendorPrices { get; set; }
+    internal DbSet<VendorPriceHistory> VendorPriceHistories { get; set; }
     internal DbSet<PricingMutationReceipt> MutationReceipts { get; set; }
 
     public async Task<Result> SaveAsync(

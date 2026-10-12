@@ -28,14 +28,7 @@ internal sealed class GetPromotionsQueryHandler(
             await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
         PromotionDiscoveryResponse[] items = candidates
             .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
-            .Select(x => new PromotionDiscoveryResponse(
-                x.Scheme.Id,
-                x.Scheme.Name,
-                x.Scheme.Category.ToString(),
-                DiscoveryText.Describe(x.Scheme, x.Tiers),
-                x.Scheme.EndsAtUtc,
-                x.Scheme.EndsAtUtc.HasValue && x.Scheme.EndsAtUtc <= soon,
-                null))
+            .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))
             .ToArray();
         return items;
     }
@@ -117,25 +110,23 @@ internal sealed class GetProductSchemesQueryHandler(
                     x.Tiers,
                     Math.Max(0, request.Quantity),
                     Math.Max(0, request.PiecesPerCarton));
-                return new PromotionDiscoveryResponse(
-                    x.Scheme.Id,
-                    x.Scheme.Name,
-                    x.Scheme.Category.ToString(),
-                    DiscoveryText.Describe(x.Scheme, x.Tiers),
-                    x.Scheme.EndsAtUtc,
-                    false,
-                    progress is null
-                        ? null
-                        : new LadderProgressResponse(
-                            progress.ShowProgress,
-                            progress.IsActive,
-                            progress.CountedQuantity,
-                            progress.UnitLabel,
-                            progress.TargetQuantity,
-                            progress.TargetLabel,
-                            progress.RemainingQuantity,
-                            progress.ProgressPercent,
-                            progress.ActiveLabel));
+                LadderProgressResponse? progressResponse = progress is null
+                    ? null
+                    : new LadderProgressResponse(
+                        progress.ShowProgress,
+                        progress.IsActive,
+                        progress.CountedQuantity,
+                        progress.UnitLabel,
+                        progress.TargetQuantity,
+                        progress.TargetLabel,
+                        progress.RemainingQuantity,
+                        progress.ProgressPercent,
+                        progress.ActiveLabel);
+                return PromotionDiscoveryMapper.ToResponse(
+                    x,
+                    now.AddDays(3),
+                    progressResponse,
+                    endingSoonOverride: false);
             })
             .ToArray();
         return items;

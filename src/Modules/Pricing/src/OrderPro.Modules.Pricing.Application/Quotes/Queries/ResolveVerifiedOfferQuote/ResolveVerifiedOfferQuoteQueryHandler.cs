@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using OrderPro.Modules.Pricing.Domain;
@@ -15,6 +16,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOff
 internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomersClient customersClient,
+    ICatalogClient catalogClient,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveVerifiedOfferQuoteQuery, VerifiedOfferQuoteResponse>
 {
@@ -71,9 +73,43 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             request.StoreId,
             atUtc);
 
-        if (price is null)
+        string pricingSource;
+        string pricingReference;
+        Guid priceId;
+        decimal sellPrice;
+        decimal unitCost;
+        DateTime validFromUtc;
+        DateTime? validUntilUtc;
+
+        if (price is not null)
         {
-            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.PriceNotFound);
+            pricingSource = "vendor_price";
+            pricingReference = $"vendor-price:{price.Id}";
+            priceId = price.Id;
+            sellPrice = price.Price;
+            unitCost = price.UnitCost;
+            validFromUtc = price.ValidFromUtc;
+            validUntilUtc = price.ValidUntilUtc;
+        }
+        else
+        {
+            decimal? basePrice = await BasePriceFallback.TryGetBasePriceAsync(
+                catalogClient,
+                offer.ProductId,
+                cancellationToken);
+
+            if (basePrice is null)
+            {
+                return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.PriceNotFound);
+            }
+
+            pricingSource = BasePriceFallback.Source;
+            pricingReference = $"base-price:{offer.ProductId}";
+            priceId = Guid.Empty;
+            sellPrice = basePrice.Value;
+            unitCost = 0m;
+            validFromUtc = atUtc;
+            validUntilUtc = null;
         }
 
         List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
@@ -92,17 +128,17 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             offer.ProductId,
             offer.VendorId,
             offer.VendorBranchId,
-            price.Id,
-            price.Price,
-            price.UnitCost,
-            "vendor_price",
-            $"vendor-price:{price.Id}",
+            priceId,
+            sellPrice,
+            unitCost,
+            pricingSource,
+            pricingReference,
             offer.VendorName,
             offer.VendorBranchName,
             "IRR",
             atUtc,
-            price.ValidFromUtc,
-            price.ValidUntilUtc,
+            validFromUtc,
+            validUntilUtc,
             offer.MinimumQuantity,
             payments.Length == 0 ? null : payments,
             deliveries.Length == 0 ? null : deliveries);

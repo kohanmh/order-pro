@@ -29,7 +29,7 @@ internal sealed class ArchiveVendorBranch : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteVendorBranches)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);
     }

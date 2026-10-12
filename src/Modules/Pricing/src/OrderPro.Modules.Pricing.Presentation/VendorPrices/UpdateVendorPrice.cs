@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,9 +18,11 @@ internal sealed class UpdateVendorPrice : IEndpoint
             Guid id,
             Request request,
             HttpContext httpContext,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            Guid? actor = CurrentUser.TryGetId(claims, out Guid userId) ? userId : null;
             var command = new UpdateVendorPriceCommand(
                 Id: id,
                 VendorProductId: request.VendorProductId,
@@ -33,13 +36,14 @@ internal sealed class UpdateVendorPrice : IEndpoint
                 AccessToken: AccessToken.From(httpContext),
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
-                ValidUntilUtc: request.ValidUntilUtc);
+                ValidUntilUtc: request.ValidUntilUtc,
+                ActorUserId: actor);
 
             Result result = await sender.Send(command, cancellationToken);
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.UpdateVendorPrices)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorPrices);
     }

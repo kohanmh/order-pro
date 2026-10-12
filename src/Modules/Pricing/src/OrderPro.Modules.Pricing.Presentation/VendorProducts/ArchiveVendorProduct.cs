@@ -29,7 +29,7 @@ internal sealed class ArchiveVendorProduct : IEndpoint
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DeleteVendorProducts)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);
     }

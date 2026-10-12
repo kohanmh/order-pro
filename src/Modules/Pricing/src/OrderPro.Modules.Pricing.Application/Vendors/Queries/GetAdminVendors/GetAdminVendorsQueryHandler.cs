@@ -25,15 +25,19 @@ internal sealed class GetAdminVendorsQueryHandler(IDbConnectionFactory dbConnect
             """
             FROM [pricing].Vendors AS v
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR v.Name LIKE '%' + @Search + '%'
-                OR v.Code LIKE '%' + @Search + '%'
+                (@IsActive IS NULL OR v.IsActive = @IsActive)
+                AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR v.Name LIKE '%' + @Search + '%'
+                    OR v.Code LIKE '%' + @Search + '%'
+                    OR v.EconomicCode LIKE '%' + @Search + '%'
+                )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term, request.IsActive });
 
         string dataSql =
             $"""
@@ -48,7 +52,7 @@ internal sealed class GetAdminVendorsQueryHandler(IDbConnectionFactory dbConnect
 
         List<VendorRow> rows = (await connection.QueryAsync<VendorRow>(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, request.IsActive, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
         var items = rows.Select(VendorAdminMapping.ToResponse).ToList();
         return new PaginatedResult<VendorAdminResponse>(items, page, pageSize, totalCount);

@@ -6,4 +6,5 @@ public sealed record SetVendorPriceActivationCommand(
     Guid Id,
     bool IsActive,
     string RowVersion,
-    string IdempotencyKey) : ICommand;
+    string IdempotencyKey,
+    Guid? ActorUserId = null) : ICommand;

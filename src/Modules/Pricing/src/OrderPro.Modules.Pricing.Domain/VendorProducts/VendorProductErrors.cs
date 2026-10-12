@@ -7,6 +7,11 @@ public static class VendorProductErrors
     public static Error NotFound(Guid vendorProductId) =>
         Error.NotFound("VendorProducts.NotFound", $"The vendor product with the identifier {vendorProductId} was not found");
 
+    public static Error CatalogProductNotFound(Guid productId) =>
+        Error.NotFound(
+            "VendorProducts.CatalogProductNotFound",
+            $"The catalog product with the identifier {productId} was not found");
+
     public static readonly Error IdentifiersRequired =
         Error.Problem("VendorProducts.IdentifiersRequired", "Vendor branch and product identifiers are required");
 
