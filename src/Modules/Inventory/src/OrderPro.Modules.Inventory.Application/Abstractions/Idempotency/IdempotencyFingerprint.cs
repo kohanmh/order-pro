@@ -11,6 +11,9 @@ internal static class IdempotencyFingerprint
     public static string Compute(params object?[] values) =>
         Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(string.Join('|', values.Select(x => x?.ToString()?.Trim() ?? string.Empty)))));
+
+    public static string Canonical(params object?[] values) =>
+        Compute(["v1", .. values]);
 }
 
 internal sealed record IdempotencyDecision(bool ShouldReplay, Guid ResourceId, Error? Error)
@@ -70,5 +73,15 @@ internal static class InventoryLimit
     {
         int value = limit ?? fallback;
         return Math.Clamp(value, 1, max);
+    }
+}
+
+internal static class InventoryPaging
+{
+    public static (int Page, int PageSize) Normalize(int page, int pageSize, int max = 100)
+    {
+        int normalizedPage = page < 1 ? 1 : page;
+        int normalizedSize = pageSize < 1 ? 25 : Math.Min(pageSize, max);
+        return (normalizedPage, normalizedSize);
     }
 }

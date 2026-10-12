@@ -40,7 +40,7 @@ internal sealed class GetStocks : IEndpoint
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<PaginatedResult<StockAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
@@ -59,7 +59,7 @@ internal sealed class GetStock : IEndpoint
             Result<StockAdminResponse> result = await sender.Send(new GetStockQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<StockAdminResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
@@ -80,7 +80,7 @@ internal sealed class GetIntelligenceStocks : IEndpoint
                 await sender.Send(new GetIntelligenceStocksQuery(warehouseId, productId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<IReadOnlyList<StockAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Intelligence);
@@ -109,7 +109,7 @@ internal sealed class CreateStock : IEndpoint
                 stock => Results.Created($"/inventory/admin/stocks/{stock.Id}", stock),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -137,7 +137,7 @@ internal sealed class ArchiveStock : IEndpoint
             Result result = await sender.Send(new ArchiveStockCommand(id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -156,7 +156,7 @@ internal sealed class GetAvailableStock : IEndpoint
                 await sender.Send(new GetAvailableStockQuery(request.ProductId, request.WarehouseId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -182,7 +182,7 @@ internal sealed class GetBulkAvailableStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -209,7 +209,7 @@ internal sealed class AdjustStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -231,7 +231,7 @@ internal sealed class ReceiveStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -253,7 +253,7 @@ internal sealed class IssueStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }
@@ -279,7 +279,7 @@ internal sealed class TransferStock : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);
     }

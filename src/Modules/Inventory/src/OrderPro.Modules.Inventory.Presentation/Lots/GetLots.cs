@@ -27,7 +27,7 @@ internal sealed class GetLots : IEndpoint
                 await sender.Send(new GetLotsQuery(page, pageSize, warehouseId, productId, status), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<PaginatedResult<InventoryLotResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Lots);

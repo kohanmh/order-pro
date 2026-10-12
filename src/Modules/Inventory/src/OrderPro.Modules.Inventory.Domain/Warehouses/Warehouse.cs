@@ -38,7 +38,7 @@ public sealed class Warehouse : Entity
         };
     }
 
-    public Result Update(string name, string code, Guid? vendorBranchId, bool isActive)
+    public Result Update(string name, string code, Guid? vendorBranchId, bool isActive, bool occupancyLock = false)
     {
         Result<string> nameText = InventoryText.Required(name, 120, WarehouseErrors.InvalidText);
         if (nameText.IsFailure)
@@ -52,9 +52,15 @@ public sealed class Warehouse : Entity
             return codeText;
         }
 
+        Guid? nextBranch = NormalizeVendorBranchId(vendorBranchId);
+        if (occupancyLock && nextBranch != VendorBranchId)
+        {
+            return Result.Failure(WarehouseErrors.BranchOwnershipLocked);
+        }
+
         Name = nameText.Value;
         Code = codeText.Value.ToUpperInvariant();
-        VendorBranchId = NormalizeVendorBranchId(vendorBranchId);
+        VendorBranchId = nextBranch;
         IsActive = isActive;
         return Result.Success();
     }

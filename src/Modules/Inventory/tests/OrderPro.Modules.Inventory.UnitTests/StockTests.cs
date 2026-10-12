@@ -43,6 +43,21 @@ public sealed class StockTests
     }
 
     [Fact]
+    public void QuarantineDeltaMovesAggregateWithoutChangingOnHand()
+    {
+        DateTime now = DateTime.UtcNow;
+        Stock stock = InventoryFactory.CreateStock(20, 0, now);
+        Assert.True(stock.ChangeQuarantine(5, now).IsSuccess);
+        Assert.Equal(20, stock.OnHandQuantity);
+        Assert.Equal(5, stock.QuarantinedQuantity);
+        Assert.Equal(15, stock.AvailableQuantity);
+        Assert.True(stock.ChangeQuarantine(5, now).IsSuccess);
+        Assert.True(stock.ChangeQuarantine(-10, now).IsSuccess);
+        Assert.Equal(0, stock.QuarantinedQuantity);
+        Assert.True(stock.ChangeQuarantine(-1, now).IsFailure);
+    }
+
+    [Fact]
     public void IssueCannotBreakExistingAllocation()
     {
         Stock stock = InventoryFactory.CreateStock(10);

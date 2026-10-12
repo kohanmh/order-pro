@@ -2,43 +2,141 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Application.Lots;
 using OrderPro.Modules.Inventory.Domain;
+using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.ReleaseReturnLot;
 
 internal sealed class ReleaseReturnLotCommandHandler(
     IInventoryLotRepository lots,
+    IStockRepository stocks,
+    IStockMovementRepository movements,
+    IInventoryOperationRepository operations,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReleaseReturnLotCommand>
 {
     public async Task<Result> Handle(ReleaseReturnLotCommand request, CancellationToken cancellationToken)
     {
-        InventoryLot? lot = await lots.GetAsync(request.LotId, cancellationToken);
-        if (lot is null)
+        string inspection = request.InspectionReference.Trim();
+        if (inspection.Length == 0)
         {
-            return Result.Failure(InventoryLotErrors.NotFound(request.LotId));
+            return Result.Failure(InventoryLotErrors.InspectionRequired);
         }
 
-        if (lot.Status != InventoryLotStatus.Quarantine)
+        if (!string.Equals(request.InspectionOutcome.Trim(), "sellable", StringComparison.OrdinalIgnoreCase))
         {
-            return Result.Failure(InventoryLotErrors.NotQuarantined);
+            return Result.Failure(InventoryLotErrors.InspectionNotSellable);
         }
 
-        Result release = lot.SetQualityState(
-            InventoryLotStatus.Active,
-            "return inspection passed",
-            request.ActorUserId,
-            clock.UtcNow);
-
-        if (release.IsFailure)
-        {
-            return release;
-        }
-
-        return await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict,
-            InventoryErrors.IdempotencyConflict,
+        string fingerprint = IdempotencyFingerprint.Canonical(
+            request.LotId,
+            inspection,
+            request.InspectionOutcome);
+        IdempotencyDecision replay = await InventoryOperationGuard.EvaluateAsync(
+            operations,
+            "release_return_lot",
+            request.IdempotencyKey,
+            fingerprint,
             cancellationToken);
+        if (replay.Error is not null)
+        {
+            return Result.Failure(replay.Error);
+        }
+
+        if (replay.ShouldReplay)
+        {
+            return Result.Success();
+        }
+
+        Result<byte[]> version = RowVersionParser.Parse(request.RowVersion);
+        if (version.IsFailure)
+        {
+            return Result.Failure(version.Error);
+        }
+
+        return await unitOfWork.ExecuteSerializableAsync(async ct =>
+        {
+            InventoryLot? lot = await lots.GetAsync(request.LotId, ct);
+            if (lot is null)
+            {
+                return Result.Failure(InventoryLotErrors.NotFound(request.LotId));
+            }
+
+            if (lot.Status == InventoryLotStatus.Active && lot.QualityReleasedAtUtc is not null)
+            {
+                return Result.Success();
+            }
+
+            if (lot.Status != InventoryLotStatus.Quarantine)
+            {
+                return Result.Failure(InventoryLotErrors.NotQuarantined);
+            }
+
+            DateTime now = clock.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            if (lot.ExpiresAt.HasValue && lot.ExpiresAt.Value < today)
+            {
+                return Result.Failure(InventoryLotErrors.ExpiredCannotRelease);
+            }
+
+            Stock? stock = await stocks.GetByProductWarehouseAsync(lot.ProductId, lot.WarehouseId, ct);
+            if (stock is null)
+            {
+                return Result.Failure(InventoryLotErrors.StockMissing);
+            }
+
+            if (stock.QuarantinedQuantity < lot.Quantity)
+            {
+                return Result.Failure(InventoryLotErrors.QuarantineBalanceMismatch);
+            }
+
+            lots.SetOriginalRowVersion(lot, version.Value);
+            InventoryLotStatus from = lot.Status;
+            Result release = lot.SetQualityState(
+                InventoryLotStatus.Active,
+                inspection,
+                request.ActorUserId,
+                now);
+            if (release.IsFailure)
+            {
+                return release;
+            }
+
+            Result sync = LotQualityStockSync.Apply(
+                lot,
+                from,
+                InventoryLotStatus.Active,
+                stock,
+                movements,
+                "release",
+                $"return-lot:{lot.Id:N}:quality-release",
+                lot.Id,
+                now);
+            if (sync.IsFailure)
+            {
+                return sync;
+            }
+
+            Result<InventoryOperation> claim = InventoryOperation.Create(
+                "release_return_lot",
+                request.IdempotencyKey,
+                fingerprint,
+                request.LotId,
+                now);
+            if (claim.IsFailure)
+            {
+                return Result.Failure(claim.Error);
+            }
+
+            operations.Insert(claim.Value);
+            return Result.Success();
+        },
+        InventoryErrors.ConcurrencyConflict,
+        InventoryErrors.IdempotencyConflict,
+        cancellationToken);
     }
 }

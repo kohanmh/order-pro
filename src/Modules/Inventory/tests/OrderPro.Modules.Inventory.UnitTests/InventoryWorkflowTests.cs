@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.UnitTests;
 
@@ -25,6 +26,10 @@ public sealed class InventoryWorkflowTests
         Assert.True(lot.IsSellable(today));
         Assert.True(lot.SetQualityState(InventoryLotStatus.Quarantine, "inspection", Guid.NewGuid(), now).IsSuccess);
         Assert.False(lot.IsSellable(today));
+        Assert.True(lot.SetQualityState(InventoryLotStatus.Quarantine, "inspection", Guid.NewGuid(), now).IsSuccess);
+        Assert.Equal(10, InventoryLot.AggregateQuarantineDelta(InventoryLotStatus.Active, InventoryLotStatus.Quarantine, 10));
+        Assert.Equal(-10, InventoryLot.AggregateQuarantineDelta(InventoryLotStatus.Quarantine, InventoryLotStatus.Active, 10));
+        Assert.Equal(0, InventoryLot.AggregateQuarantineDelta(InventoryLotStatus.Quarantine, InventoryLotStatus.Expired, 10));
     }
 
     [Fact]
@@ -72,9 +77,20 @@ public sealed class InventoryWorkflowTests
     [Fact]
     public void CycleCountLineCapturesImmutableVariance()
     {
-        CycleCountLine line = InventoryFactory.Value(CycleCountLine.Create(Guid.NewGuid(), Guid.NewGuid(), 8));
-        Assert.True(line.Post(10, "damage").IsSuccess);
+        CycleCountLine line = InventoryFactory.Value(CycleCountLine.Create(Guid.NewGuid(), Guid.NewGuid(), 8, "damage"));
+        Assert.True(line.Post(10, string.Empty).IsSuccess);
         Assert.Equal(-2, line.VarianceQuantity);
+        Assert.Equal("damage", line.Reason);
         Assert.True(line.Post(10, "again").IsFailure);
+    }
+
+    [Fact]
+    public void WarehouseLocksVendorBranchAfterOccupancy()
+    {
+        Warehouse warehouse = InventoryFactory.Value(Warehouse.Create("Main", "WH-1", Guid.NewGuid()));
+        Guid original = warehouse.VendorBranchId!.Value;
+        Assert.True(warehouse.Update("Main", "WH-1", Guid.NewGuid(), true, occupancyLock: true).IsFailure);
+        Assert.Equal(original, warehouse.VendorBranchId);
+        Assert.True(warehouse.Update("Main east", "WH-1", original, true, occupancyLock: true).IsSuccess);
     }
 }

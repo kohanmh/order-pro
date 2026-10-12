@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.RouteReturns;
@@ -53,6 +54,7 @@ internal sealed class ApplyRouteReturnCommandHandler(
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IRouteReturnReceiptRepository receipts,
+    IOrderingClient ordering,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ApplyRouteReturnCommand, RouteReturnReceiptResponse>
 {
@@ -87,6 +89,37 @@ internal sealed class ApplyRouteReturnCommandHandler(
                 return Map(prior, true);
             }
 
+            Result<OrderingShipmentItemSnapshot> shipmentItem =
+                await ordering.GetShipmentItemAsync(request.ShipmentItemId, ct);
+            if (shipmentItem.IsFailure)
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(
+                    shipmentItem.Error.Code == InventoryErrors.SnapshotNotFound.Code
+                        ? RouteReturnErrors.ShipmentItemNotFound
+                        : shipmentItem.Error);
+            }
+
+            Result<OrderingRouteSnapshot> route = await ordering.GetRouteAsync(request.RouteId, ct);
+            if (route.IsFailure)
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(
+                    route.Error.Code == InventoryErrors.SnapshotNotFound.Code
+                        ? RouteReturnErrors.RouteNotFound
+                        : route.Error);
+            }
+
+            if (!route.Value.OrderIds.Contains(shipmentItem.Value.OrderId))
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.RouteShipmentMismatch);
+            }
+
+            bool delivered = shipmentItem.Value.DeliveredQuantity > 0
+                || string.Equals(shipmentItem.Value.ShipmentStatus, "Delivered", StringComparison.OrdinalIgnoreCase);
+            if (!delivered)
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.NotDelivered);
+            }
+
             StockReservation? reservation = await reservations.GetAsync(request.ReservationId, ct);
             if (reservation is null)
             {
@@ -96,6 +129,11 @@ internal sealed class ApplyRouteReturnCommandHandler(
             if (reservation.Status != "committed")
             {
                 return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.RequiresCommittedReservation);
+            }
+
+            if (reservation.OrderItemId != shipmentItem.Value.OrderLineId)
+            {
+                return Result.Failure<RouteReturnReceiptResponse>(RouteReturnErrors.ReservationOrderMismatch);
             }
 
             IReadOnlyList<StockReservationLotAllocation> allocationRows =

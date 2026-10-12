@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,16 +16,19 @@ internal sealed class GetPurchaseReceipts : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/purchase-receipts", async (
+            int page,
+            int pageSize,
             string? status,
+            Guid? warehouseId,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<PurchaseReceiptResponse>> result =
-                await sender.Send(new GetPurchaseReceiptsQuery(status), cancellationToken);
+            Result<PaginatedResult<PurchaseReceiptResponse>> result =
+                await sender.Send(new GetPurchaseReceiptsQuery(page, pageSize, status, warehouseId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<PurchaseReceiptResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetWarehouses)
+        .Produces<Result<PaginatedResult<PurchaseReceiptResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.PurchaseReceipts);
     }
@@ -43,7 +47,7 @@ internal sealed class GetPurchaseReceipt : IEndpoint
                 await sender.Send(new GetPurchaseReceiptQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<PurchaseReceiptDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.PurchaseReceipts);
@@ -80,7 +84,7 @@ internal sealed class CreatePurchaseReceipt : IEndpoint
                 receipt => Results.Created($"/inventory/admin/purchase-receipts/{receipt.Id}", receipt),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.PurchaseReceipts);
     }
@@ -118,7 +122,7 @@ internal sealed class PostPurchaseReceipt : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.PurchaseReceipts);
     }

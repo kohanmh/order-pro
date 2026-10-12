@@ -43,7 +43,7 @@ internal sealed class CreateLot : IEndpoint
                 lot => Results.Created($"/inventory/admin/lots/{lot.Id}", lot),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Lots);
     }

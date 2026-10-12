@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -14,16 +15,17 @@ internal sealed class GetInventoryOperations : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("inventory/admin/operations", async (
-            int? limit,
+            int page,
+            int pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<InventoryOperationItemResponse>> result =
-                await sender.Send(new GetInventoryOperationsQuery(limit), cancellationToken);
+            Result<PaginatedResult<InventoryOperationItemResponse>> result =
+                await sender.Send(new GetInventoryOperationsQuery(page, pageSize), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<InventoryOperationItemResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetWarehouses)
+        .Produces<Result<PaginatedResult<InventoryOperationItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Operations);
     }

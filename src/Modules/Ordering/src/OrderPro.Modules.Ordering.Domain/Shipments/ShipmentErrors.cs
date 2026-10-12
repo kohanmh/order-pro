@@ -43,6 +43,9 @@ public static class ShipmentErrors
     public static Error NotFound(Guid shipmentId) =>
         Error.NotFound("Shipments.NotFound", $"The shipment with the identifier {shipmentId} was not found");
 
+    public static Error ItemNotFound(Guid shipmentItemId) =>
+        Error.NotFound("Shipments.ItemNotFound", $"The shipment item with the identifier {shipmentItemId} was not found");
+
     public static Error SubstitutionNotFound(Guid id) =>
         Error.NotFound("Shipments.SubstitutionNotFound", $"The substitution with the identifier {id} was not found");
 

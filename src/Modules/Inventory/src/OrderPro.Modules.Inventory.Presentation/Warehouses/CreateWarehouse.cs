@@ -26,7 +26,7 @@ internal sealed class CreateWarehouse : IEndpoint
                 warehouse => Results.Created($"/inventory/admin/warehouses/{warehouse.Id}", warehouse),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Warehouses);
     }

@@ -7,6 +7,9 @@ public static class OrderErrors
     public static Error NotFound(Guid orderId) =>
         Error.NotFound("Orders.NotFound", $"The order with the identifier {orderId} was not found");
 
+    public static Error ItemNotFound(Guid orderItemId) =>
+        Error.NotFound("Orders.ItemNotFound", $"The order item with the identifier {orderItemId} was not found");
+
     public static readonly Error CustomerRequired =
         Error.Problem("Orders.CustomerRequired", "Customer identifier is required");
 

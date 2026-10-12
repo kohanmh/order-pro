@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Domain;
+using OrderPro.Modules.Inventory.Application.Lots;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using System.Data.Common;
@@ -14,15 +15,24 @@ using Dapper;
 namespace OrderPro.Modules.Inventory.Application.Maintenance;
 
 public sealed record InventoryDiscrepancyResponse(
+    Guid? StockId,
     Guid ProductId,
     Guid WarehouseId,
-    decimal StockQuantity,
+    decimal? StockQuantity,
     decimal LotQuantity,
-    decimal Difference);
+    decimal Difference,
+    decimal? StockReserved,
+    decimal LotReserved,
+    decimal? StockQuarantined,
+    decimal LotQuarantined,
+    int ActiveExpiredLots,
+    string? Reason);
 
 public sealed record GetInventoryDiscrepanciesQuery() : IQuery<IReadOnlyList<InventoryDiscrepancyResponse>>;
 
-internal sealed class GetInventoryDiscrepanciesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetInventoryDiscrepanciesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider clock)
     : IQueryHandler<GetInventoryDiscrepanciesQuery, IReadOnlyList<InventoryDiscrepancyResponse>>
 {
     public async Task<Result<IReadOnlyList<InventoryDiscrepancyResponse>>> Handle(
@@ -30,25 +40,62 @@ internal sealed class GetInventoryDiscrepanciesQueryHandler(IDbConnectionFactory
         CancellationToken cancellationToken)
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        var today = DateOnly.FromDateTime(clock.UtcNow);
         const string sql =
             """
+            WITH LotTotals AS (
+                SELECT
+                    ProductId,
+                    WarehouseId,
+                    SUM(Quantity) AS LotQuantity,
+                    SUM(ReservedQuantity) AS LotReserved,
+                    SUM(CASE WHEN Status <> N'Active' THEN Quantity ELSE 0 END) AS LotQuarantined,
+                    SUM(CASE WHEN Status = N'Active' AND ExpiresAt IS NOT NULL AND ExpiresAt < @Today THEN 1 ELSE 0 END) AS ActiveExpiredLots
+                FROM [inventory].InventoryLots
+                GROUP BY ProductId, WarehouseId
+            )
             SELECT
+                s.Id AS StockId,
                 s.ProductId,
                 s.WarehouseId,
                 s.OnHandQuantity AS StockQuantity,
                 ISNULL(l.LotQuantity, 0) AS LotQuantity,
-                s.OnHandQuantity - ISNULL(l.LotQuantity, 0) AS Difference
+                s.OnHandQuantity - ISNULL(l.LotQuantity, 0) AS Difference,
+                s.ReservedQuantity AS StockReserved,
+                ISNULL(l.LotReserved, 0) AS LotReserved,
+                s.QuarantinedQuantity AS StockQuarantined,
+                ISNULL(l.LotQuarantined, 0) AS LotQuarantined,
+                ISNULL(l.ActiveExpiredLots, 0) AS ActiveExpiredLots,
+                CAST(NULL AS nvarchar(80)) AS Reason
             FROM [inventory].Stocks AS s
-            LEFT JOIN (
-                SELECT ProductId, WarehouseId, SUM(Quantity) AS LotQuantity
-                FROM [inventory].InventoryLots
-                GROUP BY ProductId, WarehouseId
-            ) AS l ON l.ProductId = s.ProductId AND l.WarehouseId = s.WarehouseId
-            WHERE s.OnHandQuantity - ISNULL(l.LotQuantity, 0) <> 0;
+            LEFT JOIN LotTotals AS l ON l.ProductId = s.ProductId AND l.WarehouseId = s.WarehouseId
+            WHERE s.OnHandQuantity <> ISNULL(l.LotQuantity, 0)
+               OR s.ReservedQuantity <> ISNULL(l.LotReserved, 0)
+               OR s.QuarantinedQuantity <> ISNULL(l.LotQuarantined, 0)
+               OR ISNULL(l.ActiveExpiredLots, 0) > 0
+            UNION ALL
+            SELECT
+                CAST(NULL AS uniqueidentifier) AS StockId,
+                l.ProductId,
+                l.WarehouseId,
+                CAST(NULL AS decimal(12,2)) AS StockQuantity,
+                l.LotQuantity,
+                0 - l.LotQuantity AS Difference,
+                CAST(NULL AS decimal(12,2)) AS StockReserved,
+                l.LotReserved,
+                CAST(NULL AS decimal(12,2)) AS StockQuarantined,
+                l.LotQuarantined,
+                l.ActiveExpiredLots,
+                N'orphan_lots_without_stock' AS Reason
+            FROM LotTotals AS l
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM [inventory].Stocks AS s
+                WHERE s.ProductId = l.ProductId AND s.WarehouseId = l.WarehouseId);
             """;
 
         List<InventoryDiscrepancyResponse> rows =
-            (await connection.QueryAsync<InventoryDiscrepancyResponse>(sql)).AsList();
+            (await connection.QueryAsync<InventoryDiscrepancyResponse>(sql, new { Today = today })).AsList();
         return rows;
     }
 }
@@ -174,6 +221,8 @@ internal sealed class QuarantineExpiredLotsCommandValidator : AbstractValidator<
 
 internal sealed class QuarantineExpiredLotsCommandHandler(
     IInventoryLotRepository lots,
+    IStockRepository stocks,
+    IStockMovementRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<QuarantineExpiredLotsCommand, MaintenanceCountResponse>
 {
@@ -189,29 +238,59 @@ internal sealed class QuarantineExpiredLotsCommandHandler(
         IReadOnlyList<InventoryLot> rows = await lots.GetExpiredActiveAsync(today, limit, cancellationToken);
         if (!request.Apply)
         {
-            return new MaintenanceCountResponse(rows.Count, false);
+            return new MaintenanceCountResponse(rows.Count(lot => lot.ReservedQuantity == 0), false);
         }
 
-        foreach (InventoryLot lot in rows)
+        return await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
-            Result quality = lot.SetQualityState(
-                InventoryLotStatus.Expired,
-                "automatic expiry quarantine",
-                SystemActor,
-                now);
-            if (quality.IsFailure)
+            IReadOnlyList<InventoryLot> expired = await lots.GetExpiredActiveAsync(today, limit, ct);
+            int count = 0;
+            foreach (InventoryLot lot in expired)
             {
-                return Result.Failure<MaintenanceCountResponse>(quality.Error);
+                if (lot.Status != InventoryLotStatus.Active || lot.ReservedQuantity > 0)
+                {
+                    continue;
+                }
+
+                Stock? stock = await stocks.GetByProductWarehouseAsync(lot.ProductId, lot.WarehouseId, ct);
+                if (stock is null)
+                {
+                    continue;
+                }
+
+                InventoryLotStatus from = lot.Status;
+                Result quality = lot.SetQualityState(
+                    InventoryLotStatus.Expired,
+                    "automatic expiry quarantine",
+                    SystemActor,
+                    now);
+                if (quality.IsFailure)
+                {
+                    continue;
+                }
+
+                Result sync = LotQualityStockSync.Apply(
+                    lot,
+                    from,
+                    InventoryLotStatus.Expired,
+                    stock,
+                    movements,
+                    "damage",
+                    $"lot:{lot.Id:N}:expired",
+                    lot.Id,
+                    now);
+                if (sync.IsFailure)
+                {
+                    continue;
+                }
+
+                count++;
             }
-        }
 
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict,
-            InventoryErrors.IdempotencyConflict,
-            cancellationToken);
-
-        return save.IsFailure
-            ? Result.Failure<MaintenanceCountResponse>(save.Error)
-            : new MaintenanceCountResponse(rows.Count, true);
+            return Result.Success(new MaintenanceCountResponse(count, true));
+        },
+        InventoryErrors.ConcurrencyConflict,
+        InventoryErrors.IdempotencyConflict,
+        cancellationToken);
     }
 }

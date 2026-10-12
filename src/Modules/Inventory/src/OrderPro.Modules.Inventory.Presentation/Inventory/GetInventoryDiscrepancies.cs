@@ -21,7 +21,7 @@ internal sealed class GetInventoryDiscrepancies : IEndpoint
                 await sender.Send(new GetInventoryDiscrepanciesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetWarehouses)
         .Produces<Result<IReadOnlyList<InventoryDiscrepancyResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Maintenance);

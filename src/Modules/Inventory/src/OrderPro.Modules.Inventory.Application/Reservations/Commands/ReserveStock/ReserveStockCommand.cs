@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -38,6 +39,7 @@ internal sealed class ReserveStockCommandHandler(
     IStockReservationRepository reservations,
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
+    IOrderingClient ordering,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReserveStockCommand, StockReservationResponse>
 {
@@ -52,12 +54,40 @@ internal sealed class ReserveStockCommandHandler(
 
             if (existing is not null)
             {
-                if (existing.OrderItemId != request.OrderItemId || existing.Quantity != request.Quantity)
+                Stock? existingStock = await stocks.GetAsync(existing.StockId, ct);
+                if (existing.OrderItemId != request.OrderItemId
+                    || existing.Quantity != request.Quantity
+                    || existing.ExpiresAtUtc != request.ExpiresAtUtc
+                    || existingStock is null
+                    || existingStock.ProductId != request.ProductId
+                    || existingStock.WarehouseId != request.WarehouseId)
                 {
                     return Result.Failure<StockReservationResponse>(InventoryErrors.IdempotencyConflict);
                 }
 
                 return new StockReservationResponse(existing.Id, existing.Quantity, existing.ExpiresAtUtc, true);
+            }
+
+            Result<OrderingOrderItemSnapshot> orderItem = await ordering.GetOrderItemAsync(request.OrderItemId, ct);
+            if (orderItem.IsFailure)
+            {
+                return Result.Failure<StockReservationResponse>(
+                    orderItem.Error.Code == InventoryErrors.SnapshotNotFound.Code
+                        ? StockErrors.OrderItemNotFound
+                        : orderItem.Error);
+            }
+
+            if (orderItem.Value.ProductId != request.ProductId)
+            {
+                return Result.Failure<StockReservationResponse>(StockErrors.OrderItemProductMismatch);
+            }
+
+            IReadOnlyList<StockReservation> active = await reservations.GetActiveByOrderItemAsync(request.OrderItemId, ct);
+            IReadOnlyList<StockReservation> committed = await reservations.GetCommittedByOrderItemAsync(request.OrderItemId, ct);
+            decimal already = active.Sum(x => x.Quantity) + committed.Sum(x => x.Quantity);
+            if (already + request.Quantity > orderItem.Value.Quantity)
+            {
+                return Result.Failure<StockReservationResponse>(StockErrors.OrderItemQuantityExceeded);
             }
 
             Stock? stock = await stocks.GetByProductWarehouseAsync(request.ProductId, request.WarehouseId, ct);
