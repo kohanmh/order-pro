@@ -1,3 +1,4 @@
+using OrderPro.Modules.SalesAi.Application.Policies;
 using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.UnitTests;
@@ -55,5 +56,34 @@ public sealed class SalesAiDomainTests
         briefing.Unpublish();
         Assert.False(briefing.IsPublished);
         Assert.True(DailySalesBriefing.Write(Guid.NewGuid(), DateOnly.FromDateTime(now), "  ", now).IsFailure);
+    }
+
+    [Fact]
+    public void Typed_policy_json_enforces_discount_and_daily_cap()
+    {
+        SalesPolicyRules rules = SalesPolicyRulesParser.Parse(
+            """{"code":"upsell","priority":100,"maxDiscountPercent":15,"maxOffersPerDay":2}""");
+        Assert.Equal("upsell", rules.Code);
+        Assert.Equal(100, rules.Priority);
+        Assert.Equal(15m, rules.MaxDiscountPercent);
+        Assert.Equal(2, rules.MaxOffersPerDay);
+
+        decimal discount = SalesPolicyEvaluator.DiscountPercent(1000m, 800m, null);
+        Assert.Equal(20m, discount);
+        Assert.True(SalesPolicyEvaluator.DiscountAllowed(rules, discount).IsFailure);
+        Assert.Equal("SalesAi.PolicyBlocked", SalesPolicyEvaluator.DiscountAllowed(rules, discount).Error.Code);
+        Assert.True(SalesPolicyEvaluator.DiscountAllowed(rules, 10m).IsSuccess);
+        Assert.True(SalesPolicyEvaluator.DailyCapAllowed(rules, 2).IsFailure);
+        Assert.True(SalesPolicyEvaluator.DailyCapAllowed(rules, 1).IsSuccess);
+
+        var blocked = SalesDecision.Record(
+            SalesDecisionKind.Offer,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            SalesDecisionOutcome.Blocked,
+            "policy-blocked: discount exceeds cap",
+            new DateTime(2026, 10, 13, 8, 0, 0, DateTimeKind.Utc));
+        Assert.Equal(SalesDecisionOutcome.Blocked, blocked.Outcome);
+        Assert.Contains("policy-blocked", blocked.Reason, StringComparison.Ordinal);
     }
 }

@@ -7,6 +7,13 @@ public static class SalesAiErrors
     public static readonly Error Invalid = Error.Problem("SalesAi.Invalid", "The sales intelligence request is invalid");
     public static readonly Error NotFound = Error.NotFound("SalesAi.NotFound", "The sales intelligence record was not found");
     public static readonly Error InvalidTransition = Error.Problem("SalesAi.InvalidTransition", "The record cannot move to that status");
+    public static readonly Error DailyCapExceeded = Error.Problem("SalesAi.DailyCapExceeded", "The daily offer cap for this policy has been reached");
+    public static readonly Error ProductNotOrderable = Error.Problem("SalesAi.ProductNotOrderable", "The product is not orderable");
+    public static readonly Error OutreachBlocked = Error.Problem("SalesAi.OutreachBlocked", "Visit outreach is blocked by consent or channel kill-switch");
+    public static readonly Error CartApplyFailed = Error.Problem("SalesAi.CartApplyFailed", "The offer could not be applied to the cart");
+
+    public static Error PolicyBlocked(string reason) =>
+        Error.Problem("SalesAi.PolicyBlocked", string.IsNullOrWhiteSpace(reason) ? "The suggestion violates an active sales policy" : reason.Trim());
 }
 
 public enum OpportunityStatus
@@ -37,7 +44,8 @@ public enum OfferEventKind
     Accepted = 2,
     Expired = 3,
     ManagerApproved = 4,
-    ManagerRejected = 5
+    ManagerRejected = 5,
+    AppliedToCart = 6
 }
 
 public enum VisitSlotStatus
@@ -48,6 +56,21 @@ public enum VisitSlotStatus
     DraftReady = 4,
     Notified = 5
 }
+
+public enum SalesDecisionKind
+{
+    Opportunity = 1,
+    Offer = 2,
+    VisitOutreach = 3
+}
+
+public enum SalesDecisionOutcome
+{
+    Allowed = 1,
+    Blocked = 2
+}
+
+public sealed record SalesPolicyRules(string Code, int Priority, decimal? MaxDiscountPercent, int? MaxOffersPerDay);
 
 public sealed class SalesPolicy
 {
@@ -359,6 +382,39 @@ public sealed class VisitSlot
     }
 }
 
+public sealed class SalesDecision
+{
+    private SalesDecision()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public SalesDecisionKind Kind { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public Guid? ProductId { get; private set; }
+    public SalesDecisionOutcome Outcome { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
+    public DateTime OccurredAtUtc { get; private set; }
+
+    public static SalesDecision Record(
+        SalesDecisionKind kind,
+        Guid? customerId,
+        Guid? productId,
+        SalesDecisionOutcome outcome,
+        string reason,
+        DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Kind = kind,
+            CustomerId = customerId is null || customerId == Guid.Empty ? null : customerId,
+            ProductId = productId is null || productId == Guid.Empty ? null : productId,
+            Outcome = outcome,
+            Reason = string.IsNullOrWhiteSpace(reason) ? string.Empty : reason.Trim(),
+            OccurredAtUtc = now
+        };
+}
+
 public sealed record SalesRoi(int AcceptedOffers, decimal AcceptedAmount);
 
 public interface ISalesAiRepository
@@ -381,4 +437,7 @@ public interface ISalesAiRepository
     Task<IReadOnlyList<PersonalizedOffer>> ListOffersAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<PersonalizedOfferEvent>> ListOfferEventsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<DailySalesBriefing>> ListBriefingsAsync(CancellationToken cancellationToken);
+    Task<int> CountOffersForCustomerOnUtcDateAsync(Guid customerId, DateTime utcDayStart, DateTime utcDayEnd, CancellationToken cancellationToken);
+    void AddDecision(SalesDecision decision);
+    Task<IReadOnlyList<SalesDecision>> ListDecisionsAsync(CancellationToken cancellationToken);
 }

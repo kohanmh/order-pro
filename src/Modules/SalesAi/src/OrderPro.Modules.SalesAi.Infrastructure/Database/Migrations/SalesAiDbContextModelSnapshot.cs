@@ -112,6 +112,43 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
                     b.ToTable("OfferEvents", "salesai");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.SalesDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.ToTable("DecisionLogs", "salesai");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.SalesOpportunity", b =>
                 {
                     b.Property<Guid>("Id")
