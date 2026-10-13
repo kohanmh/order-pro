@@ -24,6 +24,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(x => x.DocumentType).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.DocumentStatus).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.VoidReason).HasMaxLength(2000);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Navigation(x => x.Lines).HasField("_lines");
         builder.HasMany(x => x.Lines)

@@ -54,4 +54,22 @@ public static class InvoiceErrors
 
     public static readonly Error ReversalExceedsPayment =
         Error.Problem("Payments.ReversalExceedsPayment", "Reversal exceeds the remaining payment amount");
+
+    public static readonly Error AlreadyVoid =
+        Error.Problem("Invoices.AlreadyVoid", "Invoice is already void");
+
+    public static readonly Error CannotVoidSettled =
+        Error.Problem("Invoices.CannotVoidSettled", "Invoice with payments or credit notes cannot be voided");
+
+    public static readonly Error VoidReasonRequired =
+        Error.Problem("Invoices.VoidReasonRequired", "Void reason is required");
+
+    public static readonly Error VoidRequired =
+        Error.Problem("Invoices.VoidRequired", "Void actor and reason are required");
+
+    public static readonly Error CannotVoidWithPayments =
+        Error.Problem("Invoices.CannotVoidWithPayments", "Invoice with payments cannot be voided");
+
+    public static readonly Error CannotVoidWithCreditNotes =
+        Error.Problem("Invoices.CannotVoidWithCreditNotes", "Invoice with credit notes cannot be voided");
 }

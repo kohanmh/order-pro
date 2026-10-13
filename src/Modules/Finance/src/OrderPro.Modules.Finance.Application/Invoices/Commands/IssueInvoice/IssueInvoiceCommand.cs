@@ -7,4 +7,13 @@ public sealed record IssueInvoiceCommand(
     Guid OrderId,
     string Currency,
     IReadOnlyList<IssueInvoiceLine> Lines,
-    string IdempotencyKey) : ICommand<InvoiceOperationResponse>;
+    string IdempotencyKey,
+    string CustomerNameSnapshot = "",
+    string StoreNameSnapshot = "",
+    string VendorNameSnapshot = "",
+    string CustomerNationalCodeSnapshot = "",
+    string CustomerEconomicCodeSnapshot = "",
+    string CustomerAddressSnapshot = "",
+    string CustomerPostalCodeSnapshot = "",
+    string StoreAddressSnapshot = "",
+    DateOnly? DueDate = null) : ICommand<InvoiceOperationResponse>;

@@ -11,9 +11,27 @@ internal static class CurrentUser
         return Guid.TryParse(raw, out userId) && userId != Guid.Empty;
     }
 
-    public static bool IsFinanceAdmin(ClaimsPrincipal _) => true;
+    /// <summary>True when the principal has any finance admin write/review policy.</summary>
+    public static bool IsFinanceAdmin(ClaimsPrincipal claims) =>
+        claims.HasClaim("permission", Permissions.Write)
+        || claims.HasClaim("permission", Permissions.PaymentsWrite)
+        || claims.HasClaim("permission", Permissions.ReversalsWrite)
+        || claims.HasClaim("permission", Permissions.CreditsWrite)
+        || claims.HasClaim("permission", Permissions.WalletsWrite)
+        || claims.HasClaim("permission", Permissions.TopUpsReview)
+        || claims.HasClaim("permission", Permissions.CreditNotesWrite)
+        || claims.HasClaim("permission", Permissions.ReconciliationWrite)
+        || claims.IsInRole("Super User");
 
-    public static bool IsCustomerAdmin(ClaimsPrincipal _) => true;
+    /// <summary>True when the principal can read finance documents.</summary>
+    public static bool CanReadFinance(ClaimsPrincipal claims) =>
+        claims.HasClaim("permission", Permissions.Read)
+        || IsFinanceAdmin(claims);
+
+    public static bool IsCustomerAdmin(ClaimsPrincipal claims) =>
+        claims.HasClaim("permission", "customers-manage")
+        || claims.HasClaim("permission", "customers-access")
+        || claims.IsInRole("Super User");
 }
 
 internal static class AccessToken

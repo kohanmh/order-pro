@@ -8,6 +8,7 @@ using OrderPro.Modules.Finance.Domain.CreditNotes;
 using OrderPro.Modules.Finance.Domain.Credits;
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Mutations;
+using OrderPro.Modules.Finance.Domain.Reconciliation;
 using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Database;
@@ -27,6 +28,8 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
     internal DbSet<CreditNote> CreditNotes { get; set; }
     internal DbSet<CreditNoteLine> CreditNoteLines { get; set; }
     internal DbSet<FinanceMutationReceipt> FinanceMutationReceipts { get; set; }
+    internal DbSet<ReconciliationRun> ReconciliationRuns { get; set; }
+    internal DbSet<ReconciliationIssue> ReconciliationIssues { get; set; }
 
     public async Task<Result> SaveAsync(
         Error concurrencyError,
@@ -136,9 +139,25 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options)
             || ChangeTracker.Entries<WalletTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<PaymentEntry>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CreditNoteLine>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
-            || ChangeTracker.Entries<FinanceMutationReceipt>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            || ChangeTracker.Entries<FinanceMutationReceipt>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<ReconciliationRun>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<ReconciliationIssue>().Any(x => x.State is EntityState.Deleted))
         {
             throw new InvalidOperationException("Finance ledger, payment and mutation records are append-only.");
+        }
+
+        foreach (Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<ReconciliationIssue> entry in
+                 ChangeTracker.Entries<ReconciliationIssue>().Where(x => x.State == EntityState.Modified))
+        {
+            if (entry.Property(x => x.Scope).IsModified
+                || entry.Property(x => x.ResourceId).IsModified
+                || entry.Property(x => x.CachedMinorUnits).IsModified
+                || entry.Property(x => x.LedgerMinorUnits).IsModified
+                || entry.Property(x => x.DifferenceMinorUnits).IsModified
+                || entry.Property(x => x.RunId).IsModified)
+            {
+                throw new InvalidOperationException("Reconciliation issue snapshot fields are immutable.");
+            }
         }
     }
 }

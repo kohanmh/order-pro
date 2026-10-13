@@ -10,13 +10,31 @@ public sealed class InvoiceIssuanceRequestedIntegrationEvent : IntegrationEvent
         Guid orderId,
         Guid customerId,
         string currency,
-        IReadOnlyCollection<InvoiceIssuanceRequestedLine> lines)
+        IReadOnlyCollection<InvoiceIssuanceRequestedLine> lines,
+        string customerNameSnapshot = "",
+        string storeNameSnapshot = "",
+        string vendorNameSnapshot = "",
+        string customerNationalCodeSnapshot = "",
+        string customerEconomicCodeSnapshot = "",
+        string customerAddressSnapshot = "",
+        string customerPostalCodeSnapshot = "",
+        string storeAddressSnapshot = "",
+        DateOnly? dueDate = null)
         : base(id, occurredOnUtc)
     {
         OrderId = orderId;
         CustomerId = customerId;
         Currency = currency;
         Lines = lines;
+        CustomerNameSnapshot = customerNameSnapshot;
+        StoreNameSnapshot = storeNameSnapshot;
+        VendorNameSnapshot = vendorNameSnapshot;
+        CustomerNationalCodeSnapshot = customerNationalCodeSnapshot;
+        CustomerEconomicCodeSnapshot = customerEconomicCodeSnapshot;
+        CustomerAddressSnapshot = customerAddressSnapshot;
+        CustomerPostalCodeSnapshot = customerPostalCodeSnapshot;
+        StoreAddressSnapshot = storeAddressSnapshot;
+        DueDate = dueDate;
         CorrelationId = orderId;
     }
 
@@ -25,6 +43,15 @@ public sealed class InvoiceIssuanceRequestedIntegrationEvent : IntegrationEvent
     public Guid CustomerId { get; init; }
     public string Currency { get; init; }
     public IReadOnlyCollection<InvoiceIssuanceRequestedLine> Lines { get; init; }
+    public string CustomerNameSnapshot { get; init; }
+    public string StoreNameSnapshot { get; init; }
+    public string VendorNameSnapshot { get; init; }
+    public string CustomerNationalCodeSnapshot { get; init; }
+    public string CustomerEconomicCodeSnapshot { get; init; }
+    public string CustomerAddressSnapshot { get; init; }
+    public string CustomerPostalCodeSnapshot { get; init; }
+    public string StoreAddressSnapshot { get; init; }
+    public DateOnly? DueDate { get; init; }
 }
 
 public sealed record InvoiceIssuanceRequestedLine(

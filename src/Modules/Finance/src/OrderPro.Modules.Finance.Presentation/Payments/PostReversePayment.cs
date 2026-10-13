@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -19,14 +18,9 @@ internal sealed class PostReversePayment : IEndpoint
             Guid invoiceId,
             Guid paymentId,
             Request body,
-            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             Result<InvoiceOperationResponse> result = await sender.Send(
                 new ReversePaymentCommand(
@@ -38,7 +32,7 @@ internal sealed class PostReversePayment : IEndpoint
                 cancellationToken);
             return result.Match(FinanceHttp.Created, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReversalsWrite)
         .Produces<Result<InvoiceOperationResponse>>(StatusCodes.Status201Created, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Payments);

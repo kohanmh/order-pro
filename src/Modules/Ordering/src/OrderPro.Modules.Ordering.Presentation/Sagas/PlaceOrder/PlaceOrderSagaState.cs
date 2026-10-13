@@ -14,6 +14,14 @@ public sealed class PlaceOrderSagaState
     public Guid UserId { get; set; }
     public string Currency { get; set; } = "IRR";
     public long TotalMinorUnits { get; set; }
+    public string CustomerNameSnapshot { get; set; } = string.Empty;
+    public string StoreNameSnapshot { get; set; } = string.Empty;
+    public string VendorNameSnapshot { get; set; } = string.Empty;
+    public string CustomerNationalCodeSnapshot { get; set; } = string.Empty;
+    public string CustomerEconomicCodeSnapshot { get; set; } = string.Empty;
+    public string CustomerAddressSnapshot { get; set; } = string.Empty;
+    public string CustomerPostalCodeSnapshot { get; set; } = string.Empty;
+    public string StoreAddressSnapshot { get; set; } = string.Empty;
     public bool InventoryReserved { get; set; }
     public bool InvoiceIssued { get; set; }
     public List<PlaceOrderSagaLine> Lines { get; set; } = [];

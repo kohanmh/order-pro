@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -8,7 +9,9 @@ using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Queries.GetInvoices;
 
-internal sealed class GetInvoicesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetInvoicesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider clock)
     : IQueryHandler<GetInvoicesQuery, FinancePageResponse<InvoiceResponse>>
 {
     public async Task<Result<FinancePageResponse<InvoiceResponse>>> Handle(
@@ -21,7 +24,12 @@ internal sealed class GetInvoicesQueryHandler(IDbConnectionFactory dbConnectionF
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
         const string sql =
             """
-            SELECT TOP (@Take) Id, InvoiceNumber, CustomerId, OrderId, Currency, TotalMinorUnits, PaidMinorUnits, Status, IssuedAtUtc
+            SELECT TOP (@Take)
+                Id, InvoiceNumber, CustomerId, OrderId, Currency,
+                TotalMinorUnits, PaidMinorUnits, CreditedMinorUnits, ReversedMinorUnits,
+                Status, DocumentStatus, IssuedAtUtc, DueDate,
+                CustomerNameSnapshot, StoreNameSnapshot, VendorNameSnapshot,
+                VoidedBy, VoidedAtUtc, VoidReason, RowVersion
             FROM [finance].Invoices
             WHERE Id > @After
               AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
@@ -35,13 +43,23 @@ internal sealed class GetInvoicesQueryHandler(IDbConnectionFactory dbConnectionF
             request.CustomerId,
             Status = status
         })).AsList();
-        var mapped = rows.Select(Map).ToList();
+        var today = DateOnly.FromDateTime(clock.UtcNow);
+        var mapped = rows.Select(x => Map(x, today)).ToList();
         return FinancePage.Create(mapped, limit, x => x.Id);
     }
 
-    private static InvoiceResponse Map(Row row)
+    private static InvoiceResponse Map(Row row, DateOnly today)
     {
-        InvoiceStatus parsed = Enum.Parse<InvoiceStatus>(row.Status, true);
+        Result<InvoiceStatus> recomputed = InvoicePaymentStatusPolicy.Compute(
+            row.TotalMinorUnits,
+            row.PaidMinorUnits,
+            row.ReversedMinorUnits,
+            row.DueDate,
+            today);
+        string status = recomputed.IsSuccess
+            ? InvoicePaymentStatusPolicy.WireName(recomputed.Value)
+            : InvoicePaymentStatusPolicy.WireName(Enum.Parse<InvoiceStatus>(row.Status, true));
+
         return new InvoiceResponse(
             row.Id,
             row.InvoiceNumber,
@@ -50,8 +68,25 @@ internal sealed class GetInvoicesQueryHandler(IDbConnectionFactory dbConnectionF
             row.Currency,
             row.TotalMinorUnits,
             row.PaidMinorUnits,
-            InvoicePaymentStatusPolicy.WireName(parsed),
-            row.IssuedAtUtc);
+            row.CreditedMinorUnits,
+            status,
+            row.DocumentStatus,
+            row.IssuedAtUtc,
+            row.DueDate,
+            row.CustomerNameSnapshot,
+            row.StoreNameSnapshot,
+            row.VendorNameSnapshot,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            row.VoidedBy,
+            row.VoidedAtUtc,
+            row.VoidReason ?? string.Empty,
+            Convert.ToBase64String(row.RowVersion),
+            [],
+            []);
     }
 
     private sealed record Row(
@@ -62,6 +97,17 @@ internal sealed class GetInvoicesQueryHandler(IDbConnectionFactory dbConnectionF
         string Currency,
         long TotalMinorUnits,
         long PaidMinorUnits,
+        long CreditedMinorUnits,
+        long ReversedMinorUnits,
         string Status,
-        DateTime IssuedAtUtc);
+        string DocumentStatus,
+        DateTime IssuedAtUtc,
+        DateOnly? DueDate,
+        string CustomerNameSnapshot,
+        string StoreNameSnapshot,
+        string VendorNameSnapshot,
+        Guid? VoidedBy,
+        DateTime? VoidedAtUtc,
+        string? VoidReason,
+        byte[] RowVersion);
 }

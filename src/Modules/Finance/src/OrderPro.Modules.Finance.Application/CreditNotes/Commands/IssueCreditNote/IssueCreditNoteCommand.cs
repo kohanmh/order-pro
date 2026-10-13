@@ -2,6 +2,7 @@ using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Finance.Domain.CreditNotes;
@@ -10,29 +11,32 @@ using OrderPro.Modules.Finance.Domain.Mutations;
 
 namespace OrderPro.Modules.Finance.Application.CreditNotes.Commands.IssueCreditNote;
 
-public sealed record IssueCreditNoteLine(
-    Guid ProductId,
-    int Quantity,
-    long UnitPriceMinorUnits,
-    long DiscountMinorUnits,
-    decimal TaxPercent,
-    long TaxMinorUnits);
+/// <summary>Caller supplies product + quantity only; money fields are computed from the original invoice line.</summary>
+public sealed record IssueCreditNoteLine(Guid ProductId, int Quantity);
 
 public sealed record IssueCreditNoteCommand(
     Guid InvoiceId,
-    Guid? ReturnRequestId,
+    Guid ReturnRequestId,
     string Reason,
     IReadOnlyList<IssueCreditNoteLine> Lines,
-    string IdempotencyKey) : ICommand<CreditNoteResponse>;
+    string IdempotencyKey,
+    string AccessToken = "",
+    bool CanReadFinance = true) : ICommand<CreditNoteResponse>;
 
 internal sealed class IssueCreditNoteCommandValidator : AbstractValidator<IssueCreditNoteCommand>
 {
     public IssueCreditNoteCommandValidator()
     {
         RuleFor(x => x.InvoiceId).NotEmpty();
+        RuleFor(x => x.ReturnRequestId).NotEmpty();
         RuleFor(x => x.Reason).NotEmpty().MaximumLength(2000);
         RuleFor(x => x.Lines).NotEmpty();
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleForEach(x => x.Lines).ChildRules(line =>
+        {
+            line.RuleFor(x => x.ProductId).NotEmpty();
+            line.RuleFor(x => x.Quantity).GreaterThan(0);
+        });
     }
 }
 
@@ -40,6 +44,7 @@ internal sealed class IssueCreditNoteCommandHandler(
     IInvoiceRepository invoices,
     ICreditNoteRepository creditNotes,
     IFinanceMutationReceiptRepository mutationReceipts,
+    ICustomerFinancialAccessClient access,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<IssueCreditNoteCommand, CreditNoteResponse>
 {
@@ -55,17 +60,17 @@ internal sealed class IssueCreditNoteCommandHandler(
                 }
 
                 string key = request.IdempotencyKey.Trim();
-                IssueCreditNoteLine[] canonical = request.Lines
+                IssueCreditNoteLine[] requested = request.Lines
+                    .GroupBy(x => x.ProductId)
+                    .Select(g => new IssueCreditNoteLine(g.Key, g.Sum(x => x.Quantity)))
                     .OrderBy(x => x.ProductId)
-                    .ThenBy(x => x.Quantity)
-                    .ThenBy(x => x.UnitPriceMinorUnits)
                     .ToArray();
                 string fingerprint = FinanceFingerprint.ComputeLower(new
                 {
                     invoiceId = request.InvoiceId,
                     request.ReturnRequestId,
                     Reason = request.Reason.Trim(),
-                    Lines = canonical
+                    Lines = requested
                 });
 
                 FinanceMutationReceipt? replay = await mutationReceipts.GetAsync("issue_credit_note", key, ct);
@@ -94,29 +99,65 @@ internal sealed class IssueCreditNoteCommandHandler(
                     return Result.Failure<CreditNoteResponse>(InvoiceErrors.NotFound(request.InvoiceId));
                 }
 
+                if (source.DocumentStatus == InvoiceDocumentStatus.Void)
+                {
+                    return Result.Failure<CreditNoteResponse>(InvoiceErrors.AlreadyVoid);
+                }
+
+                if (!request.CanReadFinance
+                    && (string.IsNullOrWhiteSpace(request.AccessToken)
+                        || !await access.CanAccessAsync(source.CustomerId, request.AccessToken, ct)))
+                {
+                    return Result.Failure<CreditNoteResponse>(InvoiceErrors.NotFound(request.InvoiceId));
+                }
+
                 IReadOnlyList<CreditNoteLine> alreadyCredited =
                     await creditNotes.GetIssuedLinesForInvoiceAsync(request.InvoiceId, ct);
-                foreach (IGrouping<(Guid ProductId, long UnitPriceMinorUnits), IssueCreditNoteLine> group in canonical
-                             .GroupBy(x => (x.ProductId, x.UnitPriceMinorUnits)))
+
+                var computed = new List<(Guid ProductId, int Quantity, long UnitPrice, long Discount, decimal TaxPercent, long Tax)>();
+                foreach (IssueCreditNoteLine line in requested)
                 {
-                    int originalQuantity = source.Lines
-                        .Where(x => x.ProductId == group.Key.ProductId && x.UnitPriceMinorUnits == group.Key.UnitPriceMinorUnits)
-                        .Sum(x => x.Quantity);
-                    int creditedQuantity = alreadyCredited
-                        .Where(x => x.ProductId == group.Key.ProductId && x.UnitPriceMinorUnits == group.Key.UnitPriceMinorUnits)
-                        .Sum(x => x.Quantity);
-                    if (group.Sum(x => x.Quantity) > originalQuantity - creditedQuantity)
+                    InvoiceLine[] originals = source.Lines.Where(x => x.ProductId == line.ProductId).ToArray();
+                    if (originals.Length != 1)
                     {
                         return Result.Failure<CreditNoteResponse>(CreditNoteErrors.LineExceedsOriginal);
                     }
+
+                    InvoiceLine original = originals[0];
+                    int creditedQuantity = alreadyCredited
+                        .Where(x => x.ProductId == line.ProductId)
+                        .Sum(x => x.Quantity);
+                    long creditedDiscount = alreadyCredited
+                        .Where(x => x.ProductId == line.ProductId)
+                        .Sum(x => x.DiscountMinorUnits);
+                    long creditedTax = alreadyCredited
+                        .Where(x => x.ProductId == line.ProductId)
+                        .Sum(x => x.TaxMinorUnits);
+                    if (!InvoiceIssuancePolicy.CumulativeQuantityFits(original.Quantity, creditedQuantity, line.Quantity))
+                    {
+                        return Result.Failure<CreditNoteResponse>(CreditNoteErrors.LineExceedsOriginal);
+                    }
+
+                    int remainingQuantity = original.Quantity - creditedQuantity;
+                    (long discount, long tax) = InvoiceIssuancePolicy.AllocateCreditAmounts(
+                        line.Quantity,
+                        original.Quantity,
+                        remainingQuantity,
+                        Math.Max(0, original.DiscountMinorUnits - creditedDiscount),
+                        Math.Max(0, original.TaxMinorUnits - creditedTax),
+                        original.DiscountMinorUnits,
+                        original.TaxMinorUnits);
+                    computed.Add((
+                        original.ProductId,
+                        line.Quantity,
+                        original.UnitPriceMinorUnits,
+                        discount,
+                        original.TaxPercent,
+                        tax));
                 }
 
-                long total = canonical.Sum(x =>
-                    InvoiceIssuancePolicy.CreditLineNet(
-                        x.Quantity,
-                        x.UnitPriceMinorUnits,
-                        x.DiscountMinorUnits,
-                        x.TaxMinorUnits));
+                long total = computed.Sum(x =>
+                    InvoiceIssuancePolicy.CreditLineNet(x.Quantity, x.UnitPrice, x.Discount, x.Tax));
                 if (total <= 0 || total > source.TotalMinorUnits - source.CreditedMinorUnits)
                 {
                     return Result.Failure<CreditNoteResponse>(CreditNoteErrors.ExceedsInvoiceBalance);
@@ -137,16 +178,16 @@ internal sealed class IssueCreditNoteCommandHandler(
 
                 CreditNote note = issued.Value;
                 creditNotes.Insert(note);
-                foreach (IssueCreditNoteLine line in canonical)
+                foreach ((Guid ProductId, int Quantity, long UnitPrice, long Discount, decimal TaxPercent, long Tax) line in computed)
                 {
                     Result<CreditNoteLine> created = CreditNoteLine.Create(
                         note.Id,
                         line.ProductId,
                         line.Quantity,
-                        line.UnitPriceMinorUnits,
-                        line.DiscountMinorUnits,
+                        line.UnitPrice,
+                        line.Discount,
                         line.TaxPercent,
-                        line.TaxMinorUnits);
+                        line.Tax);
                     if (created.IsFailure)
                     {
                         return Result.Failure<CreditNoteResponse>(created.Error);
