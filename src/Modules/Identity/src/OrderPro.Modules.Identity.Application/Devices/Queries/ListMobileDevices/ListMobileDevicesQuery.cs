@@ -4,4 +4,4 @@ namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevice
 
 public sealed record ListMobileDevicesQuery(
     Guid UserId,
-    string? CurrentDeviceId) : IQuery<IReadOnlyList<MobileDeviceResponse>>;
+    string? CurrentDeviceId) : IQuery<MobileDeviceListResponse>;

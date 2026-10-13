@@ -33,7 +33,12 @@ internal sealed class MobileConsentEndpoints : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new UpsertMobileConsentCommand(claims.GetUserId(), body.CustomerId, body.Channel, body.Status),
+                new UpsertMobileConsentCommand(
+                    claims.GetUserId(),
+                    body.CustomerId,
+                    body.Purpose,
+                    body.Channel,
+                    body.Status),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -44,6 +49,7 @@ internal sealed class MobileConsentEndpoints : IEndpoint
 
     internal sealed class ConsentBody
     {
+        public string Purpose { get; init; } = string.Empty;
         public string Channel { get; init; } = string.Empty;
         public string Status { get; init; } = string.Empty;
         public Guid? CustomerId { get; init; }

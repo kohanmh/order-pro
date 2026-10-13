@@ -21,7 +21,7 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<MobileDeviceResponse>> result = await sender.Send(
+            Result<MobileDeviceListResponse> result = await sender.Send(
                 new ListMobileDevicesQuery(claims.GetUserId(), CurrentDeviceId(httpContext)),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

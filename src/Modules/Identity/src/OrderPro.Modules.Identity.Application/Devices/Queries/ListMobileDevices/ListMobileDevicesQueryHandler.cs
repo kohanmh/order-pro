@@ -5,22 +5,63 @@ using OrderPro.Modules.Identity.Domain.Devices;
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
 
 internal sealed class ListMobileDevicesQueryHandler(IDeviceRepository devices)
-    : IQueryHandler<ListMobileDevicesQuery, IReadOnlyList<MobileDeviceResponse>>
+    : IQueryHandler<ListMobileDevicesQuery, MobileDeviceListResponse>
 {
-    public async Task<Result<IReadOnlyList<MobileDeviceResponse>>> Handle(
+    public async Task<Result<MobileDeviceListResponse>> Handle(
         ListMobileDevicesQuery request,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<Device> rows = await devices.ListByUserAsync(request.UserId, cancellationToken);
         string current = (request.CurrentDeviceId ?? string.Empty).Trim();
-        return rows
-            .Select(item => new MobileDeviceResponse(
-                item.Id,
-                item.DeviceName,
-                item.IsActive,
-                item.IsApproved,
-                current.Length > 0 && string.Equals(item.DeviceId, current, StringComparison.Ordinal),
-                item.LastSeen))
+        int approved = 0;
+        bool pending = false;
+        MobileDeviceResponse[] items = rows
+            .Select(item =>
+            {
+                bool isCurrent = current.Length > 0
+                    && string.Equals(item.DeviceId, current, StringComparison.Ordinal);
+                if (item.IsActive && item.IsApproved)
+                {
+                    approved++;
+                }
+
+                if (item.IsActive && !item.IsApproved)
+                {
+                    pending = true;
+                }
+
+                return new MobileDeviceResponse(
+                    item.Id,
+                    TruncateDeviceId(item.DeviceId),
+                    item.DeviceName,
+                    item.IpAddress,
+                    item.IsActive,
+                    item.IsApproved,
+                    isCurrent,
+                    item.CreatedAt,
+                    item.LastSeen);
+            })
+            .OrderByDescending(item => item.IsCurrent)
+            .ThenByDescending(item => item.IsActive && !item.IsApproved)
+            .ThenByDescending(item => item.IsActive)
+            .ThenByDescending(item => item.LastSeenAtUtc)
             .ToArray();
+
+        return new MobileDeviceListResponse(
+            items,
+            approved,
+            DeviceTrustPolicy.DefaultMaxActiveDevices,
+            pending);
+    }
+
+    private static string TruncateDeviceId(string value)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Length <= 12)
+        {
+            return text;
+        }
+
+        return $"{text[..8]}...{text[^4..]}";
     }
 }
