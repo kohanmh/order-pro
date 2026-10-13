@@ -33,4 +33,7 @@ public static class OtpErrors
 
     public static readonly Error DeviceRequired =
         Error.Problem("Otp.DeviceRequired", "شناسه دستگاه الزامی است");
+
+    public static readonly Error NotFound =
+        Error.NotFound("Otp.NotFound", "The one-time password record was not found.");
 }
