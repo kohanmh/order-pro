@@ -43,7 +43,7 @@ internal sealed class SearchAdminVendorProducts : IEndpoint
     }
 
     internal sealed record Request(
-        Guid VendorBranchId,
+        Guid? VendorBranchId = null,
         string? Q = null,
         bool All = false,
         int? Limit = null,
