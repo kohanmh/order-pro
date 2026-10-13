@@ -39,16 +39,21 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
         string dataSql =
             $"""
             SELECT
-                u.[Id],
-                u.[FirstName],
-                u.[LastName],
-                u.[Email],
-                u.[Mobile],
-                CASE u.[Status] WHEN 0 THEN 'در انتظار تایید' WHEN 1 THEN 'فعال' WHEN 2 THEN 'غیر فعال' ELSE 'Unknown' END AS [Status],
-                u.[CreatedAt],
-                u.[IsSuperuser],
-                u.[IsAdmin],
-                u.[IsApprover]
+            u.[Id],
+            u.[FirstName],
+            u.[LastName],
+            u.[Email],
+            u.[Mobile],
+            CASE u.[Status]
+                WHEN 0 THEN N'در انتظار تایید'
+                WHEN 1 THEN N'فعال'
+                WHEN 2 THEN N'غیر فعال'
+                ELSE N'Unknown'
+            END AS [Status],
+            u.[CreatedAt],
+            u.[IsSuperuser],
+            u.[IsAdmin],
+            u.[IsApprover]
             {baseSql}
             ORDER BY u.LastName ASC, u.FirstName ASC
             OFFSET @Offset ROWS
@@ -56,9 +61,9 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
             """;
 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
+
         List<UserItemResponse> items = (await connection.QueryAsync<UserItemResponse>(dataSql, parameters)).AsList();
 
         return new PaginatedResult<UserItemResponse>(items, page, pageSize, totalCount);
     }
-
 }
