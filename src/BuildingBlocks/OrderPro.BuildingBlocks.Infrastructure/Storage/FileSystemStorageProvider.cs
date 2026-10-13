@@ -114,15 +114,13 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
             throw new ArgumentOutOfRangeException(nameof(folder), folder, "The storage folder is invalid.");
         }
 
-        string[] allowed = options.Value.Folders ?? [];
-        string? match = allowed.FirstOrDefault(item =>
-            string.Equals(item.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        string? match = options.Value.ResolveFolder(name);
         if (match is null)
         {
             throw new ArgumentOutOfRangeException(nameof(folder), folder, "The storage folder is not allowed.");
         }
 
-        return match.Trim();
+        return match;
     }
 
     private static string NormalizeFileName(string fileName)

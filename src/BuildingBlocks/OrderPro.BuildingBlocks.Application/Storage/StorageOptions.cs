@@ -8,5 +8,67 @@ public sealed class StorageOptions
 
     public string FolderPath { get; set; } = string.Empty;
 
-    public string[] Folders { get; set; } = [];
+    public StorageFolderMap[] Folders { get; set; } = [];
+
+    public string? ResolveFolder(string folder)
+    {
+        string name = (folder ?? string.Empty).Trim();
+        if (name.Length == 0 || Folders is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        StorageFolderMap map = Folders[0];
+        (string Key, string Value)[] pairs =
+        [
+            (StorageFolderKeys.Banner, map.Banner),
+            (StorageFolderKeys.Brand, map.Brand),
+            (StorageFolderKeys.Product, map.Product),
+            (StorageFolderKeys.Category, map.Category),
+            (StorageFolderKeys.Vendor, map.Vendor),
+            (StorageFolderKeys.Global, map.Global)
+        ];
+
+        foreach ((string key, string value) in pairs)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            string folderName = value.Trim();
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(folderName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return folderName;
+            }
+        }
+
+        return null;
+    }
+}
+
+public sealed class StorageFolderMap
+{
+    public string Banner { get; set; } = string.Empty;
+
+    public string Brand { get; set; } = string.Empty;
+
+    public string Product { get; set; } = string.Empty;
+
+    public string Category { get; set; } = string.Empty;
+
+    public string Vendor { get; set; } = string.Empty;
+
+    public string Global { get; set; } = string.Empty;
+}
+
+public static class StorageFolderKeys
+{
+    public const string Banner = "banner";
+    public const string Brand = "brand";
+    public const string Product = "product";
+    public const string Category = "category";
+    public const string Vendor = "vendor";
+    public const string Global = "global";
 }
