@@ -32,7 +32,7 @@ internal sealed class PostIssueInvoice : IEndpoint
                 cancellationToken);
             return result.Match(FinanceHttp.Created, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Write)
         .Produces<Result<InvoiceOperationResponse>>(StatusCodes.Status201Created, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Invoices);

@@ -24,7 +24,7 @@ internal sealed class PostOpenWallet : IEndpoint
                 cancellationToken);
             return result.Match(FinanceHttp.Created, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.WalletsWrite)
         .Produces<Result<WalletOperationResponse>>(StatusCodes.Status201Created, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);

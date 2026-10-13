@@ -233,7 +233,7 @@ internal sealed class GetProductsQueryHandler(
                 card.Id,
                 cancellationToken);
             bool available = stock.IsSuccess && stock.Value;
-            ranked.Add((card, available));
+            ranked.Add((card with { InStock = stock.IsSuccess ? stock.Value : null }, available));
         }
 
         return ranked

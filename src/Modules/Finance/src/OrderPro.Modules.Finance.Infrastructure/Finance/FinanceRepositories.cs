@@ -3,6 +3,7 @@ using OrderPro.Modules.Finance.Domain.CreditNotes;
 using OrderPro.Modules.Finance.Domain.Credits;
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Mutations;
+using OrderPro.Modules.Finance.Domain.Reconciliation;
 using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 
@@ -163,4 +164,30 @@ internal sealed class FinanceMutationReceiptRepository(FinanceDbContext context)
             cancellationToken);
 
     public void Insert(FinanceMutationReceipt receipt) => context.FinanceMutationReceipts.Add(receipt);
+}
+
+internal sealed class ReconciliationRunRepository(FinanceDbContext context) : IReconciliationRunRepository
+{
+    public async Task<ReconciliationRun?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.ReconciliationRuns
+            .Include(x => x.Issues)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<ReconciliationRun?> GetByIssueIdAsync(Guid issueId, CancellationToken cancellationToken = default)
+    {
+        Guid runId = await context.ReconciliationIssues
+            .AsNoTracking()
+            .Where(x => x.Id == issueId)
+            .Select(x => x.RunId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return runId == Guid.Empty
+            ? null
+            : await GetAsync(runId, cancellationToken);
+    }
+
+    public void Insert(ReconciliationRun run) => context.ReconciliationRuns.Add(run);
+
+    public void SetOriginalRowVersion(ReconciliationIssue issue, byte[] rowVersion) =>
+        context.Entry(issue).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }

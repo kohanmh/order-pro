@@ -43,7 +43,21 @@ internal sealed class IssueInvoiceCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
-        Result<Invoice> created = Invoice.Create(request.CustomerId, request.OrderId, request.Currency, now);
+        Result<Invoice> created = Invoice.Create(
+            request.CustomerId,
+            request.OrderId,
+            request.Currency,
+            now,
+            InvoiceHeaderSnapshots.Create(
+                request.CustomerNameSnapshot,
+                request.StoreNameSnapshot,
+                request.VendorNameSnapshot,
+                request.CustomerNationalCodeSnapshot,
+                request.CustomerEconomicCodeSnapshot,
+                request.CustomerAddressSnapshot,
+                request.CustomerPostalCodeSnapshot,
+                request.StoreAddressSnapshot),
+            request.DueDate ?? DateOnly.FromDateTime(now.AddDays(30)));
         if (created.IsFailure)
         {
             return Result.Failure<InvoiceOperationResponse>(created.Error);

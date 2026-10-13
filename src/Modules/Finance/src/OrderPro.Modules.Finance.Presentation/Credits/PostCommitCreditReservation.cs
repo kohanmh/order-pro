@@ -25,7 +25,7 @@ internal sealed class PostCommitCreditReservation : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreditsWrite)
         .Produces<Result<CreditOperationResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);

@@ -24,7 +24,7 @@ internal sealed class PostOpenCreditAccount : IEndpoint
                 cancellationToken);
             return result.Match(FinanceHttp.Created, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreditsWrite)
         .Produces<Result<CreditOperationResponse>>(StatusCodes.Status201Created, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);

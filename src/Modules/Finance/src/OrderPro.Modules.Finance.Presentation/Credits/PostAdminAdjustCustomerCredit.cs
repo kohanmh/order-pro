@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,14 +16,9 @@ internal sealed class PostAdminAdjustCustomerCredit : IEndpoint
     {
         app.MapPost("finance/admin/credit-accounts/adjust", async (
             Request body,
-            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             Result<CreditOperationResponse> result = await sender.Send(
                 new AdjustCustomerCreditCommand(
@@ -35,7 +29,7 @@ internal sealed class PostAdminAdjustCustomerCredit : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreditsWrite)
         .Produces<Result<CreditOperationResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);

@@ -35,6 +35,15 @@ public static class WalletTopUpErrors
     public static readonly Error ReceiptNotFound =
         Error.NotFound("WalletTopUps.ReceiptNotFound", "Receipt was not found");
 
+    public static readonly Error ReceiptInvalid =
+        Error.Problem("WalletTopUps.ReceiptInvalid", "receipt_invalid");
+
+    public static readonly Error ReceiptTooLarge =
+        Error.Problem("WalletTopUps.ReceiptTooLarge", "receipt_too_large");
+
+    public static readonly Error ReceiptStoreUnavailable =
+        Error.Problem("WalletTopUps.ReceiptStoreUnavailable", "Receipt storage is unavailable");
+
     public static readonly Error IdempotencyConflict =
         Error.Conflict("WalletTopUps.IdempotencyConflict", "The idempotency key belongs to another top-up operation");
 
@@ -279,6 +288,25 @@ public static class WalletTopUpInputPolicy
             _ => false
         };
         return valid ? null : "receipt_invalid";
+    }
+
+    public static Error? ValidateReceiptError(string? fileName, ReadOnlySpan<byte> content) =>
+        ValidateReceipt(fileName, content) switch
+        {
+            null => null,
+            "receipt_too_large" => WalletTopUpErrors.ReceiptTooLarge,
+            _ => WalletTopUpErrors.ReceiptInvalid
+        };
+
+    public static string? DetectExtension(string? fileName, ReadOnlySpan<byte> content)
+    {
+        if (ValidateReceipt(fileName, content) is not null)
+        {
+            return null;
+        }
+
+        string extension = Path.GetExtension(fileName!).ToLowerInvariant();
+        return extension is ".png" or ".jpg" or ".jpeg" or ".webp" ? extension : null;
     }
 }
 

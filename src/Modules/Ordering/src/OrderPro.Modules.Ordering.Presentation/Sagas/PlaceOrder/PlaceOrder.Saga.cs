@@ -62,6 +62,14 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                     context.Saga.UserId = context.Message.UserId;
                     context.Saga.Currency = ToInvoiceCurrency(context.Message.Currency);
                     context.Saga.TotalMinorUnits = context.Message.TotalMinorUnits;
+                    context.Saga.CustomerNameSnapshot = context.Message.CustomerNameSnapshot;
+                    context.Saga.StoreNameSnapshot = context.Message.StoreNameSnapshot;
+                    context.Saga.VendorNameSnapshot = context.Message.VendorNameSnapshot;
+                    context.Saga.CustomerNationalCodeSnapshot = context.Message.CustomerNationalCodeSnapshot;
+                    context.Saga.CustomerEconomicCodeSnapshot = context.Message.CustomerEconomicCodeSnapshot;
+                    context.Saga.CustomerAddressSnapshot = context.Message.CustomerAddressSnapshot;
+                    context.Saga.CustomerPostalCodeSnapshot = context.Message.CustomerPostalCodeSnapshot;
+                    context.Saga.StoreAddressSnapshot = context.Message.StoreAddressSnapshot;
                     context.Saga.Lines =
                     [
                         .. (context.Message.Lines ?? []).Select(line => new PlaceOrderSagaLine
@@ -121,7 +129,15 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                             line.VendorNameSnapshot,
                             line.UnitCostMinorUnits,
                             line.PricingSource,
-                            line.PricingReference))]))
+                            line.PricingReference))],
+                        context.Saga.CustomerNameSnapshot,
+                        context.Saga.StoreNameSnapshot,
+                        context.Saga.VendorNameSnapshot,
+                        context.Saga.CustomerNationalCodeSnapshot,
+                        context.Saga.CustomerEconomicCodeSnapshot,
+                        context.Saga.CustomerAddressSnapshot,
+                        context.Saga.CustomerPostalCodeSnapshot,
+                        context.Saga.StoreAddressSnapshot))
                 .TransitionTo(InvoiceIssuancePending),
             When(InventoryReservationFailed)
                 .Publish(context =>

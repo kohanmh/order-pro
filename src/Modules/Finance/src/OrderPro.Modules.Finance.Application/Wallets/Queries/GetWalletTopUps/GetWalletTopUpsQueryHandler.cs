@@ -2,30 +2,58 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUps;
 
 internal sealed class GetWalletTopUpsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetWalletTopUpsQuery, IReadOnlyList<WalletTopUpResponse>>
+    : IQueryHandler<GetWalletTopUpsQuery, PaginatedResult<WalletTopUpResponse>>
 {
-    public async Task<Result<IReadOnlyList<WalletTopUpResponse>>> Handle(
+    public async Task<Result<PaginatedResult<WalletTopUpResponse>>> Handle(
         GetWalletTopUpsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize switch
+        {
+            < 1 => 10,
+            > 100 => 100,
+            _ => request.PageSize
+        };
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
-        const string sql =
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string baseSql =
             """
-            SELECT TOP (500)
-                Id, CustomerId, AmountMinorUnits, ReferenceNumber, ReceiptObjectKey, Status,
-                ReviewedBy, ReviewedAtUtc, ReviewNote, RowVersion
             FROM [finance].WalletTopUpRequests
             WHERE (@Status IS NULL OR Status = @Status)
-            ORDER BY CreatedAtUtc DESC
             """;
-        List<Row> rows = (await connection.QueryAsync<Row>(sql, new { Status = status })).AsList();
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) {baseSql};",
+            new { Status = status });
+
+        string dataSql =
+            $"""
+            SELECT
+                Id, CustomerId, AmountMinorUnits, ReferenceNumber, ReceiptObjectKey, Status,
+                ReviewedBy, ReviewedAtUtc, ReviewNote, RowVersion
+            {baseSql}
+            ORDER BY CreatedAtUtc DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        List<Row> rows = (await connection.QueryAsync<Row>(
+            dataSql,
+            new
+            {
+                Status = status,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            })).AsList();
+
         var mapped = rows
             .Select(x => new WalletTopUpResponse(
                 x.Id,
@@ -40,7 +68,8 @@ internal sealed class GetWalletTopUpsQueryHandler(IDbConnectionFactory dbConnect
                 Convert.ToBase64String(x.RowVersion),
                 false))
             .ToList();
-        return mapped;
+
+        return new PaginatedResult<WalletTopUpResponse>(mapped, page, pageSize, totalCount);
     }
 
     private sealed record Row(

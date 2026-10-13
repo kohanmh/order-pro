@@ -22,10 +22,6 @@ internal sealed class PostVoidCreditNote : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             if (!CurrentUser.TryGetId(claims, out Guid actorId))
             {
@@ -37,7 +33,7 @@ internal sealed class PostVoidCreditNote : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreditNotesWrite)
         .Produces<Result<CreditNoteResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CreditNotes);

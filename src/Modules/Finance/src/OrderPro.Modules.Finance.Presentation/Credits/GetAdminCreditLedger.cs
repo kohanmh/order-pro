@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -20,21 +19,16 @@ internal sealed class GetAdminCreditLedger : IEndpoint
             Guid? customerId,
             string? cursor,
             int? limit,
-            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             Result<FinancePageResponse<CreditLedgerResponse>> result = await sender.Send(
                 new GetCreditLedgerQuery(customerId, cursor, limit),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .Produces<Result<FinancePageResponse<CreditLedgerResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);

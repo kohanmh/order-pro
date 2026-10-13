@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
@@ -19,14 +18,9 @@ internal sealed class GetAdminWallets : IEndpoint
         app.MapGet("finance/admin/wallets", async (
             [AsParameters] GetAdminWalletsRequest request,
             HttpContext httpContext,
-            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             Result<PaginatedResult<WalletAdminResponse>> result = await sender.Send(
                 new GetWalletsQuery(
@@ -38,7 +32,7 @@ internal sealed class GetAdminWallets : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Read)
         .Produces<Result<PaginatedResult<WalletAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
