@@ -1,0 +1,42 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Identity.Application.Otps.Queries.GetAdminOtpCodes;
+
+internal sealed class GetAdminOtpCodesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetAdminOtpCodesQuery, PaginatedResult<OtpCodeAdminItemResponse>>
+{
+    public async Task<Result<PaginatedResult<OtpCodeAdminItemResponse>>> Handle(
+        GetAdminOtpCodesQuery request,
+        CancellationToken cancellationToken)
+    {
+        (int page, int pageSize, string term) = AdminPaging.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string baseSql =
+            """
+            FROM [identity].OtpCodes AS o
+            WHERE
+                @Search IS NULL
+                OR @Search = ''
+                OR LOWER(o.Mobile) LIKE '%' + LOWER(@Search) + '%'
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", new { Search = term });
+        string dataSql =
+            $"""
+            SELECT o.Id, o.Mobile, o.IsUsed, o.CreatedAtUtc, o.ExpiresAtUtc
+            {baseSql}
+            ORDER BY o.CreatedAtUtc DESC
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        List<OtpCodeAdminItemResponse> items = (await connection.QueryAsync<OtpCodeAdminItemResponse>(
+            dataSql,
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+        return new PaginatedResult<OtpCodeAdminItemResponse>(items, page, pageSize, totalCount);
+    }
+}
