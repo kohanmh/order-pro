@@ -5,11 +5,14 @@ using OrderPro.Modules.Finance.Domain.CreditNotes;
 using OrderPro.Modules.Finance.Domain.Credits;
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Mutations;
+using OrderPro.Modules.Finance.Domain.Reconciliation;
 using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Application.Abstractions.Wallets;
 using OrderPro.Modules.Finance.Infrastructure.Customers;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 using OrderPro.Modules.Finance.Infrastructure.Finance;
 using OrderPro.Modules.Finance.Infrastructure.Invoices;
+using OrderPro.Modules.Finance.Infrastructure.Wallets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -95,6 +98,9 @@ public static class FinanceModule
         services.AddScoped<IPaymentEntryRepository, PaymentEntryRepository>();
         services.AddScoped<ICreditNoteRepository, CreditNoteRepository>();
         services.AddScoped<IFinanceMutationReceiptRepository, FinanceMutationReceiptRepository>();
+        services.AddScoped<IReconciliationRunRepository, ReconciliationRunRepository>();
+        services.Configure<WalletReceiptStorageOptions>(configuration.GetSection(WalletReceiptStorageOptions.SectionName));
+        services.AddSingleton<IWalletReceiptStore, FileSystemWalletReceiptStore>();
 
         services.Configure<OutboxOptions>(configuration.GetSection("Finance:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();

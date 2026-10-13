@@ -41,7 +41,16 @@ internal sealed class InvoiceIssuanceRequestedIntegrationEventHandler(
                     line.UnitCostMinorUnits,
                     line.PricingSource,
                     line.PricingReference))],
-                $"place-order-invoice:{integrationEvent.OrderId:D}"),
+                $"place-order-invoice:{integrationEvent.OrderId:D}",
+                integrationEvent.CustomerNameSnapshot,
+                integrationEvent.StoreNameSnapshot,
+                integrationEvent.VendorNameSnapshot,
+                integrationEvent.CustomerNationalCodeSnapshot,
+                integrationEvent.CustomerEconomicCodeSnapshot,
+                integrationEvent.CustomerAddressSnapshot,
+                integrationEvent.CustomerPostalCodeSnapshot,
+                integrationEvent.StoreAddressSnapshot,
+                integrationEvent.DueDate),
             cancellationToken);
 
         if (result.IsSuccess)

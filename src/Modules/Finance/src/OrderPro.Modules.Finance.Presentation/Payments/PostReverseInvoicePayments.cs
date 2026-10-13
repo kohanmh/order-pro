@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -18,21 +17,16 @@ internal sealed class PostReverseInvoicePayments : IEndpoint
         app.MapPost("finance/invoices/{invoiceId:guid}/payments/reverse-all", async (
             Guid invoiceId,
             Request body,
-            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             Result<InvoiceOperationResponse> result = await sender.Send(
                 new ReverseInvoicePaymentsCommand(invoiceId, body.Reason, body.IdempotencyKey),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ReversalsWrite)
         .Produces<Result<InvoiceOperationResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Payments);

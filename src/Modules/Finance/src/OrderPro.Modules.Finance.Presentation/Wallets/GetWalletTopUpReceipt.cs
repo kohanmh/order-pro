@@ -1,11 +1,11 @@
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Finance.Application.Abstractions.Wallets;
 using OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUpReceipt;
 
 namespace OrderPro.Modules.Finance.Presentation.Wallets;
@@ -17,7 +17,9 @@ internal sealed class GetWalletTopUpReceipt : IEndpoint
         app.MapGet("finance/wallet-topups/{id:guid}/receipt", async (
             Guid id,
             ClaimsPrincipal claims,
+            HttpContext httpContext,
             ISender sender,
+            IWalletReceiptStore? store,
             CancellationToken cancellationToken) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid actorId))
@@ -25,13 +27,14 @@ internal sealed class GetWalletTopUpReceipt : IEndpoint
                 return Results.Unauthorized();
             }
 
-            bool financeAdmin = CurrentUser.IsFinanceAdmin(claims);
             Result<Application.Wallets.WalletReceiptResponse> result = await sender.Send(
-                new GetWalletTopUpReceiptQuery(id, actorId, financeAdmin),
+                new GetWalletTopUpReceiptQuery(
+                    id,
+                    actorId,
+                    CurrentUser.CanReadFinance(claims),
+                    AccessToken.From(httpContext)),
                 cancellationToken);
-            return result.Match<Application.Wallets.WalletReceiptResponse, IResult>(
-                static receipt => new WalletReceiptResult(receipt),
-                ApiResults.Problem);
+            return await WalletReceiptHttp.RespondAsync(result, store, httpContext, cancellationToken);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)

@@ -33,6 +33,9 @@ public sealed class Invoice : Entity
     public InvoiceDocumentStatus DocumentStatus { get; private set; } = InvoiceDocumentStatus.Issued;
     public DateTime IssuedAtUtc { get; private set; }
     public DateOnly? DueDate { get; private set; }
+    public Guid? VoidedBy { get; private set; }
+    public DateTime? VoidedAtUtc { get; private set; }
+    public string VoidReason { get; private set; } = string.Empty;
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<InvoiceLine> Lines => _lines.AsReadOnly();
@@ -40,7 +43,13 @@ public sealed class Invoice : Entity
     public bool CanReceivePayment =>
         DocumentType == InvoiceDocumentType.Final && DocumentStatus == InvoiceDocumentStatus.Issued;
 
-    public static Result<Invoice> Create(Guid customerId, Guid orderId, string currency, DateTime issuedAt)
+    public static Result<Invoice> Create(
+        Guid customerId,
+        Guid orderId,
+        string currency,
+        DateTime issuedAt,
+        InvoiceHeaderSnapshots? header = null,
+        DateOnly? dueDate = null)
     {
         if (customerId == Guid.Empty || orderId == Guid.Empty)
         {
@@ -60,6 +69,7 @@ public sealed class Invoice : Entity
             return Result.Failure<Invoice>(number.Error);
         }
 
+        InvoiceHeaderSnapshots snapshots = header ?? InvoiceHeaderSnapshots.Empty;
         return new Invoice
         {
             Id = id,
@@ -70,7 +80,16 @@ public sealed class Invoice : Entity
             DocumentType = InvoiceDocumentType.Final,
             DocumentStatus = InvoiceDocumentStatus.Issued,
             IssuedAtUtc = issuedAt,
-            Status = InvoiceStatus.Unpaid
+            DueDate = dueDate,
+            Status = InvoiceStatus.Unpaid,
+            CustomerNameSnapshot = snapshots.CustomerName,
+            StoreNameSnapshot = snapshots.StoreName,
+            VendorNameSnapshot = snapshots.VendorName,
+            CustomerNationalCodeSnapshot = snapshots.CustomerNationalCode,
+            CustomerEconomicCodeSnapshot = snapshots.CustomerEconomicCode,
+            CustomerAddressSnapshot = snapshots.CustomerAddress,
+            CustomerPostalCodeSnapshot = snapshots.CustomerPostalCode,
+            StoreAddressSnapshot = snapshots.StoreAddress
         };
     }
 
@@ -136,6 +155,11 @@ public sealed class Invoice : Entity
 
     public Result ApplyCredit(long amount)
     {
+        if (DocumentStatus == InvoiceDocumentStatus.Void)
+        {
+            return Result.Failure(InvoiceErrors.AlreadyVoid);
+        }
+
         Result<InvoiceDocumentStatus> status = InvoiceDocumentPolicy.Recompute(TotalMinorUnits, CreditedMinorUnits + amount);
         if (status.IsFailure)
         {
@@ -147,7 +171,88 @@ public sealed class Invoice : Entity
         return Result.Success();
     }
 
-    private Result RefreshStatus(DateOnly today)
+    public Result ReverseCredit(long amount)
+    {
+        if (amount <= 0 || amount > CreditedMinorUnits)
+        {
+            return Result.Failure(InvoiceErrors.InvalidDocumentStatus);
+        }
+
+        Result<InvoiceDocumentStatus> status = InvoiceDocumentPolicy.Recompute(TotalMinorUnits, CreditedMinorUnits - amount);
+        if (status.IsFailure)
+        {
+            return status;
+        }
+
+        CreditedMinorUnits -= amount;
+        DocumentStatus = status.Value;
+        return Result.Success();
+    }
+
+    public void ApplyHeaderSnapshots(
+        string customerName,
+        string storeName,
+        string vendorName,
+        string customerNationalCode,
+        string customerEconomicCode,
+        string customerAddress,
+        string customerPostalCode,
+        string storeAddress)
+    {
+        var snapshots = InvoiceHeaderSnapshots.Create(
+            customerName,
+            storeName,
+            vendorName,
+            customerNationalCode,
+            customerEconomicCode,
+            customerAddress,
+            customerPostalCode,
+            storeAddress);
+        CustomerNameSnapshot = snapshots.CustomerName;
+        StoreNameSnapshot = snapshots.StoreName;
+        VendorNameSnapshot = snapshots.VendorName;
+        CustomerNationalCodeSnapshot = snapshots.CustomerNationalCode;
+        CustomerEconomicCodeSnapshot = snapshots.CustomerEconomicCode;
+        CustomerAddressSnapshot = snapshots.CustomerAddress;
+        CustomerPostalCodeSnapshot = snapshots.CustomerPostalCode;
+        StoreAddressSnapshot = snapshots.StoreAddress;
+    }
+
+    public void SetDueDate(DateOnly? dueDate) => DueDate = dueDate;
+
+    public Result Void(Guid actor, string reason, DateTime now) => VoidDocument(actor, reason, now);
+
+    public Result VoidDocument(Guid actor, string reason, DateTime now)
+    {
+        if (DocumentStatus == InvoiceDocumentStatus.Void)
+        {
+            return Result.Success();
+        }
+
+        if (actor == Guid.Empty)
+        {
+            return Result.Failure(InvoiceErrors.VoidReasonRequired);
+        }
+
+        Result<string> voidReason = FinanceText.Required(reason, 2000, InvoiceErrors.VoidReasonRequired);
+        if (voidReason.IsFailure)
+        {
+            return voidReason;
+        }
+
+        if (DocumentType == InvoiceDocumentType.Final && (PaidMinorUnits > 0 || CreditedMinorUnits > 0))
+        {
+            return Result.Failure(InvoiceErrors.CannotVoidSettled);
+        }
+
+        DocumentStatus = InvoiceDocumentStatus.Void;
+        VoidedBy = actor;
+        VoidedAtUtc = now;
+        VoidReason = voidReason.Value;
+        return Result.Success();
+    }
+
+    public Result RefreshStatus(DateOnly today)
     {
         Result<InvoiceStatus> status = InvoicePaymentStatusPolicy.Compute(
             TotalMinorUnits,
@@ -163,4 +268,44 @@ public sealed class Invoice : Entity
         Status = status.Value;
         return Result.Success();
     }
+}
+
+public sealed record InvoiceHeaderSnapshots(
+    string CustomerName,
+    string StoreName,
+    string VendorName,
+    string CustomerNationalCode,
+    string CustomerEconomicCode,
+    string CustomerAddress,
+    string CustomerPostalCode,
+    string StoreAddress)
+{
+    public static InvoiceHeaderSnapshots Empty { get; } = new(
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        string.Empty);
+
+    public static InvoiceHeaderSnapshots Create(
+        string? customerName,
+        string? storeName,
+        string? vendorName,
+        string? customerNationalCode,
+        string? customerEconomicCode,
+        string? customerAddress,
+        string? customerPostalCode,
+        string? storeAddress) =>
+        new(
+            (customerName ?? string.Empty).Trim(),
+            (storeName ?? string.Empty).Trim(),
+            (vendorName ?? string.Empty).Trim(),
+            (customerNationalCode ?? string.Empty).Trim(),
+            (customerEconomicCode ?? string.Empty).Trim(),
+            (customerAddress ?? string.Empty).Trim(),
+            (customerPostalCode ?? string.Empty).Trim(),
+            (storeAddress ?? string.Empty).Trim());
 }

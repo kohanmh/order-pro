@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -17,21 +17,18 @@ internal sealed class GetAdminWalletTopUps : IEndpoint
     {
         app.MapGet("finance/admin/wallet-topups", async (
             string? status,
-            ClaimsPrincipal claims,
+            int? page,
+            int? pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
-
-            Result<IReadOnlyList<WalletTopUpResponse>> result =
-                await sender.Send(new GetWalletTopUpsQuery(status), cancellationToken);
+            Result<PaginatedResult<WalletTopUpResponse>> result = await sender.Send(
+                new GetWalletTopUpsQuery(status, page ?? 1, pageSize ?? 20),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<WalletTopUpResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.Read)
+        .Produces<Result<PaginatedResult<WalletTopUpResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
     }

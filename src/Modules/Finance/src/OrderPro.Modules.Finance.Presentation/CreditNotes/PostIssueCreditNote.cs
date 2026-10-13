@@ -19,27 +19,17 @@ internal sealed class PostIssueCreditNote : IEndpoint
             Guid invoiceId,
             Request body,
             ClaimsPrincipal claims,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
-
             if (!CurrentUser.TryGetId(claims, out Guid _))
             {
                 return Results.Unauthorized();
             }
 
             IReadOnlyList<IssueCreditNoteLine> lines = body.Lines
-                .Select(x => new IssueCreditNoteLine(
-                    x.ProductId,
-                    x.Quantity,
-                    x.UnitPriceMinorUnits,
-                    x.DiscountMinorUnits,
-                    x.TaxPercent,
-                    x.TaxMinorUnits))
+                .Select(x => new IssueCreditNoteLine(x.ProductId, x.Quantity))
                 .ToList();
             Result<CreditNoteResponse> result = await sender.Send(
                 new IssueCreditNoteCommand(
@@ -47,26 +37,22 @@ internal sealed class PostIssueCreditNote : IEndpoint
                     body.ReturnRequestId,
                     body.Reason,
                     lines,
-                    body.IdempotencyKey),
+                    body.IdempotencyKey,
+                    AccessToken.From(httpContext),
+                    CurrentUser.CanReadFinance(claims)),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CreditNotesWrite)
         .Produces<Result<CreditNoteResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.CreditNotes);
     }
 
-    internal sealed record LineRequest(
-        Guid ProductId,
-        int Quantity,
-        long UnitPriceMinorUnits,
-        long DiscountMinorUnits,
-        decimal TaxPercent,
-        long TaxMinorUnits);
+    internal sealed record LineRequest(Guid ProductId, int Quantity);
 
     internal sealed record Request(
-        Guid? ReturnRequestId,
+        Guid ReturnRequestId,
         string Reason,
         IReadOnlyList<LineRequest> Lines,
         string IdempotencyKey);

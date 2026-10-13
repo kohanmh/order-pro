@@ -35,7 +35,9 @@ public sealed record ProductCardResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     decimal? DiscountedPrice,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    decimal? DiscountedPackPrice);
+    decimal? DiscountedPackPrice,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    bool? InStock = null);
 
 public sealed record BrandCardResponse(
     Guid Id,

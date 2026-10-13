@@ -22,10 +22,6 @@ internal sealed class PostAdminReviewWalletTopUp : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.IsFinanceAdmin(claims))
-            {
-                return Results.Forbid();
-            }
 
             if (!CurrentUser.TryGetId(claims, out Guid actorId))
             {
@@ -43,7 +39,7 @@ internal sealed class PostAdminReviewWalletTopUp : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.TopUpsReview)
         .Produces<Result<WalletTopUpResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
