@@ -1,10 +1,37 @@
 {
   "Assistant": {
     "Ordering": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://localhost:5000/"
     },
     "Customers": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Finance": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Llm": {
+      "BaseUrl": "",
+      "Model": "",
+      "AuthMode": "bearer",
+      "ApiKey": "",
+      "Temperature": 0.3,
+      "MaxOutputTokens": 1024,
+      "TimeoutSeconds": 45,
+      "MaxRounds": 6,
+      "MaxToolCalls": 12,
+      "MaxHistoryMessages": 24,
+      "LeaseSeconds": 90,
+      "MemoryContextLimit": 12,
+      "TurnDeadlineSeconds": 60
+    },
+    "RateLimits": {
+      "UserPerMinute": 20,
+      "CustomerPerMinute": 40,
+      "GlobalPerMinute": 200,
+      "ProviderPerMinute": 60
     }
   }
 }

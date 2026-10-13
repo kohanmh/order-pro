@@ -14,7 +14,9 @@ internal sealed class AssistantEndpoints : IEndpoint
     {
         app.MapPost("assistant/messages", async (SendBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(new SendAssistantMessageCommand(claims.GetUserId(), body.CustomerId, body.Text), cancellationToken);
+            Result<Guid> result = await sender.Send(
+                new SendAssistantMessageCommand(claims.GetUserId(), body.CustomerId, body.StoreId, body.Text),
+                cancellationToken);
             return result.Match(id => Results.Accepted(value: new { turnId = id, status = TurnStatus.Queued.ToString() }), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
@@ -24,23 +26,32 @@ internal sealed class AssistantEndpoints : IEndpoint
             return result.Match(status => Results.Ok(new { id, status = status.ToString() }), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
-        app.MapPost("assistant/reset", async (ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+        app.MapPost("assistant/reset", async (ResetBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result result = await sender.Send(new ResetConversationCommand(claims.GetUserId()), cancellationToken);
+            Result result = await sender.Send(
+                new ResetConversationCommand(claims.GetUserId(), body.CustomerId, body.StoreId),
+                cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
-        app.MapPost("assistant/checkout/{cartId:guid}/preview", (Guid cartId, JsonElement body, HttpRequest httpRequest, ISender sender, CancellationToken cancellationToken) =>
-            Proxy(cartId, body, httpRequest, sender, confirm: false, cancellationToken))
+        app.MapPost("assistant/checkout/{cartId:guid}/preview", (Guid cartId, JsonElement body, HttpRequest httpRequest, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+            Proxy(cartId, body, httpRequest, claims, sender, confirm: false, cancellationToken))
             .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
-        app.MapPost("assistant/checkout/{cartId:guid}/confirm", (Guid cartId, JsonElement body, HttpRequest httpRequest, ISender sender, CancellationToken cancellationToken) =>
-            Proxy(cartId, body, httpRequest, sender, confirm: true, cancellationToken))
+        app.MapPost("assistant/checkout/{cartId:guid}/confirm", (Guid cartId, JsonElement body, HttpRequest httpRequest, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+            Proxy(cartId, body, httpRequest, claims, sender, confirm: true, cancellationToken))
             .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
         app.MapPost("assistant/memory", async (MemoryBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(new ProposeMemoryCommand(claims.GetUserId(), body.Content), cancellationToken);
+            Result<Guid> result = await sender.Send(
+                new ProposeMemoryCommand(
+                    claims.GetUserId(),
+                    body.CustomerId,
+                    body.StoreId,
+                    body.Category,
+                    body.Content),
+                cancellationToken);
             return result.Match(id => Results.Ok(new { id, status = MemoryStatus.Proposed.ToString() }), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
@@ -48,7 +59,7 @@ internal sealed class AssistantEndpoints : IEndpoint
             (await sender.Send(new ConfirmMemoryCommand(id, claims.GetUserId()), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
             .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
-        app.MapPut("assistant/memory/{id:guid}", async (Guid id, MemoryBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+        app.MapPut("assistant/memory/{id:guid}", async (Guid id, MemoryUpdateBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new UpdateMemoryCommand(id, claims.GetUserId(), body.Content), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
             .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
@@ -61,6 +72,7 @@ internal sealed class AssistantEndpoints : IEndpoint
         Guid cartId,
         JsonElement body,
         HttpRequest httpRequest,
+        ClaimsPrincipal claims,
         ISender sender,
         bool confirm,
         CancellationToken cancellationToken)
@@ -72,17 +84,34 @@ internal sealed class AssistantEndpoints : IEndpoint
         }
 
         string bearer = header.ToString()["Bearer ".Length..].Trim();
-        Result<string> result = await sender.Send(new CheckoutProxyCommand(cartId, bearer, body.GetRawText(), confirm), cancellationToken);
+        Result<string> result = await sender.Send(
+            new CheckoutProxyCommand(cartId, claims.GetUserId(), bearer, body.GetRawText(), confirm),
+            cancellationToken);
         return result.IsFailure ? ApiResults.Problem(Result.Failure(result.Error)) : Results.Content(result.Value, "application/json");
     }
 
     internal sealed class SendBody
     {
-        public Guid? CustomerId { get; init; }
+        public Guid CustomerId { get; init; }
+        public Guid StoreId { get; init; }
         public string Text { get; init; } = string.Empty;
     }
 
+    internal sealed class ResetBody
+    {
+        public Guid CustomerId { get; init; }
+        public Guid StoreId { get; init; }
+    }
+
     internal sealed class MemoryBody
+    {
+        public Guid CustomerId { get; init; }
+        public Guid StoreId { get; init; }
+        public string Category { get; init; } = "PreferredBrand";
+        public string Content { get; init; } = string.Empty;
+    }
+
+    internal sealed class MemoryUpdateBody
     {
         public string Content { get; init; } = string.Empty;
     }

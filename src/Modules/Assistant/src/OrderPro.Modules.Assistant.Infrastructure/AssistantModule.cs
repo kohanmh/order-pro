@@ -1,13 +1,24 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
+using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
+using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
+using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
+using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
+using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Infrastructure.Catalog;
 using OrderPro.Modules.Assistant.Infrastructure.Customers;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
+using OrderPro.Modules.Assistant.Infrastructure.Finance;
+using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
+using OrderPro.Modules.Assistant.Infrastructure.Safety;
+using OrderPro.Modules.Assistant.Infrastructure.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -24,12 +35,98 @@ public static class AssistantModule
         services.AddApiVersioningConfiguration();
         services.Configure<AssistantOrderingOptions>(configuration.GetSection(AssistantOrderingOptions.SectionName));
         services.Configure<AssistantCustomersOptions>(configuration.GetSection(AssistantCustomersOptions.SectionName));
-        services.AddHttpClient<IOrderCheckout, HttpOrderCheckout>("Assistant.Ordering", (serviceProvider, httpClient) =>
+        services.Configure<AssistantCatalogOptions>(configuration.GetSection(AssistantCatalogOptions.SectionName));
+        services.Configure<AssistantFinanceOptions>(configuration.GetSection(AssistantFinanceOptions.SectionName));
+        services.Configure<AssistantLlmOptions>(configuration.GetSection(AssistantLlmOptions.SectionName));
+        services.Configure<AssistantRateLimitOptions>(configuration.GetSection(AssistantRateLimitOptions.SectionName));
+        services.AddSingleton(sp =>
         {
-            AssistantOrderingOptions options = serviceProvider.GetRequiredService<IOptions<AssistantOrderingOptions>>().Value;
-            if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+            AssistantLlmOptions llm = sp.GetRequiredService<IOptions<AssistantLlmOptions>>().Value;
+            return new AssistantRuntimeOptions
             {
-                throw new InvalidOperationException("Assistant:Ordering:BaseUrl is required.");
+                LeaseSeconds = llm.LeaseSeconds,
+                MaxRounds = llm.MaxRounds,
+                MaxToolCalls = llm.MaxToolCalls,
+                MaxHistoryMessages = llm.MaxHistoryMessages,
+                MemoryContextLimit = llm.MemoryContextLimit,
+                TurnDeadlineSeconds = llm.TurnDeadlineSeconds
+            };
+        });
+
+        services.AddScoped<IClaimGuard, ClaimGuard>();
+        services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
+        services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
+
+        RegisterHttpClient<IOrderCheckout, HttpOrderCheckout, AssistantOrderingOptions>(
+            services,
+            "Assistant.Ordering",
+            AssistantOrderingOptions.SectionName,
+            options => options.BaseUrl);
+        RegisterHttpClient<IAssistantOrderingClient, HttpAssistantOrderingClient, AssistantOrderingOptions>(
+            services,
+            "Assistant.OrderingClient",
+            AssistantOrderingOptions.SectionName,
+            options => options.BaseUrl);
+        RegisterHttpClient<ICustomerStoreAccess, HttpCustomerStoreAccess, AssistantCustomersOptions>(
+            services,
+            "Assistant.Customers",
+            AssistantCustomersOptions.SectionName,
+            options => options.BaseUrl);
+        RegisterHttpClient<IAssistantCatalogClient, HttpAssistantCatalogClient, AssistantCatalogOptions>(
+            services,
+            "Assistant.Catalog",
+            AssistantCatalogOptions.SectionName,
+            options => options.BaseUrl);
+        RegisterHttpClient<IAssistantFinanceClient, HttpAssistantFinanceClient, AssistantFinanceOptions>(
+            services,
+            "Assistant.Finance",
+            AssistantFinanceOptions.SectionName,
+            options => options.BaseUrl);
+        services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>("Assistant.Llm", (serviceProvider, httpClient) =>
+        {
+            AssistantLlmOptions options = serviceProvider.GetRequiredService<IOptions<AssistantLlmOptions>>().Value;
+            if (string.IsNullOrWhiteSpace(options.BaseUrl)
+                || !Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+            {
+                httpClient.BaseAddress = new Uri("http://127.0.0.1/");
+                return;
+            }
+
+            string absolute = baseAddress.AbsoluteUri;
+            if (!absolute.EndsWith('/'))
+            {
+                absolute += "/";
+            }
+
+            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+            httpClient.Timeout = TimeSpan.FromSeconds(Math.Max(5, options.TimeoutSeconds));
+        });
+
+        services.AddDbContext<AssistantDbContext>(options =>
+            options.UseSqlServer(
+                configuration.GetConnectionString("Database")!,
+                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)));
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AssistantDbContext>());
+        services.AddScoped<IAssistantRepository, AssistantRepository>();
+        return services;
+    }
+
+    private static void RegisterHttpClient<TClient, TImplementation, TOptions>(
+        IServiceCollection services,
+        string name,
+        string sectionName,
+        Func<TOptions, string?> baseUrl)
+        where TClient : class
+        where TImplementation : class, TClient
+        where TOptions : class
+    {
+        services.AddHttpClient<TClient, TImplementation>(name, (serviceProvider, httpClient) =>
+        {
+            TOptions options = serviceProvider.GetRequiredService<IOptions<TOptions>>().Value;
+            string? configured = baseUrl(options);
+            if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? baseAddress))
+            {
+                throw new InvalidOperationException($"{sectionName}:BaseUrl is required.");
             }
 
             string absolute = baseAddress.AbsoluteUri;
@@ -41,32 +138,5 @@ public static class AssistantModule
             httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
             httpClient.Timeout = TimeSpan.FromSeconds(30);
         });
-        services.AddHttpClient<ICustomerStoreAccess, HttpCustomerStoreAccess>("Assistant.Customers", (serviceProvider, httpClient) =>
-        {
-            AssistantCustomersOptions options = serviceProvider.GetRequiredService<IOptions<AssistantCustomersOptions>>().Value;
-            if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-            {
-                throw new InvalidOperationException("Assistant:Customers:BaseUrl is required.");
-            }
-
-            string absolute = baseAddress.AbsoluteUri;
-            if (!absolute.EndsWith('/'))
-            {
-                absolute += "/";
-            }
-
-            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-            httpClient.Timeout = TimeSpan.FromSeconds(10);
-        });
-        services.AddDbContext<AssistantDbContext>(options =>
-            options.UseSqlServer(
-                configuration.GetConnectionString("Database")!,
-                sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)));
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AssistantDbContext>());
-        services.AddScoped<IAssistantRepository, AssistantRepository>();
-        return services;
     }
 }
-// => Migration & Update Database
-//dotnet ef migrations add "Create Database" --context AssistantDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
-//dotnet ef database update --context AssistantDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj

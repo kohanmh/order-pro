@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -7,7 +10,7 @@ using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Commands;
 
-public sealed record SendAssistantMessageCommand(Guid UserId, Guid? CustomerId, string Text) : ICommand<Guid>;
+public sealed record SendAssistantMessageCommand(Guid UserId, Guid CustomerId, Guid StoreId, string Text) : ICommand<Guid>;
 
 internal sealed class SendAssistantMessageCommandHandler(
     IAssistantRepository store,
@@ -17,10 +20,14 @@ internal sealed class SendAssistantMessageCommandHandler(
     public async Task<Result<Guid>> Handle(SendAssistantMessageCommand request, CancellationToken cancellationToken)
     {
         DateTime now = clock.UtcNow;
-        Conversation? conversation = await store.GetOpenConversationAsync(request.UserId, cancellationToken);
+        Conversation? conversation = await store.GetOpenConversationAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
         if (conversation is null)
         {
-            Result<Conversation> opened = Conversation.Open(request.UserId, request.CustomerId, now);
+            Result<Conversation> opened = Conversation.Open(request.UserId, request.CustomerId, request.StoreId, now);
             if (opened.IsFailure)
             {
                 return Result.Failure<Guid>(opened.Error);
@@ -36,7 +43,7 @@ internal sealed class SendAssistantMessageCommandHandler(
             return Result.Failure<Guid>(message.Error);
         }
 
-        Result<AgentTurn> turn = AgentTurn.Queue(conversation.Id, request.Text, now);
+        Result<AgentTurn> turn = AgentTurn.Start(conversation.Id, string.Empty, request.Text, Guid.NewGuid(), now);
         if (turn.IsFailure)
         {
             return Result.Failure<Guid>(turn.Error);
@@ -72,14 +79,18 @@ internal sealed class GetAgentTurnQueryHandler(IAssistantRepository store) : IQu
     }
 }
 
-public sealed record ResetConversationCommand(Guid UserId) : ICommand;
+public sealed record ResetConversationCommand(Guid UserId, Guid CustomerId, Guid StoreId) : ICommand;
 
 internal sealed class ResetConversationCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ResetConversationCommand>
 {
     public async Task<Result> Handle(ResetConversationCommand request, CancellationToken cancellationToken)
     {
-        Conversation? conversation = await store.GetOpenConversationAsync(request.UserId, cancellationToken);
+        Conversation? conversation = await store.GetOpenConversationAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
         if (conversation is null)
         {
             return Result.Success();
@@ -91,24 +102,100 @@ internal sealed class ResetConversationCommandHandler(IAssistantRepository store
     }
 }
 
-public sealed record CheckoutProxyCommand(Guid CartId, string Bearer, string BodyJson, bool Confirm) : ICommand<string>;
+public sealed record CheckoutProxyCommand(
+    Guid CartId,
+    Guid UserId,
+    string Bearer,
+    string BodyJson,
+    bool Confirm) : ICommand<string>;
 
-internal sealed class CheckoutProxyCommandHandler(IOrderCheckout checkout) : ICommandHandler<CheckoutProxyCommand, string>
+internal sealed class CheckoutProxyCommandHandler(
+    IOrderCheckout checkout,
+    IAssistantRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<CheckoutProxyCommand, string>
 {
-    public Task<Result<string>> Handle(CheckoutProxyCommand request, CancellationToken cancellationToken) =>
-        request.Confirm
-            ? checkout.ConfirmAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken)
-            : checkout.PreviewAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
+    public async Task<Result<string>> Handle(CheckoutProxyCommand request, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(request.BodyJson) ? "{}" : request.BodyJson);
+        string cartFingerprint = ComputeFingerprint(request.BodyJson);
+        DateTime now = clock.UtcNow;
+
+        if (!request.Confirm)
+        {
+            Result<string> preview = await checkout.PreviewAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
+            if (preview.IsFailure)
+            {
+                return preview;
+            }
+
+            var issued = CheckoutPreview.Issue(
+                request.CartId,
+                request.UserId,
+                cartFingerprint,
+                preview.Value,
+                now,
+                TimeSpan.FromMinutes(10));
+            store.AddCheckoutPreview(issued);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return JsonSerializer.Serialize(new
+            {
+                previewToken = issued.Token,
+                expiresAtUtc = issued.ExpiresAtUtc,
+                preview = JsonSerializer.Deserialize<JsonElement>(preview.Value)
+            });
+        }
+
+        string token = document.RootElement.TryGetProperty("previewToken", out JsonElement tokenNode)
+            ? tokenNode.GetString() ?? string.Empty
+            : string.Empty;
+        CheckoutPreview? stored = await store.GetCheckoutPreviewByTokenAsync(token, cancellationToken);
+        if (stored is null || stored.CartId != request.CartId || stored.UserId != request.UserId)
+        {
+            return Result.Failure<string>(AssistantErrors.PreviewInvalid);
+        }
+
+        Result consume = stored.Consume(token, cartFingerprint, now);
+        if (consume.IsFailure)
+        {
+            return Result.Failure<string>(consume.Error);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await checkout.ConfirmAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
+    }
+
+    private static string ComputeFingerprint(string bodyJson)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(bodyJson ?? "{}"));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
 }
 
-public sealed record ProposeMemoryCommand(Guid UserId, string Content) : ICommand<Guid>;
+public sealed record ProposeMemoryCommand(
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Category,
+    string Content) : ICommand<Guid>;
 
 internal sealed class ProposeMemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ProposeMemoryCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(ProposeMemoryCommand request, CancellationToken cancellationToken)
     {
-        Result<CustomerMemory> created = CustomerMemory.Propose(request.UserId, request.Content, clock.UtcNow);
+        if (!Enum.TryParse(request.Category.Replace("_", string.Empty), ignoreCase: true, out MemoryCategory category))
+        {
+            return Result.Failure<Guid>(AssistantErrors.Invalid);
+        }
+
+        Result<CustomerMemory> created = CustomerMemory.Propose(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            category,
+            request.Content,
+            clock.UtcNow);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);
@@ -128,7 +215,7 @@ internal sealed class MemoryCommandHandler(IAssistantRepository store, IUnitOfWo
     : ICommandHandler<ConfirmMemoryCommand>, ICommandHandler<UpdateMemoryCommand>, ICommandHandler<DeleteMemoryCommand>
 {
     public Task<Result> Handle(ConfirmMemoryCommand request, CancellationToken cancellationToken) =>
-        Change(request.Id, request.UserId, memory => memory.Confirm(clock.UtcNow), cancellationToken);
+        Change(request.Id, request.UserId, memory => memory.Confirm(request.UserId, clock.UtcNow), cancellationToken);
 
     public Task<Result> Handle(UpdateMemoryCommand request, CancellationToken cancellationToken) =>
         Change(request.Id, request.UserId, memory => memory.Update(request.Content, clock.UtcNow), cancellationToken);
@@ -141,7 +228,12 @@ internal sealed class MemoryCommandHandler(IAssistantRepository store, IUnitOfWo
             return Result.Failure(AssistantErrors.NotFound);
         }
 
-        store.RemoveMemory(memory);
+        Result rejected = memory.Reject(request.UserId, clock.UtcNow);
+        if (rejected.IsFailure)
+        {
+            return rejected;
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
@@ -184,8 +276,8 @@ internal sealed class CloseConversationCommandHandler(IAssistantRepository store
     }
 }
 
-public sealed record AdminConfirmMemoryCommand(Guid Id) : ICommand;
-public sealed record AdminRejectMemoryCommand(Guid Id) : ICommand;
+public sealed record AdminConfirmMemoryCommand(Guid Id, Guid ActorUserId) : ICommand;
+public sealed record AdminRejectMemoryCommand(Guid Id, Guid ActorUserId) : ICommand;
 
 internal sealed class AdminMemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<AdminConfirmMemoryCommand>, ICommandHandler<AdminRejectMemoryCommand>
@@ -198,7 +290,7 @@ internal sealed class AdminMemoryCommandHandler(IAssistantRepository store, IUni
             return Result.Failure(AssistantErrors.NotFound);
         }
 
-        Result confirmed = memory.Confirm(clock.UtcNow);
+        Result confirmed = memory.Confirm(request.ActorUserId, clock.UtcNow);
         if (confirmed.IsFailure)
         {
             return confirmed;
@@ -216,57 +308,216 @@ internal sealed class AdminMemoryCommandHandler(IAssistantRepository store, IUni
             return Result.Failure(AssistantErrors.NotFound);
         }
 
-        store.RemoveMemory(memory);
+        Result rejected = memory.Reject(request.ActorUserId, clock.UtcNow);
+        if (rejected.IsFailure)
+        {
+            return rejected;
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }
 
-public sealed record ListedConversation(Guid Id, Guid UserId, Guid? CustomerId, string Status, DateTime UpdatedAtUtc);
-public sealed record ListConversationsQuery : IQuery<IReadOnlyList<ListedConversation>>;
+public sealed record ListedConversation(
+    Guid Id,
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Status,
+    DateTime UpdatedAtUtc);
+
+public sealed record PaginatedAssistantResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+public sealed record ListConversationsQuery(
+    int Page,
+    int PageSize,
+    Guid? UserId,
+    Guid? CustomerId,
+    Guid? StoreId,
+    string? Status) : IQuery<PaginatedAssistantResult<ListedConversation>>;
 
 internal sealed class ListConversationsQueryHandler(IAssistantRepository store)
-    : IQueryHandler<ListConversationsQuery, IReadOnlyList<ListedConversation>>
+    : IQueryHandler<ListConversationsQuery, PaginatedAssistantResult<ListedConversation>>
 {
-    public async Task<Result<IReadOnlyList<ListedConversation>>> Handle(ListConversationsQuery request, CancellationToken cancellationToken)
+    public async Task<Result<PaginatedAssistantResult<ListedConversation>>> Handle(
+        ListConversationsQuery request,
+        CancellationToken cancellationToken)
     {
-        IReadOnlyList<Conversation> rows = await store.ListConversationsAsync(cancellationToken);
-        return rows.Select(item => new ListedConversation(item.Id, item.UserId, item.CustomerId, item.Status.ToString(), item.UpdatedAtUtc)).ToArray();
+        ConversationStatus? status = Enum.TryParse(request.Status, true, out ConversationStatus parsed) ? parsed : null;
+        (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
+            request.Page,
+            request.PageSize,
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            status,
+            cancellationToken);
+        return new PaginatedAssistantResult<ListedConversation>(
+            items.Select(item => new ListedConversation(
+                item.Id,
+                item.UserId,
+                item.CustomerId,
+                item.StoreId,
+                item.Status.ToString(),
+                item.UpdatedAtUtc)).ToArray(),
+            total,
+            Math.Max(1, request.Page),
+            Math.Clamp(request.PageSize, 1, 100));
     }
 }
 
-public sealed record ListedMemory(Guid Id, Guid UserId, string Value, string Status);
-public sealed record ListMemoriesQuery : IQuery<IReadOnlyList<ListedMemory>>;
+public sealed record ListedMemory(
+    Guid Id,
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Category,
+    string Value,
+    string Status);
 
-internal sealed class ListMemoriesQueryHandler(IAssistantRepository store) : IQueryHandler<ListMemoriesQuery, IReadOnlyList<ListedMemory>>
+public sealed record ListMemoriesQuery(
+    int Page,
+    int PageSize,
+    Guid? CustomerId,
+    Guid? StoreId,
+    string? Status) : IQuery<PaginatedAssistantResult<ListedMemory>>;
+
+internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
+    : IQueryHandler<ListMemoriesQuery, PaginatedAssistantResult<ListedMemory>>
 {
-    public async Task<Result<IReadOnlyList<ListedMemory>>> Handle(ListMemoriesQuery request, CancellationToken cancellationToken)
+    public async Task<Result<PaginatedAssistantResult<ListedMemory>>> Handle(
+        ListMemoriesQuery request,
+        CancellationToken cancellationToken)
     {
-        IReadOnlyList<CustomerMemory> rows = await store.ListMemoriesAsync(cancellationToken);
-        return rows.Select(item => new ListedMemory(item.Id, item.UserId, item.Content, item.Status.ToString())).ToArray();
+        MemoryStatus? status = Enum.TryParse(request.Status, true, out MemoryStatus parsed) ? parsed : null;
+        (IReadOnlyList<CustomerMemory> items, int total) = await store.SearchMemoriesAsync(
+            request.Page,
+            request.PageSize,
+            request.CustomerId,
+            request.StoreId,
+            status,
+            cancellationToken);
+        return new PaginatedAssistantResult<ListedMemory>(
+            items.Select(item => new ListedMemory(
+                item.Id,
+                item.UserId,
+                item.CustomerId,
+                item.StoreId,
+                item.Category.ToString(),
+                item.Content,
+                item.Status.ToString())).ToArray(),
+            total,
+            Math.Max(1, request.Page),
+            Math.Clamp(request.PageSize, 1, 100));
     }
 }
 
-public sealed record ListedTurn(Guid Id, Guid ConversationId, string Status, DateTime CreatedAtUtc);
-public sealed record ListTurnsQuery(Guid? ConversationId) : IQuery<IReadOnlyList<ListedTurn>>;
+public sealed record ListedTurn(
+    Guid Id,
+    Guid ConversationId,
+    string Status,
+    string RequestId,
+    DateTime CreatedAtUtc,
+    string? ErrorCode);
 
-internal sealed class ListTurnsQueryHandler(IAssistantRepository store) : IQueryHandler<ListTurnsQuery, IReadOnlyList<ListedTurn>>
+public sealed record ListTurnsQuery(
+    int Page,
+    int PageSize,
+    Guid? ConversationId,
+    string? Status) : IQuery<PaginatedAssistantResult<ListedTurn>>;
+
+internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
+    : IQueryHandler<ListTurnsQuery, PaginatedAssistantResult<ListedTurn>>
 {
-    public async Task<Result<IReadOnlyList<ListedTurn>>> Handle(ListTurnsQuery request, CancellationToken cancellationToken)
+    public async Task<Result<PaginatedAssistantResult<ListedTurn>>> Handle(
+        ListTurnsQuery request,
+        CancellationToken cancellationToken)
     {
-        IReadOnlyList<AgentTurn> rows = await store.ListTurnsAsync(request.ConversationId, cancellationToken);
-        return rows.Select(item => new ListedTurn(item.Id, item.ConversationId, item.Status.ToString(), item.CreatedAtUtc)).ToArray();
+        TurnStatus? status = Enum.TryParse(request.Status, true, out TurnStatus parsed) ? parsed : null;
+        (IReadOnlyList<AgentTurn> items, int total) = await store.SearchTurnsAsync(
+            request.Page,
+            request.PageSize,
+            request.ConversationId,
+            status,
+            cancellationToken);
+        return new PaginatedAssistantResult<ListedTurn>(
+            items.Select(item => new ListedTurn(
+                item.Id,
+                item.ConversationId,
+                item.Status.ToString(),
+                item.RequestId,
+                item.CreatedAtUtc,
+                item.ErrorCode)).ToArray(),
+            total,
+            Math.Max(1, request.Page),
+            Math.Clamp(request.PageSize, 1, 100));
     }
 }
 
-public sealed record ListedMessage(Guid Id, Guid ConversationId, string Role, string Body, DateTime CreatedAtUtc);
-public sealed record ListMessagesQuery(Guid? ConversationId) : IQuery<IReadOnlyList<ListedMessage>>;
+public sealed record ListedMessage(
+    Guid Id,
+    Guid ConversationId,
+    string Role,
+    string Body,
+    string? ToolName,
+    DateTime CreatedAtUtc);
 
-internal sealed class ListMessagesQueryHandler(IAssistantRepository store) : IQueryHandler<ListMessagesQuery, IReadOnlyList<ListedMessage>>
+public sealed record ListMessagesQuery(
+    int Page,
+    int PageSize,
+    Guid? ConversationId,
+    string? Role,
+    string? ToolName) : IQuery<PaginatedAssistantResult<ListedMessage>>;
+
+internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
+    : IQueryHandler<ListMessagesQuery, PaginatedAssistantResult<ListedMessage>>
 {
-    public async Task<Result<IReadOnlyList<ListedMessage>>> Handle(ListMessagesQuery request, CancellationToken cancellationToken)
+    public async Task<Result<PaginatedAssistantResult<ListedMessage>>> Handle(
+        ListMessagesQuery request,
+        CancellationToken cancellationToken)
     {
-        IReadOnlyList<ConversationMessage> rows = await store.ListMessagesAsync(request.ConversationId, cancellationToken);
-        return rows.Select(item => new ListedMessage(item.Id, item.ConversationId, item.Role.ToString(), item.Body, item.CreatedAtUtc)).ToArray();
+        MessageRole? role = Enum.TryParse(request.Role, true, out MessageRole parsed) ? parsed : null;
+        (IReadOnlyList<ConversationMessage> items, int total) = await store.SearchMessagesAsync(
+            request.Page,
+            request.PageSize,
+            request.ConversationId,
+            role,
+            request.ToolName,
+            cancellationToken);
+        return new PaginatedAssistantResult<ListedMessage>(
+            items.Select(item => new ListedMessage(
+                item.Id,
+                item.ConversationId,
+                item.Role.ToString(),
+                item.Body,
+                item.ToolName,
+                item.CreatedAtUtc)).ToArray(),
+            total,
+            Math.Max(1, request.Page),
+            Math.Clamp(request.PageSize, 1, 100));
+    }
+}
+
+public sealed record RunAssistantRetentionCommand : ICommand<int>;
+
+internal sealed class RunAssistantRetentionCommandHandler(
+    IAssistantRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<RunAssistantRetentionCommand, int>
+{
+    public async Task<Result<int>> Handle(RunAssistantRetentionCommand request, CancellationToken cancellationToken)
+    {
+        DateTime now = clock.UtcNow;
+        IReadOnlyList<AgentTurn> orphans = await store.ListOrphanedTurnsAsync(now.AddMinutes(-15), 100, cancellationToken);
+        foreach (AgentTurn turn in orphans)
+        {
+            turn.Fail("orphaned_turn", "نوبت رهاشده بازیابی و بسته شد.", 409, now);
+        }
+
+        int purgedConversations = await store.PurgeClosedConversationsAsync(now.AddDays(-90), cancellationToken);
+        int purgedMemories = await store.PurgeRejectedMemoriesAsync(now.AddDays(-180), cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return orphans.Count + purgedConversations + purgedMemories;
     }
 }

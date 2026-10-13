@@ -33,6 +33,23 @@ internal sealed class MobileAssistantEndpoints : IEndpoint
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
 
+        app.MapGet("mobile/assistant/conversations/{id:guid}/messages", async (
+            Guid id,
+            Guid customerId,
+            Guid storeId,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<MobileHistoryResponse> result = await sender.Send(
+                new GetMobileHistoryQuery(claims.GetUserId(), id, customerId, storeId),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Assistant);
+
         app.MapPost("mobile/assistant/turns", async (
             TurnBody body,
             ClaimsPrincipal claims,
@@ -40,6 +57,11 @@ internal sealed class MobileAssistantEndpoints : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            string? idempotency = httpContext.Request.Headers.TryGetValue(
+                "Idempotency-Key",
+                out Microsoft.Extensions.Primitives.StringValues header)
+                ? header.ToString()
+                : body.IdempotencyKey;
             Result<MobileTurnResponse> result = await sender.Send(
                 new SendMobileTurnCommand(
                     claims.GetUserId(),
@@ -47,7 +69,30 @@ internal sealed class MobileAssistantEndpoints : IEndpoint
                     body.CustomerId,
                     body.StoreId,
                     Bearer(httpContext),
-                    body.Message),
+                    body.Message,
+                    idempotency),
+                cancellationToken);
+            if (result.IsFailure && result.Error.Code.Contains("RateLimited", StringComparison.Ordinal))
+            {
+                return Results.Json(
+                    new { title = result.Error.Description, code = result.Error.Code },
+                    statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Assistant);
+
+        app.MapGet("mobile/assistant/turns/{id:guid}", async (
+            Guid id,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<MobileTurnStatusResponse> result = await sender.Send(
+                new GetMobileTurnStatusQuery(claims.GetUserId(), id),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -92,5 +137,6 @@ internal sealed class MobileAssistantEndpoints : IEndpoint
         public Guid CustomerId { get; init; }
         public Guid StoreId { get; init; }
         public string Message { get; init; } = string.Empty;
+        public string? IdempotencyKey { get; init; }
     }
 }
