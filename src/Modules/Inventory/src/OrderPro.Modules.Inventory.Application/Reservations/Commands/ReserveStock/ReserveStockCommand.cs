@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
+using OrderPro.Modules.Inventory.Application.Abstractions.Identity;
 using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 using OrderPro.Modules.Inventory.Domain;
@@ -40,6 +41,7 @@ internal sealed class ReserveStockCommandHandler(
     IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IOrderingClient ordering,
+    IRuntimeSettingsClient runtimeSettings,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<ReserveStockCommand, StockReservationResponse>
 {
@@ -48,6 +50,13 @@ internal sealed class ReserveStockCommandHandler(
         CancellationToken cancellationToken) =>
         unitOfWork.ExecuteSerializableAsync(async ct =>
         {
+            bool decrement = await runtimeSettings.GetBoolAsync("ORDER_DECREMENT_STOCK", true, ct);
+            bool enforce = await runtimeSettings.GetBoolAsync("ORDER_ENFORCE_STOCK", true, ct);
+            if (!decrement)
+            {
+                return new StockReservationResponse(request.OrderItemId, request.Quantity, request.ExpiresAtUtc, true);
+            }
+
             StockReservation? existing = await reservations.GetByIdempotencyKeyAsync(
                 request.IdempotencyKey.Trim(),
                 ct);
@@ -113,13 +122,17 @@ internal sealed class ReserveStockCommandHandler(
 
             if (plan.IsFailure)
             {
-                return Result.Failure<StockReservationResponse>(plan.Error);
+                return enforce
+                    ? Result.Failure<StockReservationResponse>(plan.Error)
+                    : new StockReservationResponse(request.OrderItemId, request.Quantity, request.ExpiresAtUtc, true);
             }
 
             Result reserveStock = stock.Reserve(request.Quantity, now);
             if (reserveStock.IsFailure)
             {
-                return Result.Failure<StockReservationResponse>(reserveStock.Error);
+                return enforce
+                    ? Result.Failure<StockReservationResponse>(reserveStock.Error)
+                    : new StockReservationResponse(request.OrderItemId, request.Quantity, request.ExpiresAtUtc, true);
             }
 
             Result<StockReservation> reservation = StockReservation.Create(

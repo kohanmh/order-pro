@@ -462,6 +462,45 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.ToTable("RuntimeSettings", "identity");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Settings.RuntimeSettingAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PreviousValue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.ToTable("RuntimeSettingAudits", "identity");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.User", b =>
                 {
                     b.Property<Guid>("Id")

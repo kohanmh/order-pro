@@ -19,6 +19,9 @@
     },
     "Ordering": {
       "BaseUrl": "http://localhost:5000/"
+    },
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/"
     }
   }
 }

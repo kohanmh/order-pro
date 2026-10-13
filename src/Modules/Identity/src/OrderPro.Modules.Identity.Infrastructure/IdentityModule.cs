@@ -2,6 +2,7 @@
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Settings;
 using OrderPro.Modules.Identity.Infrastructure.Settings;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Devices;
@@ -121,6 +122,8 @@ public static class IdentityModule
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRuntimeSettingRepository, RuntimeSettingRepository>();
+        services.AddScoped<IEnvironmentRuntimeValues, EnvironmentRuntimeValues>();
+        services.AddScoped<IRuntimeSettingReader, RuntimeSettingReader>();
         services.AddScoped<IUserProductCategoryRepository, UserProductCategoryRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();

@@ -44,10 +44,44 @@ public sealed class RuntimeSetting
     }
 }
 
+public sealed class RuntimeSettingAudit : Entity
+{
+    private RuntimeSettingAudit()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string Key { get; private set; } = string.Empty;
+    public string? PreviousValue { get; private set; }
+    public string? NewValue { get; private set; }
+    public string Action { get; private set; } = string.Empty;
+    public Guid? ActorUserId { get; private set; }
+    public DateTime OccurredAtUtc { get; private set; }
+
+    public static RuntimeSettingAudit Record(
+        string key,
+        string? previousValue,
+        string? newValue,
+        string action,
+        Guid? actorUserId,
+        DateTime now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Key = key,
+            PreviousValue = previousValue,
+            NewValue = newValue,
+            Action = action,
+            ActorUserId = actorUserId,
+            OccurredAtUtc = now
+        };
+}
+
 public interface IRuntimeSettingRepository
 {
     Task<RuntimeSetting?> GetByKeyAsync(string key, CancellationToken cancellationToken);
     Task<IReadOnlyList<RuntimeSetting>> ListAsync(CancellationToken cancellationToken);
     void Add(RuntimeSetting setting);
     void Remove(RuntimeSetting setting);
+    void AddAudit(RuntimeSettingAudit audit);
 }

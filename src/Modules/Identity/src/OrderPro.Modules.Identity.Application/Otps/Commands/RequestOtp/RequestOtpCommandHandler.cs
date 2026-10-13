@@ -3,6 +3,8 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
+using OrderPro.Modules.Identity.Application.Otps;
 using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.Repositories;
@@ -15,7 +17,8 @@ internal sealed class RequestOtpCommandHandler(
     IOtpSmsSender sms,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
-    IOtpSettings otpSettings) : ICommandHandler<RequestOtpCommand, RequestOtpResponse>
+    IOtpSettings otpSettings,
+    IRuntimeSettingReader runtimeSettings) : ICommandHandler<RequestOtpCommand, RequestOtpResponse>
 {
     public async Task<Result<RequestOtpResponse>> Handle(RequestOtpCommand request, CancellationToken cancellationToken)
     {
@@ -25,7 +28,7 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(mobile.Error);
         }
 
-        OtpOptions settings = otpSettings.Current;
+        OtpOptions settings = await EffectiveOtp.MergeAsync(otpSettings.Current, runtimeSettings, cancellationToken);
         DateTime now = clock.UtcNow;
         DateTime windowStart = now.AddSeconds(-Math.Max(1, settings.RateLimitSeconds));
         string ip = request.IpAddress ?? string.Empty;

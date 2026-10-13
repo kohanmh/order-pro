@@ -5,6 +5,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
+using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
@@ -15,6 +16,7 @@ using OrderPro.Modules.Assistant.Infrastructure.Customers;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 using OrderPro.Modules.Assistant.Infrastructure.Finance;
 using OrderPro.Modules.Assistant.Infrastructure.Llm;
+using OrderPro.Modules.Assistant.Infrastructure.Identity;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
@@ -57,6 +59,11 @@ public static class AssistantModule
         services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
 
+        RegisterHttpClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient, AssistantOrderingOptions>(
+            services,
+            "Assistant.Identity",
+            AssistantOrderingOptions.SectionName,
+            options => options.BaseUrl);
         RegisterHttpClient<IOrderCheckout, HttpOrderCheckout, AssistantOrderingOptions>(
             services,
             "Assistant.Ordering",

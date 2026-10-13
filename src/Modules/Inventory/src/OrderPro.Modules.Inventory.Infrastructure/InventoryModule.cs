@@ -13,6 +13,7 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 using OrderPro.Modules.Inventory.Application.Abstractions.Customers;
+using OrderPro.Modules.Inventory.Application.Abstractions.Identity;
 using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 using OrderPro.Modules.Inventory.Infrastructure.Http;
@@ -138,6 +139,16 @@ public static class InventoryModule
             client =>
             {
                 client.BaseAddress = orderingBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri identityBaseAddress = configuration.GetValue<Uri>("Inventory:Identity:BaseUrl")
+            ?? orderingBaseAddress;
+        services.AddHttpClient<IRuntimeSettingsClient, RuntimeSettingsClient>(
+            "Inventory.Identity",
+            client =>
+            {
+                client.BaseAddress = identityBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
 
