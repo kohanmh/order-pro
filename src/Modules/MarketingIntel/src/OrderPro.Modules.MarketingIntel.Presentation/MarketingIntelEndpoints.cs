@@ -48,7 +48,9 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
 
         app.MapPost("marketing-intel/consents", async (ConsentBody body, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(new RecordConsentCommand(body.UserId, body.Destination, body.Channel, body.Decision), cancellationToken);
+            Result<Guid> result = await sender.Send(
+                new RecordConsentCommand(body.UserId, body.Destination, body.Channel, body.Decision, body.Purpose),
+                cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
@@ -56,7 +58,7 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         {
             Result<IReadOnlyList<ListedConsent>> result = await sender.Send(new ListConsentsQuery(take ?? 50), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/customer-360/{userId:guid}", async (Guid userId, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -68,13 +70,13 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         {
             Result result = await sender.Send(new SetKillSwitchCommand(body.Scope, body.Blocked), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.ManageKillSwitch).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/kill-switch", async (ISender sender, CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedKillSwitch>> result = await sender.Send(new ListKillSwitchesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/blacklist", async (BlacklistBody body, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -98,7 +100,7 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         {
             Result<Guid> result = await sender.Send(new CreateSegmentCommand(body.Name, body.RuleJson), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.RunSegments).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/segments/{id:guid}/members", async (Guid id, MemberBody body, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -116,38 +118,41 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         {
             Result<IReadOnlyList<ListedSegment>> result = await sender.Send(new ListSegmentsQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/campaigns", async (ISender sender, CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedCampaign>> result = await sender.Send(new ListCampaignsQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/campaigns", async (CampaignBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(new CreateIntelCampaignCommand(
                 body.Title, body.Objective, body.Channel, body.SegmentId, body.ControlRate, body.VariantBRate,
                 body.FrequencyCapCount, body.FrequencyCapHours, body.MessageTitle, body.MessageBody,
-                body.VariantBTitle, body.VariantBBody, claims.GetUserId()), cancellationToken);
+                body.VariantBTitle, body.VariantBBody, claims.GetUserId(),
+                body.BudgetLimit, body.CostPerMessage, body.MinChurnScore, body.MinPropensityScore,
+                body.RequireInStockProductId, body.Hypothesis, body.ScheduledAtUtc, body.KpiName,
+                body.ConversionWindowDays < 1 ? 14 : body.ConversionWindowDays, body.ScenarioType), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.ManageCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/campaigns/{id:guid}/submit", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new SubmitIntelCampaignCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.ManageCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/campaigns/{id:guid}/approve", async (Guid id, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new ApproveIntelCampaignCommand(id, claims.GetUserId()), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.ApproveCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/campaigns/{id:guid}/launch", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new LaunchIntelCampaignCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.ManageCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/campaigns/{id:guid}/stop", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new StopIntelCampaignCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.ManageCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/journeys", async (NamedJsonBody body, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -197,19 +202,19 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
 
         app.MapPut("marketing-intel/segments/{id:guid}", async (Guid id, SegmentBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new UpdateSegmentCommand(id, body.Name, body.RuleJson), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.RunSegments).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/segments/preview", async (PreviewBody body, ISender sender, CancellationToken cancellationToken) =>
         {
             Result<SegmentPreview> result = await sender.Send(new PreviewSegmentCommand(body.SegmentId, body.RuleJson), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.RunSegments).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/segments/{id:guid}/materialize", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
         {
             Result<int> result = await sender.Send(new MaterializeSegmentCommand(id), cancellationToken);
             return result.Match(count => Results.Ok(new { added = count }), ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.RunSegments).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/segments/{id:guid}/export", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -221,14 +226,17 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
 
             string csv = "user_id\n" + string.Join('\n', result.Value.Select(item => item.ToString("D")));
             return Results.Text(csv, "text/csv");
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.ExportAudience).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPut("marketing-intel/campaigns/{id:guid}", async (Guid id, CampaignUpdateBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new UpdateIntelCampaignCommand(
                 id, body.Title, body.Objective, body.SegmentId, body.ControlRate, body.VariantBRate,
                 body.FrequencyCapCount, body.FrequencyCapHours, body.MessageTitle, body.MessageBody,
-                body.VariantBTitle, body.VariantBBody, body.LandingPath), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+                body.VariantBTitle, body.VariantBBody, body.LandingPath,
+                body.BudgetLimit, body.CostPerMessage, body.MinChurnScore, body.MinPropensityScore,
+                body.RequireInStockProductId, body.Hypothesis, body.ScheduledAtUtc, body.KpiName,
+                body.ConversionWindowDays < 1 ? 14 : body.ConversionWindowDays, body.ScenarioType), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageCampaigns).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/campaigns/{id:guid}/redirect", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -264,17 +272,27 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         {
             Result<Guid> result = await sender.Send(new CreateOutboundWebhookCommand(body.Name, body.Destination, body.Secret, body.EventsJson), cancellationToken);
             return result.Match(webhookId => Results.Ok(new { id = webhookId }), ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.ManageWebhooks).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/webhooks", async (ISender sender, CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<ListedWebhook>> result = await sender.Send(new ListWebhooksQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+
+        app.MapGet("marketing-intel/webhooks/{id:guid}", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+        {
+            Result<ListedWebhook> result = await sender.Send(new GetWebhookQuery(id), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/webhooks/{id:guid}/toggle", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new ToggleOutboundWebhookCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
-            .RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+            .RequireAuthorization(Permissions.ManageWebhooks).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+
+        app.MapPut("marketing-intel/webhooks/{id:guid}/activate", async (Guid id, WebhookStateBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new SetWebhookActiveCommand(id, body.IsActive), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageWebhooks).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapPost("marketing-intel/internal/delivery-callback", async (
             CallbackBody body,
@@ -324,9 +342,9 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
 
         app.MapGet("marketing-intel/models", async (ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<string>> result = await sender.Send(new ListScoreModelsQuery(), cancellationToken);
+            Result<IReadOnlyList<ListedModel>> result = await sender.Send(new ListModelsQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
-        }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
+        }).RequireAuthorization(Permissions.View).HasApiVersion(ApiVersions.V1).WithTags(Tags.MarketingIntel);
 
         app.MapGet("marketing-intel/audit", async (int? take, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -358,6 +376,8 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         public IntelChannel Channel { get; init; }
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public ConsentDecision Decision { get; init; }
+        [JsonConverter(typeof(JsonStringEnumConverter))]
+        public ConsentPurpose Purpose { get; init; } = ConsentPurpose.Marketing;
     }
 
     internal sealed class KillBody
@@ -400,6 +420,16 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         public string? MessageBody { get; init; }
         public string? VariantBTitle { get; init; }
         public string? VariantBBody { get; init; }
+        public decimal? BudgetLimit { get; init; }
+        public decimal CostPerMessage { get; init; }
+        public decimal? MinChurnScore { get; init; }
+        public decimal? MinPropensityScore { get; init; }
+        public Guid? RequireInStockProductId { get; init; }
+        public string? Hypothesis { get; init; }
+        public DateTime? ScheduledAtUtc { get; init; }
+        public string? KpiName { get; init; }
+        public int ConversionWindowDays { get; init; } = 14;
+        public string? ScenarioType { get; init; }
     }
 
     internal sealed class NamedJsonBody
@@ -449,6 +479,16 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         public string? VariantBTitle { get; init; }
         public string? VariantBBody { get; init; }
         public string? LandingPath { get; init; }
+        public decimal? BudgetLimit { get; init; }
+        public decimal CostPerMessage { get; init; }
+        public decimal? MinChurnScore { get; init; }
+        public decimal? MinPropensityScore { get; init; }
+        public Guid? RequireInStockProductId { get; init; }
+        public string? Hypothesis { get; init; }
+        public DateTime? ScheduledAtUtc { get; init; }
+        public string? KpiName { get; init; }
+        public int ConversionWindowDays { get; init; } = 14;
+        public string? ScenarioType { get; init; }
     }
 
     internal sealed class ClickBody
@@ -503,5 +543,10 @@ internal sealed class MarketingIntelEndpoints : IEndpoint
         public Guid UserId { get; init; }
         public string? Version { get; init; }
         public string? ValuesJson { get; init; }
+    }
+
+    internal sealed class WebhookStateBody
+    {
+        public bool IsActive { get; init; }
     }
 }

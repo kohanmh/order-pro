@@ -5,7 +5,10 @@ using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Webhooks;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Database;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Persistence;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Inventory;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Security;
+using OrderPro.Modules.MarketingIntel.Infrastructure.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -21,6 +24,17 @@ public static class MarketingIntelModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.Configure<MarketingIntelOptions>(configuration.GetSection(MarketingIntelOptions.SectionName));
+        services.AddHttpContextAccessor();
+        AddNamedClient<IOrderStatsClient, HttpOrderStatsClient>(
+            services,
+            configuration,
+            "MarketingIntel.Ordering",
+            "MarketingIntel:Ordering:BaseUrl");
+        AddNamedClient<IInventoryStockClient, HttpInventoryStockClient>(
+            services,
+            configuration,
+            "MarketingIntel.Inventory",
+            "MarketingIntel:Inventory:BaseUrl");
         services.AddDbContext<MarketingIntelDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("Database")!,
@@ -33,6 +47,38 @@ public static class MarketingIntelModule
         services.AddScoped<IOutboundWebhookDispatcher, OutboundWebhookDispatcher>();
         services.AddScoped<IMarketingIntelRepository, MarketingIntelRepository>();
         return services;
+    }
+
+    private static void AddNamedClient<TClient, TImplementation>(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string name,
+        string key)
+        where TClient : class
+        where TImplementation : class, TClient
+    {
+        string? configured = configuration[key];
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            configured = "http://localhost:5000/";
+        }
+
+        if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? baseAddress))
+        {
+            baseAddress = new Uri("http://localhost:5000/", UriKind.Absolute);
+        }
+
+        string absolute = baseAddress.AbsoluteUri;
+        if (!absolute.EndsWith('/'))
+        {
+            absolute += "/";
+        }
+
+        services.AddHttpClient<TClient, TImplementation>(name, httpClient =>
+        {
+            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+            httpClient.Timeout = TimeSpan.FromSeconds(10);
+        });
     }
 }
 // => Migration & Update Database

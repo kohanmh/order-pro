@@ -54,23 +54,44 @@ public sealed class ConsentRecord
     public IntelChannel Channel { get; private set; }
     public ConsentDecision Decision { get; private set; }
     public DateTime RecordedAtUtc { get; private set; }
+    public DateTime? GrantedAtUtc { get; private set; }
+    public DateTime? RevokedAtUtc { get; private set; }
 
     public static ConsentRecord Record(
         Guid? userId,
         string? destination,
         IntelChannel channel,
         ConsentDecision decision,
-        DateTime now) =>
-        new()
+        DateTime now,
+        ConsentPurpose purpose = ConsentPurpose.Marketing)
+    {
+        var consent = new ConsentRecord
         {
             Id = Guid.NewGuid(),
             UserId = CustomerEvent.EmptyToNull(userId),
             Destination = CustomerEvent.Trim(destination, 200),
-            Purpose = ConsentPurpose.Marketing,
+            Purpose = purpose,
             Channel = channel,
-            Decision = decision,
             RecordedAtUtc = now
         };
+        consent.ApplyDecision(decision, now);
+        return consent;
+    }
+
+    public void ApplyDecision(ConsentDecision decision, DateTime now)
+    {
+        Decision = decision;
+        RecordedAtUtc = now;
+        if (decision == ConsentDecision.Granted)
+        {
+            GrantedAtUtc = now;
+            RevokedAtUtc = null;
+        }
+        else
+        {
+            RevokedAtUtc = now;
+        }
+    }
 }
 
 public sealed class KillSwitch

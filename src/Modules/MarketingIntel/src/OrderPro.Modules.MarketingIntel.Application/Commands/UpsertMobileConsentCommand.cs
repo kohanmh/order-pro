@@ -26,7 +26,21 @@ internal sealed class UpsertMobileConsentCommandHandler(
             return Result.Failure<Guid>(MarketingIntelErrors.Invalid);
         }
 
-        var consent = ConsentRecord.Record(request.UserId, null, channel, decision, clock.UtcNow);
+        DateTime now = clock.UtcNow;
+        ConsentRecord? existing = await store.LatestConsentAsync(
+            request.UserId,
+            string.Empty,
+            channel,
+            ConsentPurpose.Marketing,
+            cancellationToken);
+        if (existing is not null)
+        {
+            existing.ApplyDecision(decision, now);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return existing.Id;
+        }
+
+        var consent = ConsentRecord.Record(request.UserId, null, channel, decision, now);
         store.AddConsent(consent);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return consent.Id;
@@ -41,9 +55,10 @@ internal sealed class UpsertMobileConsentCommandHandler(
             "sms" => IntelChannel.Sms,
             "email" => IntelChannel.Email,
             "push" => IntelChannel.Push,
+            "web" => IntelChannel.Web,
             _ => default
         };
-        return text is "sms" or "email" or "push";
+        return text is "sms" or "email" or "push" or "web";
     }
 
     private static bool TryParseDecision(string? value, out ConsentDecision decision)

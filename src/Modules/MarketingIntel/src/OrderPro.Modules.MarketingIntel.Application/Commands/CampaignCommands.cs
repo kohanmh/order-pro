@@ -100,7 +100,17 @@ public sealed record CreateIntelCampaignCommand(
     string? MessageBody,
     string? VariantBTitle,
     string? VariantBBody,
-    Guid? CreatedBy) : ICommand<Guid>;
+    Guid? CreatedBy,
+    decimal? BudgetLimit = null,
+    decimal CostPerMessage = 0,
+    decimal? MinChurnScore = null,
+    decimal? MinPropensityScore = null,
+    Guid? RequireInStockProductId = null,
+    string? Hypothesis = null,
+    DateTime? ScheduledAtUtc = null,
+    string? KpiName = null,
+    int ConversionWindowDays = 14,
+    string? ScenarioType = null) : ICommand<Guid>;
 
 internal sealed class CreateIntelCampaignCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<CreateIntelCampaignCommand, Guid>
@@ -121,7 +131,17 @@ internal sealed class CreateIntelCampaignCommandHandler(IMarketingIntelRepositor
             request.VariantBTitle,
             request.VariantBBody,
             request.CreatedBy,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.BudgetLimit,
+            request.CostPerMessage,
+            request.MinChurnScore,
+            request.MinPropensityScore,
+            request.RequireInStockProductId,
+            request.Hypothesis,
+            request.ScheduledAtUtc,
+            request.KpiName,
+            request.ConversionWindowDays,
+            request.ScenarioType);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

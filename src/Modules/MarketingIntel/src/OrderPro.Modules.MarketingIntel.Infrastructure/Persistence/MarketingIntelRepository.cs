@@ -19,9 +19,10 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
         Guid? userId,
         string destination,
         IntelChannel channel,
+        ConsentPurpose purpose,
         CancellationToken cancellationToken)
     {
-        IQueryable<ConsentRecord> query = db.ConsentRecords.Where(item => item.Channel == channel);
+        IQueryable<ConsentRecord> query = db.ConsentRecords.Where(item => item.Channel == channel && item.Purpose == purpose);
         query = userId is Guid id
             ? query.Where(item => item.UserId == id)
             : query.Where(item => item.Destination == destination);
@@ -199,6 +200,31 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public Task<ExperimentDefinition?> GetExperimentAsync(Guid id, CancellationToken cancellationToken) =>
         db.Experiments.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<CustomerRfm>> ListRfmAsync(CancellationToken cancellationToken) =>
+        await db.CustomerRfms.OrderBy(item => item.CustomerId).ToListAsync(cancellationToken);
+
+    public void ReplaceRfm(IReadOnlyList<CustomerRfm> rows)
+    {
+        db.CustomerRfms.RemoveRange(db.CustomerRfms.ToList());
+        db.CustomerRfms.AddRange(rows);
+    }
+
+    public Task<int> CountDeliveriesAsync(Guid userId, IntelChannel channel, DateTime sinceUtc, CancellationToken cancellationToken) =>
+        db.DeliveryLogs.CountAsync(
+            item => item.UserId == userId && item.Channel == channel && item.CreatedAtUtc >= sinceUtc,
+            cancellationToken);
+
+    public void AddModel(ModelRegistry model) => db.ModelRegistries.Add(model);
+
+    public Task<ModelRegistry?> GetModelAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ModelRegistries.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public Task<ModelRegistry?> GetModelByNameVersionAsync(string name, string version, CancellationToken cancellationToken) =>
+        db.ModelRegistries.FirstOrDefaultAsync(item => item.Name == name && item.Version == version, cancellationToken);
+
+    public async Task<IReadOnlyList<ModelRegistry>> ListModelsAsync(CancellationToken cancellationToken) =>
+        await db.ModelRegistries.OrderBy(item => item.Name).ThenBy(item => item.Version).ToListAsync(cancellationToken);
 
     private static int Normalize(int take) => take < 1 ? 50 : Math.Min(take, 200);
 }

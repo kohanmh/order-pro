@@ -66,6 +66,66 @@ public sealed class CampaignAndAudienceTests
     }
 
     [Fact]
+    public void Campaign_rejects_negative_budget_and_invalid_conversion_window()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Assert.True(IntelCampaign.Create(
+            "Promo", null, IntelChannel.Sms, null, 0.1m, 0.2m, 2, 72, "t", "b", null, null, null, now,
+            budgetLimit: -1).IsFailure);
+        Assert.True(IntelCampaign.Create(
+            "Promo", null, IntelChannel.Sms, null, 0.1m, 0.2m, 2, 72, "t", "b", null, null, null, now,
+            conversionWindowDays: 0).IsFailure);
+        IntelCampaign campaign = IntelCampaign.Create(
+            "Promo", null, IntelChannel.Email, null, 0.1m, 0.2m, 2, 72, "t", "b", null, null, null, now,
+            budgetLimit: 10, costPerMessage: 2, conversionWindowDays: 14).Value;
+        Assert.Equal(10m, campaign.BudgetLimit);
+        campaign.RecordMessageCost();
+        Assert.Equal(2m, campaign.BudgetSpent);
+        Assert.True(campaign.UpdateDraft("Promo", null, null, 0.1m, 0.2m, 2, 72, "t", "b", null, null, null, now).IsSuccess);
+        Assert.True(campaign.Submit(now).IsSuccess);
+        Assert.True(campaign.UpdateDraft("x", null, null, 0.1m, 0.2m, 2, 72, "t", "b", null, null, null, now).IsFailure);
+    }
+
+    [Fact]
+    public void Consent_model_and_content_draft_behave_as_specified()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var consent = ConsentRecord.Record(Guid.NewGuid(), "a@b.c", IntelChannel.Sms, ConsentDecision.Granted, now);
+        Assert.Equal(ConsentPurpose.Marketing, consent.Purpose);
+        Assert.Equal(now, consent.GrantedAtUtc);
+        Assert.Null(consent.RevokedAtUtc);
+        consent.ApplyDecision(ConsentDecision.Denied, now.AddMinutes(1));
+        Assert.Equal(now.AddMinutes(1), consent.RevokedAtUtc);
+
+        ContentDraft draft = ContentDraft.Create(Guid.NewGuid(), "hello", "body", now).Value;
+        Assert.False(draft.Approved);
+        Assert.True(draft.Approve(Guid.NewGuid(), now).IsSuccess);
+        Assert.True(draft.Approved);
+        Assert.True(draft.Approve(Guid.NewGuid(), now).IsSuccess);
+
+        ModelRegistry model = ModelRegistry.Register("churn", "v1", "{}", "{}", null, null, now).Value;
+        Assert.Equal("draft", model.Status);
+        Assert.True(model.Transition("shadow").IsSuccess);
+        Assert.True(model.Transition("production").IsSuccess);
+        Assert.True(model.Transition("retired").IsSuccess);
+        Assert.True(model.Transition("draft").IsFailure);
+    }
+
+    [Fact]
+    public void Send_gates_return_django_skip_reasons()
+    {
+        Assert.Equal(CampaignSendGates.Control, CampaignSendGates.EvaluateSkipReason(true, false, true, null, 1, null, 1, true, null, 0, 0, 0, 2, false));
+        Assert.Equal(CampaignSendGates.Blacklist, CampaignSendGates.EvaluateSkipReason(false, true, true, null, 1, null, 1, true, null, 0, 0, 0, 2, false));
+        Assert.Equal(CampaignSendGates.NoConsent, CampaignSendGates.EvaluateSkipReason(false, false, false, null, 1, null, 1, true, null, 0, 0, 0, 2, false));
+        Assert.Equal(CampaignSendGates.ScoreThreshold, CampaignSendGates.EvaluateSkipReason(false, false, true, 0.4m, null, null, 1, true, null, 0, 0, 0, 2, false));
+        Assert.Equal(CampaignSendGates.OutOfStock, CampaignSendGates.EvaluateSkipReason(false, false, true, null, 1, null, 1, false, null, 0, 0, 0, 2, false));
+        Assert.Equal(CampaignSendGates.BudgetExhausted, CampaignSendGates.EvaluateSkipReason(false, false, true, null, 1, null, 1, true, 10, 9, 2, 0, 2, false));
+        Assert.Equal(CampaignSendGates.FrequencyCap, CampaignSendGates.EvaluateSkipReason(false, false, true, null, 1, null, 1, true, null, 0, 0, 2, 2, false));
+        Assert.Equal(CampaignSendGates.KillSwitch, CampaignSendGates.EvaluateSkipReason(false, false, true, null, 1, null, 1, true, null, 0, 0, 0, 2, true));
+        Assert.Null(CampaignSendGates.EvaluateSkipReason(false, false, true, 0.2m, 0.5m, 0.1m, 0.4m, true, 100, 0, 1, 0, 2, false));
+    }
+
+    [Fact]
     public void Webhook_requires_public_https()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);

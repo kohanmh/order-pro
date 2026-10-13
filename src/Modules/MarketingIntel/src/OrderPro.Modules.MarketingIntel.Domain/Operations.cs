@@ -36,6 +36,9 @@ public sealed class ContentDraft
     public Guid CampaignId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Body { get; private set; } = string.Empty;
+    public bool Approved { get; private set; }
+    public Guid? ApprovedBy { get; private set; }
+    public DateTime? ApprovedAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
     public static Result<ContentDraft> Create(Guid campaignId, string title, string? body, DateTime now)
@@ -54,6 +57,24 @@ public sealed class ContentDraft
             Body = body ?? string.Empty,
             CreatedAtUtc = now
         };
+    }
+
+    public Result Approve(Guid approverId, DateTime now)
+    {
+        if (Approved)
+        {
+            return Result.Success();
+        }
+
+        if (approverId == Guid.Empty)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Approved = true;
+        ApprovedBy = approverId;
+        ApprovedAtUtc = now;
+        return Result.Success();
     }
 }
 
@@ -203,6 +224,7 @@ public sealed class CampaignExecution
     public Guid CampaignId { get; private set; }
     public Guid UserId { get; private set; }
     public ExecutionStatus Status { get; private set; }
+    public string SkipReason { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -217,7 +239,7 @@ public sealed class CampaignExecution
             UpdatedAtUtc = now
         };
 
-    public Result Mark(ExecutionStatus status, DateTime now)
+    public Result Mark(ExecutionStatus status, DateTime now, string? skipReason = null)
     {
         if (Status != ExecutionStatus.Pending)
         {
@@ -225,6 +247,9 @@ public sealed class CampaignExecution
         }
 
         Status = status;
+        SkipReason = status == ExecutionStatus.Skipped
+            ? CustomerEvent.Trim(skipReason, 32)
+            : string.Empty;
         UpdatedAtUtc = now;
         return Result.Success();
     }
@@ -367,3 +392,78 @@ public sealed record SegmentPreview(
     IReadOnlyList<Guid> SampleUserIds,
     IReadOnlyList<string> ExclusionNotes,
     IReadOnlyList<Guid> UserIds);
+
+public static class CampaignSendGates
+{
+    public const string Control = "control";
+    public const string Blacklist = "blacklist";
+    public const string NoConsent = "no_consent";
+    public const string ScoreThreshold = "score_threshold";
+    public const string OutOfStock = "out_of_stock";
+    public const string BudgetExhausted = "budget_exhausted";
+    public const string FrequencyCap = "frequency_cap";
+    public const string KillSwitch = "kill_switch";
+    public const string NotScheduled = "not_scheduled_yet";
+
+    public static string? EvaluateSkipReason(
+        bool isControl,
+        bool blacklisted,
+        bool hasMarketingConsent,
+        decimal? minChurnScore,
+        decimal? churnScore,
+        decimal? minPropensityScore,
+        decimal? propensityScore,
+        bool inStock,
+        decimal? budgetLimit,
+        decimal budgetSpent,
+        decimal costPerMessage,
+        int recentDeliveryCount,
+        int frequencyCapCount,
+        bool killSwitch)
+    {
+        if (isControl)
+        {
+            return Control;
+        }
+
+        if (blacklisted)
+        {
+            return Blacklist;
+        }
+
+        if (!hasMarketingConsent)
+        {
+            return NoConsent;
+        }
+
+        if (BelowThreshold(minChurnScore, churnScore) || BelowThreshold(minPropensityScore, propensityScore))
+        {
+            return ScoreThreshold;
+        }
+
+        if (!inStock)
+        {
+            return OutOfStock;
+        }
+
+        if (budgetLimit is decimal limit && budgetSpent + costPerMessage > limit)
+        {
+            return BudgetExhausted;
+        }
+
+        if (frequencyCapCount > 0 && recentDeliveryCount >= frequencyCapCount)
+        {
+            return FrequencyCap;
+        }
+
+        if (killSwitch)
+        {
+            return KillSwitch;
+        }
+
+        return null;
+    }
+
+    private static bool BelowThreshold(decimal? minimum, decimal? score) =>
+        minimum is decimal min && (score is null || score < min);
+}

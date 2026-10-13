@@ -90,6 +90,17 @@ public sealed class IntelCampaign
     public Guid? ApprovedBy { get; private set; }
     public DateTime? ApprovedAtUtc { get; private set; }
     public bool KillRequested { get; private set; }
+    public decimal? BudgetLimit { get; private set; }
+    public decimal BudgetSpent { get; private set; }
+    public decimal CostPerMessage { get; private set; }
+    public decimal? MinChurnScore { get; private set; }
+    public decimal? MinPropensityScore { get; private set; }
+    public Guid? RequireInStockProductId { get; private set; }
+    public string Hypothesis { get; private set; } = string.Empty;
+    public DateTime? ScheduledAtUtc { get; private set; }
+    public string KpiName { get; private set; } = string.Empty;
+    public int ConversionWindowDays { get; private set; }
+    public string ScenarioType { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -107,10 +118,25 @@ public sealed class IntelCampaign
         string? variantBTitle,
         string? variantBBody,
         Guid? createdBy,
-        DateTime now)
+        DateTime now,
+        decimal? budgetLimit = null,
+        decimal costPerMessage = 0,
+        decimal? minChurnScore = null,
+        decimal? minPropensityScore = null,
+        Guid? requireInStockProductId = null,
+        string? hypothesis = null,
+        DateTime? scheduledAtUtc = null,
+        string? kpiName = null,
+        int conversionWindowDays = 14,
+        string? scenarioType = null)
     {
         string normalized = (title ?? string.Empty).Trim();
-        if (normalized.Length is 0 or > 200 || controlRate is < 0 or > 1 || variantBRate is < 0 or > 1)
+        if (normalized.Length is 0 or > 200
+            || controlRate is < 0 or > 1
+            || variantBRate is < 0 or > 1
+            || budgetLimit < 0
+            || costPerMessage < 0
+            || conversionWindowDays < 1)
         {
             return Result.Failure<IntelCampaign>(MarketingIntelErrors.Invalid);
         }
@@ -133,10 +159,23 @@ public sealed class IntelCampaign
             VariantBBody = variantBBody ?? string.Empty,
             LandingUrl = string.Empty,
             CreatedBy = CustomerEvent.EmptyToNull(createdBy),
+            BudgetLimit = budgetLimit,
+            BudgetSpent = 0,
+            CostPerMessage = costPerMessage,
+            MinChurnScore = minChurnScore,
+            MinPropensityScore = minPropensityScore,
+            RequireInStockProductId = CustomerEvent.EmptyToNull(requireInStockProductId),
+            Hypothesis = CustomerEvent.Trim(hypothesis, 500),
+            ScheduledAtUtc = scheduledAtUtc,
+            KpiName = CustomerEvent.Trim(kpiName, 80),
+            ConversionWindowDays = conversionWindowDays,
+            ScenarioType = CustomerEvent.Trim(scenarioType, 64),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
     }
+
+    public void RecordMessageCost() => BudgetSpent += CostPerMessage;
 
     public Result Submit(DateTime now) => Move(CampaignStatus.Draft, CampaignStatus.PendingApproval, now);
 
@@ -197,7 +236,17 @@ public sealed class IntelCampaign
         string? variantBTitle,
         string? variantBBody,
         string? landingPath,
-        DateTime now)
+        DateTime now,
+        decimal? budgetLimit = null,
+        decimal costPerMessage = 0,
+        decimal? minChurnScore = null,
+        decimal? minPropensityScore = null,
+        Guid? requireInStockProductId = null,
+        string? hypothesis = null,
+        DateTime? scheduledAtUtc = null,
+        string? kpiName = null,
+        int conversionWindowDays = 14,
+        string? scenarioType = null)
     {
         if (Status != CampaignStatus.Draft)
         {
@@ -205,7 +254,12 @@ public sealed class IntelCampaign
         }
 
         string normalized = (title ?? string.Empty).Trim();
-        if (normalized.Length is 0 or > 200 || controlRate is < 0 or > 1 || variantBRate is < 0 or > 1)
+        if (normalized.Length is 0 or > 200
+            || controlRate is < 0 or > 1
+            || variantBRate is < 0 or > 1
+            || budgetLimit < 0
+            || costPerMessage < 0
+            || conversionWindowDays < 1)
         {
             return Result.Failure(MarketingIntelErrors.Invalid);
         }
@@ -222,6 +276,16 @@ public sealed class IntelCampaign
         VariantBTitle = CustomerEvent.Trim(variantBTitle, 200);
         VariantBBody = variantBBody ?? string.Empty;
         LandingUrl = CustomerEvent.Trim(landingPath, 500);
+        BudgetLimit = budgetLimit;
+        CostPerMessage = costPerMessage;
+        MinChurnScore = minChurnScore;
+        MinPropensityScore = minPropensityScore;
+        RequireInStockProductId = CustomerEvent.EmptyToNull(requireInStockProductId);
+        Hypothesis = CustomerEvent.Trim(hypothesis, 500);
+        ScheduledAtUtc = scheduledAtUtc;
+        KpiName = CustomerEvent.Trim(kpiName, 80);
+        ConversionWindowDays = conversionWindowDays;
+        ScenarioType = CustomerEvent.Trim(scenarioType, 64);
         UpdatedAtUtc = now;
         return Result.Success();
     }

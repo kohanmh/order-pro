@@ -6,7 +6,7 @@ namespace OrderPro.Modules.MarketingIntel.UnitTests;
 public sealed class SegmentRuleEvaluatorTests
 {
     [Fact]
-    public void Empty_rules_match_all_candidates_and_rfm_fields_are_skipped()
+    public void Empty_rules_match_all_candidates()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var userId = Guid.NewGuid();
@@ -16,14 +16,46 @@ public sealed class SegmentRuleEvaluatorTests
         SegmentPreview empty = SegmentRuleEvaluator.Evaluate("{}", [tracked], [score], now);
         Assert.Equal(1, empty.Count);
         Assert.Contains(userId, empty.UserIds);
+    }
 
-        SegmentPreview rfm = SegmentRuleEvaluator.Evaluate(
-            """{"logic":"and","rules":[{"field":"rfm.recency","op":"lt","value":30}]}""",
+    [Fact]
+    public void Rfm_and_order_count_rules_filter_candidates()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var customerId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var rfm = CustomerRfm.Create(customerId, userId, 12, 4, 250m, 5, 4, 4, "Champions", now);
+        var tracked = CustomerEvent.Track("purchase", customerId, userId, "{}", now);
+
+        SegmentPreview preview = SegmentRuleEvaluator.Evaluate(
+            """
+            {"logic":"and","rules":[
+              {"field":"rfm.segment_label","op":"eq","value":"Champions"},
+              {"field":"rfm.monetary","op":"gte","value":200},
+              {"field":"rfm.recency_days","op":"lt","value":30},
+              {"field":"orders.count_days","op":"gte","value":2,"params":{"days":90}}
+            ]}
+            """,
             [tracked],
-            [score],
-            now);
-        Assert.Equal(1, rfm.Count);
-        Assert.Contains("rfm.recency-skipped", rfm.ExclusionNotes);
+            [],
+            now,
+            [rfm],
+            new Dictionary<Guid, int> { [customerId] = 3 },
+            new Dictionary<Guid, int> { [userId] = 3 });
+
+        Assert.Equal(2, preview.Count);
+        Assert.Contains(customerId, preview.UserIds);
+        Assert.Contains(userId, preview.UserIds);
+
+        SegmentPreview missingOrders = SegmentRuleEvaluator.Evaluate(
+            """{"logic":"and","rules":[{"field":"orders.count_days","op":"gt","value":0}]}""",
+            [tracked],
+            [],
+            now,
+            [rfm],
+            new Dictionary<Guid, int>(),
+            new Dictionary<Guid, int>());
+        Assert.Equal(0, missingOrders.Count);
     }
 
     [Fact]

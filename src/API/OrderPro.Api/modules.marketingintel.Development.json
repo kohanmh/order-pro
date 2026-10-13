@@ -1,5 +1,11 @@
 {
   "MarketingIntel": {
-    "InternalApiKey": "dev-notification-internal-key"
+    "InternalApiKey": "dev-notification-internal-key",
+    "Ordering": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Inventory": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    }
   }
 }

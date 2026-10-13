@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.MarketingIntel.Application\OrderPro.Modules.MarketingIntel.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.MarketingIntel.Presentation\OrderPro.Modules.MarketingIntel.Presentation.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
