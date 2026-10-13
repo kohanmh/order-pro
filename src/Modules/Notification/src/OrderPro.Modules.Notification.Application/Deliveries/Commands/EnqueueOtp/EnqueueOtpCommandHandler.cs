@@ -13,15 +13,23 @@ internal sealed class EnqueueOtpCommandHandler(
 {
     public async Task<Result<int>> Handle(EnqueueOtpCommand request, CancellationToken cancellationToken)
     {
+        Result<string> mobile = RecipientCanonical.Mobile(request.Mobile);
+        if (mobile.IsFailure)
+        {
+            return Result.Failure<int>(mobile.Error);
+        }
+
         Result<Delivery> delivery = Delivery.Create(
             NotificationChannel.Sms,
             null,
             null,
-            request.Mobile,
+            mobile.Value,
             DeliveryEnqueue.SmsJson(SmsKind.Otp, request.Code, request.Code),
             "otp",
-            request.IdempotencyKey,
-            dateTimeProvider.UtcNow);
+            request.IdempotencyKey.Trim(),
+            dateTimeProvider.UtcNow,
+            NotificationPurpose.Transactional,
+            "internal");
         if (delivery.IsFailure)
         {
             return Result.Failure<int>(delivery.Error);

@@ -24,6 +24,8 @@ public sealed class DeliveryTests
 
         Assert.Equal(DeliveryStatus.Pending, delivery.Status);
         Assert.Equal(now, delivery.NextAttemptAtUtc);
+        Assert.Equal(NotificationPurpose.Marketing, delivery.Purpose);
+        Assert.Equal("09****89", Delivery.MaskDestination("09123456789"));
     }
 
     [Fact]

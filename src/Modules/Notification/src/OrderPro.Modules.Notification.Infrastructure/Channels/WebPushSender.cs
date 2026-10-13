@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Lib.Net.Http.WebPush;
 using Lib.Net.Http.WebPush.Authentication;
@@ -19,7 +21,7 @@ internal sealed class WebPushSender(
 
     public async Task<ProviderOutcome> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
     {
-        Result<Uri> endpoint = PushEndpointPolicy.Validate(delivery.Destination);
+        Result<Uri> endpoint = await ResolveEndpointAsync(delivery.Destination, cancellationToken);
         if (endpoint.IsFailure)
         {
             return ProviderOutcome.Gone;
@@ -78,6 +80,25 @@ internal sealed class WebPushSender(
         {
             logger.LogWarning(exception, "Web push failed");
             return ProviderOutcome.Failed;
+        }
+    }
+
+    private static async Task<Result<Uri>> ResolveEndpointAsync(string destination, CancellationToken cancellationToken)
+    {
+        Result<Uri> parsed = PushEndpointPolicy.Validate(destination);
+        if (parsed.IsFailure)
+        {
+            return parsed;
+        }
+
+        try
+        {
+            IPAddress[] addresses = await Dns.GetHostAddressesAsync(parsed.Value.DnsSafeHost, cancellationToken);
+            return PushEndpointPolicy.ValidateResolved(parsed.Value, addresses);
+        }
+        catch (SocketException)
+        {
+            return Result.Failure<Uri>(NotificationErrors.InvalidPayload);
         }
     }
 }

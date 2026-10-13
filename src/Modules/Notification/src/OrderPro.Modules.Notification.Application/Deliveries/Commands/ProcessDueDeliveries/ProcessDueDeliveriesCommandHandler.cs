@@ -14,6 +14,7 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
     IDeliveryRepository deliveries,
     IEnumerable<IChannelSender> senders,
     IMarketingGate marketingGate,
+    ICampaignOutcomeClient campaignOutcomes,
     IIdentityDirectory directory,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ProcessDueDeliveriesCommand, int>
@@ -21,7 +22,7 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
     public async Task<Result<int>> Handle(ProcessDueDeliveriesCommand request, CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
-        IReadOnlyList<Delivery> due = await deliveries.GetDueAsync(Math.Max(1, request.BatchSize), now, cancellationToken);
+        IReadOnlyList<Delivery> due = await deliveries.ClaimDueAsync(Math.Max(1, request.BatchSize), now, cancellationToken);
         int processed = 0;
         foreach (Delivery delivery in due)
         {
@@ -37,7 +38,10 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
                 delivery.Apply(
                     gate.Retry ? ProviderOutcome.Retry : ProviderOutcome.Failed,
                     dateTimeProvider.UtcNow,
-                    gate.Reason);
+                    gate.Reason,
+                    "marketing-gate",
+                    delivery.Id.ToString("N"));
+                await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
                 processed++;
                 continue;
             }
@@ -46,7 +50,9 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
             ProviderOutcome outcome = sender is null
                 ? ProviderOutcome.Failed
                 : await sender.SendAsync(delivery, cancellationToken);
-            delivery.Apply(outcome, dateTimeProvider.UtcNow, null);
+            string provider = sender?.GetType().Name ?? "none";
+            delivery.Apply(outcome, dateTimeProvider.UtcNow, null, provider, delivery.Id.ToString("N"));
+            await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
             if (outcome == ProviderOutcome.Gone && delivery.SubscriptionId is Guid subscriptionId)
             {
                 await directory.DeactivateSubscriptionAsync(subscriptionId, cancellationToken);

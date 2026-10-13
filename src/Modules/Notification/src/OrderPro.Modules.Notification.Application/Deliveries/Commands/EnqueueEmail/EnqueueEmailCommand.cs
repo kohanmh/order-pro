@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Notification.Domain.Deliveries;
 
 namespace OrderPro.Modules.Notification.Application.Deliveries.Commands.EnqueueEmail;
 
@@ -8,4 +9,6 @@ public sealed record EnqueueEmailCommand(
     string Subject,
     string Body,
     string? CorrelationId,
-    string IdempotencyKey) : ICommand<int>;
+    string IdempotencyKey,
+    NotificationPurpose Purpose = NotificationPurpose.Marketing,
+    string? Actor = null) : ICommand<int>;

@@ -1,3 +1,4 @@
+using System.Net;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Notification.Domain.Deliveries;
 
@@ -18,5 +19,14 @@ public sealed class PushEndpointPolicyTests
         Assert.True(PushEndpointPolicy.Validate("http://example.com/push").IsFailure);
         Assert.True(PushEndpointPolicy.Validate("https://127.0.0.1/push").IsFailure);
         Assert.True(PushEndpointPolicy.Validate("https://192.168.1.10/push").IsFailure);
+    }
+
+    [Fact]
+    public void Resolved_unique_local_and_site_local_are_blocked()
+    {
+        Uri endpoint = new("https://push.example.com/endpoint");
+        Assert.True(PushEndpointPolicy.ValidateResolved(endpoint, [IPAddress.Parse("fd00::1")]).IsFailure);
+        Assert.True(PushEndpointPolicy.ValidateResolved(endpoint, [IPAddress.Parse("fec0::1")]).IsFailure);
+        Assert.True(PushEndpointPolicy.ValidateResolved(endpoint, [IPAddress.Parse("8.8.8.8")]).IsSuccess);
     }
 }

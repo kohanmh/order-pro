@@ -37,11 +37,21 @@ internal sealed class GhasedakSmsSender(
         try
         {
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+            int status = (int)response.StatusCode;
+            if (status is 408 or 425 or 429 or >= 500)
+            {
+                return ProviderOutcome.Retry;
+            }
+
             bool? body = await GhasedakOutcome.InterpretAsync(response, cancellationToken);
             bool ok = body ?? response.IsSuccessStatusCode;
             return ok ? ProviderOutcome.Sent : ProviderOutcome.Failed;
         }
-        catch (Exception exception)
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ProviderOutcome.Retry;
+        }
+        catch (HttpRequestException exception)
         {
             logger.LogWarning(exception, "Ghasedak request failed");
             return ProviderOutcome.Retry;

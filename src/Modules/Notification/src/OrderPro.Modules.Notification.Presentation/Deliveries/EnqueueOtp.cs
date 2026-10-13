@@ -18,7 +18,7 @@ internal sealed class EnqueueOtp : IEndpoint
                 cancellationToken);
             return result.Match(count => Results.Accepted(value: new { queued = count }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.Send)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Notification);
     }

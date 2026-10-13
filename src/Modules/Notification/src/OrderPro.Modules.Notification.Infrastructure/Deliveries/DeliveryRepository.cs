@@ -9,22 +9,47 @@ internal sealed class DeliveryRepository(NotificationDbContext context) : IDeliv
     public Task<Delivery?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken = default) =>
         context.Deliveries.FirstOrDefaultAsync(delivery => delivery.IdempotencyKey == idempotencyKey, cancellationToken);
 
-    public async Task<IReadOnlyList<Delivery>> GetDueAsync(
+    public async Task<IReadOnlyList<Delivery>> ClaimDueAsync(
         int take,
         DateTime now,
         CancellationToken cancellationToken = default)
     {
-        DateTime stale = now.AddMinutes(-10);
+        List<Guid> ids = [.. (await context.Database
+            .SqlQuery<ClaimedId>(
+                $"""
+                WITH due AS (
+                    SELECT TOP ({take}) d.Id
+                    FROM [notification].[Deliveries] AS d WITH (UPDLOCK, READPAST, ROWLOCK)
+                    WHERE (d.Status = N'Pending' AND (d.NextAttemptAtUtc IS NULL OR d.NextAttemptAtUtc <= {now}))
+                       OR (d.Status = N'Sending' AND d.ClaimedUntilUtc IS NOT NULL AND d.ClaimedUntilUtc < {now})
+                    ORDER BY d.NextAttemptAtUtc, d.Id
+                )
+                UPDATE target
+                SET target.Status = N'Sending',
+                    target.ClaimedUntilUtc = DATEADD(MINUTE, 10, {now})
+                OUTPUT INSERTED.Id AS Id
+                FROM [notification].[Deliveries] AS target
+                INNER JOIN due ON due.Id = target.Id
+                """)
+            .ToListAsync(cancellationToken))
+            .Select(row => row.Id)];
+
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
         return await context.Deliveries
-            .Where(delivery =>
-                delivery.Status == DeliveryStatus.Pending && delivery.NextAttemptAtUtc == null
-                || delivery.Status == DeliveryStatus.Pending && delivery.NextAttemptAtUtc <= now
-                || delivery.Status == DeliveryStatus.Sending && delivery.AttemptedAtUtc != null && delivery.AttemptedAtUtc < stale)
+            .Where(delivery => ids.Contains(delivery.Id))
             .OrderBy(delivery => delivery.NextAttemptAtUtc)
             .ThenBy(delivery => delivery.Id)
-            .Take(take)
             .ToListAsync(cancellationToken);
     }
 
     public void Insert(Delivery delivery) => context.Deliveries.Add(delivery);
+
+    private sealed class ClaimedId
+    {
+        public Guid Id { get; set; } = Guid.Empty;
+    }
 }
