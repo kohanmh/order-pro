@@ -24,6 +24,10 @@ public static class IdentityProviderErrors
         "Identity.ExpiredRefreshToken",
         "Your refresh token expired.");
 
+    public static readonly Error LogoutFailed = Error.Unauthorized(
+        "Identity.LogoutFailed",
+        "The session could not be closed for this client.");
+
     public static readonly Error UserTokenIssueFailed = Error.Failure(
         "Identity.UserTokenIssueFailed",
         "The identity provider could not issue tokens for the verified user.");

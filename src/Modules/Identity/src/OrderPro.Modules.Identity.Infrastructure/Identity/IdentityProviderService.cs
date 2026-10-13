@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
@@ -12,6 +14,7 @@ internal sealed class IdentityProviderService(
     KeyCloakClient keyCloakClient,
     IHttpClientFactory httpClientFactory,
     IOptions<KeyCloakOptions> options,
+    IRevokedSessionStore revokedSessions,
     ILogger<IdentityProviderService> logger)
     : IIdentityProviderService
 {
@@ -160,6 +163,56 @@ internal sealed class IdentityProviderService(
         }
     }
 
+    public async Task<Result> LogoutUserAsync(
+        string clientId,
+        string refreshToken,
+        string? accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        KeyCloakOptions keyCloakOptions = options.Value;
+        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
+
+        var formData = new Dictionary<string, string>
+        {
+            ["client_id"] = identityClientId,
+            ["refresh_token"] = refreshToken
+        };
+
+        using var requestContent = new FormUrlEncodedContent(formData);
+
+        try
+        {
+            HttpResponseMessage response = await httpClient.PostAsync(
+                "protocol/openid-connect/logout",
+                requestContent,
+                cancellationToken);
+
+            if (response.IsSuccessStatusCode)
+            {
+                await RevokeLocalSessionAsync(refreshToken, accessToken, cancellationToken);
+                return Result.Success();
+            }
+
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest)
+            {
+                logger.LogWarning(
+                    "Keycloak logout rejected for client {ClientId} with status {StatusCode}",
+                    identityClientId,
+                    response.StatusCode);
+                return Result.Failure(IdentityProviderErrors.LogoutFailed);
+            }
+
+            logger.LogError("Keycloak logout failed with status {StatusCode}", response.StatusCode);
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "Network error during Keycloak logout");
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
     public async Task<Result<UserLoginResponse>> IssueUserTokensAsync(
         string clientId,
         string identityId,
@@ -285,6 +338,87 @@ internal sealed class IdentityProviderService(
         {
             logger.LogError(ex, "Network error during Keycloak {Operation}", operation);
             return Result.Failure<KeycloakTokenResponse>(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
+    private async Task RevokeLocalSessionAsync(
+        string refreshToken,
+        string? accessToken,
+        CancellationToken cancellationToken)
+    {
+        var sessionIds = new HashSet<string>(StringComparer.Ordinal);
+        var tokenIds = new HashSet<string>(StringComparer.Ordinal);
+        var ttl = TimeSpan.FromHours(1);
+
+        foreach (string? token in new[] { refreshToken, accessToken })
+        {
+            if (!TryReadJwt(token, out string? sessionId, out string? tokenId, out TimeSpan tokenTtl))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                sessionIds.Add(sessionId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(tokenId))
+            {
+                tokenIds.Add(tokenId);
+            }
+
+            if (tokenTtl > ttl)
+            {
+                ttl = tokenTtl;
+            }
+        }
+
+        foreach (string sessionId in sessionIds)
+        {
+            await revokedSessions.RevokeSessionAsync(sessionId, ttl, cancellationToken);
+        }
+
+        foreach (string tokenId in tokenIds)
+        {
+            await revokedSessions.RevokeTokenAsync(tokenId, ttl, cancellationToken);
+        }
+
+        if (sessionIds.Count == 0 && tokenIds.Count == 0)
+        {
+            logger.LogWarning("Logout succeeded in Keycloak but no sid/jti was found to revoke locally.");
+        }
+    }
+
+    private static bool TryReadJwt(string? token, out string? sessionId, out string? tokenId, out TimeSpan ttl)
+    {
+        sessionId = null;
+        tokenId = null;
+        ttl = TimeSpan.FromHours(1);
+        if (string.IsNullOrWhiteSpace(token) || token.Count(c => c == '.') != 2)
+        {
+            return false;
+        }
+
+        try
+        {
+            var jwt = new JsonWebToken(token);
+            sessionId = jwt.TryGetPayloadValue("sid", out string? sid) ? sid : null;
+            if (string.IsNullOrWhiteSpace(sessionId) && jwt.TryGetPayloadValue("session_state", out string? sessionState))
+            {
+                sessionId = sessionState;
+            }
+
+            tokenId = jwt.Id;
+            if (jwt.ValidTo != DateTime.MinValue && jwt.ValidTo > DateTime.UtcNow)
+            {
+                ttl = jwt.ValidTo.ToUniversalTime() - DateTime.UtcNow;
+            }
+
+            return !string.IsNullOrWhiteSpace(sessionId) || !string.IsNullOrWhiteSpace(tokenId);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
