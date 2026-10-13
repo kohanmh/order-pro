@@ -44,7 +44,7 @@ internal sealed class GetStockMovementsQueryHandler(
         GetStockMovementsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         var filter = new
         {
@@ -152,7 +152,7 @@ internal sealed class GetInventoryOperationsQueryHandler(IDbConnectionFactory db
         GetInventoryOperationsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         int totalCount = await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM [inventory].InventoryOperations;");

@@ -75,13 +75,3 @@ internal static class InventoryLimit
         return Math.Clamp(value, 1, max);
     }
 }
-
-internal static class InventoryPaging
-{
-    public static (int Page, int PageSize) Normalize(int page, int pageSize, int max = 100)
-    {
-        int normalizedPage = page < 1 ? 1 : page;
-        int normalizedSize = pageSize < 1 ? 25 : Math.Min(pageSize, max);
-        return (normalizedPage, normalizedSize);
-    }
-}

@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.ExportAdminProducts;
@@ -31,7 +32,7 @@ internal sealed class GetAdminProductSelectionQueryHandler(IDbConnectionFactory 
             request.IsActive,
             request.Unit,
             request.CategoryIds);
-        (_, _, string term) = CatalogPaging.Normalize(1, 1, request.SearchTerm);
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(

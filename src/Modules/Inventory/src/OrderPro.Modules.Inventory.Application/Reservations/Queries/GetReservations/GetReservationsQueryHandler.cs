@@ -15,7 +15,7 @@ internal sealed class GetReservationsQueryHandler(IDbConnectionFactory dbConnect
         GetReservationsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string fromSql =
             """

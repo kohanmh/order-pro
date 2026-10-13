@@ -18,7 +18,7 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
         GetAdminWishlistItemsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = CatalogPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

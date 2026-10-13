@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Search;
@@ -15,7 +16,7 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
         SearchProductIdsQuery request,
         CancellationToken cancellationToken)
     {
-        (_, _, string term) = CatalogPaging.Normalize(1, 1, request.SearchTerm);
+        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
         if (term.Length == 0)
         {
             return Array.Empty<Guid>();

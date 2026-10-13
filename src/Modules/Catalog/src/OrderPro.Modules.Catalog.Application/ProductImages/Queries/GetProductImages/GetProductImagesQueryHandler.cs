@@ -18,7 +18,7 @@ internal sealed class GetProductImagesQueryHandler(IDbConnectionFactory dbConnec
         GetProductImagesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = CatalogPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

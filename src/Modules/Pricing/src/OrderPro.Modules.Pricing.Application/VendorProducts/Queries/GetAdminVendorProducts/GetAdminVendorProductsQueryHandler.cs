@@ -16,7 +16,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         GetAdminVendorProductsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PricingPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

@@ -4,7 +4,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSectionProducts;
 
@@ -15,7 +14,7 @@ internal sealed class GetAdminHomepageSectionProductsQueryHandler(IDbConnectionF
         GetAdminHomepageSectionProductsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = CatalogPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

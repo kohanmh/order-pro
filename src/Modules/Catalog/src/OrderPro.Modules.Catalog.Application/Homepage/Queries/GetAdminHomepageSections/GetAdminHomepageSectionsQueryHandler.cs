@@ -15,7 +15,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
         GetAdminHomepageSectionsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = CatalogPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

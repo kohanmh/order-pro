@@ -16,7 +16,11 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
         GetCycleCountsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize) = InventoryPaging.Normalize(request.Page, request.PageSize);
+
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(
+           request.Page,
+           request.PageSize,
+           "");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         var filter = new { request.Status, request.WarehouseId };
         const string fromSql =
