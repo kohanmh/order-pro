@@ -44,8 +44,11 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
                 u.[LastName],
                 u.[Email],
                 u.[Mobile],
-                CASE u.[Status] WHEN 0 THEN 'Pending' WHEN 1 THEN 'Active' WHEN 2 THEN 'Suspended' ELSE 'Unknown' END AS [Status],
-                u.[CreatedAt]
+                CASE u.[Status] WHEN 0 THEN 'در انتظار تایید' WHEN 1 THEN 'فعال' WHEN 2 THEN 'غیر فعال' ELSE 'Unknown' END AS [Status],
+                u.[CreatedAt],
+                u.[IsSuperuser],
+                u.[IsAdmin],
+                u.[IsApprover]
             {baseSql}
             ORDER BY u.LastName ASC, u.FirstName ASC
             OFFSET @Offset ROWS

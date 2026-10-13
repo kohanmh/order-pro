@@ -7,4 +7,7 @@ public sealed record UserItemResponse(
     string? Email,
     string Mobile,
     string Status,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    bool IsSuperuser,
+    bool IsAdmin,
+    bool IsApprover);
