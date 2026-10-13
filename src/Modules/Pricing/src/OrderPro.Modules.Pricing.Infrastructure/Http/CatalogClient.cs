@@ -18,36 +18,47 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
             return [];
         }
 
-        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
-            "v1/catalog/products/by-ids",
-            new { productIds = ids },
-            Json,
-            cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            return await GetLookupFallbackAsync(ids, cancellationToken);
+            using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+                "v1/catalog/products/by-ids",
+                new { productIds = ids },
+                Json,
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return await GetLookupFallbackAsync(ids, cancellationToken);
+            }
+
+            IReadOnlyList<CatalogProductCardDto>? cards =
+                await response.Content.ReadFromJsonAsync<IReadOnlyList<CatalogProductCardDto>>(Json, cancellationToken);
+
+            if (cards is null || cards.Count == 0)
+            {
+                return await GetLookupFallbackAsync(ids, cancellationToken);
+            }
+
+            return cards
+                .Where(x => x.Id != Guid.Empty)
+                .Select(x => new ProductLookupDto(
+                    x.Id,
+                    x.Name ?? string.Empty,
+                    x.Sku ?? string.Empty,
+                    x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
+                    x.MaxOrderQuantity,
+                    x.PackSize <= 0 ? 1 : x.PackSize,
+                    x.BasePrice))
+                .ToList();
         }
-
-        IReadOnlyList<CatalogProductCardDto>? cards =
-            await response.Content.ReadFromJsonAsync<IReadOnlyList<CatalogProductCardDto>>(Json, cancellationToken);
-
-        if (cards is null || cards.Count == 0)
+        catch (HttpRequestException)
         {
-            return await GetLookupFallbackAsync(ids, cancellationToken);
+            return [];
         }
-
-        return cards
-            .Where(x => x.Id != Guid.Empty)
-            .Select(x => new ProductLookupDto(
-                x.Id,
-                x.Name ?? string.Empty,
-                x.Sku ?? string.Empty,
-                x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
-                x.MaxOrderQuantity,
-                x.PackSize <= 0 ? 1 : x.PackSize,
-                x.BasePrice))
-            .ToList();
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
     }
 
     public async Task<IReadOnlyList<ProductLookupDto>> SearchProductsAsync(
