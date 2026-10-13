@@ -19,15 +19,14 @@ public static class MarketingIntelErrors
     public static readonly Error Conflict =
         Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
 
-    public static readonly Error RfmNotComputed =
-        Error.Problem("MarketingIntel.RfmNotComputed", "RFM is not computed in this service; stored scores can be listed");
 }
 
 public enum IntelChannel
 {
     Push = 1,
     Sms = 2,
-    Email = 3
+    Email = 3,
+    Web = 4
 }
 
 public enum CampaignStatus
@@ -42,7 +41,10 @@ public enum CampaignStatus
 
 public enum ConsentPurpose
 {
-    Marketing = 1
+    Transactional = 1,
+    Marketing = 2,
+    Personalization = 3,
+    Analytics = 4
 }
 
 public enum ConsentDecision

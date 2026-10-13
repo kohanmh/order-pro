@@ -21,7 +21,16 @@ internal sealed class ListEventsQueryHandler(IMarketingIntelRepository store) : 
     }
 }
 
-public sealed record ListedConsent(Guid Id, Guid? UserId, string Destination, string Channel, string Decision, DateTime RecordedAtUtc);
+public sealed record ListedConsent(
+    Guid Id,
+    Guid? UserId,
+    string Destination,
+    string Purpose,
+    string Channel,
+    string Decision,
+    DateTime RecordedAtUtc,
+    DateTime? GrantedAtUtc,
+    DateTime? RevokedAtUtc);
 public sealed record ListConsentsQuery(int Take) : IQuery<IReadOnlyList<ListedConsent>>;
 
 internal sealed class ListConsentsQueryHandler(IMarketingIntelRepository store) : IQueryHandler<ListConsentsQuery, IReadOnlyList<ListedConsent>>
@@ -29,7 +38,16 @@ internal sealed class ListConsentsQueryHandler(IMarketingIntelRepository store) 
     public async Task<Result<IReadOnlyList<ListedConsent>>> Handle(ListConsentsQuery request, CancellationToken cancellationToken)
     {
         IReadOnlyList<ConsentRecord> rows = await store.ListConsentsAsync(request.Take, cancellationToken);
-        return rows.Select(item => new ListedConsent(item.Id, item.UserId, item.Destination, item.Channel.ToString(), item.Decision.ToString(), item.RecordedAtUtc)).ToArray();
+        return rows.Select(item => new ListedConsent(
+            item.Id,
+            item.UserId,
+            item.Destination,
+            item.Purpose.ToString(),
+            item.Channel.ToString(),
+            item.Decision.ToString(),
+            item.RecordedAtUtc,
+            item.GrantedAtUtc,
+            item.RevokedAtUtc)).ToArray();
     }
 }
 
@@ -62,7 +80,23 @@ internal sealed class ListSegmentsQueryHandler(IMarketingIntelRepository store) 
     }
 }
 
-public sealed record ListedCampaign(Guid Id, string Title, string Channel, string Status, DateTime UpdatedAtUtc);
+public sealed record ListedCampaign(
+    Guid Id,
+    string Title,
+    string Channel,
+    string Status,
+    DateTime UpdatedAtUtc,
+    decimal? BudgetLimit,
+    decimal BudgetSpent,
+    decimal CostPerMessage,
+    decimal? MinChurnScore,
+    decimal? MinPropensityScore,
+    Guid? RequireInStockProductId,
+    string Hypothesis,
+    DateTime? ScheduledAtUtc,
+    string KpiName,
+    int ConversionWindowDays,
+    string ScenarioType);
 public sealed record ListCampaignsQuery : IQuery<IReadOnlyList<ListedCampaign>>;
 
 internal sealed class ListCampaignsQueryHandler(IMarketingIntelRepository store) : IQueryHandler<ListCampaignsQuery, IReadOnlyList<ListedCampaign>>
@@ -70,7 +104,7 @@ internal sealed class ListCampaignsQueryHandler(IMarketingIntelRepository store)
     public async Task<Result<IReadOnlyList<ListedCampaign>>> Handle(ListCampaignsQuery request, CancellationToken cancellationToken)
     {
         IReadOnlyList<IntelCampaign> rows = await store.ListCampaignsAsync(cancellationToken);
-        return rows.Select(item => new ListedCampaign(item.Id, item.Title, item.Channel.ToString(), item.Status.ToString(), item.UpdatedAtUtc)).ToArray();
+        return rows.Select(IntelReadMaps.MapCampaign).ToArray();
     }
 }
 
@@ -139,7 +173,16 @@ internal sealed class GetCustomer360QueryHandler(IMarketingIntelRepository store
         IReadOnlyList<Guid> segments = await store.ListSegmentIdsForUserAsync(request.UserId, cancellationToken);
         return new Customer360(
             events.Select(item => new ListedEvent(item.Id, item.Name, item.CustomerId, item.UserId, item.OccurredAtUtc)).ToArray(),
-            consents.Select(item => new ListedConsent(item.Id, item.UserId, item.Destination, item.Channel.ToString(), item.Decision.ToString(), item.RecordedAtUtc)).ToArray(),
+            consents.Select(item => new ListedConsent(
+                item.Id,
+                item.UserId,
+                item.Destination,
+                item.Purpose.ToString(),
+                item.Channel.ToString(),
+                item.Decision.ToString(),
+                item.RecordedAtUtc,
+                item.GrantedAtUtc,
+                item.RevokedAtUtc)).ToArray(),
             scores.Select(item => new ListedScore(item.ScoreName, item.Value, item.ComputedAtUtc)).ToArray(),
             segments);
     }
@@ -158,7 +201,14 @@ internal sealed class ListWebhooksQueryHandler(IMarketingIntelRepository store)
     }
 }
 
-public sealed record ListedDraft(Guid Id, Guid CampaignId, string Title, DateTime CreatedAtUtc);
+public sealed record ListedDraft(
+    Guid Id,
+    Guid CampaignId,
+    string Title,
+    DateTime CreatedAtUtc,
+    bool Approved,
+    Guid? ApprovedBy,
+    DateTime? ApprovedAtUtc);
 public sealed record ListContentDraftsQuery(Guid CampaignId) : IQuery<IReadOnlyList<ListedDraft>>;
 
 internal sealed class ListContentDraftsQueryHandler(IMarketingIntelRepository store)
@@ -167,7 +217,7 @@ internal sealed class ListContentDraftsQueryHandler(IMarketingIntelRepository st
     public async Task<Result<IReadOnlyList<ListedDraft>>> Handle(ListContentDraftsQuery request, CancellationToken cancellationToken)
     {
         IReadOnlyList<ContentDraft> rows = await store.ListDraftsAsync(request.CampaignId, cancellationToken);
-        return rows.Select(item => new ListedDraft(item.Id, item.CampaignId, item.Title, item.CreatedAtUtc)).ToArray();
+        return rows.Select(IntelReadMaps.MapDraft).ToArray();
     }
 }
 
@@ -228,7 +278,18 @@ public sealed record CampaignDetail(
     Guid? SegmentId,
     string MessageTitle,
     string MessageBody,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    decimal? BudgetLimit,
+    decimal BudgetSpent,
+    decimal CostPerMessage,
+    decimal? MinChurnScore,
+    decimal? MinPropensityScore,
+    Guid? RequireInStockProductId,
+    string Hypothesis,
+    DateTime? ScheduledAtUtc,
+    string KpiName,
+    int ConversionWindowDays,
+    string ScenarioType);
 public sealed record GetCampaignQuery(Guid Id) : IQuery<CampaignDetail>;
 
 internal sealed class GetCampaignQueryHandler(IMarketingIntelRepository store) : IQueryHandler<GetCampaignQuery, CampaignDetail>
@@ -238,16 +299,7 @@ internal sealed class GetCampaignQueryHandler(IMarketingIntelRepository store) :
         IntelCampaign? campaign = await store.GetCampaignAsync(request.Id, cancellationToken);
         return campaign is null
             ? Result.Failure<CampaignDetail>(MarketingIntelErrors.NotFound)
-            : new CampaignDetail(
-                campaign.Id,
-                campaign.Title,
-                campaign.Objective,
-                campaign.Channel.ToString(),
-                campaign.Status.ToString(),
-                campaign.SegmentId,
-                campaign.MessageTitle,
-                campaign.MessageBody,
-                campaign.UpdatedAtUtc);
+            : IntelReadMaps.MapCampaignDetail(campaign);
     }
 }
 
@@ -344,7 +396,7 @@ internal sealed class GetContentDraftQueryHandler(IMarketingIntelRepository stor
         ContentDraft? draft = await store.GetDraftAsync(request.Id, cancellationToken);
         return draft is null
             ? Result.Failure<ListedDraft>(MarketingIntelErrors.NotFound)
-            : new ListedDraft(draft.Id, draft.CampaignId, draft.Title, draft.CreatedAtUtc);
+            : IntelReadMaps.MapDraft(draft);
     }
 }
 
@@ -369,15 +421,150 @@ internal sealed class ListOperationalRecordsQueryHandler(IMarketingIntelReposito
             "campaign-assignments" => (await store.ListAllAssignmentsAsync(cancellationToken))
                 .Select(item => new OperationalRecord(item.Id, "campaign-assignments", item.UserId.ToString("D"), item.CreatedAtUtc)).ToArray(),
             "campaign-executions" => (await store.ListExecutionsAsync(cancellationToken))
-                .Select(item => new OperationalRecord(item.Id, "campaign-executions", item.Status.ToString(), item.UpdatedAtUtc)).ToArray(),
+                .Select(item => new OperationalRecord(
+                    item.Id,
+                    "campaign-executions",
+                    string.IsNullOrWhiteSpace(item.SkipReason) ? item.Status.ToString() : $"{item.Status}:{item.SkipReason}",
+                    item.UpdatedAtUtc)).ToArray(),
             "content" => (await store.ListAllDraftsAsync(cancellationToken))
                 .Select(item => new OperationalRecord(item.Id, "content", item.Title, item.CreatedAtUtc)).ToArray(),
+            "journey-runs" => (await store.ListJourneyRunsAsync(cancellationToken))
+                .Select(item => new OperationalRecord(item.Id, "journey-runs", item.Status.ToString(), item.UpdatedAtUtc)).ToArray(),
             _ => Array.Empty<OperationalRecord>()
         };
 
         return request.Kind is "webhooks" or "deliveries" or "feature-snapshots" or "segment-memberships"
-            or "campaign-assignments" or "campaign-executions" or "content"
+            or "campaign-assignments" or "campaign-executions" or "content" or "journey-runs"
             ? Result.Success<IReadOnlyList<OperationalRecord>>(rows)
             : Result.Failure<IReadOnlyList<OperationalRecord>>(MarketingIntelErrors.Invalid);
     }
+}
+
+public sealed record ListedRfm(
+    Guid Id,
+    Guid CustomerId,
+    Guid? UserId,
+    int RecencyDays,
+    int Frequency,
+    decimal Monetary,
+    int RScore,
+    int FScore,
+    int MScore,
+    string SegmentLabel,
+    DateTime ComputedAtUtc);
+
+public sealed record ListRfmQuery : IQuery<IReadOnlyList<ListedRfm>>;
+
+internal sealed class ListRfmQueryHandler(IMarketingIntelRepository store)
+    : IQueryHandler<ListRfmQuery, IReadOnlyList<ListedRfm>>
+{
+    public async Task<Result<IReadOnlyList<ListedRfm>>> Handle(ListRfmQuery request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CustomerRfm> rows = await store.ListRfmAsync(cancellationToken);
+        return rows.Select(item => new ListedRfm(
+            item.Id,
+            item.CustomerId,
+            item.UserId,
+            item.RecencyDays,
+            item.Frequency,
+            item.Monetary,
+            item.RScore,
+            item.FScore,
+            item.MScore,
+            item.SegmentLabel,
+            item.ComputedAtUtc)).ToArray();
+    }
+}
+
+public sealed record ListedModel(
+    Guid Id,
+    string Name,
+    string Version,
+    string Status,
+    string MetricsJson,
+    string FeatureSchemaJson,
+    Guid? OwnerId,
+    string Notes,
+    DateTime CreatedAtUtc);
+
+public sealed record ListModelsQuery : IQuery<IReadOnlyList<ListedModel>>;
+
+internal sealed class ListModelsQueryHandler(IMarketingIntelRepository store)
+    : IQueryHandler<ListModelsQuery, IReadOnlyList<ListedModel>>
+{
+    public async Task<Result<IReadOnlyList<ListedModel>>> Handle(ListModelsQuery request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ModelRegistry> rows = await store.ListModelsAsync(cancellationToken);
+        return rows.Select(item => new ListedModel(
+            item.Id,
+            item.Name,
+            item.Version,
+            item.Status,
+            item.MetricsJson,
+            item.FeatureSchemaJson,
+            item.OwnerId,
+            item.Notes,
+            item.CreatedAtUtc)).ToArray();
+    }
+}
+
+public sealed record GetWebhookQuery(Guid Id) : IQuery<ListedWebhook>;
+
+internal sealed class GetWebhookQueryHandler(IMarketingIntelRepository store) : IQueryHandler<GetWebhookQuery, ListedWebhook>
+{
+    public async Task<Result<ListedWebhook>> Handle(GetWebhookQuery request, CancellationToken cancellationToken)
+    {
+        OutboundWebhook? webhook = await store.GetWebhookAsync(request.Id, cancellationToken);
+        return webhook is null
+            ? Result.Failure<ListedWebhook>(MarketingIntelErrors.NotFound)
+            : new ListedWebhook(webhook.Id, webhook.Name, webhook.Url, webhook.IsActive);
+    }
+}
+
+internal static class IntelReadMaps
+{
+    public static ListedCampaign MapCampaign(IntelCampaign campaign) =>
+        new(
+            campaign.Id,
+            campaign.Title,
+            campaign.Channel.ToString(),
+            campaign.Status.ToString(),
+            campaign.UpdatedAtUtc,
+            campaign.BudgetLimit,
+            campaign.BudgetSpent,
+            campaign.CostPerMessage,
+            campaign.MinChurnScore,
+            campaign.MinPropensityScore,
+            campaign.RequireInStockProductId,
+            campaign.Hypothesis,
+            campaign.ScheduledAtUtc,
+            campaign.KpiName,
+            campaign.ConversionWindowDays,
+            campaign.ScenarioType);
+
+    public static CampaignDetail MapCampaignDetail(IntelCampaign campaign) =>
+        new(
+            campaign.Id,
+            campaign.Title,
+            campaign.Objective,
+            campaign.Channel.ToString(),
+            campaign.Status.ToString(),
+            campaign.SegmentId,
+            campaign.MessageTitle,
+            campaign.MessageBody,
+            campaign.UpdatedAtUtc,
+            campaign.BudgetLimit,
+            campaign.BudgetSpent,
+            campaign.CostPerMessage,
+            campaign.MinChurnScore,
+            campaign.MinPropensityScore,
+            campaign.RequireInStockProductId,
+            campaign.Hypothesis,
+            campaign.ScheduledAtUtc,
+            campaign.KpiName,
+            campaign.ConversionWindowDays,
+            campaign.ScenarioType);
+
+    public static ListedDraft MapDraft(ContentDraft draft) =>
+        new(draft.Id, draft.CampaignId, draft.Title, draft.CreatedAtUtc, draft.Approved, draft.ApprovedBy, draft.ApprovedAtUtc);
 }

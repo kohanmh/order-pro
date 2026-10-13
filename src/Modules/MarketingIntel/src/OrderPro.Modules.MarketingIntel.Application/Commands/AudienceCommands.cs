@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
 using OrderPro.Modules.MarketingIntel.Domain;
 
@@ -55,7 +56,12 @@ internal sealed class TrackCustomerEventCommandHandler(
     }
 }
 
-public sealed record RecordConsentCommand(Guid? UserId, string? Destination, IntelChannel Channel, ConsentDecision Decision) : ICommand<Guid>;
+public sealed record RecordConsentCommand(
+    Guid? UserId,
+    string? Destination,
+    IntelChannel Channel,
+    ConsentDecision Decision,
+    ConsentPurpose Purpose = ConsentPurpose.Marketing) : ICommand<Guid>;
 
 internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<RecordConsentCommand, Guid>
@@ -67,7 +73,27 @@ internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository stor
             return Result.Failure<Guid>(MarketingIntelErrors.Invalid);
         }
 
-        var consent = ConsentRecord.Record(request.UserId, request.Destination, request.Channel, request.Decision, clock.UtcNow);
+        DateTime now = clock.UtcNow;
+        ConsentRecord? existing = await store.LatestConsentAsync(
+            request.UserId,
+            request.Destination ?? string.Empty,
+            request.Channel,
+            request.Purpose,
+            cancellationToken);
+        if (existing is not null)
+        {
+            existing.ApplyDecision(request.Decision, now);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return existing.Id;
+        }
+
+        var consent = ConsentRecord.Record(
+            request.UserId,
+            request.Destination,
+            request.Channel,
+            request.Decision,
+            now,
+            request.Purpose);
         store.AddConsent(consent);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return consent.Id;
@@ -116,12 +142,44 @@ internal sealed class EvaluateSendGateQueryHandler(IMarketingIntelRepository sto
             return new SendGate(false, "blacklist");
         }
 
-        ConsentRecord? consent = await store.LatestConsentAsync(request.UserId, destination, request.Channel, cancellationToken);
+        ConsentRecord? consent = await store.LatestConsentAsync(
+            request.UserId,
+            destination,
+            request.Channel,
+            ConsentPurpose.Marketing,
+            cancellationToken);
         if (consent is null || consent.Decision != ConsentDecision.Granted)
         {
             return new SendGate(false, "consent");
         }
 
         return new SendGate(true, "allowed");
+    }
+}
+
+public sealed record RecomputeRfmCommand : ICommand<int>;
+
+internal sealed class RecomputeRfmCommandHandler(
+    IMarketingIntelRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    IOrderStatsClient orderStats)
+    : ICommandHandler<RecomputeRfmCommand, int>
+{
+    public async Task<Result<int>> Handle(RecomputeRfmCommand request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<IntelOrderStatDto> stats =
+            await orderStats.ListAsync(RfmScoring.WindowDays, cancellationToken);
+        IReadOnlyList<CustomerRfm> rows = RfmScoring.Compute(
+            stats.Select(item => new RfmOrderStat(
+                item.CustomerId,
+                item.UserId,
+                item.Frequency,
+                item.MonetaryMinorUnits,
+                item.LastOrderAtUtc)).ToArray(),
+            clock.UtcNow);
+        store.ReplaceRfm(rows);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return rows.Count;
     }
 }

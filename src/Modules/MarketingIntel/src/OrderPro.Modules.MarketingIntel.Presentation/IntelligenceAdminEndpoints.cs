@@ -18,7 +18,8 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
             .WithTags(Tags.MarketingIntel);
 
         admin.MapGet("dashboard", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new GetIntelDashboardQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new GetIntelDashboardQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPut("kill-switch", async (KillAdminBody body, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -29,13 +30,15 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
 
             Result result = await sender.Send(new SetKillSwitchCommand(scope, body.Killed), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.ManageKillSwitch);
 
         admin.MapGet("customers/{id:guid}/360", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new GetCustomer360Query(id), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new GetCustomer360Query(id), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapGet("automation/campaigns", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListCampaignsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListCampaignsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPost("automation/campaigns", async (CampaignAdminBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -57,18 +60,33 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
                 body.MessageBody,
                 body.VariantBTitle,
                 body.VariantBBody,
-                claims.GetUserId()), cancellationToken);
+                claims.GetUserId(),
+                body.BudgetLimit,
+                body.CostPerMessage,
+                body.MinChurnScore,
+                body.MinPropensityScore,
+                body.RequireInStockProductId,
+                body.Hypothesis,
+                body.ScheduledAtUtc,
+                body.KpiName,
+                body.ConversionWindowDays < 1 ? 14 : body.ConversionWindowDays,
+                body.ScenarioType), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.ManageCampaigns);
 
         admin.MapGet("automation/campaigns/{id:guid}", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new GetCampaignQuery(id), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new GetCampaignQuery(id), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPut("automation/campaigns/{id:guid}", async (Guid id, CampaignAdminUpdate body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new UpdateIntelCampaignCommand(
                 id, body.Title, body.Objective, body.SegmentId, body.ControlRate, body.VariantBRate,
                 body.FrequencyCapCount, body.FrequencyCapHours, body.MessageTitle, body.MessageBody,
-                body.VariantBTitle, body.VariantBBody, null), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem));
+                body.VariantBTitle, body.VariantBBody, null,
+                body.BudgetLimit, body.CostPerMessage, body.MinChurnScore, body.MinPropensityScore,
+                body.RequireInStockProductId, body.Hypothesis, body.ScheduledAtUtc, body.KpiName,
+                body.ConversionWindowDays < 1 ? 14 : body.ConversionWindowDays, body.ScenarioType), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageCampaigns);
 
         admin.MapPost("automation/campaigns/{id:guid}/transition", async (
             Guid id,
@@ -77,7 +95,15 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result result = (body.Action ?? string.Empty).Trim().ToLowerInvariant() switch
+            string action = (body.Action ?? string.Empty).Trim().ToLowerInvariant();
+            HashSet<string> granted = claims.GetPermissions();
+            string required = action == "approve" ? Permissions.ApproveCampaigns : Permissions.ManageCampaigns;
+            if (!granted.Contains(required))
+            {
+                return Results.Forbid();
+            }
+
+            Result result = action switch
             {
                 "submit" => await sender.Send(new SubmitIntelCampaignCommand(id), cancellationToken),
                 "approve" => await sender.Send(new ApproveIntelCampaignCommand(id, claims.GetUserId()), cancellationToken),
@@ -86,10 +112,11 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
                 _ => Result.Failure(MarketingIntelErrors.InvalidTransition)
             };
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        });
+        }).RequireAuthorization();
 
         admin.MapGet("automation/journeys", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListJourneysQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListJourneysQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPost("automation/journeys", async (JourneyAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new CreateJourneyCommand(body.Name, body.ConfigJson), cancellationToken))
@@ -133,48 +160,72 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         });
 
-        admin.MapPost("automation/content/{id:guid}/approve", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new GetContentDraftQuery(id), cancellationToken)).Match(_ => Results.NoContent(), ApiResults.Problem));
+        admin.MapPost("automation/content/{id:guid}/approve", async (
+            Guid id,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+            (await sender.Send(new ApproveContentDraftCommand(id, claims.GetUserId()), cancellationToken))
+                .Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageCampaigns);
 
         admin.MapGet("models", async (ISender sender, CancellationToken cancellationToken) =>
-        {
-            Result<IReadOnlyList<string>> result = await sender.Send(new ListScoreModelsQuery(), cancellationToken);
-            return result.Match(
-                names => Results.Ok(names.Select(name => new { name, version = string.Empty }).ToArray()),
-                ApiResults.Problem);
-        });
+            (await sender.Send(new ListModelsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
-        admin.MapPost("models", (ModelAdminBody body) => Results.Ok(new { name = body.Name, version = body.Notes ?? string.Empty }));
+        admin.MapPost("models", async (ModelAdminBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(
+                new RegisterModelCommand(
+                    body.Name,
+                    body.Version ?? string.Empty,
+                    body.MetricsJson,
+                    body.FeatureSchemaJson,
+                    claims.GetUserId(),
+                    body.Notes),
+                cancellationToken)).Match(id => Results.Ok(new { id }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
-        admin.MapPost("models/{id:guid}/transition", () =>
-            ApiResults.Problem(Result.Failure(MarketingIntelErrors.Invalid)));
+        admin.MapPost("models/{id:guid}/transition", async (Guid id, TransitionBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new TransitionModelCommand(id, body.Action ?? string.Empty), cancellationToken))
+                .Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapGet("rfm", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListAllScoresQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListRfmQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
-        admin.MapPost("rfm/recompute", () =>
-            ApiResults.Problem(Result.Failure(MarketingIntelErrors.RfmNotComputed)));
+        admin.MapPost("rfm/recompute", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new RecomputeRfmCommand(), cancellationToken))
+                .Match(count => Results.Ok(new { computed = count }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
-        admin.MapPost("scores/recompute", () =>
-            ApiResults.Problem(Result.Failure(MarketingIntelErrors.RfmNotComputed)));
+        admin.MapPost("scores/recompute", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new RecomputeRfmCommand(), cancellationToken))
+                .Match(count => Results.Ok(new { computed = count }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapGet("segments", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListSegmentsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListSegmentsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPost("segments", async (SegmentAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new CreateSegmentCommand(body.Name, body.QueryDefinition), cancellationToken))
-                .Match(id => Results.Ok(new { id }), ApiResults.Problem));
+                .Match(id => Results.Ok(new { id }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.RunSegments);
 
         admin.MapPut("segments/{id:guid}", async (Guid id, SegmentAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new UpdateSegmentCommand(id, body.Name, body.QueryDefinition), cancellationToken))
-                .Match(() => Results.NoContent(), ApiResults.Problem));
+                .Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.RunSegments);
 
         admin.MapPost("segments/{id:guid}/preview", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new PreviewSegmentCommand(id, null), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new PreviewSegmentCommand(id, null), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.RunSegments);
 
         admin.MapPost("segments/{id:guid}/materialize", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new MaterializeSegmentCommand(id), cancellationToken))
-                .Match(count => Results.Ok(new { added = count }), ApiResults.Problem));
+                .Match(count => Results.Ok(new { added = count }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.RunSegments);
 
         admin.MapGet("segments/{id:guid}/export", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -186,10 +237,11 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
 
             string csv = "user_id\n" + string.Join('\n', result.Value.Select(item => item.ToString("D")));
             return Results.Text(csv, "text/csv");
-        });
+        }).RequireAuthorization(Permissions.ExportAudience);
 
         admin.MapGet("blacklist", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListBlacklistQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListBlacklistQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapPost("blacklist", async (BlacklistAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new CreateBlacklistCommand(body.UserId, body.MobileHash, body.Reason), cancellationToken))
@@ -200,10 +252,50 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
                 .Match(() => Results.NoContent(), ApiResults.Problem));
 
         admin.MapGet("events", async (int? limit, string? eventType, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListEventsQuery(limit ?? 50, eventType), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListEventsQuery(limit ?? 50, eventType), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
 
         admin.MapGet("consents", async (int? limit, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListConsentsQuery(limit ?? 50), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListConsentsQuery(limit ?? 50), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
+
+        admin.MapPost("consents", async (ConsentAdminBody body, ISender sender, CancellationToken cancellationToken) =>
+        {
+            if (!TryChannel(body.Channel, out IntelChannel channel)
+                || !Enum.TryParse(body.Decision, ignoreCase: true, out ConsentDecision decision)
+                || !Enum.TryParse(body.Purpose ?? "Marketing", ignoreCase: true, out ConsentPurpose purpose))
+            {
+                return ApiResults.Problem(Result.Failure(MarketingIntelErrors.Invalid));
+            }
+
+            Result<Guid> result = await sender.Send(
+                new RecordConsentCommand(body.UserId, body.Destination, channel, decision, purpose),
+                cancellationToken);
+            return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
+        }).RequireAuthorization(Permissions.View);
+
+        admin.MapGet("webhooks", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListWebhooksQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
+
+        admin.MapGet("webhooks/{id:guid}", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new GetWebhookQuery(id), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.View);
+
+        admin.MapPost("webhooks", async (WebhookAdminBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new CreateOutboundWebhookCommand(body.Name, body.Destination, body.Secret, body.EventsJson), cancellationToken))
+                .Match(id => Results.Ok(new { id }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageWebhooks);
+
+        admin.MapPut("webhooks/{id:guid}/activate", async (Guid id, WebhookStateBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new SetWebhookActiveCommand(id, body.IsActive), cancellationToken))
+                .Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageWebhooks);
+
+        admin.MapPost("webhooks/{id:guid}/toggle", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ToggleOutboundWebhookCommand(id), cancellationToken))
+                .Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.ManageWebhooks);
 
         admin.MapPost("features/snapshots", async (SnapshotAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new CaptureFeatureSnapshotCommand(body.CustomerId, body.Version, body.ValuesJson), cancellationToken))
@@ -216,7 +308,7 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
                 "scores" => (await sender.Send(new ListAllScoresQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem),
                 "audits" => (await sender.Send(new ListAuditQuery(50), cancellationToken)).Match(Results.Ok, ApiResults.Problem),
                 _ => (await sender.Send(new ListOperationalRecordsQuery(kind), cancellationToken)).Match(Results.Ok, ApiResults.Problem)
-            });
+            }).RequireAuthorization(Permissions.View);
     }
 
     private static bool TryChannel(string? value, out IntelChannel channel) =>
@@ -253,6 +345,16 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
         public string? MessageBody { get; init; }
         public string? VariantBTitle { get; init; }
         public string? VariantBBody { get; init; }
+        public decimal? BudgetLimit { get; init; }
+        public decimal CostPerMessage { get; init; }
+        public decimal? MinChurnScore { get; init; }
+        public decimal? MinPropensityScore { get; init; }
+        public Guid? RequireInStockProductId { get; init; }
+        public string? Hypothesis { get; init; }
+        public DateTime? ScheduledAtUtc { get; init; }
+        public string? KpiName { get; init; }
+        public int ConversionWindowDays { get; init; } = 14;
+        public string? ScenarioType { get; init; }
     }
 
     internal sealed class CampaignAdminUpdate
@@ -268,6 +370,16 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
         public string? MessageBody { get; init; }
         public string? VariantBTitle { get; init; }
         public string? VariantBBody { get; init; }
+        public decimal? BudgetLimit { get; init; }
+        public decimal CostPerMessage { get; init; }
+        public decimal? MinChurnScore { get; init; }
+        public decimal? MinPropensityScore { get; init; }
+        public Guid? RequireInStockProductId { get; init; }
+        public string? Hypothesis { get; init; }
+        public DateTime? ScheduledAtUtc { get; init; }
+        public string? KpiName { get; init; }
+        public int ConversionWindowDays { get; init; } = 14;
+        public string? ScenarioType { get; init; }
     }
 
     internal sealed class TransitionBody
@@ -316,7 +428,32 @@ internal sealed class IntelligenceAdminEndpoints : IEndpoint
     internal sealed class ModelAdminBody
     {
         public string Name { get; init; } = string.Empty;
+        public string? Version { get; init; }
+        public string? MetricsJson { get; init; }
+        public string? FeatureSchemaJson { get; init; }
         public string? Notes { get; init; }
+    }
+
+    internal sealed class ConsentAdminBody
+    {
+        public Guid? UserId { get; init; }
+        public string? Destination { get; init; }
+        public string? Channel { get; init; }
+        public string? Decision { get; init; }
+        public string? Purpose { get; init; }
+    }
+
+    internal sealed class WebhookAdminBody
+    {
+        public string Name { get; init; } = string.Empty;
+        public string Destination { get; init; } = string.Empty;
+        public string Secret { get; init; } = string.Empty;
+        public string? EventsJson { get; init; }
+    }
+
+    internal sealed class WebhookStateBody
+    {
+        public bool IsActive { get; init; }
     }
 
     internal sealed class SegmentAdminBody

@@ -2,6 +2,8 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Inventory;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 using OrderPro.Modules.MarketingIntel.Application.Segments;
 using OrderPro.Modules.MarketingIntel.Domain;
 
@@ -33,7 +35,10 @@ internal sealed class UpdateSegmentCommandHandler(IMarketingIntelRepository stor
 
 public sealed record PreviewSegmentCommand(Guid? SegmentId, string? RuleJson) : ICommand<SegmentPreview>;
 
-internal sealed class PreviewSegmentCommandHandler(IMarketingIntelRepository store, IDateTimeProvider clock)
+internal sealed class PreviewSegmentCommandHandler(
+    IMarketingIntelRepository store,
+    IDateTimeProvider clock,
+    IOrderStatsClient orderStats)
     : ICommandHandler<PreviewSegmentCommand, SegmentPreview>
 {
     public async Task<Result<SegmentPreview>> Handle(PreviewSegmentCommand request, CancellationToken cancellationToken)
@@ -52,7 +57,10 @@ internal sealed class PreviewSegmentCommandHandler(IMarketingIntelRepository sto
 
         IReadOnlyList<CustomerEvent> events = await store.ListEventsAsync(200, cancellationToken);
         IReadOnlyList<CustomerScore> scores = await store.ListAllScoresAsync(cancellationToken);
-        return SegmentRuleEvaluator.Evaluate(json, events, scores, clock.UtcNow);
+        IReadOnlyList<CustomerRfm> rfm = await store.ListRfmAsync(cancellationToken);
+        (IReadOnlyDictionary<Guid, int> byCustomer, IReadOnlyDictionary<Guid, int> byUser) =
+            await SegmentAudience.LoadOrderCountsAsync(orderStats, events, rfm, json, cancellationToken);
+        return SegmentRuleEvaluator.Evaluate(json, events, scores, clock.UtcNow, rfm, byCustomer, byUser);
     }
 }
 
@@ -61,7 +69,8 @@ public sealed record MaterializeSegmentCommand(Guid SegmentId) : ICommand<int>;
 internal sealed class MaterializeSegmentCommandHandler(
     IMarketingIntelRepository store,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider clock)
+    IDateTimeProvider clock,
+    IOrderStatsClient orderStats)
     : ICommandHandler<MaterializeSegmentCommand, int>
 {
     public async Task<Result<int>> Handle(MaterializeSegmentCommand request, CancellationToken cancellationToken)
@@ -74,7 +83,17 @@ internal sealed class MaterializeSegmentCommandHandler(
 
         IReadOnlyList<CustomerEvent> events = await store.ListEventsAsync(200, cancellationToken);
         IReadOnlyList<CustomerScore> scores = await store.ListAllScoresAsync(cancellationToken);
-        SegmentPreview preview = SegmentRuleEvaluator.Evaluate(segment.RuleJson, events, scores, clock.UtcNow);
+        IReadOnlyList<CustomerRfm> rfm = await store.ListRfmAsync(cancellationToken);
+        (IReadOnlyDictionary<Guid, int> byCustomer, IReadOnlyDictionary<Guid, int> byUser) =
+            await SegmentAudience.LoadOrderCountsAsync(orderStats, events, rfm, segment.RuleJson, cancellationToken);
+        SegmentPreview preview = SegmentRuleEvaluator.Evaluate(
+            segment.RuleJson,
+            events,
+            scores,
+            clock.UtcNow,
+            rfm,
+            byCustomer,
+            byUser);
         int added = 0;
         DateTime now = clock.UtcNow;
         foreach (Guid userId in preview.UserIds)
@@ -107,7 +126,17 @@ public sealed record UpdateIntelCampaignCommand(
     string? MessageBody,
     string? VariantBTitle,
     string? VariantBBody,
-    string? LandingPath) : ICommand;
+    string? LandingPath,
+    decimal? BudgetLimit = null,
+    decimal CostPerMessage = 0,
+    decimal? MinChurnScore = null,
+    decimal? MinPropensityScore = null,
+    Guid? RequireInStockProductId = null,
+    string? Hypothesis = null,
+    DateTime? ScheduledAtUtc = null,
+    string? KpiName = null,
+    int ConversionWindowDays = 14,
+    string? ScenarioType = null) : ICommand;
 
 internal sealed class UpdateIntelCampaignCommandHandler(
     IMarketingIntelRepository store,
@@ -136,7 +165,17 @@ internal sealed class UpdateIntelCampaignCommandHandler(
             request.VariantBTitle,
             request.VariantBBody,
             request.LandingPath,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.BudgetLimit,
+            request.CostPerMessage,
+            request.MinChurnScore,
+            request.MinPropensityScore,
+            request.RequireInStockProductId,
+            request.Hypothesis,
+            request.ScheduledAtUtc,
+            request.KpiName,
+            request.ConversionWindowDays,
+            request.ScenarioType);
         if (updated.IsFailure)
         {
             return updated;
@@ -289,7 +328,8 @@ public sealed record ProcessCampaignExecutionsCommand : ICommand<int>;
 internal sealed class ProcessCampaignExecutionsCommandHandler(
     IMarketingIntelRepository store,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider clock)
+    IDateTimeProvider clock,
+    IInventoryStockClient stock)
     : ICommandHandler<ProcessCampaignExecutionsCommand, int>
 {
     public async Task<Result<int>> Handle(ProcessCampaignExecutionsCommand request, CancellationToken cancellationToken)
@@ -320,24 +360,59 @@ internal sealed class ProcessCampaignExecutionsCommandHandler(
                 continue;
             }
 
+            if (campaign.ScheduledAtUtc is DateTime scheduled && scheduled > now)
+            {
+                Result delayed = execution.Mark(ExecutionStatus.Skipped, now, CampaignSendGates.NotScheduled);
+                if (delayed.IsSuccess)
+                {
+                    processed++;
+                }
+
+                continue;
+            }
+
             CampaignAssignment? assignment = (await store.ListAssignmentsAsync(campaign.Id, cancellationToken))
                 .FirstOrDefault(item => item.UserId == execution.UserId);
+            bool blacklisted = await store.IsBlacklistedAsync(execution.UserId, string.Empty, cancellationToken);
+            ConsentRecord? consent = await store.LatestConsentAsync(
+                execution.UserId,
+                string.Empty,
+                campaign.Channel,
+                ConsentPurpose.Marketing,
+                cancellationToken);
+            CustomerScore? churn = await store.GetScoreAsync(execution.UserId, "churn_score", cancellationToken);
+            CustomerScore? propensity = await store.GetScoreAsync(execution.UserId, "propensity_score", cancellationToken);
+            bool inStock = await stock.IsInStockAsync(campaign.RequireInStockProductId, cancellationToken);
+            DateTime since = now.AddHours(-campaign.FrequencyCapHours);
+            int recent = await store.CountDeliveriesAsync(execution.UserId, campaign.Channel, since, cancellationToken);
+            string? skip = CampaignSendGates.EvaluateSkipReason(
+                assignment is not null && assignment.Variant == AssignmentVariant.Control,
+                blacklisted,
+                consent is not null && consent.Decision == ConsentDecision.Granted,
+                campaign.MinChurnScore,
+                churn?.Value,
+                campaign.MinPropensityScore,
+                propensity?.Value,
+                inStock,
+                campaign.BudgetLimit,
+                campaign.BudgetSpent,
+                campaign.CostPerMessage,
+                recent,
+                campaign.FrequencyCapCount,
+                KillSwitch.Blocks(campaign.Channel, switches) || campaign.KillRequested);
             ExecutionStatus next;
-            if (assignment is not null && assignment.Variant == AssignmentVariant.Control)
-            {
-                next = ExecutionStatus.Skipped;
-            }
-            else if (KillSwitch.Blocks(campaign.Channel, switches) || campaign.KillRequested)
+            if (skip is not null)
             {
                 next = ExecutionStatus.Skipped;
             }
             else
             {
                 next = ExecutionStatus.Sent;
+                campaign.RecordMessageCost();
                 store.AddDeliveryLog(ChannelDeliveryLog.Queue(execution.UserId, campaign.Channel, campaign.Id, execution.Id, now));
             }
 
-            Result marked = execution.Mark(next, now);
+            Result marked = execution.Mark(next, now, skip);
             if (marked.IsSuccess)
             {
                 processed++;
@@ -475,5 +550,166 @@ internal sealed class CaptureFeatureSnapshotCommandHandler(
         store.AddFeatureSnapshot(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
+    }
+}
+
+internal static class SegmentAudience
+{
+    public static async Task<(IReadOnlyDictionary<Guid, int> ByCustomer, IReadOnlyDictionary<Guid, int> ByUser)>
+        LoadOrderCountsAsync(
+            IOrderStatsClient orderStats,
+            IReadOnlyList<CustomerEvent> events,
+            IReadOnlyList<CustomerRfm> rfm,
+            string ruleJson,
+            CancellationToken cancellationToken)
+    {
+        int days = SegmentRuleEvaluator.ExtractOrderCountDays(ruleJson);
+        Guid[] customerIds =
+        [
+            .. events.Where(item => item.CustomerId is Guid).Select(item => item.CustomerId!.Value),
+            .. rfm.Select(item => item.CustomerId)
+        ];
+        IReadOnlyList<IntelOrderCountDto> rows = await orderStats.CountAsync(customerIds, days, cancellationToken);
+        var byCustomer = rows
+            .GroupBy(item => item.CustomerId)
+            .ToDictionary(group => group.Key, group => group.First().Count);
+        var byUser = new Dictionary<Guid, int>();
+        foreach (CustomerRfm item in rfm)
+        {
+            if (item.UserId is Guid user && byCustomer.TryGetValue(item.CustomerId, out int count))
+            {
+                byUser[user] = count;
+            }
+        }
+
+        foreach (CustomerEvent item in events)
+        {
+            if (item.UserId is Guid user
+                && item.CustomerId is Guid customer
+                && byCustomer.TryGetValue(customer, out int count))
+            {
+                byUser[user] = count;
+            }
+        }
+
+        return (byCustomer, byUser);
+    }
+}
+
+public sealed record ApproveContentDraftCommand(Guid Id, Guid ApproverId) : ICommand;
+
+internal sealed class ApproveContentDraftCommandHandler(
+    IMarketingIntelRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock)
+    : ICommandHandler<ApproveContentDraftCommand>
+{
+    public async Task<Result> Handle(ApproveContentDraftCommand request, CancellationToken cancellationToken)
+    {
+        ContentDraft? draft = await store.GetDraftAsync(request.Id, cancellationToken);
+        if (draft is null)
+        {
+            return Result.Failure(MarketingIntelErrors.NotFound);
+        }
+
+        Result approved = draft.Approve(request.ApproverId, clock.UtcNow);
+        if (approved.IsFailure)
+        {
+            return approved;
+        }
+
+        store.AddAudit(IntelAuditLog.Record(request.ApproverId, "content.approve", request.Id.ToString("D"), clock.UtcNow));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public sealed record SetWebhookActiveCommand(Guid Id, bool IsActive) : ICommand;
+
+internal sealed class SetWebhookActiveCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
+    : ICommandHandler<SetWebhookActiveCommand>
+{
+    public async Task<Result> Handle(SetWebhookActiveCommand request, CancellationToken cancellationToken)
+    {
+        OutboundWebhook? webhook = await store.GetWebhookAsync(request.Id, cancellationToken);
+        if (webhook is null)
+        {
+            return Result.Failure(MarketingIntelErrors.NotFound);
+        }
+
+        if (webhook.IsActive != request.IsActive)
+        {
+            webhook.Toggle();
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public sealed record RegisterModelCommand(
+    string Name,
+    string Version,
+    string? MetricsJson,
+    string? FeatureSchemaJson,
+    Guid? OwnerId,
+    string? Notes) : ICommand<Guid>;
+
+internal sealed class RegisterModelCommandHandler(
+    IMarketingIntelRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock)
+    : ICommandHandler<RegisterModelCommand, Guid>
+{
+    public async Task<Result<Guid>> Handle(RegisterModelCommand request, CancellationToken cancellationToken)
+    {
+        if (await store.GetModelByNameVersionAsync(
+                (request.Name ?? string.Empty).Trim(),
+                (request.Version ?? string.Empty).Trim(),
+                cancellationToken) is not null)
+        {
+            return Result.Failure<Guid>(MarketingIntelErrors.Conflict);
+        }
+
+        Result<ModelRegistry> created = ModelRegistry.Register(
+            request.Name ?? string.Empty,
+            request.Version ?? string.Empty,
+            request.MetricsJson,
+            request.FeatureSchemaJson,
+            request.OwnerId,
+            request.Notes,
+            clock.UtcNow);
+        if (created.IsFailure)
+        {
+            return Result.Failure<Guid>(created.Error);
+        }
+
+        store.AddModel(created.Value);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return created.Value.Id;
+    }
+}
+
+public sealed record TransitionModelCommand(Guid Id, string Status) : ICommand;
+
+internal sealed class TransitionModelCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
+    : ICommandHandler<TransitionModelCommand>
+{
+    public async Task<Result> Handle(TransitionModelCommand request, CancellationToken cancellationToken)
+    {
+        ModelRegistry? model = await store.GetModelAsync(request.Id, cancellationToken);
+        if (model is null)
+        {
+            return Result.Failure(MarketingIntelErrors.NotFound);
+        }
+
+        Result moved = model.Transition(request.Status);
+        if (moved.IsFailure)
+        {
+            return moved;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
     }
 }

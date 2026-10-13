@@ -30,6 +30,9 @@ internal sealed class ConsentRecordConfiguration : IEntityTypeConfiguration<Cons
         builder.Property(item => item.Purpose).HasConversion<string>().HasMaxLength(32);
         builder.Property(item => item.Channel).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.Decision).HasConversion<string>().HasMaxLength(16);
+        builder.HasIndex(item => new { item.UserId, item.Purpose, item.Channel })
+            .IsUnique()
+            .HasFilter("[UserId] IS NOT NULL");
         builder.HasIndex(item => new { item.UserId, item.Channel, item.RecordedAtUtc });
     }
 }
@@ -95,6 +98,14 @@ internal sealed class IntelCampaignConfiguration : IEntityTypeConfiguration<Inte
         builder.Property(item => item.VariantBTitle).HasMaxLength(200).IsRequired();
         builder.Property(item => item.VariantBBody).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.LandingUrl).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.BudgetLimit).HasPrecision(18, 4);
+        builder.Property(item => item.BudgetSpent).HasPrecision(18, 4);
+        builder.Property(item => item.CostPerMessage).HasPrecision(18, 4);
+        builder.Property(item => item.MinChurnScore).HasPrecision(18, 4);
+        builder.Property(item => item.MinPropensityScore).HasPrecision(18, 4);
+        builder.Property(item => item.Hypothesis).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.KpiName).HasMaxLength(80).IsRequired();
+        builder.Property(item => item.ScenarioType).HasMaxLength(64).IsRequired();
     }
 }
 
@@ -157,6 +168,35 @@ internal sealed class ContentDraftConfiguration : IEntityTypeConfiguration<Conte
     }
 }
 
+internal sealed class CustomerRfmConfiguration : IEntityTypeConfiguration<CustomerRfm>
+{
+    public void Configure(EntityTypeBuilder<CustomerRfm> builder)
+    {
+        builder.ToTable("CustomerRfms");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Monetary).HasPrecision(18, 4);
+        builder.Property(item => item.SegmentLabel).HasMaxLength(32).IsRequired();
+        builder.HasIndex(item => item.CustomerId).IsUnique();
+    }
+}
+
+internal sealed class ModelRegistryConfiguration : IEntityTypeConfiguration<ModelRegistry>
+{
+    public void Configure(EntityTypeBuilder<ModelRegistry> builder)
+    {
+        builder.ToTable("ModelRegistries");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Name).HasMaxLength(120).IsRequired();
+        builder.Property(item => item.Version).HasMaxLength(32).IsRequired();
+        builder.Property(item => item.Status).HasMaxLength(32).IsRequired();
+        builder.Property(item => item.MetricsJson).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.FeatureSchemaJson).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.Notes).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.RowVersion).IsRowVersion();
+        builder.HasIndex(item => new { item.Name, item.Version }).IsUnique();
+    }
+}
+
 internal sealed class OutboundWebhookConfiguration : IEntityTypeConfiguration<OutboundWebhook>
 {
     public void Configure(EntityTypeBuilder<OutboundWebhook> builder)
@@ -192,6 +232,7 @@ internal sealed class CampaignExecutionConfiguration : IEntityTypeConfiguration<
         builder.ToTable("CampaignExecutions");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.SkipReason).HasMaxLength(32).IsRequired();
         builder.HasIndex(item => new { item.CampaignId, item.UserId }).IsUnique();
     }
 }

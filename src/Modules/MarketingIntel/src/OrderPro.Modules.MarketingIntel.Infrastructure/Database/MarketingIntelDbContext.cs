@@ -25,6 +25,8 @@ public sealed class MarketingIntelDbContext(DbContextOptions<MarketingIntelDbCon
     internal DbSet<JourneyRun> JourneyRuns { get; set; }
     internal DbSet<IntelAuditLog> AuditLogs { get; set; }
     internal DbSet<CustomerFeatureSnapshot> FeatureSnapshots { get; set; }
+    internal DbSet<CustomerRfm> CustomerRfms { get; set; }
+    internal DbSet<ModelRegistry> ModelRegistries { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
