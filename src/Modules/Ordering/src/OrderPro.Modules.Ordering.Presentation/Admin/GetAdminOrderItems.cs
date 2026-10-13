@@ -23,7 +23,7 @@ internal sealed class GetAdminOrderItems : IEndpoint
                 await sender.Send(new GetAdminOrderItemsQuery(orderId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<AdminOrderItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

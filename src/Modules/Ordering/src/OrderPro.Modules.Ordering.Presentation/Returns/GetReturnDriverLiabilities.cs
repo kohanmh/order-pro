@@ -24,7 +24,7 @@ internal sealed class GetReturnDriverLiabilities : IEndpoint
                 await sender.Send(new GetDriverLiabilitiesQuery(driverId, status), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<DriverLiabilityResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Returns);

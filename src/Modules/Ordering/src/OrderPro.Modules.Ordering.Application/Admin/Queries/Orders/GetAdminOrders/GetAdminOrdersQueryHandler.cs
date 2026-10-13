@@ -17,8 +17,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+        (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
             && OrderStatusParser.TryParse(request.Status, out OrderStatus parsed))
@@ -26,15 +25,49 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             status = parsed.ToString();
         }
 
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        Guid? paymentMethodId = request.PaymentMethodId is Guid payment && payment != Guid.Empty ? payment : null;
+        Guid? deliveryMethodId = request.DeliveryMethodId is Guid delivery && delivery != Guid.Empty ? delivery : null;
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """
             FROM [ordering].Orders AS o
             WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@Status IS NULL OR o.Status = @Status)
+              AND (@FromUtc IS NULL OR o.CreatedAtUtc >= @FromUtc)
+              AND (@ToUtc IS NULL OR o.CreatedAtUtc <= @ToUtc)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNationalCodeSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                  )
+              AND (
+                    @PaymentMethodId IS NULL
+                    OR EXISTS (
+                        SELECT 1 FROM [ordering].VendorOrders AS v
+                        WHERE v.OrderId = o.Id AND v.PaymentMethodId = @PaymentMethodId)
+                  )
+              AND (
+                    @DeliveryMethodId IS NULL
+                    OR EXISTS (
+                        SELECT 1 FROM [ordering].VendorOrders AS v
+                        WHERE v.OrderId = o.Id AND v.DeliveryMethodId = @DeliveryMethodId)
+                  )
             """;
 
-        var filter = new { request.CustomerId, Status = status };
+        var filter = new
+        {
+            request.CustomerId,
+            Status = status,
+            Search = search,
+            PaymentMethodId = paymentMethodId,
+            DeliveryMethodId = deliveryMethodId,
+            request.FromUtc,
+            request.ToUtc
+        };
         string countSql = $"SELECT COUNT(*) {baseSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
 
@@ -63,6 +96,11 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         {
             request.CustomerId,
             Status = status,
+            Search = search,
+            PaymentMethodId = paymentMethodId,
+            DeliveryMethodId = deliveryMethodId,
+            request.FromUtc,
+            request.ToUtc,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };

@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Routing;
@@ -15,6 +16,7 @@ internal sealed class UpsertCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingQuoteClient pricing,
     ICatalogRuleClient catalogRules,
+    IInventoryAvailabilityClient inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<UpsertCartItemCommand, CartResponse>
 {
@@ -92,6 +94,26 @@ internal sealed class UpsertCartItemCommandHandler(
             quote.Value.ProductId,
             quote.Value.VendorBranchId,
             cancellationToken);
+
+        bool increasing = existing is null || request.Quantity > existing.Quantity;
+        if (increasing)
+        {
+            if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+            {
+                return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+            }
+
+            Result<decimal> available = await inventory.GetAvailableAsync(
+                quote.Value.ProductId,
+                storeId,
+                quote.Value.VendorBranchId,
+                request.BearerToken,
+                cancellationToken);
+            if (available.IsFailure || available.Value < request.Quantity)
+            {
+                return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+            }
+        }
 
         Result<CartItem> savedItem = CartQuoteApplier.Apply(
             carts,

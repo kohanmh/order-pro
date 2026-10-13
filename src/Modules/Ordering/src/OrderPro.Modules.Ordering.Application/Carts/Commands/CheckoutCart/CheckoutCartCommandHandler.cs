@@ -43,6 +43,7 @@ internal sealed class CheckoutCartCommandHandler(
             request.PaymentMethodId,
             request.DeliveryMethodId,
             request.VendorId,
+            request.VendorBranchId,
             Notes = notes
         };
 
@@ -82,7 +83,10 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(version.Error);
         }
 
-        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(previewCart.Items, request.VendorId);
+        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(
+            previewCart.Items,
+            request.VendorId,
+            request.VendorBranchId);
         if (scoped.IsFailure)
         {
             return Result.Failure<CheckoutResponse>(scoped.Error);
@@ -237,7 +241,10 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         IReadOnlyList<CartItem> freshItems = await carts.ListItemsAsync(request.CartId, cancellationToken);
-        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(freshItems, request.VendorId);
+        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(
+            freshItems,
+            request.VendorId,
+            request.VendorBranchId);
         if (scoped.IsFailure)
         {
             return Result.Failure<CheckoutResponse>(scoped.Error);
@@ -254,10 +261,6 @@ internal sealed class CheckoutCartCommandHandler(
         {
             return Result.Failure<CheckoutResponse>(CartErrors.ConcurrencyConflict);
         }
-
-        CartItem[] checkoutItems = cart.Items
-            .Where(item => scoped.Value.Any(x => x.Id == item.Id))
-            .ToArray();
 
         var allocation = reservation.Quote.Applied
             .SelectMany(x => x.Allocations)
@@ -398,13 +401,7 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(claimed.Error);
         }
 
-        carts.RemoveItems(checkoutItems);
-        foreach (CartItem item in checkoutItems)
-        {
-            cart.RemoveItem(item);
-        }
-
         cart.Touch(now);
-        return new CheckoutResponse(order.Id);
+        return new CheckoutResponse(order.Id, "PendingReservation");
     }
 }

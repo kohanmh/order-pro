@@ -27,7 +27,7 @@ internal sealed class GetVendorOrders : IEndpoint
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<VendorOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorOrders);

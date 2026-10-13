@@ -9,21 +9,15 @@ internal static class CartResponseFactory
     public static CartResponse Create(Cart cart, IReadOnlyList<CartItem> items, bool replayed)
     {
         CartItem[] ordered = items.OrderBy(x => x.Id).ToArray();
-        string[] currencies = ordered.Select(x => x.Currency).Distinct(StringComparer.Ordinal).ToArray();
-        long subtotal = ordered.Sum(x => x.TotalMinorUnits);
-
-        return new CartResponse(
+        IReadOnlyList<CartItemResponse> mapped = ordered.Select(MapItem).ToArray();
+        return Assemble(
             cart.Id,
             cart.CustomerId,
             cart.StoreId,
-            cart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            subtotal,
-            0,
-            subtotal,
-            currencies.Length == 1 ? currencies[0] : string.Empty,
+            cart.CouponCodes,
             RowVersionParser.ToBase64(cart.RowVersion),
             replayed,
-            ordered.Select(MapItem).ToArray());
+            mapped);
     }
 
     public static async Task<Result<CartResponse>> LoadOwnedAsync(
@@ -44,6 +38,55 @@ internal static class CartResponseFactory
             : await carts.ListItemsAsync(cartId, cancellationToken);
 
         return Create(cart, items, replayed);
+    }
+
+    internal static CartResponse Assemble(
+        Guid id,
+        Guid customerId,
+        Guid? storeId,
+        string couponCodes,
+        string rowVersion,
+        bool replayed,
+        IReadOnlyList<CartItemResponse> items,
+        long discountMinorUnits = 0,
+        long taxMinorUnits = 0,
+        string nextDiscountHint = "")
+    {
+        CartItemResponse[] ordered = items.OrderBy(x => x.Id).ToArray();
+        string[] currencies = ordered.Select(x => x.Currency).Distinct(StringComparer.Ordinal).ToArray();
+        long subtotal = ordered.Sum(x => x.TotalMinorUnits);
+        long payable = checked(subtotal - discountMinorUnits + taxMinorUnits);
+        CartBranchGroupResponse[] groups = ordered
+            .GroupBy(x => (x.VendorId, Branch: x.VendorBranchId ?? Guid.Empty))
+            .Select(group =>
+            {
+                long groupSubtotal = group.Sum(x => x.TotalMinorUnits);
+                return new CartBranchGroupResponse(
+                    group.Key.VendorId,
+                    group.Key.Branch,
+                    groupSubtotal,
+                    0,
+                    0,
+                    groupSubtotal);
+            })
+            .ToArray();
+
+        return new CartResponse(
+            id,
+            customerId,
+            storeId,
+            couponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            subtotal,
+            discountMinorUnits,
+            payable,
+            currencies.Length == 1 ? currencies[0] : string.Empty,
+            rowVersion,
+            replayed,
+            ordered,
+            taxMinorUnits,
+            discountMinorUnits,
+            nextDiscountHint,
+            groups);
     }
 
     public static CartItemResponse MapItem(CartItem item) =>

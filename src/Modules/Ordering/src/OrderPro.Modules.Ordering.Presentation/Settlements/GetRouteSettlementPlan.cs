@@ -23,7 +23,7 @@ internal sealed class GetRouteSettlementPlan : IEndpoint
                 await sender.Send(new GetRouteSettlementPlanQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageSettlements)
         .Produces<Result<IReadOnlyList<RouteSettlementPlanLineResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Settlements);

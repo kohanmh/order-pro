@@ -16,20 +16,26 @@ internal sealed class GetAdminCarts : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/carts", async (
-            int page,
-            int pageSize,
+            int? page,
+            int? pageSize,
             Guid? customerId,
+            string? occupancy,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminCartResponse>> result =
                 await sender.Send(
-                    new GetAdminCartsQuery(page, pageSize, customerId, Bearer(httpContext)),
+                    new GetAdminCartsQuery(
+                        page ?? 1,
+                        pageSize ?? 25,
+                        customerId,
+                        Bearer(httpContext),
+                        occupancy),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<PaginatedResult<AdminCartResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

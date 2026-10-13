@@ -29,7 +29,7 @@ internal sealed class ChangeDeliverySlotCapacity : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageRoutes)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);
     }

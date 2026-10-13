@@ -38,7 +38,7 @@ internal sealed class CompleteRouteStop2 : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageReturns)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);
     }

@@ -23,7 +23,7 @@ internal sealed class GetAdminOrderMethods : IEndpoint
                 await sender.Send(new GetOrderMethodsQuery(kind, false), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<OrderMethodResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Methods);

@@ -25,7 +25,7 @@ internal sealed class GetAdminReturns : IEndpoint
                 await sender.Send(new GetAdminReturnsQuery(status, orderId, limit), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<AdminReturnListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

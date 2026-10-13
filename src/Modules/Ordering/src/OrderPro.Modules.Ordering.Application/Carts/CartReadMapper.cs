@@ -5,18 +5,11 @@ internal static class CartReadMapper
     public static CartResponse Map(CartReadRow cart, IEnumerable<CartItemResponse> items, bool replayed)
     {
         CartItemResponse[] ordered = items.OrderBy(x => x.Id).ToArray();
-        string[] currencies = ordered.Select(x => x.Currency).Distinct(StringComparer.Ordinal).ToArray();
-        long subtotal = ordered.Sum(x => x.TotalMinorUnits);
-
-        return new CartResponse(
+        return CartResponseFactory.Assemble(
             cart.Id,
             cart.CustomerId,
             cart.StoreId,
-            cart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            subtotal,
-            0,
-            subtotal,
-            currencies.Length == 1 ? currencies[0] : string.Empty,
+            cart.CouponCodes,
             Convert.ToBase64String(cart.RowVersion),
             replayed,
             ordered);

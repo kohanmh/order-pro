@@ -32,7 +32,7 @@ internal sealed class GetProofOfDeliveryByStop : IEndpoint
                 cancellationToken);
             return ProofStreamResult.From(result, httpContext);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Proofs);
     }

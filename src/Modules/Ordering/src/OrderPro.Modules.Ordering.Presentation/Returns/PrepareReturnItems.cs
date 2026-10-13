@@ -42,7 +42,7 @@ internal sealed class PrepareReturnItems : IEndpoint
             Result<PrepareReturnItemsResponse> result = await sender.Send(command, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageReturns)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Returns);
     }

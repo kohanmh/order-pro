@@ -16,18 +16,34 @@ internal sealed class GetAdminOrders : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/orders", async (
-            int page,
-            int pageSize,
+            int? page,
+            int? pageSize,
             string? status,
             Guid? customerId,
+            string? search,
+            Guid? paymentMethodId,
+            Guid? deliveryMethodId,
+            DateTime? fromUtc,
+            DateTime? toUtc,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<AdminOrderListItemResponse>> result =
-                await sender.Send(new GetAdminOrdersQuery(page, pageSize, status, customerId), cancellationToken);
+                await sender.Send(
+                    new GetAdminOrdersQuery(
+                        page ?? 1,
+                        pageSize ?? 25,
+                        status,
+                        customerId,
+                        search,
+                        paymentMethodId,
+                        deliveryMethodId,
+                        fromUtc,
+                        toUtc),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<PaginatedResult<AdminOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

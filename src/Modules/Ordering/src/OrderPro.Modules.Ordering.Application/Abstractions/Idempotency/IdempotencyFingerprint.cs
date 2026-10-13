@@ -90,12 +90,3 @@ internal static class RowVersionParser
 
     public static string ToBase64(byte[] rowVersion) => Convert.ToBase64String(rowVersion);
 }
-
-internal static class OrderingLimit
-{
-    public static int Clamp(int? limit, int fallback = 100, int max = 250)
-    {
-        int value = limit ?? fallback;
-        return Math.Clamp(value, 1, max);
-    }
-}

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,15 +16,17 @@ internal sealed class GetAdminExceptions : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/exceptions", async (
+            int? page,
+            int? pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<AdminExceptionResponse>> result =
-                await sender.Send(new GetAdminExceptionsQuery(), cancellationToken);
+            Result<PaginatedResult<AdminExceptionResponse>> result =
+                await sender.Send(new GetAdminExceptionsQuery(page ?? 1, pageSize ?? 25), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<AdminExceptionResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetOrders)
+        .Produces<Result<PaginatedResult<AdminExceptionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
     }

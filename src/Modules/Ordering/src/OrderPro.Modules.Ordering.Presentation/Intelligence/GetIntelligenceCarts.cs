@@ -22,7 +22,7 @@ internal sealed class GetIntelligenceCarts : IEndpoint
                 await sender.Send(new GetIntelligenceCartsQuery(customerId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<IntelligenceCartResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Intelligence);

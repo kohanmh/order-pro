@@ -33,6 +33,7 @@ internal sealed class CheckoutCart : IEndpoint
                     request.PaymentMethodId,
                     request.DeliveryMethodId,
                     request.VendorId,
+                    request.VendorBranchId,
                     request.Notes,
                     request.CartRowVersion,
                     request.IdempotencyKey);
@@ -51,6 +52,7 @@ internal sealed class CheckoutCart : IEndpoint
         public Guid PaymentMethodId { get; init; }
         public Guid DeliveryMethodId { get; init; }
         public Guid? VendorId { get; init; }
+        public Guid? VendorBranchId { get; init; }
         public string? Notes { get; init; }
         public string CartRowVersion { get; init; } = string.Empty;
         public string IdempotencyKey { get; init; } = string.Empty;

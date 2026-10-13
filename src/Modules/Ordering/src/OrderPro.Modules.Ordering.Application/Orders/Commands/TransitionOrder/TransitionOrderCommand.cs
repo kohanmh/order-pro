@@ -7,4 +7,5 @@ public sealed record TransitionOrderCommand(
     Guid OrderId,
     string Action,
     string RowVersion,
-    string IdempotencyKey) : ICommand<OrderStateResponse>;
+    string IdempotencyKey,
+    string? Reason = null) : ICommand<OrderStateResponse>;
