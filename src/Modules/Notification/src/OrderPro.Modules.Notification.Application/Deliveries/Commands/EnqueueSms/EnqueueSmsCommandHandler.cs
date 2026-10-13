@@ -15,25 +15,33 @@ internal sealed class EnqueueSmsCommandHandler(
 {
     public async Task<Result<int>> Handle(EnqueueSmsCommand request, CancellationToken cancellationToken)
     {
-        var recipients = new List<(Guid? UserId, string Mobile)>();
+        var recipients = new Dictionary<string, Guid?>(StringComparer.Ordinal);
         foreach (string mobile in request.Mobiles ?? [])
         {
-            string trimmed = mobile.Trim();
-            if (trimmed.Length > 0)
+            Result<string> canonical = RecipientCanonical.Mobile(mobile);
+            if (canonical.IsFailure)
             {
-                recipients.Add((null, trimmed));
+                continue;
             }
+
+            recipients.TryAdd(canonical.Value, null);
         }
 
         Guid[] userIds = [.. (request.UserIds ?? []).Where(id => id != Guid.Empty).Distinct()];
         if (userIds.Length > 0)
         {
-            IReadOnlyList<DirectoryContact> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
-            foreach (DirectoryContact contact in contacts)
+            Result<IReadOnlyList<DirectoryContact>> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
+            if (contacts.IsFailure)
             {
-                if (!string.IsNullOrWhiteSpace(contact.Mobile))
+                return Result.Failure<int>(contacts.Error);
+            }
+
+            foreach (DirectoryContact contact in contacts.Value)
+            {
+                Result<string> canonical = RecipientCanonical.Mobile(contact.Mobile);
+                if (canonical.IsSuccess)
                 {
-                    recipients.Add((contact.UserId, contact.Mobile));
+                    recipients[canonical.Value] = contact.UserId;
                 }
             }
         }
@@ -46,8 +54,7 @@ internal sealed class EnqueueSmsCommandHandler(
         DateTime now = dateTimeProvider.UtcNow;
         string payload = DeliveryEnqueue.SmsJson(SmsKind.Text, request.Message.Trim(), null);
         var created = new List<Delivery>();
-        int index = 0;
-        foreach ((Guid? userId, string mobile) in recipients)
+        foreach ((string mobile, Guid? userId) in recipients)
         {
             Result<Delivery> delivery = Delivery.Create(
                 NotificationChannel.Sms,
@@ -56,8 +63,10 @@ internal sealed class EnqueueSmsCommandHandler(
                 mobile,
                 payload,
                 request.CorrelationId,
-                $"{request.IdempotencyKey}:{index++}:{mobile}",
-                now);
+                DeliveryKeys.ForRecipient(request.IdempotencyKey, mobile),
+                now,
+                request.Purpose,
+                request.Actor);
             if (delivery.IsFailure)
             {
                 return Result.Failure<int>(delivery.Error);

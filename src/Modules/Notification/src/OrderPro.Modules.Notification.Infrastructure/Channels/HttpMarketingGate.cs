@@ -12,10 +12,11 @@ internal sealed class HttpMarketingGate(HttpClient http, IOptions<MarketingGateO
 
     public async Task<MarketingDecision> EvaluateAsync(Delivery delivery, CancellationToken cancellationToken)
     {
-        if (delivery.Channel == NotificationChannel.Sms
-            && delivery.PayloadJson.Contains("\"kind\":\"Otp\"", StringComparison.Ordinal))
+        if (delivery.Purpose == NotificationPurpose.Transactional
+            || delivery.Channel == NotificationChannel.Sms
+                && delivery.PayloadJson.Contains("\"kind\":\"Otp\"", StringComparison.Ordinal))
         {
-            return new MarketingDecision(true, false, "otp");
+            return new MarketingDecision(true, false, "transactional");
         }
 
         MarketingGateOptions configured = options.Value;

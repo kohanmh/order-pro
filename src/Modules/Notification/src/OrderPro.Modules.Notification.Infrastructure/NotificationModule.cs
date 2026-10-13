@@ -83,27 +83,45 @@ public static class NotificationModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<NotificationDbContext>());
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IChannelSender, WebPushSender>();
-        services.AddScoped<IChannelSender, GhasedakSmsSender>();
+        RegisterSmsSender(services, configuration);
         services.AddScoped<IChannelSender, SmtpEmailSender>();
         services.AddSingleton<IVapidPublicKey, ConfiguredVapidPublicKey>();
         services
-            .AddHttpClient<IMarketingGate, HttpMarketingGate>("Notification.MarketingIntel", (serviceProvider, httpClient) =>
-            {
-                MarketingGateOptions gate = serviceProvider.GetRequiredService<IOptions<MarketingGateOptions>>().Value;
-                if (!Uri.TryCreate(gate.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                {
-                    return;
-                }
+            .AddHttpClient<IMarketingGate, HttpMarketingGate>("Notification.MarketingIntel", ConfigureMarketingHttp);
+        services
+            .AddHttpClient<ICampaignOutcomeClient, HttpCampaignOutcomeClient>("Notification.CampaignOutcome", ConfigureMarketingHttp);
+    }
 
-                string absolute = baseAddress.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
+    private static void ConfigureMarketingHttp(IServiceProvider serviceProvider, HttpClient httpClient)
+    {
+        MarketingGateOptions gate = serviceProvider.GetRequiredService<IOptions<MarketingGateOptions>>().Value;
+        if (!Uri.TryCreate(gate.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+        {
+            return;
+        }
 
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(5);
-            });
+        string absolute = baseAddress.AbsoluteUri;
+        if (!absolute.EndsWith('/'))
+        {
+            absolute += "/";
+        }
+
+        httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+        httpClient.Timeout = TimeSpan.FromSeconds(5);
+    }
+
+    private static void RegisterSmsSender(IServiceCollection services, IConfiguration configuration)
+    {
+        string provider = configuration[$"{SmsOptions.SectionName}:Provider"] ?? "ghasedak";
+        if (string.IsNullOrWhiteSpace(provider)
+            || provider.Equals("ghasedak", StringComparison.OrdinalIgnoreCase)
+            || provider.Equals("kavenegar", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IChannelSender, GhasedakSmsSender>();
+            return;
+        }
+
+        throw new InvalidOperationException($"Unknown Notification SMS provider '{provider}'.");
     }
 
     private static void AddIntegrationEventHandlers(this IServiceCollection services)

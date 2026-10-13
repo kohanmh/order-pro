@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Notification.Application.Deliveries.Commands.EnqueuePush;
+using OrderPro.Modules.Notification.Domain.Deliveries;
 using OrderPro.Modules.Notification.IntegrationEvents;
 
 namespace OrderPro.Modules.Notification.Presentation.Events;
@@ -23,7 +24,9 @@ internal sealed class OrderPlacedNotificationRequestedIntegrationEventHandler(IS
                 null,
                 null,
                 integrationEvent.OrderId.ToString("D"),
-                $"place-order-notify:{integrationEvent.OrderId:D}"),
+                $"place-order-notify:{integrationEvent.OrderId:D}",
+                NotificationPurpose.Transactional,
+                "ordering"),
             cancellationToken);
 
         if (result.IsFailure)

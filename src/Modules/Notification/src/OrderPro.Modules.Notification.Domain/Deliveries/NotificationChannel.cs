@@ -28,3 +28,9 @@ public enum ProviderOutcome
     Failed = 3,
     Gone = 4
 }
+
+public enum NotificationPurpose
+{
+    Transactional = 1,
+    Marketing = 2
+}

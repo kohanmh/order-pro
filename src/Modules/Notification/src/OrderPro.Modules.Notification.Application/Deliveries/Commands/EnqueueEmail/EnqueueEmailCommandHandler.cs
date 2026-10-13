@@ -15,25 +15,38 @@ internal sealed class EnqueueEmailCommandHandler(
 {
     public async Task<Result<int>> Handle(EnqueueEmailCommand request, CancellationToken cancellationToken)
     {
-        var recipients = new List<(Guid? UserId, string Email)>();
+        var recipients = new Dictionary<string, Guid?>(StringComparer.Ordinal);
         foreach (string email in request.Emails ?? [])
         {
-            string trimmed = email.Trim();
-            if (trimmed.Length > 0)
+            Result<string> canonical = RecipientCanonical.Email(email);
+            if (canonical.IsFailure)
             {
-                recipients.Add((null, trimmed));
+                continue;
             }
+
+            recipients.TryAdd(canonical.Value, null);
         }
 
         Guid[] userIds = [.. (request.UserIds ?? []).Where(id => id != Guid.Empty).Distinct()];
         if (userIds.Length > 0)
         {
-            IReadOnlyList<DirectoryContact> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
-            foreach (DirectoryContact contact in contacts)
+            Result<IReadOnlyList<DirectoryContact>> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
+            if (contacts.IsFailure)
             {
-                if (!string.IsNullOrWhiteSpace(contact.Email))
+                return Result.Failure<int>(contacts.Error);
+            }
+
+            foreach (DirectoryContact contact in contacts.Value)
+            {
+                if (string.IsNullOrWhiteSpace(contact.Email))
                 {
-                    recipients.Add((contact.UserId, contact.Email));
+                    continue;
+                }
+
+                Result<string> canonical = RecipientCanonical.Email(contact.Email);
+                if (canonical.IsSuccess)
+                {
+                    recipients[canonical.Value] = contact.UserId;
                 }
             }
         }
@@ -46,8 +59,7 @@ internal sealed class EnqueueEmailCommandHandler(
         DateTime now = dateTimeProvider.UtcNow;
         string payload = DeliveryEnqueue.EmailJson(request.Subject.Trim(), request.Body.Trim());
         var created = new List<Delivery>();
-        int index = 0;
-        foreach ((Guid? userId, string email) in recipients)
+        foreach ((string email, Guid? userId) in recipients)
         {
             Result<Delivery> delivery = Delivery.Create(
                 NotificationChannel.Email,
@@ -56,8 +68,10 @@ internal sealed class EnqueueEmailCommandHandler(
                 email,
                 payload,
                 request.CorrelationId,
-                $"{request.IdempotencyKey}:{index++}:{email}",
-                now);
+                DeliveryKeys.ForRecipient(request.IdempotencyKey, email),
+                now,
+                request.Purpose,
+                request.Actor);
             if (delivery.IsFailure)
             {
                 return Result.Failure<int>(delivery.Error);

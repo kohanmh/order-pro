@@ -1,0 +1,108 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Notification.Domain.Deliveries;
+
+namespace OrderPro.Modules.Notification.Application.Deliveries.Queries.GetAdminDeliveries;
+
+internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetAdminDeliveriesQuery, PaginatedResult<DeliveryAdminResponse>>
+{
+    public async Task<Result<PaginatedResult<DeliveryAdminResponse>>> Handle(
+        GetAdminDeliveriesQuery request,
+        CancellationToken cancellationToken)
+    {
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize switch
+        {
+            < 1 => 50,
+            > 100 => 100,
+            _ => request.PageSize
+        };
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        const string filters =
+            """
+            FROM [notification].Deliveries AS d
+            WHERE (@Channel IS NULL OR d.Channel = @Channel)
+              AND (@Status IS NULL OR d.Status = @Status)
+              AND (@CorrelationId IS NULL OR d.CorrelationId = @CorrelationId)
+              AND (@FromUtc IS NULL OR d.CreatedAtUtc >= @FromUtc)
+              AND (@ToUtc IS NULL OR d.CreatedAtUtc <= @ToUtc)
+            """;
+        var parameters = new
+        {
+            Channel = string.IsNullOrWhiteSpace(request.Channel) ? null : request.Channel.Trim(),
+            Status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim(),
+            CorrelationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? null : request.CorrelationId.Trim(),
+            request.FromUtc,
+            request.ToUtc,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(1) {filters};",
+            parameters);
+
+        IEnumerable<DeliveryAdminRow> rows = await connection.QueryAsync<DeliveryAdminRow>(
+            $"""
+             SELECT
+                 d.Id,
+                 d.Channel,
+                 d.Status,
+                 d.UserId,
+                 d.Provider,
+                 d.CorrelationId,
+                 d.ExternalId,
+                 d.ErrorCode,
+                 d.Purpose,
+                 d.Destination,
+                 d.AttemptCount,
+                 d.NextAttemptAtUtc,
+                 d.LastError,
+                 d.CreatedAtUtc
+             {filters}
+             ORDER BY d.CreatedAtUtc DESC, d.Id DESC
+             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+             """,
+            parameters);
+
+        List<DeliveryAdminResponse> items = [.. rows.Select(row => new DeliveryAdminResponse(
+            row.Id,
+            row.Channel,
+            row.Status,
+            row.UserId,
+            row.Provider,
+            row.CorrelationId,
+            row.ExternalId,
+            row.ErrorCode,
+            row.Purpose,
+            Delivery.MaskDestination(row.Destination),
+            row.AttemptCount,
+            row.NextAttemptAtUtc,
+            row.LastError,
+            row.CreatedAtUtc))];
+
+        return new PaginatedResult<DeliveryAdminResponse>(items, page, pageSize, totalCount);
+    }
+
+    private sealed record DeliveryAdminRow(
+        Guid Id,
+        string Channel,
+        string Status,
+        Guid? UserId,
+        string Provider,
+        string? CorrelationId,
+        string ExternalId,
+        string ErrorCode,
+        string Purpose,
+        string Destination,
+        int AttemptCount,
+        DateTime? NextAttemptAtUtc,
+        string? LastError,
+        DateTime CreatedAtUtc);
+}

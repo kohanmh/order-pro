@@ -46,6 +46,15 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
             await client.SendMailAsync(message, cancellationToken);
             return ProviderOutcome.Sent;
         }
+        catch (SmtpException exception) when (exception.StatusCode is SmtpStatusCode.TransactionFailed or SmtpStatusCode.ServiceNotAvailable or SmtpStatusCode.MailboxBusy)
+        {
+            logger.LogWarning(exception, "Email delivery retryable");
+            return ProviderOutcome.Retry;
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ProviderOutcome.Retry;
+        }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Email delivery failed");

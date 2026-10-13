@@ -123,10 +123,17 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                     b.Property<DateTime?>("AttemptedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Actor")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime?>("ClaimedUntilUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("CorrelationId")
                         .HasMaxLength(160)
@@ -139,6 +146,16 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
@@ -157,6 +174,16 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                         .HasMaxLength(8000)
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -173,6 +200,9 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("IX_Deliveries_Idempotency");
+
+                    b.HasIndex("ClaimedUntilUtc")
+                        .HasDatabaseName("IX_Deliveries_Claim");
 
                     b.HasIndex("Status", "NextAttemptAtUtc")
                         .HasDatabaseName("IX_Deliveries_Due");

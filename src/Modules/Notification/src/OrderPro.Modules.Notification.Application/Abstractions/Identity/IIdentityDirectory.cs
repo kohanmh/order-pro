@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Notification.Application.Abstractions.Identity;
 
 public sealed record DirectorySubscription(
@@ -15,11 +17,11 @@ public sealed record DirectoryContact(
 
 public interface IIdentityDirectory
 {
-    Task<IReadOnlyList<DirectoryContact>> GetContactsAsync(
+    Task<Result<IReadOnlyList<DirectoryContact>>> GetContactsAsync(
         IReadOnlyList<Guid> userIds,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<DirectorySubscription>> GetActiveSubscriptionsAsync(
+    Task<Result<IReadOnlyList<DirectorySubscription>>> GetActiveSubscriptionsAsync(
         Guid afterId,
         int take,
         CancellationToken cancellationToken = default);

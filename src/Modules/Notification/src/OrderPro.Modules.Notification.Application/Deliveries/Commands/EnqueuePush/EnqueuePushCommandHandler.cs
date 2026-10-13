@@ -15,27 +15,36 @@ internal sealed class EnqueuePushCommandHandler(
 {
     public async Task<Result<int>> Handle(EnqueuePushCommand request, CancellationToken cancellationToken)
     {
-        IReadOnlyList<DirectorySubscription> subscriptions = request.Broadcast
+        Result<IReadOnlyList<DirectorySubscription>> subscriptions = request.Broadcast
             ? await LoadBroadcastAsync(directory, cancellationToken)
             : await LoadForUsersAsync(directory, request.UserIds ?? [], cancellationToken);
+        if (subscriptions.IsFailure)
+        {
+            return Result.Failure<int>(subscriptions.Error);
+        }
 
-        if (subscriptions.Count == 0)
+        if (subscriptions.Value.Count == 0)
         {
             return 0;
         }
 
         DateTime now = dateTimeProvider.UtcNow;
         var created = new List<Delivery>();
-        foreach (DirectorySubscription subscription in subscriptions)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (DirectorySubscription subscription in subscriptions.Value)
         {
+            if (!seen.Add(subscription.Endpoint.Trim()))
+            {
+                continue;
+            }
+
             string payload = DeliveryEnqueue.PushJson(new PushPayloadParts(
                 request.Title.Trim(),
                 request.Body.Trim(),
-                request.ClickPath,
+                string.IsNullOrWhiteSpace(request.ClickPath) ? "/" : request.ClickPath,
                 request.MediaPath,
                 subscription.P256dh,
                 subscription.Auth));
-            string key = $"{request.IdempotencyKey}:{subscription.Id:N}";
             Result<Delivery> delivery = Delivery.Create(
                 NotificationChannel.Push,
                 subscription.UserId,
@@ -43,8 +52,10 @@ internal sealed class EnqueuePushCommandHandler(
                 subscription.Endpoint,
                 payload,
                 request.CorrelationId,
-                key,
-                now);
+                DeliveryKeys.ForRecipient(request.IdempotencyKey, subscription.Id.ToString("N")),
+                now,
+                request.Purpose,
+                request.Actor);
             if (delivery.IsFailure)
             {
                 continue;
@@ -56,16 +67,22 @@ internal sealed class EnqueuePushCommandHandler(
         return await DeliveryEnqueue.SaveAsync(deliveries, unitOfWork, created, cancellationToken);
     }
 
-    private static async Task<IReadOnlyList<DirectorySubscription>> LoadForUsersAsync(
+    private static async Task<Result<IReadOnlyList<DirectorySubscription>>> LoadForUsersAsync(
         IIdentityDirectory directory,
         IReadOnlyList<Guid> userIds,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<DirectoryContact> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
-        return contacts.SelectMany(contact => contact.Subscriptions).ToArray();
+        Result<IReadOnlyList<DirectoryContact>> contacts = await directory.GetContactsAsync(userIds, cancellationToken);
+        if (contacts.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<DirectorySubscription>>(contacts.Error);
+        }
+
+        return Result.Success<IReadOnlyList<DirectorySubscription>>(
+            contacts.Value.SelectMany(contact => contact.Subscriptions).ToArray());
     }
 
-    private static async Task<IReadOnlyList<DirectorySubscription>> LoadBroadcastAsync(
+    private static async Task<Result<IReadOnlyList<DirectorySubscription>>> LoadBroadcastAsync(
         IIdentityDirectory directory,
         CancellationToken cancellationToken)
     {
@@ -73,16 +90,21 @@ internal sealed class EnqueuePushCommandHandler(
         Guid afterId = Guid.Empty;
         while (true)
         {
-            IReadOnlyList<DirectorySubscription> page =
+            Result<IReadOnlyList<DirectorySubscription>> page =
                 await directory.GetActiveSubscriptionsAsync(afterId, 1000, cancellationToken);
-            if (page.Count == 0)
+            if (page.IsFailure)
+            {
+                return page;
+            }
+
+            if (page.Value.Count == 0)
             {
                 break;
             }
 
-            rows.AddRange(page);
-            afterId = page[^1].Id;
-            if (page.Count < 1000)
+            rows.AddRange(page.Value);
+            afterId = page.Value[^1].Id;
+            if (page.Value.Count < 1000)
             {
                 break;
             }
