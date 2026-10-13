@@ -279,7 +279,7 @@ internal static class VendorPriceAdminMapping
             row.ValidUntilUtc,
             row.IsActive,
             row.CreatedAtUtc,
-            Convert.ToBase64String(row.RowVersion),
+            row.RowVersion is { Length: > 0 } ? Convert.ToBase64String(row.RowVersion) : string.Empty,
             scopeKind,
             row.CustomerId,
             customerName,
