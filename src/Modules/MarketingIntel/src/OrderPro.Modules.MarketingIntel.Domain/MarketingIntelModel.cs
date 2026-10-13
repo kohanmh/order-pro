@@ -19,6 +19,11 @@ public static class MarketingIntelErrors
     public static readonly Error Conflict =
         Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
 
+    public static readonly Error TransactionalLocked =
+        Error.Problem(
+            "MarketingIntel.TransactionalLocked",
+            "Transactional consent cannot be changed");
+
 }
 
 public enum IntelChannel

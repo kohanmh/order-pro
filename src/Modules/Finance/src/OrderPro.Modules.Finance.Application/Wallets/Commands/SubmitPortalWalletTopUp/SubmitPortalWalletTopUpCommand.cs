@@ -49,6 +49,12 @@ internal sealed class SubmitPortalWalletTopUpCommandHandler(
             return Result.Failure<WalletTopUpResponse>(WalletTopUpErrors.NotFound);
         }
 
+        Result<long> rialAmount = WalletTopUpInputPolicy.TomanToRial(request.AmountMinorUnits);
+        if (rialAmount.IsFailure)
+        {
+            return Result.Failure<WalletTopUpResponse>(rialAmount.Error);
+        }
+
         Result<Wallet> ensured = await WalletGetOrCreate.ExecuteAsync(
             wallets,
             ledgers,
@@ -65,7 +71,7 @@ internal sealed class SubmitPortalWalletTopUpCommandHandler(
             new SubmitWalletTopUpCommand(
                 request.ActorId,
                 request.CustomerId,
-                request.AmountMinorUnits,
+                rialAmount.Value,
                 request.ReferenceNumber,
                 request.ReceiptObjectKey,
                 request.Note,
