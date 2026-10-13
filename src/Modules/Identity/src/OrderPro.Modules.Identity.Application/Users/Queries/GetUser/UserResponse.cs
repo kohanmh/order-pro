@@ -5,8 +5,12 @@ public sealed record UserResponse(
     string FirstName,
     string LastName,
     string Mobile,
+    string Username,
     string Email,
     string? Position,
+    bool EmailVerified,
+    bool MobileVerified,
     bool IsApprover,
     bool IsAdmin,
-    bool IsSuperuser);
+    bool IsSuperuser,
+    string Status);
