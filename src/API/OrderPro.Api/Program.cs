@@ -72,7 +72,8 @@ builder.Services.AddInfrastructure(
     ],
     rabbitMqSettings,
     databaseConnectionString,
-    redisConnectionString);
+    redisConnectionString,
+    builder.Configuration);
 
 builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"], builder.Environment);
 

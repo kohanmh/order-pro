@@ -1,4 +1,5 @@
 using MassTransit;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Application.Authentication;
@@ -13,6 +14,7 @@ using OrderPro.BuildingBlocks.Infrastructure.Clock;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Storage;
 using Quartz;
 using StackExchange.Redis;
 
@@ -26,7 +28,8 @@ public static class InfrastructureConfiguration
         Action<IRegistrationConfigurator, string>[] moduleConfigureConsumers,
         RabbitMqSettings rabbitMqSettings,
         string databaseConnectionString,
-        string redisConnectionString)
+        string redisConnectionString,
+        IConfiguration configuration)
     {
         services.AddAuthenticationInternal();
         services.AddAuthorizationInternal();
@@ -62,6 +65,7 @@ public static class InfrastructureConfiguration
 
         services.TryAddSingleton<ICacheService, CacheService>();
         services.TryAddSingleton<IRevokedSessionStore, RevokedSessionStore>();
+        services.AddStorage(configuration);
 
         services.AddMassTransit(configure =>
         {
