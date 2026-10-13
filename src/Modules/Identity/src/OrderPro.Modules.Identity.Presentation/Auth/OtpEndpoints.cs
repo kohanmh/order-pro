@@ -29,14 +29,9 @@ internal sealed class OtpEndpoints : IEndpoint
 
         app.MapPost("auth/otp/verify", async (VerifyOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
         {
-            string? clientId = httpContext.Request.Headers["clientId"].FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(clientId) || clientId != "admin" && clientId != "customer")
+            if (!AuthClients.TryRead(httpContext.Request, out string clientId))
             {
-                return Results.BadRequest(new
-                {
-                    Code = "Identity.InvalidClientId",
-                    Message = "clientId is required or is invalid."
-                });
+                return AuthClients.InvalidClient();
             }
 
             Result<VerifyOtpResponse> result = await sender.Send(

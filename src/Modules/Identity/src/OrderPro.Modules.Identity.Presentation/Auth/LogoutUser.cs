@@ -10,14 +10,9 @@ internal sealed class LogoutUser : IEndpoint
     {
         app.MapPost("auth/logout", async (Request request, HttpRequest httpRequest, ISender sender) =>
         {
-            string? clientId = httpRequest.Headers["clientId"].FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(clientId) || clientId != "admin" && clientId != "customer")
+            if (!AuthClients.TryRead(httpRequest, out string clientId))
             {
-                return Results.BadRequest(new
-                {
-                    Code = "Identity.InvalidClientId",
-                    Message = "clientId is required or is invalid."
-                });
+                return AuthClients.InvalidClient();
             }
 
             var command = new LogoutUserCommand(clientId, request.RefreshToken, BearerToken(httpRequest));

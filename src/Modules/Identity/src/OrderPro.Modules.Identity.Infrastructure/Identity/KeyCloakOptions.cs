@@ -12,4 +12,6 @@ internal sealed class KeyCloakOptions
 
     public string PublicClientId { get; set; }
     public string CustomerClientId { get; set; }
+    public string SalesClientId { get; set; }
+    public string DriverClientId { get; set; }
 }

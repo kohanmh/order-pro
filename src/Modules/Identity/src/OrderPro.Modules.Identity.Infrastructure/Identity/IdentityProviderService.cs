@@ -58,7 +58,7 @@ internal sealed class IdentityProviderService(
 
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
-        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        string identityClientId = ResolvePublicClientId(clientId, keyCloakOptions);
 
         var formData = new Dictionary<string, string>
         {
@@ -112,7 +112,7 @@ internal sealed class IdentityProviderService(
     {
         KeyCloakOptions keyCloakOptions = options.Value;
 
-        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        string identityClientId = ResolvePublicClientId(clientId, keyCloakOptions);
 
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
@@ -170,7 +170,7 @@ internal sealed class IdentityProviderService(
         CancellationToken cancellationToken = default)
     {
         KeyCloakOptions keyCloakOptions = options.Value;
-        string identityClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        string identityClientId = ResolvePublicClientId(clientId, keyCloakOptions);
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
         var formData = new Dictionary<string, string>
@@ -224,7 +224,7 @@ internal sealed class IdentityProviderService(
         }
 
         KeyCloakOptions keyCloakOptions = options.Value;
-        string audienceClientId = clientId == "admin" ? keyCloakOptions.PublicClientId : keyCloakOptions.CustomerClientId;
+        string audienceClientId = ResolvePublicClientId(clientId, keyCloakOptions);
         HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
 
         Result<string> subjectToken = await RequestConfidentialAccessTokenAsync(
@@ -421,5 +421,15 @@ internal sealed class IdentityProviderService(
             return false;
         }
     }
+
+    private static string ResolvePublicClientId(string clientId, KeyCloakOptions keyCloakOptions) =>
+        clientId switch
+        {
+            "admin" => keyCloakOptions.PublicClientId,
+            "customer" => keyCloakOptions.CustomerClientId,
+            "sales" => keyCloakOptions.SalesClientId,
+            "driver" => keyCloakOptions.DriverClientId,
+            _ => throw new ArgumentOutOfRangeException(nameof(clientId), clientId, "Unsupported public client.")
+        };
 
 }
