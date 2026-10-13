@@ -3,6 +3,7 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.SalesAi.Application.Commands;
+using OrderPro.Modules.SalesAi.Application.Offers.Commands.ApplyOfferToCart;
 using OrderPro.Modules.SalesAi.Domain;
 using MediatR;
 
@@ -18,7 +19,8 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
             .WithTags(Tags.SalesAi);
 
         admin.MapGet("policies", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListPoliciesQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListPoliciesQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
 
         admin.MapPost("policies", async (PolicyAdminBody body, ISender sender, CancellationToken cancellationToken) =>
         {
@@ -31,60 +33,82 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
             });
             Result<Guid> result = await sender.Send(new CreateSalesPolicyCommand(body.Name, json), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.Write);
 
         admin.MapGet("roi", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new GetSalesRoiQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new GetSalesRoiQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
+
+        admin.MapGet("decisions", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListDecisionsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
 
         admin.MapPost("opportunities", async (OpportunityAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new OpenSalesOpportunityCommand(body.CustomerId, body.ProductId, body.Title, body.Score), cancellationToken))
-                .Match(id => Results.Ok(new { id }), ApiResults.Problem));
+                .Match(id => Results.Ok(new { id }), ApiResults.Problem))
+            .RequireAuthorization(Permissions.Write);
 
         admin.MapPost("offers", async (OfferAdminBody body, ISender sender, CancellationToken cancellationToken) =>
         {
             Guid productId = body.ProductId ?? Guid.Empty;
-            Result<Guid> result = await sender.Send(new ProposeOfferCommand(body.CustomerId, productId, body.OfferPriceMinorUnits), cancellationToken);
+            Result<Guid> result = await sender.Send(
+                new ProposeOfferCommand(
+                    body.CustomerId,
+                    productId,
+                    body.OfferPriceMinorUnits,
+                    body.PolicyId,
+                    body.StoreId,
+                    body.OpportunityId,
+                    body.ListPriceMinorUnits,
+                    body.DiscountPercent,
+                    body.SuggestedQuantity <= 0 ? 1 : body.SuggestedQuantity),
+                cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.Write);
 
         admin.MapPost("offers/{id:guid}/action", async (Guid id, ActionBody body, ISender sender, CancellationToken cancellationToken) =>
         {
-            Result result = (body.Action ?? string.Empty).Trim().ToLowerInvariant() switch
+            string action = (body.Action ?? string.Empty).Trim().ToLowerInvariant();
+            Result result = action switch
             {
-                "apply" => await sender.Send(new AcceptOfferCommand(id), cancellationToken),
+                "apply" => await sender.Send(new ApplyOfferToCartCommand(id, body.StoreId, body.IdempotencyKey), cancellationToken),
                 "approve" => await sender.Send(new ApproveOfferCommand(id), cancellationToken),
                 "reject" => await sender.Send(new RejectOfferCommand(id), cancellationToken),
                 "expire" => await sender.Send(new ExpireOfferCommand(id), cancellationToken),
                 _ => Result.Failure(SalesAiErrors.InvalidTransition)
             };
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.Write);
 
         admin.MapPost("briefings", async (BriefingAdminBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
         {
             string text = string.IsNullOrWhiteSpace(body.Notes) ? body.Title : $"{body.Title}\n{body.Notes}";
             Result<Guid> result = await sender.Send(new WriteBriefingCommand(claims.GetUserId(), body.BriefingDate, text), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.Write);
 
         admin.MapGet("visits", async (ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new ListVisitsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem));
+            (await sender.Send(new ListVisitsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
 
         admin.MapPost("visits", async (VisitAdminBody body, ISender sender, CancellationToken cancellationToken) =>
         {
             DateTime start = body.ScheduledAtUtc;
             Result<Guid> result = await sender.Send(new ScheduleVisitCommand(body.UserId, body.CustomerId, start, start.AddHours(1)), cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
-        });
+        }).RequireAuthorization(Permissions.WriteVisits);
 
         admin.MapPost("visits/{id:guid}/complete", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new CompleteVisitCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem));
+            (await sender.Send(new CompleteVisitCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.WriteVisits);
 
         admin.MapPost("visits/{id:guid}/cancel", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new CancelVisitCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem));
+            (await sender.Send(new CancelVisitCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.WriteVisits);
 
         admin.MapPost("visits/{id:guid}/outreach", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
-            (await sender.Send(new DispatchVisitOutreachCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem));
+            (await sender.Send(new DispatchVisitOutreachCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.WriteVisits);
     }
 
     internal sealed class PolicyAdminBody
@@ -108,12 +132,20 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
     {
         public Guid CustomerId { get; init; }
         public Guid? ProductId { get; init; }
+        public Guid? PolicyId { get; init; }
+        public Guid? StoreId { get; init; }
+        public Guid? OpportunityId { get; init; }
         public decimal OfferPriceMinorUnits { get; init; }
+        public decimal? ListPriceMinorUnits { get; init; }
+        public decimal? DiscountPercent { get; init; }
+        public int SuggestedQuantity { get; init; }
     }
 
     internal sealed class ActionBody
     {
         public string? Action { get; init; }
+        public Guid? StoreId { get; init; }
+        public string? IdempotencyKey { get; init; }
     }
 
     internal sealed class BriefingAdminBody

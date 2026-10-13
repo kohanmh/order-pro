@@ -13,6 +13,7 @@ public sealed class SalesAiDbContext(DbContextOptions<SalesAiDbContext> options)
     internal DbSet<PersonalizedOfferEvent> OfferEvents { get; set; }
     internal DbSet<DailySalesBriefing> Briefings { get; set; }
     internal DbSet<VisitSlot> Visits { get; set; }
+    internal DbSet<SalesDecision> Decisions { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,5 +90,18 @@ internal sealed class VisitSlotConfiguration : IEntityTypeConfiguration<VisitSlo
         builder.Property(item => item.DraftLinesJson).HasMaxLength(8000).IsRequired();
         builder.Property(item => item.OutreachJson).HasMaxLength(4000).IsRequired();
         builder.HasIndex(item => new { item.VisitorUserId, item.StartsAtUtc });
+    }
+}
+
+internal sealed class SalesDecisionConfiguration : IEntityTypeConfiguration<SalesDecision>
+{
+    public void Configure(EntityTypeBuilder<SalesDecision> builder)
+    {
+        builder.ToTable("DecisionLogs");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(24);
+        builder.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Reason).HasMaxLength(400).IsRequired();
+        builder.HasIndex(item => item.OccurredAtUtc);
     }
 }

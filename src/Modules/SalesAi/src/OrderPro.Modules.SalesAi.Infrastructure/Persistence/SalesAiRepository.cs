@@ -57,4 +57,21 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
 
     public async Task<IReadOnlyList<DailySalesBriefing>> ListBriefingsAsync(CancellationToken cancellationToken) =>
         await db.Briefings.OrderByDescending(item => item.BriefingDate).Take(200).ToListAsync(cancellationToken);
+
+    public Task<int> CountOffersForCustomerOnUtcDateAsync(
+        Guid customerId,
+        DateTime utcDayStart,
+        DateTime utcDayEnd,
+        CancellationToken cancellationToken) =>
+        db.Offers.CountAsync(
+            item => item.CustomerId == customerId
+                && item.CreatedAtUtc >= utcDayStart
+                && item.CreatedAtUtc < utcDayEnd
+                && item.Status != OfferStatus.Expired,
+            cancellationToken);
+
+    public void AddDecision(SalesDecision decision) => db.Decisions.Add(decision);
+
+    public async Task<IReadOnlyList<SalesDecision>> ListDecisionsAsync(CancellationToken cancellationToken) =>
+        await db.Decisions.OrderByDescending(item => item.OccurredAtUtc).Take(200).ToListAsync(cancellationToken);
 }

@@ -1,7 +1,11 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Marketing;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Notification;
+using OrderPro.Modules.SalesAi.Application.Policies;
 using OrderPro.Modules.SalesAi.Domain;
 
 namespace OrderPro.Modules.SalesAi.Application.Commands;
@@ -27,12 +31,33 @@ internal sealed class CreateSalesPolicyCommandHandler(ISalesAiRepository store, 
 
 public sealed record OpenSalesOpportunityCommand(Guid CustomerId, Guid? ProductId, string Title, decimal Score) : ICommand<Guid>;
 
-internal sealed class OpenSalesOpportunityCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
-    : ICommandHandler<OpenSalesOpportunityCommand, Guid>
+internal sealed class OpenSalesOpportunityCommandHandler(
+    ISalesAiRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    ICatalogProductClient catalog) : ICommandHandler<OpenSalesOpportunityCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(OpenSalesOpportunityCommand request, CancellationToken cancellationToken)
     {
-        Result<SalesOpportunity> created = SalesOpportunity.Open(request.CustomerId, request.ProductId, request.Title, request.Score, clock.UtcNow);
+        DateTime now = clock.UtcNow;
+        if (request.ProductId is Guid productId && productId != Guid.Empty)
+        {
+            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([productId], cancellationToken);
+            if (!existing.Contains(productId))
+            {
+                store.AddDecision(SalesDecision.Record(
+                    SalesDecisionKind.Opportunity,
+                    request.CustomerId,
+                    productId,
+                    SalesDecisionOutcome.Blocked,
+                    "policy-blocked: product is not orderable",
+                    now));
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                return Result.Failure<Guid>(SalesAiErrors.ProductNotOrderable);
+            }
+        }
+
+        Result<SalesOpportunity> created = SalesOpportunity.Open(request.CustomerId, request.ProductId, request.Title, request.Score, now);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);
@@ -75,14 +100,83 @@ internal sealed class OpportunityTransitionHandler(ISalesAiRepository store, IUn
     }
 }
 
-public sealed record ProposeOfferCommand(Guid CustomerId, Guid ProductId, decimal Amount) : ICommand<Guid>;
+public sealed record ProposeOfferCommand(
+    Guid CustomerId,
+    Guid ProductId,
+    decimal Amount,
+    Guid? PolicyId = null,
+    Guid? StoreId = null,
+    Guid? OpportunityId = null,
+    decimal? ListPriceMinorUnits = null,
+    decimal? DiscountPercent = null,
+    int SuggestedQuantity = 1) : ICommand<Guid>;
 
-internal sealed class ProposeOfferCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
-    : ICommandHandler<ProposeOfferCommand, Guid>
+internal sealed class ProposeOfferCommandHandler(
+    ISalesAiRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    ICatalogProductClient catalog) : ICommandHandler<ProposeOfferCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(ProposeOfferCommand request, CancellationToken cancellationToken)
     {
+        _ = request.StoreId;
+        _ = request.OpportunityId;
+        _ = request.SuggestedQuantity;
         DateTime now = clock.UtcNow;
+        if (request.ProductId != Guid.Empty)
+        {
+            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([request.ProductId], cancellationToken);
+            if (!existing.Contains(request.ProductId))
+            {
+                store.AddDecision(SalesDecision.Record(
+                    SalesDecisionKind.Offer,
+                    request.CustomerId,
+                    request.ProductId,
+                    SalesDecisionOutcome.Blocked,
+                    "policy-blocked: product is not orderable",
+                    now));
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                return Result.Failure<Guid>(SalesAiErrors.ProductNotOrderable);
+            }
+        }
+
+        IReadOnlyList<SalesPolicy> policies = await store.ListPoliciesAsync(cancellationToken);
+        SalesPolicyRules rules = SalesPolicyEvaluator.Combine(policies, request.PolicyId);
+        decimal discount = SalesPolicyEvaluator.DiscountPercent(request.ListPriceMinorUnits, request.Amount, request.DiscountPercent);
+        Result discountOk = SalesPolicyEvaluator.DiscountAllowed(rules, discount);
+        if (discountOk.IsFailure)
+        {
+            store.AddDecision(SalesDecision.Record(
+                SalesDecisionKind.Offer,
+                request.CustomerId,
+                request.ProductId,
+                SalesDecisionOutcome.Blocked,
+                discountOk.Error.Description,
+                now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure<Guid>(discountOk.Error);
+        }
+
+        DateTime dayStart = now.Date;
+        int offersToday = await store.CountOffersForCustomerOnUtcDateAsync(
+            request.CustomerId,
+            dayStart,
+            dayStart.AddDays(1),
+            cancellationToken);
+        Result capOk = SalesPolicyEvaluator.DailyCapAllowed(rules, offersToday);
+        if (capOk.IsFailure)
+        {
+            store.AddDecision(SalesDecision.Record(
+                SalesDecisionKind.Offer,
+                request.CustomerId,
+                request.ProductId,
+                SalesDecisionOutcome.Blocked,
+                capOk.Error.Description,
+                now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure<Guid>(capOk.Error);
+        }
+
         Result<PersonalizedOffer> created = PersonalizedOffer.Propose(request.CustomerId, request.ProductId, request.Amount, now);
         if (created.IsFailure)
         {
@@ -318,7 +412,8 @@ public sealed record PrepareVisitDraftCommand(Guid Id, Guid? BriefingId) : IComm
 internal sealed class PrepareVisitDraftCommandHandler(
     ISalesAiRepository store,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider clock)
+    IDateTimeProvider clock,
+    ICatalogProductClient catalog)
     : ICommandHandler<PrepareVisitDraftCommand>
 {
     public async Task<Result> Handle(PrepareVisitDraftCommand request, CancellationToken cancellationToken)
@@ -329,7 +424,7 @@ internal sealed class PrepareVisitDraftCommandHandler(
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        var lines = new List<string>();
+        var candidates = new List<(Guid ProductId, string Reason, string Source)>();
         if (request.BriefingId is Guid briefingId)
         {
             DailySalesBriefing? briefing = await store.GetBriefingByIdAsync(briefingId, cancellationToken);
@@ -337,13 +432,7 @@ internal sealed class PrepareVisitDraftCommandHandler(
             {
                 foreach (Guid productId in ParseIds(briefing.Body))
                 {
-                    lines.Add(System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        productId,
-                        quantity = 1,
-                        reason = "briefing",
-                        source = "briefing"
-                    }));
+                    candidates.Add((productId, "briefing", "briefing"));
                 }
             }
         }
@@ -354,18 +443,28 @@ internal sealed class PrepareVisitDraftCommandHandler(
             {
                 if (opportunity.ProductId is Guid productId)
                 {
-                    lines.Add(System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        productId,
-                        quantity = 1,
-                        reason = opportunity.Title,
-                        source = "opportunity"
-                    }));
+                    candidates.Add((productId, opportunity.Title, "opportunity"));
                 }
             }
         }
 
-        string json = "[" + string.Join(',', lines.Take(60)) + "]";
+        Guid[] productIds = [.. candidates.Select(item => item.ProductId).Distinct()];
+        IReadOnlySet<Guid> orderable = await catalog.FindExistingProductIdsAsync(productIds, cancellationToken);
+        var lines = new List<string>();
+        foreach ((Guid productId, string reason, string source) in candidates.Where(item => orderable.Contains(item.ProductId)).Take(60))
+        {
+            lines.Add(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                productId,
+                quantity = 1,
+                reason,
+                source,
+                listPriceMinorUnits = 0,
+                orderable = true
+            }));
+        }
+
+        string json = "[" + string.Join(',', lines) + "]";
         Result ready = visit.MarkDraftReady(json, clock.UtcNow);
         if (ready.IsFailure)
         {
@@ -419,8 +518,12 @@ internal sealed class PrepareVisitDraftCommandHandler(
 
 public sealed record DispatchVisitOutreachCommand(Guid Id) : ICommand;
 
-internal sealed class DispatchVisitOutreachCommandHandler(ISalesAiRepository store, IUnitOfWork unitOfWork)
-    : ICommandHandler<DispatchVisitOutreachCommand>
+internal sealed class DispatchVisitOutreachCommandHandler(
+    ISalesAiRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    IMarketingGateClient marketingGate,
+    IVisitSmsClient sms) : ICommandHandler<DispatchVisitOutreachCommand>
 {
     public async Task<Result> Handle(DispatchVisitOutreachCommand request, CancellationToken cancellationToken)
     {
@@ -430,7 +533,48 @@ internal sealed class DispatchVisitOutreachCommandHandler(ISalesAiRepository sto
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        Result notified = visit.MarkNotified("""{"template":"visit_ready","status":"recorded"}""");
+        DateTime now = clock.UtcNow;
+        bool allowed = await marketingGate.CanSendVisitSmsAsync(visit.VisitorUserId, cancellationToken);
+        if (!allowed)
+        {
+            store.AddDecision(SalesDecision.Record(
+                SalesDecisionKind.VisitOutreach,
+                visit.CustomerId,
+                null,
+                SalesDecisionOutcome.Blocked,
+                "consent or kill-switch blocked visit SMS",
+                now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure(SalesAiErrors.OutreachBlocked);
+        }
+
+        string idempotencyKey = visit.Id.ToString("D");
+        bool queued = await sms.EnqueueAsync(
+            visit.VisitorUserId,
+            "Visit draft is ready.",
+            idempotencyKey,
+            cancellationToken);
+        string outreachJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            template = "visit_ready",
+            status = queued ? "queued" : "failed",
+            channel = "sms",
+            idempotencyKey
+        });
+        if (!queued)
+        {
+            store.AddDecision(SalesDecision.Record(
+                SalesDecisionKind.VisitOutreach,
+                visit.CustomerId,
+                null,
+                SalesDecisionOutcome.Blocked,
+                "notification enqueue failed",
+                now));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Failure(SalesAiErrors.OutreachBlocked);
+        }
+
+        Result notified = visit.MarkNotified(outreachJson);
         if (notified.IsFailure)
         {
             return notified;
@@ -479,6 +623,32 @@ internal sealed class ListOfferEventsQueryHandler(ISalesAiRepository store) : IQ
 
 public sealed record ListedBriefing(Guid Id, Guid VisitorUserId, DateOnly BriefingDate, bool IsPublished);
 public sealed record ListBriefingsQuery : IQuery<IReadOnlyList<ListedBriefing>>;
+
+public sealed record ListedDecision(
+    Guid Id,
+    string Kind,
+    Guid? CustomerId,
+    Guid? ProductId,
+    string Outcome,
+    string Reason,
+    DateTime OccurredAtUtc);
+public sealed record ListDecisionsQuery : IQuery<IReadOnlyList<ListedDecision>>;
+
+internal sealed class ListDecisionsQueryHandler(ISalesAiRepository store) : IQueryHandler<ListDecisionsQuery, IReadOnlyList<ListedDecision>>
+{
+    public async Task<Result<IReadOnlyList<ListedDecision>>> Handle(ListDecisionsQuery request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SalesDecision> rows = await store.ListDecisionsAsync(cancellationToken);
+        return rows.Select(item => new ListedDecision(
+            item.Id,
+            item.Kind.ToString(),
+            item.CustomerId,
+            item.ProductId,
+            item.Outcome.ToString(),
+            item.Reason,
+            item.OccurredAtUtc)).ToArray();
+    }
+}
 
 internal sealed class ListBriefingsQueryHandler(ISalesAiRepository store) : IQueryHandler<ListBriefingsQuery, IReadOnlyList<ListedBriefing>>
 {
