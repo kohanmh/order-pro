@@ -17,6 +17,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 {
     internal DbSet<User> Users { get; set; }
     internal DbSet<RuntimeSetting> RuntimeSettings { get; set; }
+    internal DbSet<RuntimeSettingAudit> RuntimeSettingAudits { get; set; }
     internal DbSet<UserProductCategory> UserProductCategories { get; set; }
     internal DbSet<Device> Devices { get; set; }
     internal DbSet<AppInstallation> AppInstallations { get; set; }

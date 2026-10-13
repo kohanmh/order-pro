@@ -6,6 +6,7 @@ using OrderPro.Modules.MarketingIntel.Infrastructure.Webhooks;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Database;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Persistence;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Inventory;
+using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Ordering;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Security;
 using OrderPro.Modules.MarketingIntel.Infrastructure.Http;
@@ -35,6 +36,11 @@ public static class MarketingIntelModule
             configuration,
             "MarketingIntel.Inventory",
             "MarketingIntel:Inventory:BaseUrl");
+        AddNamedClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient>(
+            services,
+            configuration,
+            "MarketingIntel.Identity",
+            "MarketingIntel:Ordering:BaseUrl");
         services.AddDbContext<MarketingIntelDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("Database")!,

@@ -16,7 +16,7 @@ internal sealed class GetAdminRuntimeSettings : IEndpoint
                 await sender.Send(new ListAdminRuntimeSettingsQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.RuntimeSettingsRead)
         .Produces<Result<IReadOnlyList<RuntimeSettingItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Identity);

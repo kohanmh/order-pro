@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
+using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
@@ -22,6 +23,7 @@ public sealed record OpenMobileConversationCommand(
 internal sealed class OpenMobileConversationCommandHandler(
     IAssistantRepository store,
     ICustomerStoreAccess customers,
+    IRuntimeSettingsClient runtimeSettings,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<OpenMobileConversationCommand, MobileConversationResponse>
@@ -30,6 +32,11 @@ internal sealed class OpenMobileConversationCommandHandler(
         OpenMobileConversationCommand request,
         CancellationToken cancellationToken)
     {
+        if (!await runtimeSettings.GetBoolAsync("ASSISTANT_ENABLED", true, cancellationToken))
+        {
+            return Result.Failure<MobileConversationResponse>(AssistantErrors.Disabled);
+        }
+
         Result access = await customers.EnsureAccessibleAsync(
             request.CustomerId,
             request.StoreId,
@@ -102,6 +109,7 @@ public sealed class AssistantRuntimeOptions
 internal sealed class SendMobileTurnCommandHandler(
     IAssistantRepository store,
     ICustomerStoreAccess customers,
+    IRuntimeSettingsClient runtimeSettings,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IAssistantLlmClient llm,
@@ -115,6 +123,11 @@ internal sealed class SendMobileTurnCommandHandler(
         SendMobileTurnCommand request,
         CancellationToken cancellationToken)
     {
+        if (!await runtimeSettings.GetBoolAsync("ASSISTANT_ENABLED", true, cancellationToken))
+        {
+            return Result.Failure<MobileTurnResponse>(AssistantErrors.Disabled);
+        }
+
         Result access = await customers.EnsureAccessibleAsync(
             request.CustomerId,
             request.StoreId,

@@ -4,6 +4,8 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
+using OrderPro.Modules.Identity.Application.Otps;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Otps;
@@ -19,6 +21,7 @@ internal sealed class VerifyOtpCommandHandler(
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IOtpSettings otpSettings,
+    IRuntimeSettingReader runtimeSettings,
     IIdentityProviderService identityProvider) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
@@ -29,7 +32,7 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(mobile.Error);
         }
 
-        OtpOptions settings = otpSettings.Current;
+        OtpOptions settings = await EffectiveOtp.MergeAsync(otpSettings.Current, runtimeSettings, cancellationToken);
         string code = (request.Code ?? string.Empty).Trim();
         if (code.Length != settings.Length || !IsDigits(code))
         {

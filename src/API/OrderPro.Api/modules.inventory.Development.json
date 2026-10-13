@@ -19,6 +19,9 @@
     },
     "Ordering": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

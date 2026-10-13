@@ -22,7 +22,7 @@ internal sealed class UpdateRuntimeSetting : IEndpoint
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.RuntimeSettingsManage)
         .Produces(StatusCodes.Status200OK)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Identity);
