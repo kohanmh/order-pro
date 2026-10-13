@@ -28,21 +28,34 @@ internal sealed class GetAdminCartsQueryHandler(
         }
 
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
+        string occupancy = (request.Occupancy ?? string.Empty).Trim().ToLowerInvariant();
+        bool emptyOnly = occupancy is "empty" or "cleared";
+        bool occupiedOnly = occupancy is "occupied" or "has-items";
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """
             FROM [ordering].Carts AS c
             WHERE (@CustomerId IS NULL OR c.CustomerId = @CustomerId)
-              AND EXISTS (
-                  SELECT 1
-                  FROM [ordering].CartItems AS i
-                  WHERE i.CartId = c.Id)
+              AND (
+                    @OccupiedOnly = 0
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [ordering].CartItems AS i
+                        WHERE i.CartId = c.Id)
+                  )
+              AND (
+                    @EmptyOnly = 0
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM [ordering].CartItems AS i
+                        WHERE i.CartId = c.Id)
+                  )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) {baseSql};",
-            new { CustomerId = customerId });
+            new { CustomerId = customerId, OccupiedOnly = occupiedOnly ? 1 : 0, EmptyOnly = emptyOnly ? 1 : 0 });
 
         string dataSql =
             $"""
@@ -56,7 +69,9 @@ internal sealed class GetAdminCartsQueryHandler(
                     FROM [ordering].CartItems AS i
                     WHERE i.CartId = c.Id
                 ) AS ItemCount,
-                c.CreatedAtUtc
+                c.CreatedAtUtc,
+                c.UpdatedAtUtc,
+                c.CouponCodes
             {baseSql}
             ORDER BY c.UpdatedAtUtc DESC, c.Id DESC
             OFFSET @Offset ROWS
@@ -68,6 +83,8 @@ internal sealed class GetAdminCartsQueryHandler(
             new
             {
                 CustomerId = customerId,
+                OccupiedOnly = occupiedOnly ? 1 : 0,
+                EmptyOnly = emptyOnly ? 1 : 0,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             })).AsList();
@@ -108,7 +125,9 @@ internal sealed class GetAdminCartsQueryHandler(
                     customerName ?? string.Empty,
                     storeName,
                     row.ItemCount,
-                    row.CreatedAtUtc);
+                    row.CreatedAtUtc,
+                    row.UpdatedAtUtc,
+                    row.CouponCodes);
             })
         ];
 
@@ -121,5 +140,7 @@ internal sealed class GetAdminCartsQueryHandler(
         Guid CustomerId,
         Guid? StoreId,
         int ItemCount,
-        DateTime CreatedAtUtc);
+        DateTime CreatedAtUtc,
+        DateTime UpdatedAtUtc,
+        string CouponCodes);
 }

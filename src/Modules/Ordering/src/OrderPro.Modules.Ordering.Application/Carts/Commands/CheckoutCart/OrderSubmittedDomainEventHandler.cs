@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.IntegrationEvents;
@@ -10,6 +11,7 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class OrderSubmittedDomainEventHandler(
     IOrderRepository orders,
+    IPaymentMethodRepository payments,
     IEventBus bus,
     ILogger<OrderSubmittedDomainEventHandler> logger) : DomainEventHandler<OrderSubmittedDomainEvent>
 {
@@ -23,6 +25,11 @@ internal sealed class OrderSubmittedDomainEventHandler(
         {
             throw new OrderProException(nameof(OrderSubmittedDomainEvent), OrderErrors.NotFound(domainEvent.OrderId));
         }
+
+        Guid? paymentMethodId = order.VendorOrders.Select(x => x.PaymentMethodId).FirstOrDefault();
+        PaymentMethod? payment = paymentMethodId is Guid methodId && methodId != Guid.Empty
+            ? await payments.GetAsync(methodId, cancellationToken)
+            : null;
 
         await bus.PublishAsync(
             new OrderSubmittedIntegrationEvent(
@@ -61,7 +68,10 @@ internal sealed class OrderSubmittedDomainEventHandler(
                     line.VendorNameSnapshot,
                     line.DiscountMinorUnits,
                     line.TaxPercent,
-                    line.TaxMinorUnits))]),
+                    line.TaxMinorUnits))],
+                paymentMethodId,
+                payment?.UsesCustomerCredit ?? false,
+                payment?.UsesWallet ?? false),
             cancellationToken);
     }
 }

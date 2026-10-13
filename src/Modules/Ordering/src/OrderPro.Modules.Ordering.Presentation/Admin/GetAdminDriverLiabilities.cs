@@ -22,7 +22,7 @@ internal sealed class GetAdminDriverLiabilities : IEndpoint
                 await sender.Send(new GetAdminDriverLiabilitiesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<DriverLiabilityResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

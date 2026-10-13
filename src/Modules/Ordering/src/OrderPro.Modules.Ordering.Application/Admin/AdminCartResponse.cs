@@ -11,4 +11,6 @@ public sealed record AdminCartResponse(
     string Customer,
     string Store,
     int ItemCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    string CouponCodes);

@@ -37,7 +37,7 @@ internal sealed class SettleDeliveryRoute : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageSettlements)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Settlements);
     }

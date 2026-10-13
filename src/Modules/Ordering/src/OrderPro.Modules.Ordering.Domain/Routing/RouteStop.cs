@@ -175,6 +175,17 @@ public sealed class RouteStop : Entity
         return new ExpiredProofReference(name.Value, ProofKind.Photo);
     }
 
+    public Result SetSequence(int sequence)
+    {
+        if (sequence <= 0)
+        {
+            return Result.Failure(RoutingErrors.InvalidStopIdentity);
+        }
+
+        Sequence = sequence;
+        return Result.Success();
+    }
+
     public Result Fail(string reason, DateTime now)
     {
         if (Status == RouteStopStatus.Failed)

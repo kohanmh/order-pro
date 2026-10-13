@@ -22,7 +22,7 @@ internal sealed class GetShipment : IEndpoint
             Result<ShipmentResponse> result = await sender.Send(new GetShipmentQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<ShipmentResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Shipments);

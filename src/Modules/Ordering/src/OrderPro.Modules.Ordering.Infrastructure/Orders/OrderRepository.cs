@@ -10,6 +10,7 @@ internal sealed class OrderRepository(OrderingDbContext context) : IOrderReposit
         context.Orders
             .Include(x => x.Lines)
             .Include(x => x.StatusHistory)
+            .Include(x => x.VendorOrders)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public Task<Order?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>

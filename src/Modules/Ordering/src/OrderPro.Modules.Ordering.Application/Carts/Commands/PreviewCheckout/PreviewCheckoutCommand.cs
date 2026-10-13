@@ -7,5 +7,6 @@ public sealed record PreviewCheckoutCommand(
     string BearerToken,
     Guid CartId,
     Guid? VendorId,
+    Guid? VendorBranchId,
     Guid? PaymentMethodId,
     Guid? DeliveryMethodId) : ICommand<CheckoutPreviewResponse>;

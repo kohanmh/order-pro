@@ -38,6 +38,7 @@ internal sealed class PreviewCheckout : IEndpoint
                     bearer,
                     id,
                     request.VendorId,
+                    request.VendorBranchId,
                     request.PaymentMethodId,
                     request.DeliveryMethodId),
                 cancellationToken);
@@ -52,6 +53,7 @@ internal sealed class PreviewCheckout : IEndpoint
     internal sealed class Request
     {
         public Guid? VendorId { get; init; }
+        public Guid? VendorBranchId { get; init; }
         public Guid? PaymentMethodId { get; init; }
         public Guid? DeliveryMethodId { get; init; }
     }

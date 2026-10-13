@@ -2,23 +2,27 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminExceptions;
 
 internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetAdminExceptionsQuery, IReadOnlyList<AdminExceptionResponse>>
+    : IQueryHandler<GetAdminExceptionsQuery, PaginatedResult<AdminExceptionResponse>>
 {
-    public async Task<Result<IReadOnlyList<AdminExceptionResponse>>> Handle(
+    public async Task<Result<PaginatedResult<AdminExceptionResponse>>> Handle(
         GetAdminExceptionsQuery request,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM [ordering].OrderExceptions;");
         const string sql =
             """
-            SELECT TOP (250)
+            SELECT
                 e.Id,
                 e.OrderLineId,
                 e.ExceptionType,
@@ -27,10 +31,13 @@ internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConn
                 e.Description,
                 e.CreatedAtUtc
             FROM [ordering].OrderExceptions AS e
-            ORDER BY e.CreatedAtUtc DESC, e.Id DESC;
+            ORDER BY e.CreatedAtUtc DESC, e.Id DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
-
-        List<AdminExceptionResponse> rows = (await connection.QueryAsync<AdminExceptionResponse>(sql)).AsList();
-        return rows;
+        List<AdminExceptionResponse> rows = (await connection.QueryAsync<AdminExceptionResponse>(
+            sql,
+            new { Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+        return new PaginatedResult<AdminExceptionResponse>(rows, page, pageSize, totalCount);
     }
 }

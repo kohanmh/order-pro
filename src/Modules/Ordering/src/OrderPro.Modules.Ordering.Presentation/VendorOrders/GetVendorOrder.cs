@@ -23,7 +23,7 @@ internal sealed class GetVendorOrder : IEndpoint
                 await sender.Send(new GetVendorOrderQuery(id, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<VendorOrderDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorOrders);

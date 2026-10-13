@@ -31,12 +31,13 @@ internal sealed class TransitionOrder : IEndpoint
                     request.OrderId,
                     request.Action,
                     request.RowVersion,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    request.Reason),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.TransitionOrders)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Orders);
     }
@@ -47,5 +48,6 @@ internal sealed class TransitionOrder : IEndpoint
         public string Action { get; init; } = string.Empty;
         public string RowVersion { get; init; } = string.Empty;
         public string IdempotencyKey { get; init; } = string.Empty;
+        public string? Reason { get; init; }
     }
 }

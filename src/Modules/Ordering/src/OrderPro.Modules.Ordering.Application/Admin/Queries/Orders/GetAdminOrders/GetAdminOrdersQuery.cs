@@ -8,4 +8,9 @@ public sealed record GetAdminOrdersQuery(
     int Page,
     int PageSize,
     string? Status,
-    Guid? CustomerId) : IQuery<PaginatedResult<AdminOrderListItemResponse>>;
+    Guid? CustomerId,
+    string? Search = null,
+    Guid? PaymentMethodId = null,
+    Guid? DeliveryMethodId = null,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null) : IQuery<PaginatedResult<AdminOrderListItemResponse>>;

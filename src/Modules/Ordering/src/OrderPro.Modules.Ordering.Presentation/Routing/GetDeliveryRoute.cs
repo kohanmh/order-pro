@@ -24,7 +24,7 @@ internal sealed class GetDeliveryRoute : IEndpoint
                 await sender.Send(new GetDeliveryRouteQuery(id, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<DeliveryRouteResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Routing);

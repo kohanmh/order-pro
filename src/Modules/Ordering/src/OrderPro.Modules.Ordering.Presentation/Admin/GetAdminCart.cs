@@ -23,7 +23,7 @@ internal sealed class GetAdminCart : IEndpoint
                 await sender.Send(new GetAdminCartQuery(id, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<AdminCartDetailResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

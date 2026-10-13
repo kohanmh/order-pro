@@ -45,7 +45,7 @@ internal sealed class CreateOrderMethod : IEndpoint
             Result<OrderMethodResponse> result = await sender.Send(command, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageSettings)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Methods);
     }

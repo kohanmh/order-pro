@@ -35,7 +35,7 @@ internal sealed class GetDeliverySlots : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<IReadOnlyList<DeliverySlotResponse>>(StatusCodes.Status200OK, "application/json")
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .HasApiVersion(ApiVersions.V1)

@@ -25,7 +25,10 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
         long totalMinorUnits,
         string currency,
         Guid? discountReservationId,
-        IReadOnlyList<OrderSubmittedLine> lines)
+        IReadOnlyList<OrderSubmittedLine> lines,
+        Guid? paymentMethodId = null,
+        bool usesCustomerCredit = false,
+        bool usesWallet = false)
         : base(id, occurredOnUtc)
     {
         OrderId = orderId;
@@ -48,6 +51,9 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
         DiscountReservationId = discountReservationId;
         Lines = lines;
         CorrelationId = orderId;
+        PaymentMethodId = paymentMethodId;
+        UsesCustomerCredit = usesCustomerCredit;
+        UsesWallet = usesWallet;
     }
 
     public Guid OrderId { get; init; }
@@ -71,6 +77,9 @@ public sealed class OrderSubmittedIntegrationEvent : IntegrationEvent
     public string Currency { get; init; }
     public Guid? DiscountReservationId { get; init; }
     public IReadOnlyList<OrderSubmittedLine> Lines { get; init; }
+    public Guid? PaymentMethodId { get; init; }
+    public bool UsesCustomerCredit { get; init; }
+    public bool UsesWallet { get; init; }
 }
 
 public sealed record OrderSubmittedLine(

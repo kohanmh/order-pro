@@ -9,6 +9,7 @@ public sealed record CheckoutCartCommand(
     Guid PaymentMethodId,
     Guid DeliveryMethodId,
     Guid? VendorId,
+    Guid? VendorBranchId,
     string? Notes,
     string CartRowVersion,
     string IdempotencyKey) : ICommand<CheckoutResponse>;

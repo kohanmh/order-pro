@@ -23,7 +23,7 @@ internal sealed class GetIntelligenceOrder : IEndpoint
                 await sender.Send(new GetIntelligenceOrderQuery(id), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IntelligenceOrderResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Intelligence);

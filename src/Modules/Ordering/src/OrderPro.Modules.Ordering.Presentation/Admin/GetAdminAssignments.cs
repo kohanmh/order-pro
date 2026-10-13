@@ -23,7 +23,7 @@ internal sealed class GetAdminAssignments : IEndpoint
                 await sender.Send(new GetAdminAssignmentsQuery(driverId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<AdminAssignmentResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);

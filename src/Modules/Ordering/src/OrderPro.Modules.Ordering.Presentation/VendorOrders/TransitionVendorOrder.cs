@@ -36,7 +36,7 @@ internal sealed class TransitionVendorOrder : IEndpoint
             Result<VendorOrderResponse> result = await sender.Send(command, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.TransitionOrders)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorOrders);
     }

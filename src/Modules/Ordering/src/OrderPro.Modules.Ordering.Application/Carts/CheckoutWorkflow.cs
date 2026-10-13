@@ -11,11 +11,18 @@ namespace OrderPro.Modules.Ordering.Application.Carts;
 
 internal static class CheckoutWorkflow
 {
-    public static Result<IReadOnlyList<CartItem>> SelectItems(IEnumerable<CartItem> items, Guid? vendorId)
+    public static Result<IReadOnlyList<CartItem>> SelectItems(
+        IEnumerable<CartItem> items,
+        Guid? vendorId,
+        Guid? vendorBranchId = null)
     {
         IReadOnlyList<CartItem> ordered = items.OrderBy(x => x.Id).ToArray();
-        Result<IReadOnlyList<CartItem>> scoped = CheckoutScope.Select(ordered, x => x.VendorId, vendorId);
-        return scoped;
+        if (vendorBranchId is Guid branch && branch != Guid.Empty)
+        {
+            return CheckoutScope.Select(ordered, x => x.VendorBranchId ?? Guid.Empty, vendorBranchId);
+        }
+
+        return CheckoutScope.Select(ordered, x => x.VendorId, vendorId);
     }
 
     public static async Task<Result<CheckoutContext>> PrepareAsync(

@@ -63,6 +63,12 @@ internal sealed class TransitionOrderCommandHandler(
             return Result.Failure<OrderStateResponse>(OrderErrors.InvalidTransition);
         }
 
+        if (next is OrderStatus.Cancelled or OrderStatus.Rejected
+            && string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return Result.Failure<OrderStateResponse>(OrderErrors.InvalidTransition);
+        }
+
         return await unitOfWork.ExecuteSerializableAsync(
             async ct =>
             {

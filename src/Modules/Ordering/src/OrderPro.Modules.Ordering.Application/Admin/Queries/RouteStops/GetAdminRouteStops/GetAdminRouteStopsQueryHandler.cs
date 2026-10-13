@@ -29,8 +29,8 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
         const string baseSql =
             """
             FROM [ordering].RouteStops AS s
-            INNER JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
-            INNER JOIN [ordering].Orders AS o ON o.Id = s.OrderId
+            LEFT JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
+            LEFT JOIN [ordering].Orders AS o ON o.Id = s.OrderId
             WHERE (@RouteId IS NULL OR s.RouteId = @RouteId)
             """;
 
@@ -42,14 +42,14 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
             $"""
             SELECT
                 s.Id,
-                r.Id AS RouteId,
-                r.RouteNumber AS RouteName,
-                o.Id AS OrderId,
-                o.CustomerNameSnapshot AS Customer,
-                s.Status,
-                s.RecipientName
+                ISNULL(r.Id, s.RouteId) AS RouteId,
+                ISNULL(r.RouteNumber, N'') AS RouteName,
+                ISNULL(o.Id, s.OrderId) AS OrderId,
+                ISNULL(o.CustomerNameSnapshot, N'') AS Customer,
+                CONVERT(nvarchar(64), s.Status) AS Status,
+                ISNULL(s.RecipientName, N'') AS RecipientName
             {baseSql}
-            ORDER BY r.ServiceDate DESC, s.Sequence, s.Id
+            ORDER BY ISNULL(CONVERT(datetime2, r.ServiceDate), '0001-01-01') DESC, s.Sequence, s.Id
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

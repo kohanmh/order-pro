@@ -23,7 +23,7 @@ internal sealed class GetReturnReceipts : IEndpoint
                 await sender.Send(new GetReturnReceiptsQuery(returnRequestId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.GetOrders)
         .Produces<Result<IReadOnlyList<ReturnReceiptResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Returns);

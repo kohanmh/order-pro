@@ -22,7 +22,8 @@ internal sealed class CartRepository(OrderingDbContext context) : ICartRepositor
             cancellationToken);
 
     public async Task<IReadOnlyList<Cart>> ListOwnedAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        await context.Carts.AsNoTracking()
+        await context.Carts
+            .Include(x => x.Items)
             .Where(x => x.UserId == userId)
             .OrderByDescending(x => x.UpdatedAtUtc)
             .ToListAsync(cancellationToken);

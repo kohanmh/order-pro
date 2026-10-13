@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -15,15 +16,17 @@ internal sealed class GetAdminSubstitutions : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/substitutions", async (
+            int? page,
+            int? pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ProductSubstitutionResponse>> result =
-                await sender.Send(new GetAdminSubstitutionsQuery(), cancellationToken);
+            Result<PaginatedResult<ProductSubstitutionResponse>> result =
+                await sender.Send(new GetAdminSubstitutionsQuery(page ?? 1, pageSize ?? 25), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<ProductSubstitutionResponse>>>(StatusCodes.Status200OK, "application/json")
+        .RequireAuthorization(Permissions.GetOrders)
+        .Produces<Result<PaginatedResult<ProductSubstitutionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Admin);
     }

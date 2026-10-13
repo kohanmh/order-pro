@@ -33,7 +33,10 @@ internal sealed class PreviewCheckoutCommandHandler(
             return Result.Failure<CheckoutPreviewResponse>(CartErrors.NotFound(request.CartId));
         }
 
-        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(cart.Items, request.VendorId);
+        Result<IReadOnlyList<CartItem>> scoped = CheckoutWorkflow.SelectItems(
+            cart.Items,
+            request.VendorId,
+            request.VendorBranchId);
         if (scoped.IsFailure)
         {
             return Result.Failure<CheckoutPreviewResponse>(scoped.Error);

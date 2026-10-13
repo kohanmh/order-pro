@@ -43,7 +43,7 @@ internal sealed class TransitionShipment : IEndpoint
             Result<ShipmentResponse> result = await sender.Send(command, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageShipments)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Shipments);
     }
