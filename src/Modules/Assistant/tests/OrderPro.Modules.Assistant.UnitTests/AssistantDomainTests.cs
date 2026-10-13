@@ -5,53 +5,92 @@ namespace OrderPro.Modules.Assistant.UnitTests;
 public sealed class AssistantDomainTests
 {
     [Fact]
-    public void Conversation_requires_user_and_can_close()
+    public void Conversation_requires_full_scope_and_isolates_store()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        Assert.True(Conversation.Open(Guid.Empty, null, now).IsFailure);
+        Assert.True(Conversation.Open(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), now).IsFailure);
 
-        Conversation conversation = Conversation.Open(Guid.NewGuid(), Guid.Empty, now).Value;
+        var userId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var storeId = Guid.NewGuid();
+        Conversation conversation = Conversation.Open(userId, customerId, storeId, now).Value;
         Assert.Equal(ConversationStatus.Open, conversation.Status);
-        Assert.Null(conversation.CustomerId);
+        Assert.True(conversation.EnsureScope(userId, customerId, Guid.NewGuid()).IsFailure);
+        Assert.True(conversation.EnsureScope(userId, customerId, storeId).IsSuccess);
 
         conversation.Close(now.AddMinutes(1));
         Assert.Equal(ConversationStatus.Closed, conversation.Status);
     }
 
     [Fact]
-    public void Message_and_turn_reject_empty_body()
+    public void Lease_serializes_and_rejects_stale_token()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Conversation conversation = Conversation.Open(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), now).Value;
+        Guid token = conversation.TryAcquireLease(now, TimeSpan.FromSeconds(30)).Value;
+        Assert.True(conversation.TryAcquireLease(now.AddSeconds(1), TimeSpan.FromSeconds(30)).IsFailure);
+        Assert.True(conversation.RenewLease(token, now.AddSeconds(2)).IsSuccess);
+        Assert.True(conversation.ReleaseLease(Guid.NewGuid()).IsFailure);
+        Assert.True(conversation.ReleaseLease(token).IsSuccess);
+    }
+
+    [Fact]
+    public void Turn_idempotency_fingerprint_and_fail()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var conversationId = Guid.NewGuid();
+        Assert.True(AgentTurn.NormalizeRequestId("short").IsFailure);
 
-        Assert.True(ConversationMessage.Write(Guid.Empty, MessageRole.User, "hello", now).IsFailure);
-        Assert.True(ConversationMessage.Write(conversationId, MessageRole.User, "  ", now).IsFailure);
-        Assert.True(AgentTurn.Queue(conversationId, "  ", now).IsFailure);
-        Assert.Equal(TurnStatus.Queued, AgentTurn.Queue(conversationId, "hello", now).Value.Status);
-    }
-
-    [Fact]
-    public void Memory_propose_confirm_and_update()
-    {
-        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        Assert.True(CustomerMemory.Propose(Guid.Empty, "prefers tea", now).IsFailure);
-
-        CustomerMemory memory = CustomerMemory.Propose(Guid.NewGuid(), " prefers tea ", now).Value;
-        Assert.Equal(MemoryStatus.Proposed, memory.Status);
-        Assert.True(memory.Confirm(now.AddMinutes(1)).IsSuccess);
-        Assert.Equal(MemoryStatus.Confirmed, memory.Status);
-        Assert.True(memory.Update("  ", now).IsFailure);
-        Assert.True(memory.Update("prefers coffee", now.AddMinutes(2)).IsSuccess);
-        Assert.Equal("prefers coffee", memory.Content);
-    }
-
-    [Fact]
-    public void AgentTurn_complete_requires_open_queue()
-    {
-        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        AgentTurn turn = AgentTurn.Queue(Guid.NewGuid(), "hello", now).Value;
-        Assert.True(turn.Complete("Your message was received.", now).IsSuccess);
+        AgentTurn turn = AgentTurn.Start(conversationId, "idempotency-key-1234", "hello", Guid.NewGuid(), now).Value;
+        Assert.Equal(TurnStatus.Running, turn.Status);
+        Assert.True(turn.EnsureFingerprint("other").IsFailure);
+        Assert.True(turn.Complete("پاسخ", now).IsSuccess);
         Assert.Equal(TurnStatus.Completed, turn.Status);
         Assert.True(turn.Complete("again", now).IsFailure);
+    }
+
+    [Fact]
+    public void Tool_message_and_memory_reject_keep_audit()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Assert.True(ConversationMessage.Write(Guid.NewGuid(), MessageRole.Tool, "x", now).IsFailure);
+        Assert.True(ConversationMessage.WriteTool(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "call-1",
+            "search_products",
+            """{"query":"شیر"}""",
+            """{"success":true}""",
+            now).IsSuccess);
+
+        CustomerMemory memory = CustomerMemory.Propose(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            MemoryCategory.PreferredBrand,
+            "برند الف",
+            now).Value;
+        Assert.Equal(MemoryStatus.Proposed, memory.Status);
+        Assert.False(memory.IsActiveForContext(now));
+        Assert.True(memory.Confirm(Guid.NewGuid(), now.AddMinutes(1)).IsSuccess);
+        Assert.True(memory.IsActiveForContext(now.AddMinutes(2)));
+        Assert.True(memory.Reject(Guid.NewGuid(), now.AddMinutes(3)).IsSuccess);
+        Assert.Equal(MemoryStatus.Rejected, memory.Status);
+    }
+
+    [Fact]
+    public void Checkout_preview_invalidates_on_fingerprint_change()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var preview = CheckoutPreview.Issue(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "fp-1",
+            "{}",
+            now,
+            TimeSpan.FromMinutes(5));
+        Assert.True(preview.Consume(preview.Token, "fp-2", now).IsFailure);
+        Assert.True(preview.Consume(preview.Token, "fp-1", now).IsSuccess);
+        Assert.True(preview.Consume(preview.Token, "fp-1", now).IsFailure);
     }
 }

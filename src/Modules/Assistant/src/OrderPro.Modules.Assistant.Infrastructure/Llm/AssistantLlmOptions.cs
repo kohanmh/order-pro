@@ -1,0 +1,20 @@
+namespace OrderPro.Modules.Assistant.Infrastructure.Llm;
+
+internal sealed class AssistantLlmOptions
+{
+    public const string SectionName = "Assistant:Llm";
+
+    public string? BaseUrl { get; init; }
+    public string? Model { get; init; }
+    public string AuthMode { get; init; } = "bearer";
+    public string? ApiKey { get; init; }
+    public double Temperature { get; init; } = 0.3;
+    public int MaxOutputTokens { get; init; } = 1024;
+    public int TimeoutSeconds { get; init; } = 45;
+    public int MaxRounds { get; init; } = 6;
+    public int MaxToolCalls { get; init; } = 12;
+    public int MaxHistoryMessages { get; init; } = 24;
+    public int LeaseSeconds { get; init; } = 90;
+    public int MemoryContextLimit { get; init; } = 12;
+    public int TurnDeadlineSeconds { get; init; } = 60;
+}

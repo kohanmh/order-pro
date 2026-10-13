@@ -11,6 +11,7 @@ public sealed class AssistantDbContext(DbContextOptions<AssistantDbContext> opti
     internal DbSet<ConversationMessage> Messages { get; set; }
     internal DbSet<AgentTurn> Turns { get; set; }
     internal DbSet<CustomerMemory> Memories { get; set; }
+    internal DbSet<CheckoutPreview> CheckoutPreviews { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -26,7 +27,11 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.ToTable("Conversations");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
-        builder.HasIndex(item => new { item.UserId, item.Status });
+        builder.Property(item => item.Summary).HasMaxLength(8000);
+        builder.HasIndex(item => new { item.UserId, item.CustomerId, item.StoreId, item.Status });
+        builder.HasIndex(item => new { item.UserId, item.CustomerId, item.StoreId })
+            .IsUnique()
+            .HasFilter("[Status] = 'Open'");
     }
 }
 
@@ -38,7 +43,14 @@ internal sealed class ConversationMessageConfiguration : IEntityTypeConfiguratio
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Role).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.Body).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.ToolCallId).HasMaxLength(128);
+        builder.Property(item => item.ToolName).HasMaxLength(128);
+        builder.Property(item => item.ToolArgumentsJson).HasMaxLength(8000);
+        builder.Property(item => item.ToolResultJson).HasMaxLength(8000);
         builder.HasIndex(item => item.ConversationId);
+        builder.HasIndex(item => new { item.TurnId, item.ToolCallId })
+            .IsUnique()
+            .HasFilter("[ToolCallId] IS NOT NULL");
     }
 }
 
@@ -49,8 +61,14 @@ internal sealed class AgentTurnConfiguration : IEntityTypeConfiguration<AgentTur
         builder.ToTable("AgentTurns");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.RequestId).HasMaxLength(64).IsRequired();
+        builder.Property(item => item.RequestFingerprint).HasMaxLength(64).IsRequired();
         builder.Property(item => item.UserText).HasMaxLength(8000).IsRequired();
         builder.Property(item => item.AssistantText).HasMaxLength(8000);
+        builder.Property(item => item.ErrorCode).HasMaxLength(64);
+        builder.Property(item => item.ErrorMessage).HasMaxLength(2000);
+        builder.HasIndex(item => new { item.ConversationId, item.RequestId }).IsUnique();
+        builder.HasIndex(item => new { item.Status, item.CreatedAtUtc });
     }
 }
 
@@ -61,7 +79,24 @@ internal sealed class CustomerMemoryConfiguration : IEntityTypeConfiguration<Cus
         builder.ToTable("CustomerMemories");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
-        builder.Property(item => item.Content).HasMaxLength(2000).IsRequired();
-        builder.HasIndex(item => item.UserId);
+        builder.Property(item => item.Category).HasConversion<string>().HasMaxLength(32);
+        builder.Property(item => item.Content).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.ValueHash).HasMaxLength(64).IsRequired();
+        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Category, item.ValueHash }).IsUnique();
+        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Status });
+    }
+}
+
+internal sealed class CheckoutPreviewConfiguration : IEntityTypeConfiguration<CheckoutPreview>
+{
+    public void Configure(EntityTypeBuilder<CheckoutPreview> builder)
+    {
+        builder.ToTable("CheckoutPreviews");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.CartFingerprint).HasMaxLength(64).IsRequired();
+        builder.Property(item => item.Token).HasMaxLength(64).IsRequired();
+        builder.Property(item => item.PayloadJson).HasMaxLength(8000).IsRequired();
+        builder.HasIndex(item => item.Token).IsUnique();
+        builder.HasIndex(item => item.CartId);
     }
 }

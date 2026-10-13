@@ -1,0 +1,27 @@
+using OrderPro.BuildingBlocks.Domain;
+
+namespace OrderPro.Modules.Assistant.Application.Abstractions.Tools;
+
+public sealed record AssistantToolScope(
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId,
+    Guid TurnId,
+    string Bearer);
+
+public sealed record AssistantToolResult(string Name, string ArgumentsJson, string ResultJson, bool Mutating, bool Success);
+
+public interface IAssistantToolRegistry
+{
+    IReadOnlyList<object> Schemas { get; }
+
+    bool IsKnown(string name);
+
+    bool IsMutating(string name);
+
+    Task<Result<AssistantToolResult>> ExecuteAsync(
+        string name,
+        string argumentsJson,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken);
+}
