@@ -2,12 +2,15 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendors;
 
-internal sealed class SearchVendorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchVendorsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<SearchVendorsQuery, SearchVendorsResponse>
 {
     private const int DefaultLimit = 20;
@@ -35,6 +38,7 @@ internal sealed class SearchVendorsQueryHandler(IDbConnectionFactory dbConnectio
             SELECT
                 v.[Id],
                 v.[Name],
+                v.[ImagePath],
                 v.[CreatedAtUtc]
             FROM [pricing].Vendors AS v
             WHERE v.[IsActive] = 1
@@ -91,7 +95,11 @@ internal sealed class SearchVendorsQueryHandler(IDbConnectionFactory dbConnectio
         return new SearchVendorsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
 
-    private static SearchVendorResponse Map(VendorRow row) => new(row.Id, row.Name);
+    private SearchVendorResponse Map(VendorRow row) =>
+        new(
+            row.Id,
+            row.Name,
+            string.IsNullOrEmpty(row.ImagePath) ? null : storage.ToPublicPath(row.ImagePath));
 
-    private sealed record VendorRow(Guid Id, string Name, DateTime CreatedAtUtc);
+    private sealed record VendorRow(Guid Id, string Name, string? ImagePath, DateTime CreatedAtUtc);
 }

@@ -7,4 +7,5 @@ public sealed record SearchVendorsResponse(
 
 public sealed record SearchVendorResponse(
     Guid Id,
-    string Name);
+    string Name,
+    string? ImagePath);
