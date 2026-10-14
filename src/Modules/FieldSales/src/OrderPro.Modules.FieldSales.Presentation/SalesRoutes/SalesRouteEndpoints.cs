@@ -66,7 +66,7 @@ internal sealed class CreateSalesRoute : IEndpoint
     {
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
-        public Guid? CityId { get; init; }
+        public int? CityId { get; init; }
         public Guid? SalesLineId { get; init; }
         public Guid? VerificationPolicyId { get; init; }
         public bool IsActive { get; init; } = true;
@@ -122,7 +122,7 @@ internal sealed class UpdateSalesRoute : IEndpoint
     {
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
-        public Guid? CityId { get; init; }
+        public int? CityId { get; init; }
         public Guid? SalesLineId { get; init; }
         public Guid? VerificationPolicyId { get; init; }
         public bool IsActive { get; init; } = true;
