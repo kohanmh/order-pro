@@ -44,10 +44,10 @@ internal sealed class GetHomepageBannersQueryHandler(
             .Select(x => new HomepageBannerResponse(
                 x.Id,
                 x.Title,
-                string.IsNullOrEmpty(x.TargetPath)
+                string.IsNullOrEmpty(x.MediaObjectKey)
                     ? $"/v1/engagement/public/banners/{x.Id:D}/media"
-                    : storage.ToPublicPath(x.TargetPath),
-                storage.ToPublicPath(x.TargetPath),
+                    : storage.ToPublicPath(x.MediaObjectKey),
+                x.TargetPath,
                 x.SortOrder))
             .ToArray();
 

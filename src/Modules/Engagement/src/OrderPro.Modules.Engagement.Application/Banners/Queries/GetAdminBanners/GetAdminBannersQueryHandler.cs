@@ -83,8 +83,8 @@ internal static class BannerAdminMapping
         new(
             row.Id,
             row.Title,
-            row.MediaObjectKey,
-            storage.ToPublicPath(row.TargetPath),
+            storage.ToPublicPath(row.MediaObjectKey),
+            row.TargetPath,
             row.SortOrder,
             row.IsActive,
             row.StartsAtUtc,
