@@ -70,4 +70,67 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
 
     public void SetOriginalRowVersion(Product product, byte[] rowVersion) =>
         context.Entry(product).Property(x => x.RowVersion).OriginalValue = rowVersion;
+
+    public async Task ReplaceCategoryMembershipsAsync(
+        Guid productId,
+        IReadOnlyList<Guid> categoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        List<ProductCategoryMembership> current = await context.ProductCategories
+            .Where(item => item.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        HashSet<Guid> desired = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
+        List<ProductCategoryMembership> toRemove = [.. current.Where(item => !desired.Contains(item.CategoryId))];
+        context.ProductCategories.RemoveRange(toRemove);
+
+        var existing = current.Select(item => item.CategoryId).ToHashSet();
+        foreach (Guid categoryId in desired)
+        {
+            if (!existing.Add(categoryId))
+            {
+                continue;
+            }
+
+            context.ProductCategories.Add(ProductCategoryMembership.Create(productId, categoryId));
+        }
+    }
+
+    public async Task ReplaceAudienceRestrictionsAsync(
+        Guid productId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        List<ProductAudienceRestriction> current = await context.ProductAudienceRestrictions
+            .Where(item => item.ProductId == productId)
+            .ToListAsync(cancellationToken);
+
+        HashSet<(CatalogAudienceKind Kind, Guid AudienceId)> desired = [];
+        foreach (Guid audienceId in customerCategoryIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((CatalogAudienceKind.CustomerCategory, audienceId));
+        }
+
+        foreach (Guid audienceId in storeCategoryIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((CatalogAudienceKind.StoreCategory, audienceId));
+        }
+
+        List<ProductAudienceRestriction> toRemove =
+            [.. current.Where(item => !desired.Contains((item.Kind, item.AudienceId)))];
+        context.ProductAudienceRestrictions.RemoveRange(toRemove);
+
+        var existing = current.Select(item => (item.Kind, item.AudienceId)).ToHashSet();
+        foreach ((CatalogAudienceKind kind, Guid audienceId) in desired)
+        {
+            if (!existing.Add((kind, audienceId)))
+            {
+                continue;
+            }
+
+            context.ProductAudienceRestrictions.Add(
+                ProductAudienceRestriction.Create(productId, kind, audienceId));
+        }
+    }
 }

@@ -1,5 +1,7 @@
 namespace OrderPro.Modules.Inventory.Application.CycleCounts;
 
+public sealed record CycleCountNamedRef(Guid Id, string Name);
+
 public sealed record CycleCountResponse(
     Guid Id,
     string CountNumber,
@@ -9,10 +11,18 @@ public sealed record CycleCountResponse(
     DateTime? PostedAtUtc,
     int LineCount,
     string RowVersion,
-    bool Replayed);
+    bool Replayed,
+    CycleCountNamedRef? Warehouse = null);
 
 public sealed record CycleCountLineResponse(
-    Guid Id, Guid LotId, decimal CountedQuantity, decimal? SystemQuantity, decimal? VarianceQuantity, string Reason);
+    Guid Id,
+    Guid LotId,
+    decimal CountedQuantity,
+    decimal? SystemQuantity,
+    decimal? VarianceQuantity,
+    string Reason,
+    string LotNumber = "",
+    CycleCountNamedRef? Product = null);
 
 public sealed record CycleCountDetailResponse(CycleCountResponse Header, IReadOnlyList<CycleCountLineResponse> Lines);
 

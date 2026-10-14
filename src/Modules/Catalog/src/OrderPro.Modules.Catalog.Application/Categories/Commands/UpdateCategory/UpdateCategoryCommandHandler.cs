@@ -59,8 +59,6 @@ internal sealed class UpdateCategoryCommandHandler(
             return Result.Failure(CategoryErrors.NotFound(request.Id));
         }
 
-        categoryRepository.SetOriginalRowVersion(category, rowVersion.Value);
-
         if (request.ParentId.HasValue
             && !await categoryRepository.ExistsAsync(request.ParentId.Value, cancellationToken))
         {
@@ -86,7 +84,11 @@ internal sealed class UpdateCategoryCommandHandler(
             return updateResult;
         }
 
-        category.ReplaceMethodRestrictions(paymentMethodIds, deliveryMethodIds);
+        await categoryRepository.ReplaceMethodRestrictionsAsync(
+            category.Id,
+            paymentMethodIds,
+            deliveryMethodIds,
+            cancellationToken);
 
         if (await categoryRepository.IsSlugTakenAsync(category.Slug, category.Id, cancellationToken))
         {
@@ -98,6 +100,10 @@ internal sealed class UpdateCategoryCommandHandler(
             fingerprint,
             category.Id,
             dateTimeProvider.UtcNow));
+
+        categoryRepository.SetOriginalRowVersion(
+            category,
+            RowVersionParser.AlignWithLoaded(category.RowVersion, rowVersion.Value));
 
         return await unitOfWork.SaveAsync(
             CategoryErrors.ConcurrencyConflict,

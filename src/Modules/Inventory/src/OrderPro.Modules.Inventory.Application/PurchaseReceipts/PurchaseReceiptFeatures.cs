@@ -6,8 +6,11 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -15,6 +18,8 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts;
+
+public sealed record PurchaseReceiptNamedRef(Guid Id, string Name);
 
 public sealed record PurchaseReceiptResponse(
     Guid Id,
@@ -26,7 +31,9 @@ public sealed record PurchaseReceiptResponse(
     DateTime? PostedAtUtc,
     int LineCount,
     string RowVersion,
-    bool Replayed);
+    bool Replayed,
+    PurchaseReceiptNamedRef? Warehouse = null,
+    PurchaseReceiptNamedRef? VendorBranch = null);
 
 public sealed record PurchaseReceiptLineResponse(
     Guid Id,
@@ -35,7 +42,8 @@ public sealed record PurchaseReceiptLineResponse(
     string LotNumber,
     DateOnly? ManufacturedAt,
     DateOnly? ExpiresAt,
-    decimal UnitCost);
+    decimal UnitCost,
+    PurchaseReceiptNamedRef? Product = null);
 
 public sealed record PurchaseReceiptDetailResponse(
     PurchaseReceiptResponse Header,
@@ -55,7 +63,9 @@ public sealed record GetPurchaseReceiptsQuery(
     string? Status,
     Guid? WarehouseId) : IQuery<PaginatedResult<PurchaseReceiptResponse>>;
 
-internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetPurchaseReceiptsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetPurchaseReceiptsQuery, PaginatedResult<PurchaseReceiptResponse>>
 {
     public async Task<Result<PaginatedResult<PurchaseReceiptResponse>>> Handle(
@@ -68,6 +78,7 @@ internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbCon
         const string fromSql =
             """
             FROM [inventory].PurchaseReceipts AS r
+            INNER JOIN [inventory].Warehouses AS w ON w.Id = r.WarehouseId
             WHERE (@Status IS NULL OR r.Status = @Status)
               AND (@WarehouseId IS NULL OR r.WarehouseId = @WarehouseId)
             """;
@@ -79,18 +90,38 @@ internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbCon
                 r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
                 r.PostedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].PurchaseReceiptLines l WHERE l.ReceiptId = r.Id) AS LineCount,
-                r.RowVersion
+                r.RowVersion,
+                w.Name AS WarehouseName
             {fromSql}
             ORDER BY r.CreatedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """,
             new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
-        return new PaginatedResult<PurchaseReceiptResponse>([.. rows.Select(row => Map(row))], page, pageSize, totalCount);
+        IReadOnlyDictionary<Guid, string> branchNames = await vendorBranches.GetNamesAsync(
+            [.. rows.Select(row => row.VendorBranchId).Where(id => id != Guid.Empty).Distinct()],
+            cancellationToken);
+
+        return new PaginatedResult<PurchaseReceiptResponse>(
+            [.. rows.Select(row => Map(row, replayed: false, branchNames))],
+            page,
+            pageSize,
+            totalCount);
     }
 
-    internal static PurchaseReceiptResponse Map(ReceiptRow row, bool replayed = false) =>
-        new(
+    internal static PurchaseReceiptResponse Map(
+        ReceiptRow row,
+        bool replayed = false,
+        IReadOnlyDictionary<Guid, string>? vendorBranchNames = null)
+    {
+        string branchName = "";
+        if (vendorBranchNames is not null &&
+            vendorBranchNames.TryGetValue(row.VendorBranchId, out string? found) &&
+            !string.IsNullOrWhiteSpace(found))
+        {
+            branchName = found;
+        }
+        return new(
             row.Id,
             row.ReceiptNumber,
             row.WarehouseId,
@@ -100,7 +131,10 @@ internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbCon
             row.PostedAtUtc,
             row.LineCount,
             Convert.ToBase64String(row.RowVersion),
-            replayed);
+            replayed,
+            new PurchaseReceiptNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty),
+            new PurchaseReceiptNamedRef(row.VendorBranchId, branchName));
+    }
 
     internal static PurchaseReceiptResponse Map(PurchaseReceipt receipt, int lineCount, bool replayed) =>
         new(
@@ -124,12 +158,16 @@ internal sealed class GetPurchaseReceiptsQueryHandler(IDbConnectionFactory dbCon
         DateTime ReceivedAtUtc,
         DateTime? PostedAtUtc,
         int LineCount,
-        byte[] RowVersion);
+        byte[] RowVersion,
+        string? WarehouseName = null);
 }
 
 public sealed record GetPurchaseReceiptQuery(Guid ReceiptId) : IQuery<PurchaseReceiptDetailResponse>;
 
-internal sealed class GetPurchaseReceiptQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetPurchaseReceiptQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalog,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetPurchaseReceiptQuery, PurchaseReceiptDetailResponse>
 {
     public async Task<Result<PurchaseReceiptDetailResponse>> Handle(
@@ -143,8 +181,10 @@ internal sealed class GetPurchaseReceiptQueryHandler(IDbConnectionFactory dbConn
                 r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
                 r.PostedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].PurchaseReceiptLines l WHERE l.ReceiptId = r.Id) AS LineCount,
-                r.RowVersion
+                r.RowVersion,
+                w.Name AS WarehouseName
             FROM [inventory].PurchaseReceipts AS r
+            INNER JOIN [inventory].Warehouses AS w ON w.Id = r.WarehouseId
             WHERE r.Id = @ReceiptId;
             """;
 
@@ -165,11 +205,47 @@ internal sealed class GetPurchaseReceiptQueryHandler(IDbConnectionFactory dbConn
             WHERE l.ReceiptId = @ReceiptId;
             """;
 
-        List<PurchaseReceiptLineResponse> lines =
-            (await connection.QueryAsync<PurchaseReceiptLineResponse>(lineSql, new { request.ReceiptId })).AsList();
+        // SQL `date` maps to DateTime with Dapper; DateOnly on the response DTO throws.
+        List<LineRow> lineRows = (await connection.QueryAsync<LineRow>(lineSql, new { request.ReceiptId })).AsList();
+        IReadOnlyDictionary<Guid, ProductLookupDto> products =
+            await GetStocksQueryHandler.LoadProductsAsync(
+                catalog,
+                lineRows.Select(row => row.ProductId),
+                cancellationToken);
+        IReadOnlyDictionary<Guid, string> branchNames = await vendorBranches.GetNamesAsync(
+            [header.VendorBranchId],
+            cancellationToken);
 
-        return new PurchaseReceiptDetailResponse(GetPurchaseReceiptsQueryHandler.Map(header), lines);
+        List<PurchaseReceiptLineResponse> lines =
+        [
+            .. lineRows.Select(row =>
+            {
+                products.TryGetValue(row.ProductId, out ProductLookupDto? product);
+                return new PurchaseReceiptLineResponse(
+                    row.Id,
+                    row.ProductId,
+                    row.Quantity,
+                    row.LotNumber,
+                    row.ManufacturedAt.HasValue ? DateOnly.FromDateTime(row.ManufacturedAt.Value) : null,
+                    row.ExpiresAt.HasValue ? DateOnly.FromDateTime(row.ExpiresAt.Value) : null,
+                    row.UnitCost,
+                    new PurchaseReceiptNamedRef(row.ProductId, product?.Name ?? string.Empty));
+            }),
+        ];
+
+        return new PurchaseReceiptDetailResponse(
+            GetPurchaseReceiptsQueryHandler.Map(header, replayed: false, branchNames),
+            lines);
     }
+
+    private sealed record LineRow(
+        Guid Id,
+        Guid ProductId,
+        decimal Quantity,
+        string LotNumber,
+        DateTime? ManufacturedAt,
+        DateTime? ExpiresAt,
+        decimal UnitCost);
 }
 
 public sealed record CreatePurchaseReceiptCommand(

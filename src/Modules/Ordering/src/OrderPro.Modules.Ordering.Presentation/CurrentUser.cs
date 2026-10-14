@@ -38,5 +38,9 @@ internal static class CurrentUser
     }
 
     public static bool IsOrderingAdmin(ClaimsPrincipal claims) =>
-        claims.IsInRole("ordering-admin");
+        claims.HasClaim("permission", Permissions.GetOrders)
+        || claims.HasClaim("permission", Permissions.ManageRoutes)
+        || claims.HasClaim("permission", Permissions.ManageOrdering)
+        || claims.IsInRole("ordering-admin")
+        || claims.IsInRole("Super User");
 }

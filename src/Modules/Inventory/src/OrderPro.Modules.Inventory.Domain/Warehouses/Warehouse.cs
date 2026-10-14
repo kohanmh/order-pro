@@ -52,7 +52,9 @@ public sealed class Warehouse : Entity
             return codeText;
         }
 
-        Guid? nextBranch = NormalizeVendorBranchId(vendorBranchId);
+        // PUT contract is name/code/isActive. Null branch means "leave as-is",
+        // so a missing picker value does not look like a branch change.
+        Guid? nextBranch = NormalizeVendorBranchId(vendorBranchId) ?? VendorBranchId;
         if (occupancyLock && nextBranch != VendorBranchId)
         {
             return Result.Failure(WarehouseErrors.BranchOwnershipLocked);

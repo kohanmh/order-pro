@@ -10,4 +10,6 @@ public sealed record WarehouseResponse(
     string Code,
     bool IsActive,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    WarehouseNamedRef? VendorBranch = null);
+    WarehouseNamedRef? VendorBranch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    WarehouseNamedRef? Vendor = null);

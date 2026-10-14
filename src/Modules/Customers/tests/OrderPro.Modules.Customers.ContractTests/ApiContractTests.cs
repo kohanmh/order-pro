@@ -101,6 +101,7 @@ public sealed class ApiContractTests
                  {
                      "CustomerId", "Name", "Code", "Phone", "Fax", "Address", "PostalCode", "Latitude", "Longitude",
                      "City", "TagCode", "NfcTagUid", "VisitQrCode", "Description", "DiscountPercent", "CategoryIds",
+                     "Categories",
                      "AllowedPaymentMethodIds", "AllowedDeliveryMethodIds", "IsActive", "CreatedAt", "RowVersion"
                  })
         {

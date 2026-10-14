@@ -28,4 +28,6 @@ public sealed class HomepageSectionProduct
     {
         return new HomepageSectionProduct(Guid.NewGuid(), sectionId, productId, sortOrder);
     }
+
+    public void SetSortOrder(int sortOrder) => SortOrder = sortOrder;
 }

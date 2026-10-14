@@ -43,7 +43,7 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.HasMany(x => x.MethodRestrictions)
             .WithOne(x => x.Category)
             .HasForeignKey(x => x.CategoryId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
 
         builder.HasMany(x => x.HomepageSections)
             .WithOne(x => x.Category)

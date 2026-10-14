@@ -16,6 +16,6 @@ internal sealed class CategoryMethodRestrictionConfiguration : IEntityTypeConfig
         builder.HasOne(x => x.Category)
             .WithMany(x => x.MethodRestrictions)
             .HasForeignKey(x => x.CategoryId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.ClientCascade);
     }
 }

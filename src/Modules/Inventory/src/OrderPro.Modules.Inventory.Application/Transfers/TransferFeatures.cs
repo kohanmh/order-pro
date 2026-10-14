@@ -6,8 +6,10 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
@@ -15,6 +17,8 @@ using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Transfers;
+
+public sealed record StockTransferNamedRef(Guid Id, string Name);
 
 public sealed record StockTransferResponse(
     Guid Id,
@@ -26,9 +30,16 @@ public sealed record StockTransferResponse(
     DateTime? ReceivedAtUtc,
     int LineCount,
     string RowVersion,
-    bool Replayed);
+    bool Replayed,
+    StockTransferNamedRef? SourceWarehouse = null,
+    StockTransferNamedRef? DestinationWarehouse = null);
 
-public sealed record StockTransferLineResponse(Guid Id, Guid ProductId, Guid? LotId, decimal Quantity);
+public sealed record StockTransferLineResponse(
+    Guid Id,
+    Guid ProductId,
+    Guid? LotId,
+    decimal Quantity,
+    StockTransferNamedRef? Product = null);
 
 public sealed record StockTransferDetailResponse(
     StockTransferResponse Header,
@@ -55,6 +66,8 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
         const string fromSql =
             """
             FROM [inventory].StockTransfers AS t
+            INNER JOIN [inventory].Warehouses AS src ON src.Id = t.SourceWarehouseId
+            INNER JOIN [inventory].Warehouses AS dest ON dest.Id = t.DestinationWarehouseId
             WHERE (@Status IS NULL OR t.Status = @Status)
               AND (@WarehouseId IS NULL
                    OR t.SourceWarehouseId = @WarehouseId
@@ -68,7 +81,9 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
                 t.Id, t.TransferNumber, t.SourceWarehouseId, t.DestinationWarehouseId, t.Status,
                 t.DispatchedAtUtc, t.ReceivedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].StockTransferLines l WHERE l.TransferId = t.Id) AS LineCount,
-                t.RowVersion
+                t.RowVersion,
+                src.Name AS SourceWarehouseName,
+                dest.Name AS DestinationWarehouseName
             {fromSql}
             ORDER BY t.CreatedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
@@ -80,7 +95,9 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
 
     internal static StockTransferResponse Map(TransferRow row, bool replayed = false) =>
         new(row.Id, row.TransferNumber, row.SourceWarehouseId, row.DestinationWarehouseId, row.Status,
-            row.DispatchedAtUtc, row.ReceivedAtUtc, row.LineCount, Convert.ToBase64String(row.RowVersion), replayed);
+            row.DispatchedAtUtc, row.ReceivedAtUtc, row.LineCount, Convert.ToBase64String(row.RowVersion), replayed,
+            new StockTransferNamedRef(row.SourceWarehouseId, row.SourceWarehouseName ?? string.Empty),
+            new StockTransferNamedRef(row.DestinationWarehouseId, row.DestinationWarehouseName ?? string.Empty));
 
     internal static StockTransferResponse Map(StockTransfer transfer, int lineCount, bool replayed) =>
         new(transfer.Id, transfer.TransferNumber, transfer.SourceWarehouseId, transfer.DestinationWarehouseId,
@@ -89,12 +106,15 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
 
     internal sealed record TransferRow(
         Guid Id, string TransferNumber, Guid SourceWarehouseId, Guid DestinationWarehouseId, string Status,
-        DateTime? DispatchedAtUtc, DateTime? ReceivedAtUtc, int LineCount, byte[] RowVersion);
+        DateTime? DispatchedAtUtc, DateTime? ReceivedAtUtc, int LineCount, byte[] RowVersion,
+        string? SourceWarehouseName = null, string? DestinationWarehouseName = null);
 }
 
 public sealed record GetStockTransferQuery(Guid TransferId) : IQuery<StockTransferDetailResponse>;
 
-internal sealed class GetStockTransferQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStockTransferQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalog)
     : IQueryHandler<GetStockTransferQuery, StockTransferDetailResponse>
 {
     public async Task<Result<StockTransferDetailResponse>> Handle(
@@ -107,8 +127,12 @@ internal sealed class GetStockTransferQueryHandler(IDbConnectionFactory dbConnec
             SELECT t.Id, t.TransferNumber, t.SourceWarehouseId, t.DestinationWarehouseId, t.Status,
                    t.DispatchedAtUtc, t.ReceivedAtUtc,
                    (SELECT COUNT(*) FROM [inventory].StockTransferLines l WHERE l.TransferId = t.Id) AS LineCount,
-                   t.RowVersion
+                   t.RowVersion,
+                   src.Name AS SourceWarehouseName,
+                   dest.Name AS DestinationWarehouseName
             FROM [inventory].StockTransfers AS t
+            INNER JOIN [inventory].Warehouses AS src ON src.Id = t.SourceWarehouseId
+            INNER JOIN [inventory].Warehouses AS dest ON dest.Id = t.DestinationWarehouseId
             WHERE t.Id = @TransferId;
             """;
 
@@ -120,7 +144,7 @@ internal sealed class GetStockTransferQueryHandler(IDbConnectionFactory dbConnec
             return Result.Failure<StockTransferDetailResponse>(InventoryDocumentErrors.TransferNotFound(request.TransferId));
         }
 
-        List<StockTransferLineResponse> lines = (await connection.QueryAsync<StockTransferLineResponse>(
+        List<TransferLineRow> lineRows = (await connection.QueryAsync<TransferLineRow>(
             """
             SELECT l.Id, l.ProductId, l.LotId, l.Quantity
             FROM [inventory].StockTransferLines AS l
@@ -128,8 +152,30 @@ internal sealed class GetStockTransferQueryHandler(IDbConnectionFactory dbConnec
             """,
             new { request.TransferId })).AsList();
 
+        IReadOnlyDictionary<Guid, ProductLookupDto> products =
+            await GetStocksQueryHandler.LoadProductsAsync(
+                catalog,
+                lineRows.Select(row => row.ProductId),
+                cancellationToken);
+
+        List<StockTransferLineResponse> lines =
+        [
+            .. lineRows.Select(row =>
+            {
+                products.TryGetValue(row.ProductId, out ProductLookupDto? product);
+                return new StockTransferLineResponse(
+                    row.Id,
+                    row.ProductId,
+                    row.LotId,
+                    row.Quantity,
+                    new StockTransferNamedRef(row.ProductId, product?.Name ?? string.Empty));
+            }),
+        ];
+
         return new StockTransferDetailResponse(GetStockTransfersQueryHandler.Map(header), lines);
     }
+
+    private sealed record TransferLineRow(Guid Id, Guid ProductId, Guid? LotId, decimal Quantity);
 }
 
 public sealed record CreateStockTransferCommand(

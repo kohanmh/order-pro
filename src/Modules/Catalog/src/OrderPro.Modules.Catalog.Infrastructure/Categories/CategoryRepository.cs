@@ -98,6 +98,43 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
     public void SetOriginalRowVersion(Category category, byte[] rowVersion) =>
         context.Entry(category).Property(x => x.RowVersion).OriginalValue = rowVersion;
 
+    public async Task ReplaceMethodRestrictionsAsync(
+        Guid categoryId,
+        IReadOnlyList<Guid> paymentMethodIds,
+        IReadOnlyList<Guid> deliveryMethodIds,
+        CancellationToken cancellationToken = default)
+    {
+        List<CategoryMethodRestriction> current = await context.CategoryMethodRestrictions
+            .Where(item => item.CategoryId == categoryId)
+            .ToListAsync(cancellationToken);
+
+        HashSet<(CatalogMethodKind Kind, Guid MethodId)> desired = [];
+        foreach (Guid methodId in paymentMethodIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((CatalogMethodKind.Payment, methodId));
+        }
+
+        foreach (Guid methodId in deliveryMethodIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            desired.Add((CatalogMethodKind.Delivery, methodId));
+        }
+
+        List<CategoryMethodRestriction> toRemove = [.. current.Where(item => !desired.Contains((item.Kind, item.MethodId)))];
+        context.CategoryMethodRestrictions.RemoveRange(toRemove);
+
+        var existing = current.Select(item => (item.Kind, item.MethodId)).ToHashSet();
+        foreach ((CatalogMethodKind kind, Guid methodId) in desired)
+        {
+            if (!existing.Add((kind, methodId)))
+            {
+                continue;
+            }
+
+            context.CategoryMethodRestrictions.Add(
+                CategoryMethodRestriction.Create(categoryId, kind, methodId));
+        }
+    }
+
     private sealed record CategoryLink(Guid Id, Guid? ParentId);
 
     private sealed record ProductCategoryLink(Guid ProductId, Guid CategoryId);

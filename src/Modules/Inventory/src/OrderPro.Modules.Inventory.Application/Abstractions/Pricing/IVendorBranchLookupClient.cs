@@ -1,6 +1,10 @@
 namespace OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
 
-public sealed record VendorBranchLookupItem(Guid Id, string Name, string VendorName = "");
+public sealed record VendorBranchLookupItem(
+    Guid Id,
+    string Name,
+    string VendorName = "",
+    Guid VendorId = default);
 
 public interface IVendorBranchLookupClient
 {

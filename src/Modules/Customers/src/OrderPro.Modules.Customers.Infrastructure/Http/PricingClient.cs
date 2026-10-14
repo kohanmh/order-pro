@@ -1,10 +1,12 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Http;
 
 internal sealed class PricingClient : IPricingClient
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
 
     public PricingClient(HttpClient httpClient)
@@ -22,5 +24,41 @@ internal sealed class PricingClient : IPricingClient
         IReadOnlyList<VendorResponse> vendors = await response.Content.ReadFromJsonAsync<IReadOnlyList<VendorResponse>>(cancellationToken);
 
         return vendors;
+    }
+
+    public async Task<IReadOnlyList<VendorBranchLookup>> GetVendorBranchesAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. vendorBranchIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0 || _httpClient.BaseAddress is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
+                "v1/pricing/admin/vendor-branches/lookup",
+                new { ids },
+                Json,
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            return await response.Content.ReadFromJsonAsync<VendorBranchLookup[]>(Json, cancellationToken)
+                ?? [];
+        }
+        catch (HttpRequestException)
+        {
+            return [];
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
     }
 }
