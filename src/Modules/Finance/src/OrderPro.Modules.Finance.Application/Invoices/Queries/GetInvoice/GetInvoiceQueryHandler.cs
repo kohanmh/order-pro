@@ -119,7 +119,8 @@ internal sealed class GetInvoiceQueryHandler(
                 x.AmountMinorUnits,
                 x.Method,
                 x.Reference,
-                x.OccurredAtUtc))]);
+                x.OccurredAtUtc,
+                row.InvoiceNumber))]);
     }
 
     private sealed record HeaderRow(

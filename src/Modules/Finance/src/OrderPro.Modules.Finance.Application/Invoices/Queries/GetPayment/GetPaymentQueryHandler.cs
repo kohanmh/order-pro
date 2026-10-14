@@ -17,9 +17,12 @@ internal sealed class GetPaymentQueryHandler(IDbConnectionFactory dbConnectionFa
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT Id, InvoiceId, ParentPaymentId, Type, AmountMinorUnits, Method, Reference, OccurredAtUtc
-            FROM [finance].PaymentLedger
-            WHERE Id = @Id
+            SELECT
+                p.Id, p.InvoiceId, p.ParentPaymentId, p.Type, p.AmountMinorUnits, p.Method, p.Reference,
+                p.OccurredAtUtc, ISNULL(i.InvoiceNumber, '') AS InvoiceNumber
+            FROM [finance].PaymentLedger AS p
+            LEFT JOIN [finance].Invoices AS i ON i.Id = p.InvoiceId
+            WHERE p.Id = @Id
             """;
         PaymentResponse? row = await connection.QuerySingleOrDefaultAsync<PaymentResponse>(sql, new { request.Id });
         return row is null
