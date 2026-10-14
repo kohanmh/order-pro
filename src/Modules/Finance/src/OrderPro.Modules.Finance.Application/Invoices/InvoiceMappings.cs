@@ -63,7 +63,8 @@ public sealed record PaymentResponse(
     long AmountMinorUnits,
     string Method,
     string Reference,
-    DateTime OccurredAtUtc);
+    DateTime OccurredAtUtc,
+    string InvoiceNumber = "");
 
 internal static class InvoiceMappings
 {

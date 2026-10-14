@@ -20,12 +20,15 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
         string? type = string.IsNullOrWhiteSpace(request.Type) ? null : request.Type.Trim();
         const string sql =
             """
-            SELECT TOP (@Take) Id, InvoiceId, ParentPaymentId, Type, AmountMinorUnits, Method, Reference, OccurredAtUtc
-            FROM [finance].PaymentLedger
-            WHERE Id > @After
-              AND (@InvoiceId IS NULL OR InvoiceId = @InvoiceId)
-              AND (@Type IS NULL OR Type = @Type)
-            ORDER BY Id
+            SELECT TOP (@Take)
+                p.Id, p.InvoiceId, p.ParentPaymentId, p.Type, p.AmountMinorUnits, p.Method, p.Reference,
+                p.OccurredAtUtc, ISNULL(i.InvoiceNumber, '') AS InvoiceNumber
+            FROM [finance].PaymentLedger AS p
+            LEFT JOIN [finance].Invoices AS i ON i.Id = p.InvoiceId
+            WHERE p.Id > @After
+              AND (@InvoiceId IS NULL OR p.InvoiceId = @InvoiceId)
+              AND (@Type IS NULL OR p.Type = @Type)
+            ORDER BY p.Id
             """;
         List<PaymentResponse> rows = (await connection.QueryAsync<PaymentResponse>(sql, new
         {
