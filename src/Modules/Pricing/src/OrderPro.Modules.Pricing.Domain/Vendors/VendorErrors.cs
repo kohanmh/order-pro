@@ -15,4 +15,10 @@ public static class VendorErrors
 
     public static readonly Error InvalidCursor =
         Error.Problem("Vendors.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error InvalidImagePath =
+        Error.Problem("Vendors.InvalidImagePath", "The image path is invalid");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("Vendors.ImageNotFound", "The uploaded image was not found");
 }

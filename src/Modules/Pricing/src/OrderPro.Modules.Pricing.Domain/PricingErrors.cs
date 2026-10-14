@@ -30,4 +30,22 @@ public static class PricingErrors
 
     public static readonly Error ProductOfferRequestInvalid =
         Error.Problem("Pricing.ProductOfferRequestInvalid", "Product offer request is invalid");
+
+    public static readonly Error FileRequired =
+        Error.Problem("Pricing.FileRequired", "An image file is required");
+
+    public static readonly Error FileTooLarge =
+        Error.Problem("Pricing.FileTooLarge", "The image exceeds the allowed size");
+
+    public static readonly Error FileTypeNotAllowed =
+        Error.Problem("Pricing.FileTypeNotAllowed", "The image type is not allowed");
+
+    public static readonly Error InvalidUploadGroup =
+        Error.Problem("Pricing.InvalidUploadGroup", "The upload group is not allowed");
+
+    public static readonly Error TempFileRequired =
+        Error.Problem("Pricing.TempFileRequired", "Only files in the temp folder can be deleted");
+
+    public static readonly Error TempFileNotFound =
+        Error.NotFound("Pricing.TempFileNotFound", "The temp file was not found");
 }

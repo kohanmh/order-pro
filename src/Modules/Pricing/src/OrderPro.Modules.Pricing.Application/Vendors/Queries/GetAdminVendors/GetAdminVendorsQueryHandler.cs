@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendors;
 
-internal sealed class GetAdminVendorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminVendorsQuery, PaginatedResult<VendorAdminResponse>>
 {
     public async Task<Result<PaginatedResult<VendorAdminResponse>>> Handle(
@@ -54,7 +57,7 @@ internal sealed class GetAdminVendorsQueryHandler(IDbConnectionFactory dbConnect
             dataSql,
             new { Search = term, request.IsActive, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
-        var items = rows.Select(VendorAdminMapping.ToResponse).ToList();
+        var items = rows.Select(row => VendorAdminMapping.ToResponse(row, storage)).ToList();
         return new PaginatedResult<VendorAdminResponse>(items, page, pageSize, totalCount);
     }
 }
@@ -73,7 +76,7 @@ internal sealed record VendorRow(
 
 internal static class VendorAdminMapping
 {
-    public static VendorAdminResponse ToResponse(VendorRow row) =>
+    public static VendorAdminResponse ToResponse(VendorRow row, IStorageProvider storage) =>
         new(
             row.Id,
             row.Name,
@@ -81,7 +84,7 @@ internal static class VendorAdminMapping
             NullIfEmpty(row.Phone),
             NullIfEmpty(row.Address),
             NullIfEmpty(row.EconomicCode),
-            NullIfEmpty(row.ImagePath),
+            string.IsNullOrEmpty(row.ImagePath) ? null : storage.ToPublicPath(row.ImagePath),
             row.IsActive,
             row.CreatedAtUtc,
             Convert.ToBase64String(row.RowVersion));

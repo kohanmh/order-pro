@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendors;
 
-internal sealed class GetVendorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetVendorsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetVendorsQuery, PaginatedResult<VendorSummaryResponse>>
 {
     public async Task<Result<PaginatedResult<VendorSummaryResponse>>> Handle(
@@ -49,12 +52,12 @@ internal sealed class GetVendorsQueryHandler(IDbConnectionFactory dbConnectionFa
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
 
         return new PaginatedResult<VendorSummaryResponse>(
-            items.Select(x => x with { ImagePath = NullIfEmpty(x.ImagePath) }).ToList(),
+            items.Select(x => x with { ImagePath = ToPublicImagePath(x.ImagePath) }).ToList(),
             page,
             pageSize,
             totalCount);
     }
 
-    private static string? NullIfEmpty(string? value) =>
-        string.IsNullOrEmpty(value) ? null : value;
+    private string? ToPublicImagePath(string? value) =>
+        string.IsNullOrEmpty(value) ? null : storage.ToPublicPath(value);
 }
