@@ -30,6 +30,8 @@ internal sealed class ConsentRecordConfiguration : IEntityTypeConfiguration<Cons
         builder.Property(item => item.Purpose).HasConversion<string>().HasMaxLength(32);
         builder.Property(item => item.Channel).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.Decision).HasConversion<string>().HasMaxLength(16);
+        builder.Ignore(item => item.GrantedAtUtc);
+        builder.Ignore(item => item.RevokedAtUtc);
         builder.HasIndex(item => new { item.UserId, item.Purpose, item.Channel })
             .IsUnique()
             .HasFilter("[UserId] IS NOT NULL");
