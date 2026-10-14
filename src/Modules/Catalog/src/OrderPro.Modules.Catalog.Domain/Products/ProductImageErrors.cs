@@ -24,4 +24,7 @@ public static class ProductImageErrors
 
     public static readonly Error FileTypeNotAllowed =
         Error.Problem("ProductImages.FileTypeNotAllowed", "The image type is not allowed");
+
+    public static readonly Error InvalidUploadGroup =
+        Error.Problem("Catalog.InvalidUploadGroup", "The upload group is not allowed");
 }

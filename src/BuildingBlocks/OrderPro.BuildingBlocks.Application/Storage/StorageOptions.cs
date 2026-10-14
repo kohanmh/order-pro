@@ -26,7 +26,8 @@ public sealed class StorageOptions
             (StorageFolderKeys.Product, map.Product),
             (StorageFolderKeys.Category, map.Category),
             (StorageFolderKeys.Vendor, map.Vendor),
-            (StorageFolderKeys.Global, map.Global)
+            (StorageFolderKeys.Global, map.Global),
+            (StorageFolderKeys.Temp, map.Temp)
         ];
 
         foreach ((string key, string value) in pairs)
@@ -61,6 +62,8 @@ public sealed class StorageFolderMap
     public string Vendor { get; set; } = string.Empty;
 
     public string Global { get; set; } = string.Empty;
+
+    public string Temp { get; set; } = string.Empty;
 }
 
 public static class StorageFolderKeys
@@ -71,4 +74,5 @@ public static class StorageFolderKeys
     public const string Category = "category";
     public const string Vendor = "vendor";
     public const string Global = "global";
+    public const string Temp = "temp";
 }

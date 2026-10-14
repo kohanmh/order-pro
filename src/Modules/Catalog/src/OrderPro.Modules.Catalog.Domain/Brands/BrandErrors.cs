@@ -24,4 +24,10 @@ public static class BrandErrors
 
     public static readonly Error InvalidCursor =
         Error.Problem("Brands.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error InvalidImagePath =
+        Error.Problem("Brands.InvalidImagePath", "The image path is invalid");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("Brands.ImageNotFound", "The uploaded image was not found");
 }

@@ -9,6 +9,14 @@ public interface IStorageProvider
         string contentType,
         CancellationToken cancellationToken = default);
 
+    Task<FileUploadResult> UploadAsync(
+        string folder,
+        Stream stream,
+        string fileName,
+        string contentType,
+        string subFolder,
+        CancellationToken cancellationToken = default);
+
     Task<FileDownloadResult?> DownloadAsync(
         string folder,
         string fileName,
@@ -23,4 +31,15 @@ public interface IStorageProvider
         string folder,
         string fileName,
         CancellationToken cancellationToken = default);
+
+    string? ResolveFolder(string folder);
+
+    Task<bool> ExistsAsync(string relativePath, CancellationToken cancellationToken = default);
+
+    Task<string?> MoveAsync(
+        string sourceRelativePath,
+        string destinationFolder,
+        CancellationToken cancellationToken = default);
+
+    string ToPublicPath(string? relativePath);
 }

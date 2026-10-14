@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
@@ -11,6 +12,7 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Commands.UpdateBrand;
 internal sealed class UpdateBrandCommandHandler(
     IBrandRepository brandRepository,
     ICatalogMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateBrandCommand>
 {
@@ -61,11 +63,28 @@ internal sealed class UpdateBrandCommandHandler(
 
         brandRepository.SetOriginalRowVersion(brand, rowVersion);
 
+        string? logicalPath = brand.ImagePath;
+        string? tempSource = null;
+        if (!BrandImagePlanner.SamePath(request.ImagePath, brand.ImagePath))
+        {
+            Result<BrandImagePlan> imagePlan = await BrandImagePlanner.PlanAsync(
+                storage,
+                request.ImagePath,
+                cancellationToken);
+            if (imagePlan.IsFailure)
+            {
+                return Result.Failure(imagePlan.Error);
+            }
+
+            logicalPath = imagePlan.Value.LogicalPath;
+            tempSource = imagePlan.Value.TempSource;
+        }
+
         brand.Update(
             request.Name,
             request.Slug,
             request.LatinName,
-            request.ImagePath,
+            logicalPath,
             request.Priority,
             request.IsActive,
             request.IsFavourite);
@@ -81,9 +100,21 @@ internal sealed class UpdateBrandCommandHandler(
             brand.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveAsync(
             BrandErrors.ConcurrencyConflict,
             BrandErrors.SlugAlreadyExists,
             cancellationToken);
+
+        if (saveResult.IsFailure)
+        {
+            return saveResult;
+        }
+
+        if (tempSource is not null)
+        {
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Brand, cancellationToken);
+        }
+
+        return Result.Success();
     }
 }

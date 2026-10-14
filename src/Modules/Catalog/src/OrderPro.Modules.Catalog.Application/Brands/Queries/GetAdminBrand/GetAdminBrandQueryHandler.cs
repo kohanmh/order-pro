@@ -2,13 +2,16 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrands;
 using OrderPro.Modules.Catalog.Domain.Brands;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrand;
 
-internal sealed class GetAdminBrandQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminBrandQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminBrandQuery, BrandAdminResponse>
 {
     public async Task<Result<BrandAdminResponse>> Handle(
@@ -44,7 +47,7 @@ internal sealed class GetAdminBrandQueryHandler(IDbConnectionFactory dbConnectio
             row.Name,
             row.Slug,
             row.LatinName,
-            row.ImagePath,
+            storage.ToPublicPath(row.ImagePath),
             row.Priority,
             row.IsActive,
             row.IsFavourite,
