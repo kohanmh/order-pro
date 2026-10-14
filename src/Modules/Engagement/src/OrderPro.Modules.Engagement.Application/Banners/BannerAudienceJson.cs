@@ -32,6 +32,14 @@ internal static class BannerAudienceJson
         Guid? customerId,
         IReadOnlyCollection<Guid>? customerCategoryIds)
     {
+        Guid resolvedCustomerId = customerId ?? Guid.Empty;
+        bool hasCustomer = resolvedCustomerId != Guid.Empty;
+        bool hasCategories = customerCategoryIds is { Count: > 0 };
+        if (!hasCustomer && !hasCategories)
+        {
+            return true;
+        }
+
         if (IsUniversal(json))
         {
             return true;
@@ -44,7 +52,7 @@ internal static class BannerAudienceJson
             Guid[] customers = ReadIds(root, "customerIds");
             Guid[] categories = ReadIds(root, "customerCategoryIds");
 
-            if (customerId is Guid id && id != Guid.Empty && customers.Contains(id))
+            if (hasCustomer && customers.Contains(resolvedCustomerId))
             {
                 return true;
             }

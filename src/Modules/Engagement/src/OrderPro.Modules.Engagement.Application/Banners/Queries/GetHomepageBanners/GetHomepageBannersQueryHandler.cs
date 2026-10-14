@@ -5,13 +5,10 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Abstractions.Media;
-
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetHomepageBanners;
 
 internal sealed class GetHomepageBannersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPushMediaStore mediaStore,
     IStorageProvider storage,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetHomepageBannersQuery, IReadOnlyList<HomepageBannerResponse>>
@@ -37,9 +34,7 @@ internal sealed class GetHomepageBannersQueryHandler(
             new { Now = dateTimeProvider.UtcNow })).AsList();
 
         HomepageBannerResponse[] items = rows
-            .Where(x =>
-                BannerAudienceJson.Matches(x.AudienceJson, request.CustomerId, request.CustomerCategoryIds)
-                && mediaStore.Exists(x.MediaObjectKey))
+            .Where(x => BannerAudienceJson.Matches(x.AudienceJson, request.CustomerId, request.CustomerCategoryIds))
             .Take(5)
             .Select(x => new HomepageBannerResponse(
                 x.Id,
