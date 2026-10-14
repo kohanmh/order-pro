@@ -27,7 +27,7 @@ internal sealed class GetInvoiceQueryHandler(
                 CustomerNameSnapshot, StoreNameSnapshot, VendorNameSnapshot,
                 CustomerNationalCodeSnapshot, CustomerEconomicCodeSnapshot,
                 CustomerAddressSnapshot, CustomerPostalCodeSnapshot, StoreAddressSnapshot,
-                VoidedBy, VoidedAtUtc, VoidReason, RowVersion
+                RowVersion
             FROM [finance].Invoices
             WHERE Id = @Id
             """;
@@ -61,11 +61,12 @@ internal sealed class GetInvoiceQueryHandler(
             (await connection.QueryAsync<PaymentRow>(paymentSql, new { request.Id })).AsList();
 
         var today = DateOnly.FromDateTime(clock.UtcNow);
+        DateOnly? dueDate = row.DueDate is DateTime due ? DateOnly.FromDateTime(due) : null;
         Result<InvoiceStatus> recomputed = InvoicePaymentStatusPolicy.Compute(
             row.TotalMinorUnits,
             row.PaidMinorUnits,
             row.ReversedMinorUnits,
-            row.DueDate,
+            dueDate,
             today);
         string status = recomputed.IsSuccess
             ? InvoicePaymentStatusPolicy.WireName(recomputed.Value)
@@ -83,7 +84,7 @@ internal sealed class GetInvoiceQueryHandler(
             status,
             row.DocumentStatus,
             row.IssuedAtUtc,
-            row.DueDate,
+            dueDate,
             row.CustomerNameSnapshot,
             row.StoreNameSnapshot,
             row.VendorNameSnapshot,
@@ -92,9 +93,9 @@ internal sealed class GetInvoiceQueryHandler(
             row.CustomerAddressSnapshot,
             row.CustomerPostalCodeSnapshot,
             row.StoreAddressSnapshot,
-            row.VoidedBy,
-            row.VoidedAtUtc,
-            row.VoidReason ?? string.Empty,
+            null,
+            null,
+            string.Empty,
             Convert.ToBase64String(row.RowVersion),
             [.. lineRows.Select(x => new InvoiceLineResponse(
                 x.Id,
@@ -134,7 +135,7 @@ internal sealed class GetInvoiceQueryHandler(
         string Status,
         string DocumentStatus,
         DateTime IssuedAtUtc,
-        DateOnly? DueDate,
+        DateTime? DueDate,
         string CustomerNameSnapshot,
         string StoreNameSnapshot,
         string VendorNameSnapshot,
@@ -143,9 +144,6 @@ internal sealed class GetInvoiceQueryHandler(
         string CustomerAddressSnapshot,
         string CustomerPostalCodeSnapshot,
         string StoreAddressSnapshot,
-        Guid? VoidedBy,
-        DateTime? VoidedAtUtc,
-        string? VoidReason,
         byte[] RowVersion);
 
     private sealed record LineRow(

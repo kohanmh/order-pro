@@ -29,7 +29,7 @@ internal sealed class GetInvoicesQueryHandler(
                 TotalMinorUnits, PaidMinorUnits, CreditedMinorUnits, ReversedMinorUnits,
                 Status, DocumentStatus, IssuedAtUtc, DueDate,
                 CustomerNameSnapshot, StoreNameSnapshot, VendorNameSnapshot,
-                VoidedBy, VoidedAtUtc, VoidReason, RowVersion
+                RowVersion
             FROM [finance].Invoices
             WHERE Id > @After
               AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
@@ -50,11 +50,12 @@ internal sealed class GetInvoicesQueryHandler(
 
     private static InvoiceResponse Map(Row row, DateOnly today)
     {
+        DateOnly? dueDate = row.DueDate is DateTime due ? DateOnly.FromDateTime(due) : null;
         Result<InvoiceStatus> recomputed = InvoicePaymentStatusPolicy.Compute(
             row.TotalMinorUnits,
             row.PaidMinorUnits,
             row.ReversedMinorUnits,
-            row.DueDate,
+            dueDate,
             today);
         string status = recomputed.IsSuccess
             ? InvoicePaymentStatusPolicy.WireName(recomputed.Value)
@@ -72,7 +73,7 @@ internal sealed class GetInvoicesQueryHandler(
             status,
             row.DocumentStatus,
             row.IssuedAtUtc,
-            row.DueDate,
+            dueDate,
             row.CustomerNameSnapshot,
             row.StoreNameSnapshot,
             row.VendorNameSnapshot,
@@ -81,9 +82,9 @@ internal sealed class GetInvoicesQueryHandler(
             string.Empty,
             string.Empty,
             string.Empty,
-            row.VoidedBy,
-            row.VoidedAtUtc,
-            row.VoidReason ?? string.Empty,
+            null,
+            null,
+            string.Empty,
             Convert.ToBase64String(row.RowVersion),
             [],
             []);
@@ -102,12 +103,9 @@ internal sealed class GetInvoicesQueryHandler(
         string Status,
         string DocumentStatus,
         DateTime IssuedAtUtc,
-        DateOnly? DueDate,
+        DateTime? DueDate,
         string CustomerNameSnapshot,
         string StoreNameSnapshot,
         string VendorNameSnapshot,
-        Guid? VoidedBy,
-        DateTime? VoidedAtUtc,
-        string? VoidReason,
         byte[] RowVersion);
 }

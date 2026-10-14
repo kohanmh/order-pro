@@ -26,7 +26,7 @@ public static class ApiResults
                 ErrorType.Problem => error.Code,
                 ErrorType.NotFound => error.Code,
                 ErrorType.Conflict => error.Code,
-                _ => "Server failure"
+                _ => "Internal Server Error"
             };
 
         static string GetDetail(Error error) =>
