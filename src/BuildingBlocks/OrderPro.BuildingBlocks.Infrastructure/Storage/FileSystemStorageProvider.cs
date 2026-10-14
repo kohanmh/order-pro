@@ -13,7 +13,8 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        string path = ResolvePath(folder, fileName);
+        string storedName = CreateStoredFileName(fileName);
+        string path = ResolvePath(folder, storedName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using var output = new FileStream(
             path,
@@ -121,6 +122,12 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
         }
 
         return match;
+    }
+
+    private static string CreateStoredFileName(string fileName)
+    {
+        string extension = Path.GetExtension(NormalizeFileName(fileName));
+        return $"{Guid.NewGuid():N}{extension}";
     }
 
     private static string NormalizeFileName(string fileName)
