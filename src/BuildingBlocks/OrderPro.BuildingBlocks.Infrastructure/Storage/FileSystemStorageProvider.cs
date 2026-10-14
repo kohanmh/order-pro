@@ -96,6 +96,18 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
         return Task.FromResult(true);
     }
 
+    public Task<bool> DeleteAsync(string relativePath, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryResolveRelativeFile(relativePath, out string path) || !File.Exists(path))
+        {
+            return Task.FromResult(false);
+        }
+
+        File.Delete(path);
+        return Task.FromResult(true);
+    }
+
     public Task<FileUrlResult?> GetUrlAsync(
         string folder,
         string fileName,

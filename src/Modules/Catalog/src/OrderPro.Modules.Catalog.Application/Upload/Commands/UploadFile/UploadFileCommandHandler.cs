@@ -49,6 +49,8 @@ internal sealed class UploadFileCommandHandler(IStorageProvider storage)
             groupFolder,
             cancellationToken);
 
-        return new UploadFileResponse(uploaded.RelativePath);
+        return new UploadFileResponse(
+            storage.ToPublicPath(uploaded.RelativePath),
+            uploaded.RelativePath);
     }
 }

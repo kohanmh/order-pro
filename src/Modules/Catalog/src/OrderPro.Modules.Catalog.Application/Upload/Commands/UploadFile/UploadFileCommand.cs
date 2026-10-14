@@ -8,4 +8,4 @@ public sealed record UploadFileCommand(
     string ContentType,
     string Group) : ICommand<UploadFileResponse>;
 
-public sealed record UploadFileResponse(string Path);
+public sealed record UploadFileResponse(string FullPath, string VirtualPath);

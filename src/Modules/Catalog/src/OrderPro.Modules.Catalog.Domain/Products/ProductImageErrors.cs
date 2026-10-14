@@ -27,4 +27,10 @@ public static class ProductImageErrors
 
     public static readonly Error InvalidUploadGroup =
         Error.Problem("Catalog.InvalidUploadGroup", "The upload group is not allowed");
+
+    public static readonly Error TempFileRequired =
+        Error.Problem("Catalog.TempFileRequired", "Only files in the temp folder can be deleted");
+
+    public static readonly Error TempFileNotFound =
+        Error.NotFound("Catalog.TempFileNotFound", "The temp file was not found");
 }

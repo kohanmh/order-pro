@@ -27,6 +27,8 @@ public interface IStorageProvider
         string fileName,
         CancellationToken cancellationToken = default);
 
+    Task<bool> DeleteAsync(string relativePath, CancellationToken cancellationToken = default);
+
     Task<FileUrlResult?> GetUrlAsync(
         string folder,
         string fileName,
