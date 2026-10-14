@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.FieldSales.Application.Visitors;
+using OrderPro.Modules.FieldSales.Application.Visitors.Commands.UpdateVisitor;
 
 namespace OrderPro.Modules.FieldSales.Presentation.Visitors;
 

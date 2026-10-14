@@ -45,7 +45,7 @@ internal sealed class CreateBannerCommandHandler(
 
         Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(
             storage,
-            request.MediaObjectKey,
+            request.TargetPath,
             cancellationToken);
         if (imagePlan.IsFailure)
         {
@@ -54,8 +54,8 @@ internal sealed class CreateBannerCommandHandler(
 
         Result<Banner> created = Banner.Create(
             request.Title,
+            request.MediaObjectKey,
             imagePlan.Value.LogicalPath ?? string.Empty,
-            request.TargetPath,
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
