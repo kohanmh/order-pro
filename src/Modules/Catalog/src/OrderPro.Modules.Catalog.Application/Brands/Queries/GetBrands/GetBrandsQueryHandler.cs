@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetBrands;
 
-internal sealed class GetBrandsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetBrandsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetBrandsQuery, PaginatedResult<BrandItemResponse>>
 {
     public async Task<Result<PaginatedResult<BrandItemResponse>>> Handle(
@@ -76,7 +79,7 @@ internal sealed class GetBrandsQueryHandler(IDbConnectionFactory dbConnectionFac
             x.Name,
             x.Slug,
             x.LatinName,
-            x.ImagePath,
+            storage.ToPublicPath(x.ImagePath),
             x.Priority,
             x.IsActive,
             x.IsFavourite,
