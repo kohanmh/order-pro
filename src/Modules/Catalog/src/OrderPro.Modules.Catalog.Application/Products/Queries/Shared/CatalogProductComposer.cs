@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json.Serialization;
 using Dapper;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
@@ -113,7 +114,8 @@ internal static class CatalogProductComposer
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(
         DbConnection connection,
         Guid userId,
-        IReadOnlyList<ProductCardRow> rows)
+        IReadOnlyList<ProductCardRow> rows,
+        IStorageProvider storage)
     {
         if (rows.Count == 0)
         {
@@ -207,7 +209,7 @@ internal static class CatalogProductComposer
                     brandRow.Name,
                     brandRow.Slug,
                     brandRow.LatinName,
-                    brandRow.ImagePath,
+                    storage.ToPublicPath(brandRow.ImagePath),
                     brandRow.Priority,
                     brandRow.IsActive,
                     brandRow.IsFavourite);
@@ -221,9 +223,9 @@ internal static class CatalogProductComposer
                 row.Barcode,
                 brand,
                 assigned.Select(x => new CategoryCardResponse(
-                    x.Id, x.Name, x.Slug, x.ParentId, x.ImagePath, x.SortOrder, x.TaxRateId, x.IsActive)).ToArray(),
+                    x.Id, x.Name, x.Slug, x.ParentId, storage.ToPublicPath(x.ImagePath), x.SortOrder, x.TaxRateId, x.IsActive)).ToArray(),
                 images.Where(x => x.ProductId == row.Id).Select(x => new ProductImageCardResponse(
-                    x.Id, x.ImagePath, x.AltText, x.IsPrimary, x.SortOrder)).ToArray(),
+                    x.Id, storage.ToPublicPath(x.ImagePath), x.AltText, x.IsPrimary, x.SortOrder)).ToArray(),
                 row.Description,
                 row.Unit,
                 row.MinOrderQuantity,

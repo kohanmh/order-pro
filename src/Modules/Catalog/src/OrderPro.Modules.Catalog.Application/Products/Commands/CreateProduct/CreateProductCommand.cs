@@ -23,4 +23,11 @@ public sealed record CreateProductCommand(
     string? OutsourceId = null,
     IReadOnlyList<Guid>? CategoryIds = null,
     IReadOnlyList<Guid>? CustomerCategoryIds = null,
-    IReadOnlyList<Guid>? StoreCategoryIds = null) : ICommand<Guid>;
+    IReadOnlyList<Guid>? StoreCategoryIds = null,
+    IReadOnlyList<CreateProductImageItem>? Images = null) : ICommand<Guid>;
+
+public sealed record CreateProductImageItem(
+    string ImagePath,
+    string? AltText = null,
+    bool IsPrimary = false,
+    int Priority = 0);

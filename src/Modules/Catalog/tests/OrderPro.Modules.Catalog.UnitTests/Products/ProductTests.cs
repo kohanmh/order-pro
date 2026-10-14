@@ -154,6 +154,49 @@ public sealed class ProductTests
     }
 
     [Fact]
+    public void AddImage_stores_path_and_clears_previous_primary()
+    {
+        Product product = Product.Create("Milk", "milk", "sku-1", ProductUnit.Piece, 1, 0, 1, 0, 1m, Now).Value;
+
+        Assert.True(product.AddImage("products/a.png", "first", true, 0).IsSuccess);
+        Assert.True(product.AddImage("products/b.png", "second", true, 1).IsSuccess);
+        Assert.True(product.AddImage("products/a.png", "dup", false, 2).IsFailure);
+
+        ProductImage[] images = [.. product.Images];
+        Assert.Equal(2, images.Length);
+        Assert.False(images[0].IsPrimary);
+        Assert.True(images[1].IsPrimary);
+        Assert.Equal("products/b.png", images[1].ImagePath);
+        Assert.Equal(1, images[1].SortOrder);
+    }
+
+    [Fact]
+    public void SyncImages_adds_updates_and_archives()
+    {
+        Product product = Product.Create("Milk", "milk", "sku-1", ProductUnit.Piece, 1, 0, 1, 0, 1m, Now).Value;
+        Assert.True(product.AddImage("products/a.png", "a", true, 0).IsSuccess);
+        Assert.True(product.AddImage("products/b.png", "b", false, 1).IsSuccess);
+        Guid keepId = product.Images.First(image => image.ImagePath == "products/a.png").Id;
+
+        Result result = product.SyncImages(
+        [
+            new ProductImageSync(keepId, "products/a.png", "a-updated", false, 2),
+            new ProductImageSync(null, "products/c.png", "c", true, 3)
+        ]);
+
+        Assert.True(result.IsSuccess);
+        ProductImage[] live = [.. product.Images.Where(image => !image.IsArchived)];
+        ProductImage[] archived = [.. product.Images.Where(image => image.IsArchived)];
+        Assert.Equal(2, live.Length);
+        Assert.Single(archived);
+        Assert.Equal("products/b.png", archived[0].ImagePath);
+        Assert.Equal("a-updated", live.Single(image => image.Id == keepId).AltText);
+        Assert.Equal(2, live.Single(image => image.Id == keepId).SortOrder);
+        Assert.False(live.Single(image => image.Id == keepId).IsPrimary);
+        Assert.True(live.Single(image => image.ImagePath == "products/c.png").IsPrimary);
+    }
+
+    [Fact]
     public void SetActive_allows_deactivation_without_category()
     {
         Product product = Product.Create("Milk", "milk", "sku-1", ProductUnit.Piece, 1, 0, 1, 0, 1m, Now).Value;

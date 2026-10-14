@@ -1,8 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.Upload;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 
@@ -11,6 +13,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
 internal sealed class CreateProductCommandHandler(
     IProductRepository productRepository,
     ICatalogMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateProductCommand, Guid>
 {
@@ -19,6 +22,7 @@ internal sealed class CreateProductCommandHandler(
         Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
         Guid[] customerCategoryIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
+        IReadOnlyList<CreateProductImageItem> images = request.Images ?? [];
 
         string fingerprint = IdempotencyFingerprint.Compute(
             request.Name,
@@ -40,7 +44,9 @@ internal sealed class CreateProductCommandHandler(
             request.OutsourceId,
             string.Join(',', categoryIds),
             string.Join(',', customerCategoryIds),
-            string.Join(',', storeCategoryIds));
+            string.Join(',', storeCategoryIds),
+            string.Join('|', images.Select(item =>
+                $"{item.ImagePath}:{item.AltText}:{item.IsPrimary}:{item.Priority}")));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -58,7 +64,7 @@ internal sealed class CreateProductCommandHandler(
             return replay.ResourceId;
         }
 
-        if (!Enum.TryParse<ProductUnit>(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
+        if (!Enum.TryParse(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
         {
             return Result.Failure<Guid>(ProductErrors.InvalidUnit);
         }
@@ -118,6 +124,40 @@ internal sealed class CreateProductCommandHandler(
             return Result.Failure<Guid>(ProductErrors.SkuAlreadyExists);
         }
 
+        List<string> tempSources = [];
+        foreach (CreateProductImageItem item in images)
+        {
+            Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
+                storage,
+                item.ImagePath,
+                StorageFolderKeys.Product,
+                cancellationToken);
+            if (imagePlan.IsFailure)
+            {
+                return Result.Failure<Guid>(imagePlan.Error);
+            }
+
+            if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+            {
+                return Result.Failure<Guid>(ProductImageErrors.InvalidImagePath);
+            }
+
+            Result addImage = product.AddImage(
+                imagePlan.Value.LogicalPath,
+                item.AltText,
+                item.IsPrimary,
+                item.Priority);
+            if (addImage.IsFailure)
+            {
+                return Result.Failure<Guid>(addImage.Error);
+            }
+
+            if (imagePlan.Value.TempSource is not null)
+            {
+                tempSources.Add(imagePlan.Value.TempSource);
+            }
+        }
+
         productRepository.Insert(product);
         receiptRepository.Insert(CatalogMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
@@ -130,7 +170,17 @@ internal sealed class CreateProductCommandHandler(
             ProductErrors.SlugAlreadyExists,
             cancellationToken);
 
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : product.Id;
+        if (saveResult.IsFailure)
+        {
+            return Result.Failure<Guid>(saveResult.Error);
+        }
+
+        foreach (string tempSource in tempSources)
+        {
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Product, cancellationToken);
+        }
+
+        return product.Id;
     }
 
     private static Guid? NormalizeOptionalId(Guid? id) =>

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -10,7 +11,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetProductQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
@@ -46,7 +48,7 @@ internal sealed class GetProductQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
         return composed[0];
     }
 }

@@ -36,7 +36,8 @@ internal sealed class UpdateProduct : IEndpoint
                 OutsourceId: request.OutsourceId,
                 CategoryIds: CoalesceIds(request.CategoryIds, request.ProductCategories),
                 CustomerCategoryIds: CoalesceIds(request.CustomerCategoryIds, request.CustomerCategories),
-                StoreCategoryIds: CoalesceIds(request.StoreCategoryIds, request.StoreCategories));
+                StoreCategoryIds: CoalesceIds(request.StoreCategoryIds, request.StoreCategories),
+                Images: request.Images);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -74,6 +75,7 @@ internal sealed class UpdateProduct : IEndpoint
         public IReadOnlyList<NamedRef>? ProductCategories { get; init; }
         public IReadOnlyList<NamedRef>? CustomerCategories { get; init; }
         public IReadOnlyList<NamedRef>? StoreCategories { get; init; }
+        public IReadOnlyList<UpdateProductImageItem>? Images { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
         public string? RowVersion { get; init; }
     }

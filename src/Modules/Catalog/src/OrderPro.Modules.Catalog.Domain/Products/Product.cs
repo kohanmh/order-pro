@@ -184,6 +184,103 @@ public sealed class Product : Entity
     public static int FirstPackMultiple(int minimum, int packSize) =>
         (minimum + packSize - 1) / packSize * packSize;
 
+    public Result AddImage(string imagePath, string? altText, bool isPrimary, int sortOrder)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath))
+        {
+            return Result.Failure(ProductImageErrors.InvalidImagePath);
+        }
+
+        string path = imagePath.Trim();
+        if (HasImagePath(path, excludeId: null))
+        {
+            return Result.Failure(ProductImageErrors.DuplicateImagePath);
+        }
+
+        if (isPrimary)
+        {
+            foreach (ProductImage image in _images)
+            {
+                image.ClearPrimary();
+            }
+        }
+
+        _images.Add(ProductImage.Create(Id, path, altText, isPrimary, sortOrder));
+        return Result.Success();
+    }
+
+    public Result UpdateImage(Guid imageId, string imagePath, string? altText, bool isPrimary, int sortOrder)
+    {
+        ProductImage? image = _images.FirstOrDefault(item => item.Id == imageId && !item.IsArchived);
+        if (image is null)
+        {
+            return Result.Failure(ProductImageErrors.NotFound(imageId));
+        }
+
+        if (string.IsNullOrWhiteSpace(imagePath))
+        {
+            return Result.Failure(ProductImageErrors.InvalidImagePath);
+        }
+
+        string path = imagePath.Trim();
+        if (HasImagePath(path, imageId))
+        {
+            return Result.Failure(ProductImageErrors.DuplicateImagePath);
+        }
+
+        if (isPrimary)
+        {
+            foreach (ProductImage other in _images)
+            {
+                if (other.Id != image.Id)
+                {
+                    other.ClearPrimary();
+                }
+            }
+        }
+
+        image.Update(path, altText, isPrimary, sortOrder);
+        return Result.Success();
+    }
+
+    public Result ArchiveImage(Guid imageId)
+    {
+        ProductImage? image = _images.FirstOrDefault(item => item.Id == imageId && !item.IsArchived);
+        if (image is null)
+        {
+            return Result.Failure(ProductImageErrors.NotFound(imageId));
+        }
+
+        image.Archive();
+        return Result.Success();
+    }
+
+    public Result SyncImages(IReadOnlyList<ProductImageSync> items)
+    {
+        var keepIds = items
+            .Where(item => item.Id is Guid id && id != Guid.Empty)
+            .Select(item => item.Id!.Value)
+            .ToHashSet();
+
+        foreach (ProductImage image in _images.Where(item => !item.IsArchived && !keepIds.Contains(item.Id)).ToArray())
+        {
+            image.Archive();
+        }
+
+        foreach (ProductImageSync item in items)
+        {
+            Result result = item.Id is Guid id && id != Guid.Empty
+                ? UpdateImage(id, item.ImagePath, item.AltText, item.IsPrimary, item.SortOrder)
+                : AddImage(item.ImagePath, item.AltText, item.IsPrimary, item.SortOrder);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+        }
+
+        return Result.Success();
+    }
+
     public void ReplaceCategoryMemberships(IReadOnlyList<Guid> categoryIds)
     {
         var desired = categoryIds
@@ -285,4 +382,10 @@ public sealed class Product : Entity
 
         return Result.Success();
     }
+
+    private bool HasImagePath(string path, Guid? excludeId) =>
+        _images.Any(image =>
+            !image.IsArchived
+            && (excludeId is null || image.Id != excludeId)
+            && string.Equals(image.ImagePath, path, StringComparison.OrdinalIgnoreCase));
 }

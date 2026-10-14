@@ -180,6 +180,41 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
         return string.IsNullOrWhiteSpace(baseUrl) ? path : CombineWithoutOverlap(baseUrl, path);
     }
 
+    public string ToRelativePath(string? path)
+    {
+        string value = (path ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
+        if (value.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (!value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri))
+        {
+            return value;
+        }
+
+        string baseUrl = (options.Value.BaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (!Uri.TryCreate(baseUrl + "/", UriKind.Absolute, out Uri? baseUri))
+        {
+            return uri.AbsolutePath.Trim('/');
+        }
+
+        string relative = uri.AbsolutePath.Trim('/');
+        string prefix = baseUri.AbsolutePath.Trim('/');
+        if (prefix.Length > 0 && relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            relative = relative[prefix.Length..].Trim('/');
+        }
+
+        return relative;
+    }
+
     private static string CombineWithoutOverlap(string baseUrl, string relativePath)
     {
         if (!Uri.TryCreate(baseUrl + "/", UriKind.Absolute, out Uri? baseUri))

@@ -14,5 +14,12 @@ internal sealed class UpdateProductCommandValidator : AbstractValidator<UpdatePr
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
         RuleFor(x => x.Barcode).MaximumLength(100);
         RuleFor(x => x.OutsourceId).MaximumLength(500);
+        RuleFor(x => x.Images)
+            .Must(images => images is null || images.Count(item => item.IsPrimary) <= 1);
+        RuleForEach(x => x.Images).ChildRules(image =>
+        {
+            image.RuleFor(item => item.ImagePath).NotEmpty().MaximumLength(1000);
+            image.RuleFor(item => item.AltText).MaximumLength(200);
+        });
     }
 }

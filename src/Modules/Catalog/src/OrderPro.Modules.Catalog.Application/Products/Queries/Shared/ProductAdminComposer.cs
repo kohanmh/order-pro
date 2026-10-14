@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Dapper;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -26,7 +27,8 @@ internal static class ProductAdminComposer
 {
     public static async Task<List<ProductAdminResponse>> ComposeAsync(
         DbConnection connection,
-        IReadOnlyList<ProductAdminRow> rows)
+        IReadOnlyList<ProductAdminRow> rows,
+        IStorageProvider storage)
     {
         if (rows.Count == 0)
         {
@@ -76,7 +78,7 @@ internal static class ProductAdminComposer
             row.IsActive,
             row.IsFeatured,
             Convert.ToBase64String(row.RowVersion),
-            string.IsNullOrWhiteSpace(row.ImagePath) ? null : row.ImagePath,
+            string.IsNullOrWhiteSpace(row.ImagePath) ? null : storage.ToPublicPath(row.ImagePath),
             categories.GetValueOrDefault(row.Id) ?? [],
             row.BrandId is Guid brandId
                 ? new ProductAdminBrandResponse(brandId, row.BrandName ?? string.Empty)

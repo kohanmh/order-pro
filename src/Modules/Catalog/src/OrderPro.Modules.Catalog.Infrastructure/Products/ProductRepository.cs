@@ -18,6 +18,7 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
         context.Products
             .Include(x => x.CategoryMemberships)
             .Include(x => x.AudienceRestrictions)
+            .Include(x => x.Images)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public void Insert(Product product) => context.Products.Add(product);

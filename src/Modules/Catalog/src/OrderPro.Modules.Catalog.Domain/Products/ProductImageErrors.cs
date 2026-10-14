@@ -25,6 +25,15 @@ public static class ProductImageErrors
     public static readonly Error FileTypeNotAllowed =
         Error.Problem("ProductImages.FileTypeNotAllowed", "The image type is not allowed");
 
+    public static readonly Error InvalidImagePath =
+        Error.Problem("Catalog.InvalidImagePath", "The image path is invalid");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("Catalog.ImageNotFound", "The uploaded image was not found");
+
+    public static readonly Error DuplicateImagePath =
+        Error.Conflict("Catalog.DuplicateImagePath", "The product already has this image path");
+
     public static readonly Error InvalidUploadGroup =
         Error.Problem("Catalog.InvalidUploadGroup", "The upload group is not allowed");
 

@@ -3,10 +3,10 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
@@ -14,7 +14,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 internal sealed class GetProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
 {
     private const string BaseSql =
@@ -210,7 +211,7 @@ internal sealed class GetProductsQueryHandler(
 
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> items =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
         if (storefront.Value is not null && items.Count > 0)
         {

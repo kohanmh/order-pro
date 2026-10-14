@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -15,7 +16,8 @@ internal sealed class GetHomepageQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
     IUserProductAccess productAccess,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {
     public async Task<Result<IReadOnlyList<HomepageSectionResponse>>> Handle(
@@ -163,7 +165,7 @@ internal sealed class GetHomepageQueryHandler(
             IReadOnlyList<ProductCardRow> rows =
                 await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
             IReadOnlyList<ProductCardResponse> composed =
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
+                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
             Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
                 productAccess,
                 connection,

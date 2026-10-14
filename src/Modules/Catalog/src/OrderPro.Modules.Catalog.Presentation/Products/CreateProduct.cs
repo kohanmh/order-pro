@@ -34,7 +34,8 @@ internal sealed class CreateProduct : IEndpoint
                 OutsourceId: request.OutsourceId,
                 CategoryIds: request.CategoryIds,
                 CustomerCategoryIds: request.CustomerCategoryIds,
-                StoreCategoryIds: request.StoreCategoryIds);
+                StoreCategoryIds: request.StoreCategoryIds,
+                Images: request.Images);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
@@ -68,6 +69,7 @@ internal sealed class CreateProduct : IEndpoint
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+        public IReadOnlyList<CreateProductImageItem>? Images { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
     }
 }

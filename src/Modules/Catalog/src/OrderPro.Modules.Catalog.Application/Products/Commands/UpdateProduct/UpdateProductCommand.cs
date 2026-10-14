@@ -24,4 +24,12 @@ public sealed record UpdateProductCommand(
     string? OutsourceId = null,
     IReadOnlyList<Guid>? CategoryIds = null,
     IReadOnlyList<Guid>? CustomerCategoryIds = null,
-    IReadOnlyList<Guid>? StoreCategoryIds = null) : ICommand;
+    IReadOnlyList<Guid>? StoreCategoryIds = null,
+    IReadOnlyList<UpdateProductImageItem>? Images = null) : ICommand;
+
+public sealed record UpdateProductImageItem(
+    Guid? Id,
+    string ImagePath,
+    string? AltText = null,
+    bool IsPrimary = false,
+    int Priority = 0);

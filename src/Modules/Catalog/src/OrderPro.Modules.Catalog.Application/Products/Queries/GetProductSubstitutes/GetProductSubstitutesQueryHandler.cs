@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -11,7 +12,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubsti
 
 internal sealed class GetProductSubstitutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
 {
     public async Task<Result<IReadOnlyList<ProductCardResponse>>> Handle(
@@ -119,6 +121,6 @@ internal sealed class GetProductSubstitutesQueryHandler(
         parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
 
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
-        return (await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows)).ToArray();
+        return (await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage)).ToArray();
     }
 }

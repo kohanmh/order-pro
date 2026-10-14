@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -11,7 +12,9 @@ using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProducts;
 
-internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminProductsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminProductsQuery, PaginatedResult<ProductAdminResponse>>
 {
     public async Task<Result<PaginatedResult<ProductAdminResponse>>> Handle(
@@ -149,7 +152,7 @@ internal sealed class GetAdminProductsQueryHandler(IDbConnectionFactory dbConnec
         parameters.Add("PageSize", pageSize);
 
         List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(dataSql, parameters)).AsList();
-        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(connection, rows);
+        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(connection, rows, storage);
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);
     }

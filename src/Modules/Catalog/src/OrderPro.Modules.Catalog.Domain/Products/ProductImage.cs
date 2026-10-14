@@ -61,4 +61,6 @@ public sealed class ProductImage : Entity
         IsArchived = true;
         IsPrimary = false;
     }
+
+    public void ClearPrimary() => IsPrimary = false;
 }

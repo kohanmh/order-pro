@@ -44,4 +44,6 @@ public interface IStorageProvider
         CancellationToken cancellationToken = default);
 
     string ToPublicPath(string? relativePath);
+
+    string ToRelativePath(string? path);
 }

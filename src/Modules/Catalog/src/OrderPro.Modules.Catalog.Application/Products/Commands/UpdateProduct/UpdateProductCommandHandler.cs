@@ -1,8 +1,10 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.Upload;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 
@@ -11,6 +13,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.UpdateProduct;
 internal sealed class UpdateProductCommandHandler(
     IProductRepository productRepository,
     ICatalogMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateProductCommand>
 {
@@ -19,6 +22,7 @@ internal sealed class UpdateProductCommandHandler(
         Guid[] categoryIds = IdentifierNormalizer.Normalize(request.CategoryIds);
         Guid[] customerCategoryIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeCategoryIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
+        IReadOnlyList<UpdateProductImageItem>? images = request.Images;
 
         string fingerprint = IdempotencyFingerprint.Compute(
             request.Id,
@@ -41,7 +45,11 @@ internal sealed class UpdateProductCommandHandler(
             string.Join(',', categoryIds),
             string.Join(',', customerCategoryIds),
             string.Join(',', storeCategoryIds),
-            request.RowVersion);
+            request.RowVersion,
+            images is null
+                ? string.Empty
+                : string.Join('|', images.Select(item =>
+                    $"{item.Id}:{item.ImagePath}:{item.AltText}:{item.IsPrimary}:{item.Priority}")));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -59,7 +67,7 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Success();
         }
 
-        if (!Enum.TryParse<ProductUnit>(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
+        if (!Enum.TryParse(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
         {
             return Result.Failure(ProductErrors.InvalidUnit);
         }
@@ -108,6 +116,47 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Failure(ProductErrors.SlugAlreadyExists);
         }
 
+        List<string> tempSources = [];
+        if (images is not null)
+        {
+            List<ProductImageSync> planned = [];
+            foreach (UpdateProductImageItem item in images)
+            {
+                Result<CatalogImagePlan> imagePlan = await CatalogImagePlanner.PlanAsync(
+                    storage,
+                    storage.ToRelativePath(item.ImagePath),
+                    StorageFolderKeys.Product,
+                    cancellationToken);
+                if (imagePlan.IsFailure)
+                {
+                    return Result.Failure(imagePlan.Error);
+                }
+
+                if (string.IsNullOrWhiteSpace(imagePlan.Value.LogicalPath))
+                {
+                    return Result.Failure(ProductImageErrors.InvalidImagePath);
+                }
+
+                planned.Add(new ProductImageSync(
+                    item.Id,
+                    imagePlan.Value.LogicalPath,
+                    item.AltText,
+                    item.IsPrimary,
+                    item.Priority));
+
+                if (imagePlan.Value.TempSource is not null)
+                {
+                    tempSources.Add(imagePlan.Value.TempSource);
+                }
+            }
+
+            Result syncResult = product.SyncImages(planned);
+            if (syncResult.IsFailure)
+            {
+                return syncResult;
+            }
+        }
+
         receiptRepository.Insert(CatalogMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
@@ -118,10 +167,22 @@ internal sealed class UpdateProductCommandHandler(
             product,
             RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
 
-        return await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveAsync(
             ProductErrors.ConcurrencyConflict,
             ProductErrors.SlugAlreadyExists,
             cancellationToken);
+
+        if (saveResult.IsFailure)
+        {
+            return saveResult;
+        }
+
+        foreach (string tempSource in tempSources)
+        {
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Product, cancellationToken);
+        }
+
+        return Result.Success();
     }
 
     private static Guid? NormalizeOptionalId(Guid? id) =>

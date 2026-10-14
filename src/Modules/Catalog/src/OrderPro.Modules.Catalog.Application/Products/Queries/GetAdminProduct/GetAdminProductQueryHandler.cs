@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -11,7 +12,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
 
 internal sealed class GetAdminProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminProductQuery, ProductAdminDetailResponse>
 {
     public async Task<Result<ProductAdminDetailResponse>> Handle(
@@ -97,6 +99,19 @@ internal sealed class GetAdminProductQueryHandler(
             connection,
             [new ProductTaxInput(row.Id, row.TaxRateId, [.. productCategories.Select(item => item.Id)])]);
 
+        const string imageSql =
+            """
+            SELECT [Id], [ImagePath], [AltText], [IsPrimary], [SortOrder]
+            FROM [catalog].ProductImages
+            WHERE [ProductId] = @Id AND [IsArchived] = 0
+            ORDER BY [SortOrder] ASC, [Id] ASC;
+            """;
+
+        List<ProductImageCardResponse> images = (await connection.QueryAsync<ProductImageCardResponse>(
+            imageSql,
+            new { request.Id })).AsList();
+        images = [.. images.Select(image => image with { ImagePath = storage.ToPublicPath(image.ImagePath) })];
+
         return new ProductAdminDetailResponse(
             row.Id,
             row.Name,
@@ -131,7 +146,8 @@ internal sealed class GetAdminProductQueryHandler(
             [.. productCategories.Select(item => item.Id)],
             customerCategoryIds,
             storeCategoryIds,
-            effectiveTaxes.GetValueOrDefault(row.Id));
+            effectiveTaxes.GetValueOrDefault(row.Id),
+            images);
     }
 
     private static ProductAdminNamedRef[] MapNamed(

@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -15,7 +16,8 @@ internal sealed class SearchProductByBarcodeQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
     IProductPricePreview pricePreview,
-    IAudienceCategoryLookupClient audienceLookup)
+    IAudienceCategoryLookupClient audienceLookup,
+    IStorageProvider storage)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
     public async Task<Result<ProductCardResponse>> Handle(
@@ -91,7 +93,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
         ProductCardResponse card = composed[0];
         Result<CatalogPricePreview> preview = await pricePreview.PreviewAsync(
             card.Id,
