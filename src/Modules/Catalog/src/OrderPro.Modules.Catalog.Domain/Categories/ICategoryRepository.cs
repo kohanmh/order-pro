@@ -11,4 +11,9 @@ public interface ICategoryRepository
     Task<IReadOnlySet<Guid>> GetDescendantIdsAsync(Guid categoryId, CancellationToken cancellationToken = default);
     Task<bool> WouldArchiveOrphanActiveProductsAsync(Guid categoryId, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(Category category, byte[] rowVersion);
+    Task ReplaceMethodRestrictionsAsync(
+        Guid categoryId,
+        IReadOnlyList<Guid> paymentMethodIds,
+        IReadOnlyList<Guid> deliveryMethodIds,
+        CancellationToken cancellationToken = default);
 }

@@ -9,4 +9,6 @@ public sealed record AdminRouteStopResponse(
     AdminRouteStopRouteRef Route,
     AdminRouteStopOrderRef Order,
     string Status,
-    string RecipientName);
+    string RecipientName,
+    bool HasPhoto,
+    bool HasSignature);

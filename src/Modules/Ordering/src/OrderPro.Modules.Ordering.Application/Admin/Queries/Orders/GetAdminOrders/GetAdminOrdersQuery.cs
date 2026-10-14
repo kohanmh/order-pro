@@ -10,7 +10,7 @@ public sealed record GetAdminOrdersQuery(
     string? Status,
     Guid? CustomerId,
     string? Search = null,
-    Guid? PaymentMethodId = null,
-    Guid? DeliveryMethodId = null,
+    string? PaymentMethodId = null,
+    string? DeliveryMethodId = null,
     DateTime? FromUtc = null,
     DateTime? ToUtc = null) : IQuery<PaginatedResult<AdminOrderListItemResponse>>;

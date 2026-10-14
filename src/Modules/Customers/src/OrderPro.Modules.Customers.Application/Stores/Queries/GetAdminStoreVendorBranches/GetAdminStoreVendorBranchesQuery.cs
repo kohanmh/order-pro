@@ -17,4 +17,6 @@ public sealed record AdminStoreVendorBranchResponse(
     Guid CustomerId,
     string CustomerName,
     Guid VendorId,
-    Guid VendorBranchId);
+    Guid VendorBranchId,
+    string VendorName,
+    string VendorBranchName);

@@ -91,6 +91,8 @@ public sealed class InventoryWorkflowTests
         Guid original = warehouse.VendorBranchId!.Value;
         Assert.True(warehouse.Update("Main", "WH-1", Guid.NewGuid(), true, occupancyLock: true).IsFailure);
         Assert.Equal(original, warehouse.VendorBranchId);
+        Assert.True(warehouse.Update("Main west", "WH-1", null, true, occupancyLock: true).IsSuccess);
+        Assert.Equal(original, warehouse.VendorBranchId);
         Assert.True(warehouse.Update("Main east", "WH-1", original, true, occupancyLock: true).IsSuccess);
     }
 }

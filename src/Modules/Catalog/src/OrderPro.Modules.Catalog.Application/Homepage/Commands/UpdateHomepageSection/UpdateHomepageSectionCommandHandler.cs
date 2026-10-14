@@ -3,7 +3,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Catalog.Application.Homepage;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
@@ -78,8 +77,6 @@ internal sealed class UpdateHomepageSectionCommandHandler(
             return Result.Failure(HomepageSectionErrors.NotFound(request.Id));
         }
 
-        homepageSectionRepository.SetOriginalRowVersion(section, rowVersion.Value);
-
         Guid? categoryId = request.CategoryId is { } id && id != Guid.Empty ? id : null;
         Result updated = section.Update(
             request.Title,
@@ -96,7 +93,21 @@ internal sealed class UpdateHomepageSectionCommandHandler(
             return updated;
         }
 
-        HomepageSectionComposer.ApplyCollections(section, productIds, customerIds, customerCategoryIds, storeCategoryIds);
+        await homepageSectionRepository.ReplaceProductsAsync(
+            section.Id,
+            productIds.Select((productId, index) => (productId, index)).ToArray(),
+            cancellationToken);
+        await homepageSectionRepository.ReplaceAudienceRestrictionsAsync(
+            section.Id,
+            customerIds,
+            customerCategoryIds,
+            storeCategoryIds,
+            cancellationToken);
+
+        homepageSectionRepository.SetOriginalRowVersion(
+            section,
+            RowVersionParser.AlignWithLoaded(section.RowVersion, rowVersion.Value));
+
         receiptRepository.Insert(CatalogMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,

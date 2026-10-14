@@ -4,4 +4,10 @@ namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBr
 
 public sealed record GetStoreVendorBranchesQuery(Guid StoreId) : IQuery<IReadOnlyList<StoreVendorBranchResponse>>;
 
-public sealed record StoreVendorBranchResponse(Guid Id, Guid StoreId, Guid VendorId, Guid VendorBranchId);
+public sealed record StoreVendorBranchResponse(
+    Guid Id,
+    Guid StoreId,
+    Guid VendorId,
+    Guid VendorBranchId,
+    string VendorName,
+    string VendorBranchName);

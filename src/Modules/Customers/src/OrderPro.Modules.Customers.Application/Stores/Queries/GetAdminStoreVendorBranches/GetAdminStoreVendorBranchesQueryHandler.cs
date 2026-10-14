@@ -4,10 +4,14 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Stores.Queries;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetAdminStoreVendorBranches;
 
-internal sealed class GetAdminStoreVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminStoreVendorBranchesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IPricingClient pricingClient)
     : IQueryHandler<GetAdminStoreVendorBranchesQuery, PaginatedResult<AdminStoreVendorBranchResponse>>
 {
     public async Task<Result<PaginatedResult<AdminStoreVendorBranchResponse>>> Handle(
@@ -64,8 +68,8 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(IDbConnectionFacto
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<AdminStoreVendorBranchResponse> items =
-            (await connection.QueryAsync<AdminStoreVendorBranchResponse>(
+        List<StoreVendorBranchSqlRow> rows =
+            (await connection.QueryAsync<StoreVendorBranchSqlRow>(
                 dataSql,
                 new
                 {
@@ -75,6 +79,29 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(IDbConnectionFacto
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
                 })).AsList();
+
+        IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
+            pricingClient,
+            rows.Select(item => item.VendorBranchId),
+            cancellationToken);
+
+        List<AdminStoreVendorBranchResponse> items =
+        [
+            .. rows.Select(item =>
+            {
+                (string vendorName, string vendorBranchName) = StoreVendorBranchNameComposer.Names(names, item.VendorBranchId);
+                return new AdminStoreVendorBranchResponse(
+                    item.Id,
+                    item.StoreId,
+                    item.StoreName,
+                    item.CustomerId,
+                    item.CustomerName,
+                    item.VendorId,
+                    item.VendorBranchId,
+                    vendorName,
+                    vendorBranchName);
+            })
+        ];
 
         return new PaginatedResult<AdminStoreVendorBranchResponse>(items, page, pageSize, totalCount);
     }

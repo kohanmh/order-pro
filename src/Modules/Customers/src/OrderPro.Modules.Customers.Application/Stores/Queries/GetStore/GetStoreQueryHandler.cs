@@ -42,9 +42,13 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             LEFT JOIN [customers].Cities AS city ON s.CityId = city.Id
             WHERE s.Id = @StoreId;
 
-            SELECT scm.CategoryId
+            SELECT
+                sc.Id,
+                sc.Name
             FROM [customers].StoreCategoryMemberships AS scm
-            WHERE scm.StoreId = @StoreId;
+            INNER JOIN [customers].StoreCategories AS sc ON sc.Id = scm.CategoryId
+            WHERE scm.StoreId = @StoreId
+            ORDER BY sc.Name;
 
             SELECT
                 r.Scope,
@@ -68,7 +72,9 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             return Result.Failure<StoreResponse>(StoreErrors.NotFound(request.StoreId));
         }
 
-        List<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
+        List<StoreAssignedCategoryResponse> categories =
+            (await grid.ReadAsync<StoreAssignedCategoryResponse>()).AsList();
+        List<Guid> categoryIds = [.. categories.Select(x => x.Id)];
         List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
 
         StoreCityResponse? city = store.CityId is null
@@ -93,6 +99,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             store.Description,
             store.DiscountPercent,
             categoryIds,
+            categories,
             Resolve(restrictions, store.Id, categoryIds, StoreMethodKind.Payment),
             Resolve(restrictions, store.Id, categoryIds, StoreMethodKind.Delivery),
             store.IsActive,

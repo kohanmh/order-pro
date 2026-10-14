@@ -26,6 +26,7 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
         const string fromSql =
             """
             FROM [inventory].CycleCounts AS c
+            INNER JOIN [inventory].Warehouses AS w ON w.Id = c.WarehouseId
             WHERE (@Status IS NULL OR c.Status = @Status)
               AND (@WarehouseId IS NULL OR c.WarehouseId = @WarehouseId)
             """;
@@ -36,7 +37,8 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
             SELECT
                 c.Id, c.CountNumber, c.WarehouseId, c.Status, c.CountedAtUtc, c.PostedAtUtc,
                 (SELECT COUNT(*) FROM [inventory].CycleCountLines l WHERE l.CycleCountId = c.Id) AS LineCount,
-                c.RowVersion
+                c.RowVersion,
+                w.Name AS WarehouseName
             {fromSql}
             ORDER BY c.CountedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
@@ -48,7 +50,8 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
 
     internal static CycleCountResponse Map(CountRow row, bool replayed = false) =>
         new(row.Id, row.CountNumber, row.WarehouseId, row.Status, row.CountedAtUtc, row.PostedAtUtc, row.LineCount,
-            Convert.ToBase64String(row.RowVersion), replayed);
+            Convert.ToBase64String(row.RowVersion), replayed,
+            new CycleCountNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty));
 
     internal static CycleCountResponse Map(CycleCount count, int lineCount, bool replayed) =>
         new(count.Id, count.CountNumber, count.WarehouseId, count.Status.ToString(), count.CountedAtUtc,
@@ -56,5 +59,5 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
 
     internal sealed record CountRow(
         Guid Id, string CountNumber, Guid WarehouseId, string Status, DateTime CountedAtUtc,
-        DateTime? PostedAtUtc, int LineCount, byte[] RowVersion);
+        DateTime? PostedAtUtc, int LineCount, byte[] RowVersion, string? WarehouseName = null);
 }

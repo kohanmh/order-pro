@@ -47,7 +47,9 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
                 ISNULL(o.Id, s.OrderId) AS OrderId,
                 ISNULL(o.CustomerNameSnapshot, N'') AS Customer,
                 CONVERT(nvarchar(64), s.Status) AS Status,
-                ISNULL(s.RecipientName, N'') AS RecipientName
+                ISNULL(s.RecipientName, N'') AS RecipientName,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(s.ProofPhotoObjectKey)), N'') IS NULL THEN 0 ELSE 1 END AS bit) AS HasPhoto,
+                CAST(CASE WHEN NULLIF(LTRIM(RTRIM(s.ProofSignatureObjectKey)), N'') IS NULL THEN 0 ELSE 1 END AS bit) AS HasSignature
             {baseSql}
             ORDER BY ISNULL(CONVERT(datetime2, r.ServiceDate), '0001-01-01') DESC, s.Sequence, s.Id
             OFFSET @Offset ROWS
@@ -70,7 +72,9 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
                 new AdminRouteStopRouteRef(row.RouteId, row.RouteName),
                 new AdminRouteStopOrderRef(row.OrderId, row.Customer),
                 row.Status,
-                row.RecipientName))
+                row.RecipientName,
+                row.HasPhoto,
+                row.HasSignature))
         ];
 
         return new PaginatedResult<AdminRouteStopResponse>(items, page, pageSize, totalCount);
@@ -83,5 +87,7 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
         Guid OrderId,
         string Customer,
         string Status,
-        string RecipientName);
+        string RecipientName,
+        bool HasPhoto,
+        bool HasSignature);
 }

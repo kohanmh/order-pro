@@ -18,23 +18,18 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
     {
         cancellationToken.ThrowIfCancellationRequested();
         (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
-        string? status = null;
-        if (!string.IsNullOrWhiteSpace(request.Status)
-            && OrderStatusParser.TryParse(request.Status, out OrderStatus parsed))
-        {
-            status = parsed.ToString();
-        }
+        string[] statuses = ParseStatuses(request.Status);
+        Guid[] paymentMethodIds = ParseGuids(request.PaymentMethodId);
+        Guid[] deliveryMethodIds = ParseGuids(request.DeliveryMethodId);
 
         string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-        Guid? paymentMethodId = request.PaymentMethodId is Guid payment && payment != Guid.Empty ? payment : null;
-        Guid? deliveryMethodId = request.DeliveryMethodId is Guid delivery && delivery != Guid.Empty ? delivery : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """
             FROM [ordering].Orders AS o
             WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@Status IS NULL OR o.Status = @Status)
+              AND (@HasStatuses = 0 OR o.Status IN @Statuses)
               AND (@FromUtc IS NULL OR o.CreatedAtUtc >= @FromUtc)
               AND (@ToUtc IS NULL OR o.CreatedAtUtc <= @ToUtc)
               AND (
@@ -45,29 +40,27 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
                     OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
                   )
               AND (
-                    @PaymentMethodId IS NULL
+                    @HasPaymentMethodIds = 0
                     OR EXISTS (
                         SELECT 1 FROM [ordering].VendorOrders AS v
-                        WHERE v.OrderId = o.Id AND v.PaymentMethodId = @PaymentMethodId)
+                        WHERE v.OrderId = o.Id AND v.PaymentMethodId IN @PaymentMethodIds)
                   )
               AND (
-                    @DeliveryMethodId IS NULL
+                    @HasDeliveryMethodIds = 0
                     OR EXISTS (
                         SELECT 1 FROM [ordering].VendorOrders AS v
-                        WHERE v.OrderId = o.Id AND v.DeliveryMethodId = @DeliveryMethodId)
+                        WHERE v.OrderId = o.Id AND v.DeliveryMethodId IN @DeliveryMethodIds)
                   )
             """;
 
-        var filter = new
-        {
+        object filter = BindFilters(
             request.CustomerId,
-            Status = status,
-            Search = search,
-            PaymentMethodId = paymentMethodId,
-            DeliveryMethodId = deliveryMethodId,
+            search,
+            statuses,
+            paymentMethodIds,
+            deliveryMethodIds,
             request.FromUtc,
-            request.ToUtc
-        };
+            request.ToUtc);
         string countSql = $"SELECT COUNT(*) {baseSql};";
         int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
 
@@ -92,21 +85,83 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var parameters = new
-        {
+        object parameters = BindFilters(
             request.CustomerId,
-            Status = status,
-            Search = search,
-            PaymentMethodId = paymentMethodId,
-            DeliveryMethodId = deliveryMethodId,
+            search,
+            statuses,
+            paymentMethodIds,
+            deliveryMethodIds,
             request.FromUtc,
             request.ToUtc,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
+            (page - 1) * pageSize,
+            pageSize);
 
         List<AdminOrderListItemResponse> items =
             (await connection.QueryAsync<AdminOrderListItemResponse>(dataSql, parameters)).AsList();
         return new PaginatedResult<AdminOrderListItemResponse>(items, page, pageSize, totalCount);
+    }
+
+    private static object BindFilters(
+        Guid? customerId,
+        string? search,
+        string[] statuses,
+        Guid[] paymentMethodIds,
+        Guid[] deliveryMethodIds,
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        int? offset = null,
+        int? pageSize = null) =>
+        new
+        {
+            CustomerId = customerId,
+            HasStatuses = statuses.Length > 0 ? 1 : 0,
+            Statuses = statuses.Length > 0 ? statuses : ["__none__"],
+            Search = search,
+            HasPaymentMethodIds = paymentMethodIds.Length > 0 ? 1 : 0,
+            PaymentMethodIds = paymentMethodIds.Length > 0 ? paymentMethodIds : [Guid.Empty],
+            HasDeliveryMethodIds = deliveryMethodIds.Length > 0 ? 1 : 0,
+            DeliveryMethodIds = deliveryMethodIds.Length > 0 ? deliveryMethodIds : [Guid.Empty],
+            FromUtc = fromUtc,
+            ToUtc = toUtc,
+            Offset = offset,
+            PageSize = pageSize
+        };
+
+    private static string[] ParseStatuses(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        var statuses = new List<string>();
+        foreach (string token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (OrderStatusParser.TryParse(token, out OrderStatus parsed))
+            {
+                statuses.Add(parsed.ToString());
+            }
+        }
+
+        return [.. statuses.Distinct(StringComparer.Ordinal)];
+    }
+
+    private static Guid[] ParseGuids(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        var ids = new List<Guid>();
+        foreach (string token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Guid.TryParse(token, out Guid id) && id != Guid.Empty)
+            {
+                ids.Add(id);
+            }
+        }
+
+        return [.. ids.Distinct()];
     }
 }

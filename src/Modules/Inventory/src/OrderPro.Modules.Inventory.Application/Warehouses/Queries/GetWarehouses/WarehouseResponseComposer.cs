@@ -10,11 +10,17 @@ internal static class WarehouseResponseComposer
         IVendorBranchLookupClient vendorBranches,
         CancellationToken cancellationToken)
     {
-        IReadOnlyDictionary<Guid, string> names = await vendorBranches.GetNamesAsync(
+        IReadOnlyList<VendorBranchLookupItem> items = await vendorBranches.GetAsync(
             warehouse.VendorBranchId is Guid id && id != Guid.Empty ? [id] : [],
             cancellationToken);
 
-        return Map(warehouse.Id, warehouse.Name, warehouse.Code, warehouse.IsActive, warehouse.VendorBranchId, names);
+        return Map(
+            warehouse.Id,
+            warehouse.Name,
+            warehouse.Code,
+            warehouse.IsActive,
+            warehouse.VendorBranchId,
+            Index(items));
     }
 
     internal static async Task<IReadOnlyList<WarehouseResponse>> ComposeAsync(
@@ -22,7 +28,7 @@ internal static class WarehouseResponseComposer
         IVendorBranchLookupClient vendorBranches,
         CancellationToken cancellationToken)
     {
-        IReadOnlyDictionary<Guid, string> names = await vendorBranches.GetNamesAsync(
+        IReadOnlyList<VendorBranchLookupItem> items = await vendorBranches.GetAsync(
             rows
                 .Select(row => row.VendorBranchId)
                 .Where(id => id is Guid branchId && branchId != Guid.Empty)
@@ -31,8 +37,10 @@ internal static class WarehouseResponseComposer
                 .ToArray(),
             cancellationToken);
 
+        Dictionary<Guid, VendorBranchLookupItem> byId = Index(items);
+
         return rows
-            .Select(row => Map(row.Id, row.Name, row.Code, row.IsActive, row.VendorBranchId, names))
+            .Select(row => Map(row.Id, row.Name, row.Code, row.IsActive, row.VendorBranchId, byId))
             .ToArray();
     }
 
@@ -42,15 +50,29 @@ internal static class WarehouseResponseComposer
         string code,
         bool isActive,
         Guid? vendorBranchId,
-        IReadOnlyDictionary<Guid, string> names)
+        Dictionary<Guid, VendorBranchLookupItem> branches)
     {
         Guid? branchId = vendorBranchId is Guid value && value != Guid.Empty ? value : null;
-        WarehouseNamedRef? vendorBranch = branchId is Guid resolved
-            ? new WarehouseNamedRef(resolved, names.GetValueOrDefault(resolved) ?? string.Empty)
+        if (branchId is not Guid resolved)
+        {
+            return new WarehouseResponse(id, name, code, isActive);
+        }
+
+        branches.TryGetValue(resolved, out VendorBranchLookupItem? lookup);
+        WarehouseNamedRef vendorBranch = new(resolved, lookup?.Name ?? string.Empty);
+        WarehouseNamedRef? vendor = lookup is not null && lookup.VendorId != Guid.Empty
+            ? new WarehouseNamedRef(lookup.VendorId, lookup.VendorName)
             : null;
 
-        return new WarehouseResponse(id, name, code, isActive, vendorBranch);
+        return new WarehouseResponse(id, name, code, isActive, vendorBranch, vendor);
     }
+
+    private static Dictionary<Guid, VendorBranchLookupItem> Index(
+        IReadOnlyList<VendorBranchLookupItem> items) =>
+        items
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
 
     internal sealed class WarehouseRow
     {

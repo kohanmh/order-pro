@@ -3,11 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
+using OrderPro.Modules.Customers.Application.Stores.Queries;
 using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranches;
 
-internal sealed class GetStoreVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetStoreVendorBranchesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IPricingClient pricingClient)
     : IQueryHandler<GetStoreVendorBranchesQuery, IReadOnlyList<StoreVendorBranchResponse>>
 {
     public async Task<Result<IReadOnlyList<StoreVendorBranchResponse>>> Handle(
@@ -31,8 +35,28 @@ internal sealed class GetStoreVendorBranchesQueryHandler(IDbConnectionFactory db
             ORDER BY VendorId;
             """;
 
-        List<StoreVendorBranchResponse> items =
-            (await connection.QueryAsync<StoreVendorBranchResponse>(sql, new { request.StoreId })).AsList();
+        List<StoreVendorBranchSqlRow> rows =
+            (await connection.QueryAsync<StoreVendorBranchSqlRow>(sql, new { request.StoreId })).AsList();
+
+        IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
+            pricingClient,
+            rows.Select(item => item.VendorBranchId),
+            cancellationToken);
+
+        StoreVendorBranchResponse[] items =
+        [
+            .. rows.Select(item =>
+            {
+                (string vendorName, string vendorBranchName) = StoreVendorBranchNameComposer.Names(names, item.VendorBranchId);
+                return new StoreVendorBranchResponse(
+                    item.Id,
+                    item.StoreId,
+                    item.VendorId,
+                    item.VendorBranchId,
+                    vendorName,
+                    vendorBranchName);
+            })
+        ];
 
         return items;
     }

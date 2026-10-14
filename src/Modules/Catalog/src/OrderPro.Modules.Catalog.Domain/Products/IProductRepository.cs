@@ -14,4 +14,15 @@ public interface IProductRepository
     Task<IReadOnlyList<Product>> GetActiveWithoutCategoryAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Product>> GetForSearchRebuildAsync(int limit, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(Product product, byte[] rowVersion);
+
+    Task ReplaceCategoryMembershipsAsync(
+        Guid productId,
+        IReadOnlyList<Guid> categoryIds,
+        CancellationToken cancellationToken = default);
+
+    Task ReplaceAudienceRestrictionsAsync(
+        Guid productId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        CancellationToken cancellationToken = default);
 }
