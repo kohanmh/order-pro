@@ -79,12 +79,12 @@ internal sealed class GetSalesRoutes : IEndpoint
     {
         app.MapGet("fieldsales/admin/routes", async (ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<SalesRouteResponse>> result =
+            Result<IReadOnlyList<SalesRouteListItemResponse>> result =
                 await sender.Send(new GetSalesRoutesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)
-        .Produces<Result<IReadOnlyList<SalesRouteResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<SalesRouteListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesRoutes);
     }

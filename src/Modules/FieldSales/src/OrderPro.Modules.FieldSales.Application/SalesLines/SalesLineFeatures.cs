@@ -61,29 +61,6 @@ internal static class SalesLineMapper
         byte[] RowVersion);
 }
 
-public sealed record GetSalesLinesQuery() : IQuery<IReadOnlyList<SalesLineResponse>>;
-
-internal sealed class GetSalesLinesQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetSalesLinesQuery, IReadOnlyList<SalesLineResponse>>
-{
-    public async Task<Result<IReadOnlyList<SalesLineResponse>>> Handle(
-        GetSalesLinesQuery request,
-        CancellationToken cancellationToken)
-    {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
-            """
-            SELECT l.Id, l.Name, l.Code, l.VendorBranchId, l.IsActive, l.CreatedAtUtc, l.UpdatedAtUtc, l.RowVersion
-            FROM [fieldsales].SalesLines AS l
-            ORDER BY l.Code;
-            """;
-
-        List<SalesLineMapper.SalesLineRow> rows =
-            (await connection.QueryAsync<SalesLineMapper.SalesLineRow>(sql)).AsList();
-        return rows.Select(row => SalesLineMapper.Map(row)).ToList();
-    }
-}
-
 public sealed record GetSalesLineProductsQuery(Guid? SalesLineId) : IQuery<IReadOnlyList<SalesLineProductResponse>>;
 
 internal sealed class GetSalesLineProductsQueryHandler(IDbConnectionFactory dbConnectionFactory)

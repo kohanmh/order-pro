@@ -1,3 +1,7 @@
 {
-  "FieldSales": {}
+  "FieldSales": {
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
 }

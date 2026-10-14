@@ -148,16 +148,28 @@ internal sealed class GetVisitorProfiles : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("fieldsales/admin/profiles", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("fieldsales/admin/profiles", async (
+            HttpContext httpContext,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<VisitorProfileResponse>> result =
-                await sender.Send(new GetVisitorProfilesQuery(), cancellationToken);
+            Result<IReadOnlyList<VisitorProfileListItemResponse>> result =
+                await sender.Send(new GetVisitorProfilesQuery(Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)
-        .Produces<Result<IReadOnlyList<VisitorProfileResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<VisitorProfileListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
+    }
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
     }
 }
 

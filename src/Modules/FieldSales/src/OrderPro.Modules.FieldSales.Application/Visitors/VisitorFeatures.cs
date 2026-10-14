@@ -72,29 +72,6 @@ internal static class VisitorProfileMapper
             profile.CreatedAtUtc,
             Convert.ToBase64String(profile.RowVersion ?? []));
 
-    internal static VisitorProfileResponse Map(VisitorRow row) =>
-        new(
-            row.Id,
-            row.UserId,
-            row.Code,
-            row.SupervisorId,
-            row.SalesLineId,
-            row.VendorBranchId,
-            row.IsActive,
-            row.CreatedAtUtc,
-            Convert.ToBase64String(row.RowVersion ?? []));
-
-    internal sealed record VisitorRow(
-        Guid Id,
-        Guid UserId,
-        string Code,
-        Guid? SupervisorId,
-        Guid? SalesLineId,
-        Guid? VendorBranchId,
-        bool IsActive,
-        DateTime CreatedAtUtc,
-        byte[] RowVersion);
-
     internal sealed record GrantRow(
         Guid CustomerId,
         Guid StoreId,
