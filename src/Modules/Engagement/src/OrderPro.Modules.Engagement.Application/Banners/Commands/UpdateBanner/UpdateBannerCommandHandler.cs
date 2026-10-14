@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
@@ -12,6 +13,7 @@ namespace OrderPro.Modules.Engagement.Application.Banners.Commands.UpdateBanner;
 internal sealed class UpdateBannerCommandHandler(
     IBannerRepository bannerRepository,
     ICampaignMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateBannerCommand>
 {
@@ -56,10 +58,28 @@ internal sealed class UpdateBannerCommandHandler(
             return Result.Failure(BannerErrors.NotFound(request.Id));
         }
 
+        string previousPath = BannerImagePlanner.Normalize(storage, banner.TargetPath);
+        string? logicalPath = previousPath.Length == 0 ? null : previousPath;
+        string? tempSource = null;
+        if (!BannerImagePlanner.SamePath(storage, request.TargetPath, banner.TargetPath))
+        {
+            Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(
+                storage,
+                request.TargetPath,
+                cancellationToken);
+            if (imagePlan.IsFailure)
+            {
+                return Result.Failure(imagePlan.Error);
+            }
+
+            logicalPath = imagePlan.Value.LogicalPath;
+            tempSource = imagePlan.Value.TempSource;
+        }
+
         Result configured = banner.Configure(
             request.Title,
             request.MediaObjectKey,
-            request.TargetPath,
+            logicalPath ?? string.Empty,
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
@@ -84,9 +104,27 @@ internal sealed class UpdateBannerCommandHandler(
             return receipt;
         }
 
-        return await unitOfWork.SaveAsync(
+        Result saveResult = await unitOfWork.SaveAsync(
             BannerErrors.ConcurrencyConflict,
             BannerErrors.ConcurrencyConflict,
             cancellationToken);
+
+        if (saveResult.IsFailure)
+        {
+            return saveResult;
+        }
+
+        if (tempSource is not null)
+        {
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Banner, cancellationToken);
+        }
+
+        string storedPath = BannerImagePlanner.Normalize(storage, banner.TargetPath);
+        if (previousPath.Length > 0 && !BannerImagePlanner.SamePath(storage, previousPath, storedPath))
+        {
+            await storage.DeleteAsync(previousPath, cancellationToken);
+        }
+
+        return Result.Success();
     }
 }

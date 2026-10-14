@@ -12,6 +12,12 @@ public static class BannerErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Banners.ConcurrencyConflict", "Banner changed since it was loaded");
+
+    public static readonly Error InvalidImagePath =
+        Error.Problem("Banners.InvalidImagePath", "The image path is invalid");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("Banners.ImageNotFound", "The uploaded image was not found");
 }
 
 public sealed class Banner : Entity

@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
@@ -11,6 +12,7 @@ namespace OrderPro.Modules.Engagement.Application.Banners.Commands.CreateBanner;
 internal sealed class CreateBannerCommandHandler(
     IBannerRepository bannerRepository,
     ICampaignMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateBannerCommand, Guid>
 {
@@ -41,10 +43,19 @@ internal sealed class CreateBannerCommandHandler(
             return replay.ResourceId;
         }
 
+        Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(
+            storage,
+            request.TargetPath,
+            cancellationToken);
+        if (imagePlan.IsFailure)
+        {
+            return Result.Failure<Guid>(imagePlan.Error);
+        }
+
         Result<Banner> created = Banner.Create(
             request.Title,
             request.MediaObjectKey,
-            request.TargetPath,
+            imagePlan.Value.LogicalPath ?? string.Empty,
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
@@ -78,6 +89,16 @@ internal sealed class CreateBannerCommandHandler(
             BannerErrors.ConcurrencyConflict,
             BannerErrors.ConcurrencyConflict,
             cancellationToken);
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : banner.Id;
+        if (saveResult.IsFailure)
+        {
+            return Result.Failure<Guid>(saveResult.Error);
+        }
+
+        if (imagePlan.Value.TempSource is not null)
+        {
+            await storage.MoveAsync(imagePlan.Value.TempSource, StorageFolderKeys.Banner, cancellationToken);
+        }
+
+        return banner.Id;
     }
 }

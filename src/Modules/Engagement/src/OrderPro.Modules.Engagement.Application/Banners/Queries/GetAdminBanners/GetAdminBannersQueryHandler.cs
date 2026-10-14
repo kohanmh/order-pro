@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanners;
 
-internal sealed class GetAdminBannersQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminBannersQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminBannersQuery, PaginatedResult<BannerAdminResponse>>
 {
     public async Task<Result<PaginatedResult<BannerAdminResponse>>> Handle(
@@ -55,7 +58,7 @@ internal sealed class GetAdminBannersQueryHandler(IDbConnectionFactory dbConnect
         List<BannerAdminRow> rows = (await connection.QueryAsync<BannerAdminRow>(
             dataSql,
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
-        var items = rows.Select(BannerAdminMapping.ToResponse).ToList();
+        var items = rows.Select(row => BannerAdminMapping.ToResponse(row, storage)).ToList();
         return new PaginatedResult<BannerAdminResponse>(items, page, pageSize, totalCount);
     }
 }
@@ -76,12 +79,12 @@ internal sealed record BannerAdminRow(
 
 internal static class BannerAdminMapping
 {
-    public static BannerAdminResponse ToResponse(BannerAdminRow row) =>
+    public static BannerAdminResponse ToResponse(BannerAdminRow row, IStorageProvider storage) =>
         new(
             row.Id,
             row.Title,
             row.MediaObjectKey,
-            row.TargetPath,
+            storage.ToPublicPath(row.TargetPath),
             row.SortOrder,
             row.IsActive,
             row.StartsAtUtc,

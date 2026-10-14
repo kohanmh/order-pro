@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
 
@@ -11,6 +12,7 @@ namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetHomepageBan
 internal sealed class GetHomepageBannersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IPushMediaStore mediaStore,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetHomepageBannersQuery, IReadOnlyList<HomepageBannerResponse>>
 {
@@ -42,8 +44,10 @@ internal sealed class GetHomepageBannersQueryHandler(
             .Select(x => new HomepageBannerResponse(
                 x.Id,
                 x.Title,
-                $"/v1/engagement/public/banners/{x.Id:D}/media",
-                x.TargetPath,
+                string.IsNullOrEmpty(x.TargetPath)
+                    ? $"/v1/engagement/public/banners/{x.Id:D}/media"
+                    : storage.ToPublicPath(x.TargetPath),
+                storage.ToPublicPath(x.TargetPath),
                 x.SortOrder))
             .ToArray();
 
