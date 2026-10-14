@@ -58,14 +58,14 @@ internal sealed class UpdateBannerCommandHandler(
             return Result.Failure(BannerErrors.NotFound(request.Id));
         }
 
-        string previousPath = BannerImagePlanner.Normalize(storage, banner.TargetPath);
+        string previousPath = BannerImagePlanner.Normalize(storage, banner.MediaObjectKey);
         string? logicalPath = previousPath.Length == 0 ? null : previousPath;
         string? tempSource = null;
-        if (!BannerImagePlanner.SamePath(storage, request.TargetPath, banner.TargetPath))
+        if (!BannerImagePlanner.SamePath(storage, request.MediaObjectKey, banner.MediaObjectKey))
         {
             Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(
                 storage,
-                request.TargetPath,
+                request.MediaObjectKey,
                 cancellationToken);
             if (imagePlan.IsFailure)
             {
@@ -78,8 +78,8 @@ internal sealed class UpdateBannerCommandHandler(
 
         Result configured = banner.Configure(
             request.Title,
-            request.MediaObjectKey,
             logicalPath ?? string.Empty,
+            request.TargetPath,
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
@@ -119,7 +119,7 @@ internal sealed class UpdateBannerCommandHandler(
             await storage.MoveAsync(tempSource, StorageFolderKeys.Banner, cancellationToken);
         }
 
-        string storedPath = BannerImagePlanner.Normalize(storage, banner.TargetPath);
+        string storedPath = BannerImagePlanner.Normalize(storage, banner.MediaObjectKey);
         if (previousPath.Length > 0 && !BannerImagePlanner.SamePath(storage, previousPath, storedPath))
         {
             await storage.DeleteAsync(previousPath, cancellationToken);

@@ -25,7 +25,7 @@ public sealed record SalesRouteResponse(
     string Name,
     string Code,
     bool IsActive,
-    Guid? CityId,
+    int? CityId,
     Guid? SalesLineId,
     Guid? VerificationPolicyId,
     DateTime CreatedAtUtc,
@@ -45,28 +45,6 @@ internal static class SalesRouteMapper
             route.CreatedAtUtc,
             Convert.ToBase64String(route.RowVersion ?? []));
 
-    internal static SalesRouteResponse Map(SalesRouteRow row) =>
-        new(
-            row.Id,
-            row.Name,
-            row.Code,
-            row.IsActive,
-            row.CityId,
-            row.SalesLineId,
-            row.VerificationPolicyId,
-            row.CreatedAtUtc,
-            Convert.ToBase64String(row.RowVersion ?? []));
-
-    internal sealed record SalesRouteRow(
-        Guid Id,
-        string Name,
-        string Code,
-        bool IsActive,
-        Guid? CityId,
-        Guid? SalesLineId,
-        Guid? VerificationPolicyId,
-        DateTime CreatedAtUtc,
-        byte[] RowVersion);
 }
 
 public sealed record GetVisitorSalesRoutesQuery(Guid SubjectId) : IQuery<IReadOnlyList<VisitorSalesRouteResponse>>;
@@ -106,34 +84,10 @@ internal sealed class GetVisitorSalesRoutesQueryHandler(
     }
 }
 
-public sealed record GetSalesRoutesQuery() : IQuery<IReadOnlyList<SalesRouteResponse>>;
-
-internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetSalesRoutesQuery, IReadOnlyList<SalesRouteResponse>>
-{
-    public async Task<Result<IReadOnlyList<SalesRouteResponse>>> Handle(
-        GetSalesRoutesQuery request,
-        CancellationToken cancellationToken)
-    {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
-            """
-            SELECT r.Id, r.Name, r.Code, r.IsActive, r.CityId, r.SalesLineId, r.VerificationPolicyId,
-                   r.CreatedAtUtc, r.RowVersion
-            FROM [fieldsales].SalesRoutes AS r
-            ORDER BY r.Code;
-            """;
-
-        List<SalesRouteMapper.SalesRouteRow> rows =
-            (await connection.QueryAsync<SalesRouteMapper.SalesRouteRow>(sql)).AsList();
-        return rows.Select(row => SalesRouteMapper.Map(row)).ToList();
-    }
-}
-
 public sealed record CreateSalesRouteCommand(
     string Name,
     string Code,
-    Guid? CityId,
+    int? CityId,
     Guid? SalesLineId,
     Guid? VerificationPolicyId,
     bool IsActive) : ICommand<FieldSalesResourceResponse>;
@@ -210,7 +164,7 @@ public sealed record UpdateSalesRouteCommand(
     Guid RouteId,
     string Name,
     string Code,
-    Guid? CityId,
+    int? CityId,
     Guid? SalesLineId,
     Guid? VerificationPolicyId,
     bool IsActive,

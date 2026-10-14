@@ -1,6 +1,8 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.FieldSales.Infrastructure.Database;
+using OrderPro.Modules.FieldSales.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -51,6 +53,25 @@ public static class FieldSalesModule
         services.AddScoped<IRouteVisitRepository, RouteVisitRepository>();
         services.AddScoped<IAssistedOrderRepository, AssistedOrderRepository>();
         services.AddScoped<IRoutePlanningReadPort, RoutePlanningReadPort>();
+
+        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>(
+            "FieldSales.Identity.Users",
+            client =>
+            {
+                string? baseUrl = configuration["FieldSales:Identity:BaseUrl"];
+                if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
+                {
+                    string absolute = uri.AbsoluteUri;
+                    if (!absolute.EndsWith('/'))
+                    {
+                        absolute += "/";
+                    }
+
+                    client.BaseAddress = new Uri(absolute);
+                }
+
+                client.Timeout = TimeSpan.FromSeconds(5);
+            });
     }
 }
 // => Migration & Update Database

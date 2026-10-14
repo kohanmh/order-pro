@@ -18,7 +18,7 @@ public sealed class SalesRoute : Entity
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public bool IsActive { get; private set; } = true;
-    public Guid? CityId { get; private set; }
+    public int? CityId { get; private set; }
     public Guid? SalesLineId { get; private set; }
     public Guid? VerificationPolicyId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -64,7 +64,7 @@ public sealed class SalesRoute : Entity
         return Result.Success();
     }
 
-    public Result Configure(string name, string code, Guid? cityId, Guid? salesLineId, Guid? policyId, bool isActive)
+    public Result Configure(string name, string code, int? cityId, Guid? salesLineId, Guid? policyId, bool isActive)
     {
         Result<string> nameText = FieldSalesText.Required(name, 120, SalesRouteErrors.InvalidText);
         if (nameText.IsFailure)

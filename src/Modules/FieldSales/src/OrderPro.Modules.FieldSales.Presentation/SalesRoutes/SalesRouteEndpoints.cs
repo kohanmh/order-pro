@@ -66,7 +66,7 @@ internal sealed class CreateSalesRoute : IEndpoint
     {
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
-        public Guid? CityId { get; init; }
+        public int? CityId { get; init; }
         public Guid? SalesLineId { get; init; }
         public Guid? VerificationPolicyId { get; init; }
         public bool IsActive { get; init; } = true;
@@ -79,12 +79,12 @@ internal sealed class GetSalesRoutes : IEndpoint
     {
         app.MapGet("fieldsales/admin/routes", async (ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<SalesRouteResponse>> result =
+            Result<IReadOnlyList<SalesRouteListItemResponse>> result =
                 await sender.Send(new GetSalesRoutesQuery(), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)
-        .Produces<Result<IReadOnlyList<SalesRouteResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<SalesRouteListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesRoutes);
     }
@@ -122,7 +122,7 @@ internal sealed class UpdateSalesRoute : IEndpoint
     {
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
-        public Guid? CityId { get; init; }
+        public int? CityId { get; init; }
         public Guid? SalesLineId { get; init; }
         public Guid? VerificationPolicyId { get; init; }
         public bool IsActive { get; init; } = true;
