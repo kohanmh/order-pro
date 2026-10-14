@@ -14,6 +14,7 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
     {
         ArgumentNullException.ThrowIfNull(stream);
         string storedName = CreateStoredFileName(fileName);
+        string folderName = NormalizeFolder(folder);
         string path = ResolvePath(folder, storedName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using var output = new FileStream(
@@ -25,7 +26,12 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
             FileOptions.Asynchronous | FileOptions.WriteThrough);
         await stream.CopyToAsync(output, cancellationToken);
         await output.FlushAsync(cancellationToken);
-        return new FileUploadResult(BuildUrl(folder, Path.GetFileName(path)), Path.GetFileName(path), output.Length);
+        string relativePath = $"{folderName}/{storedName}";
+        return new FileUploadResult(
+            BuildUrl(folder, storedName),
+            storedName,
+            output.Length,
+            relativePath);
     }
 
     public Task<FileDownloadResult?> DownloadAsync(
@@ -41,9 +47,7 @@ internal sealed class FileSystemStorageProvider(IOptions<StorageOptions> options
         }
 
         var info = new FileInfo(path);
-#pragma warning disable CA2000 // caller owns the returned stream
         Stream stream = OpenReadStream(path);
-#pragma warning restore CA2000
         return Task.FromResult<FileDownloadResult?>(
             new FileDownloadResult(stream, info.Name, ResolveContentType(info.Name, string.Empty), info.Length));
     }

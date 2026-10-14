@@ -1,9 +1,11 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.CreateBrand;
@@ -11,6 +13,7 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Commands.CreateBrand;
 internal sealed class CreateBrandCommandHandler(
     IBrandRepository brandRepository,
     ICatalogMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateBrandCommand, Guid>
 {
@@ -20,7 +23,8 @@ internal sealed class CreateBrandCommandHandler(
             request.Name,
             request.Slug,
             request.LatinName,
-            request.ImagePath,
+            request.ImageFileName,
+            request.ImageContent?.Length,
             request.Priority,
             request.IsActive,
             request.IsFavourite);
@@ -41,12 +45,18 @@ internal sealed class CreateBrandCommandHandler(
             return replay.ResourceId;
         }
 
+        Result<string?> imagePath = await StoreImageAsync(request, cancellationToken);
+        if (imagePath.IsFailure)
+        {
+            return Result.Failure<Guid>(imagePath.Error);
+        }
+
         var brand = Brand.Create(
             request.Name,
             request.Slug,
             dateTimeProvider.UtcNow,
             request.LatinName,
-            request.ImagePath,
+            imagePath.Value,
             request.Priority,
             request.IsFavourite);
 
@@ -54,7 +64,7 @@ internal sealed class CreateBrandCommandHandler(
             request.Name,
             request.Slug,
             request.LatinName,
-            request.ImagePath,
+            imagePath.Value,
             request.Priority,
             request.IsActive,
             request.IsFavourite);
@@ -71,11 +81,45 @@ internal sealed class CreateBrandCommandHandler(
             brand.Id,
             dateTimeProvider.UtcNow));
 
-        Result saveResult = await unitOfWork.SaveAsync(
-            BrandErrors.ConcurrencyConflict,
-            BrandErrors.SlugAlreadyExists,
-            cancellationToken);
+        Result saveResult = await unitOfWork.SaveAsync(BrandErrors.ConcurrencyConflict, BrandErrors.SlugAlreadyExists, cancellationToken);
 
         return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : brand.Id;
+    }
+
+    private async Task<Result<string?>> StoreImageAsync(CreateBrandCommand request, CancellationToken cancellationToken)
+    {
+        if (request.ImageContent is not { Length: > 0 })
+        {
+            return (string?)null;
+        }
+
+        Result validation = CatalogImagePolicy.Validate(request.ImageContent);
+        if (validation.IsFailure)
+        {
+            return Result.Failure<string?>(validation.Error);
+        }
+
+        string extension = CatalogImagePolicy.DetectExtension(request.ImageContent)!;
+
+        string fileName = Path.GetFileName((request.ImageFileName ?? string.Empty).Trim());
+
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            fileName = $"brand{extension}";
+        }
+        else if (string.IsNullOrWhiteSpace(Path.GetExtension(fileName)))
+        {
+            fileName += extension;
+        }
+
+        await using var stream = new MemoryStream(request.ImageContent, writable: false);
+        FileUploadResult uploaded = await storage.UploadAsync(
+            StorageFolderKeys.Brand,
+            stream,
+            fileName,
+            string.IsNullOrWhiteSpace(request.ImageContentType) ? "application/octet-stream" : request.ImageContentType,
+            cancellationToken);
+
+        return uploaded.RelativePath;
     }
 }

@@ -1,6 +1,6 @@
 namespace OrderPro.BuildingBlocks.Application.Storage;
 
-public sealed record FileUploadResult(Uri Url, string FileName, long Size);
+public sealed record FileUploadResult(Uri Url, string FileName, long Size, string RelativePath);
 
 public sealed record FileDownloadResult(Stream Stream, string FileName, string ContentType, long Size);
 

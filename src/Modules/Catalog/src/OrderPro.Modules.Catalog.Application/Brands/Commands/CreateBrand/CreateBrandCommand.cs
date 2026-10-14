@@ -7,7 +7,9 @@ public sealed record CreateBrandCommand(
     string Slug,
     string IdempotencyKey,
     string? LatinName = null,
-    string? ImagePath = null,
+    byte[]? ImageContent = null,
+    string? ImageFileName = null,
+    string? ImageContentType = null,
     int Priority = 0,
     bool IsActive = true,
     bool IsFavourite = false) : ICommand<Guid>;
