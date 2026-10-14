@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Categories;
@@ -10,7 +11,9 @@ using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 
-internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminCategoriesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminCategoriesQuery, PaginatedResult<CategoryAdminResponse>>
 {
     public async Task<Result<PaginatedResult<CategoryAdminResponse>>> Handle(
@@ -93,7 +96,7 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
                 visiting.Remove(row.Id);
             }
 
-            return ToResponse(row, restrictions, children);
+            return ToResponse(row, restrictions, children, storage);
         }
     }
 
@@ -133,13 +136,14 @@ internal sealed class GetAdminCategoriesQueryHandler(IDbConnectionFactory dbConn
     private static CategoryAdminResponse ToResponse(
         CategoryRow row,
         IReadOnlyList<RestrictionRow> restrictions,
-        IReadOnlyList<CategoryAdminResponse> children) =>
+        IReadOnlyList<CategoryAdminResponse> children,
+        IStorageProvider storage) =>
         new(
             row.Id,
             row.Name,
             row.Slug,
             row.ParentId,
-            row.ImagePath,
+            storage.ToPublicPath(row.ImagePath),
             row.SortOrder,
             row.TaxRateId,
             row.IsActive,

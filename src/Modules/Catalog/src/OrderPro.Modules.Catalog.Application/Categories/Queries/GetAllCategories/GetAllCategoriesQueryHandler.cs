@@ -2,11 +2,14 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAllCategories;
 
-internal sealed class GetAllCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAllCategoriesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAllCategoriesQuery, IReadOnlyList<AllCategoryResponse>>
 {
     public async Task<Result<IReadOnlyList<AllCategoryResponse>>> Handle(
@@ -39,7 +42,10 @@ internal sealed class GetAllCategoriesQueryHandler(IDbConnectionFactory dbConnec
             .AsList();
 
         return items
-            .Select(x => x with { ImagePath = string.IsNullOrWhiteSpace(x.ImagePath) ? null : x.ImagePath })
+            .Select(x => x with
+            {
+                ImagePath = string.IsNullOrWhiteSpace(x.ImagePath) ? null : storage.ToPublicPath(x.ImagePath)
+            })
             .ToList();
     }
 }

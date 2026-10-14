@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Categories;
@@ -10,7 +11,9 @@ using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetCategories;
 
-internal sealed class GetCategoriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCategoriesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetCategoriesQuery, PaginatedResult<CategoryItemResponse>>
 {
     public async Task<Result<PaginatedResult<CategoryItemResponse>>> Handle(
@@ -91,7 +94,7 @@ internal sealed class GetCategoriesQueryHandler(IDbConnectionFactory dbConnectio
             x.Name,
             x.Slug,
             x.ParentId,
-            x.ImagePath,
+            storage.ToPublicPath(x.ImagePath),
             x.SortOrder,
             x.TaxRateId,
             x.IsActive,

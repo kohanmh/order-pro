@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
 using OrderPro.Modules.Catalog.Domain.Categories;
@@ -10,7 +11,8 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCatego
 
 internal sealed class GetAdminCategoryQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IOrderMethodLookupClient orderMethodLookup)
+    IOrderMethodLookupClient orderMethodLookup,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminCategoryQuery, CategoryAdminDetailResponse>
 {
     public async Task<Result<CategoryAdminDetailResponse>> Handle(
@@ -77,7 +79,7 @@ internal sealed class GetAdminCategoryQueryHandler(
             row.Id,
             row.Name,
             row.Slug,
-            row.ImagePath,
+            storage.ToPublicPath(row.ImagePath),
             row.SortOrder,
             row.TaxRateId,
             row.IsActive,
