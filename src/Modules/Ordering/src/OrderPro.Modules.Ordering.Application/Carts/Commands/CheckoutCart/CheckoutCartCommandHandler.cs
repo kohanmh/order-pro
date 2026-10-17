@@ -401,6 +401,26 @@ internal sealed class CheckoutCartCommandHandler(
             return Result.Failure<CheckoutResponse>(claimed.Error);
         }
 
+        HashSet<Guid> consumedIds = [.. scoped.Value.Select(item => item.Id)];
+        CartItem[] consumed = cart.Items.Where(item => consumedIds.Contains(item.Id)).ToArray();
+        if (consumed.Length > 0)
+        {
+            carts.RemoveItems(consumed);
+            foreach (CartItem item in consumed)
+            {
+                cart.RemoveItem(item);
+            }
+        }
+
+        if (cart.Items.Count == 0)
+        {
+            Result coupons = cart.SetCoupons([], now);
+            if (coupons.IsFailure)
+            {
+                return Result.Failure<CheckoutResponse>(coupons.Error);
+            }
+        }
+
         cart.Touch(now);
         return new CheckoutResponse(order.Id, "PendingReservation");
     }
