@@ -31,8 +31,7 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
 
                     b.Property<string>("Content")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Error")
                         .HasColumnType("nvarchar(max)");
@@ -117,15 +116,15 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Actor")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<int>("AttemptCount")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("AttemptedAtUtc")
                         .HasColumnType("datetime2");
-
-                    b.Property<string>("Actor")
-                        .HasMaxLength(160)
-                        .HasColumnType("nvarchar(160)");
 
                     b.Property<string>("Channel")
                         .IsRequired()
@@ -197,12 +196,12 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClaimedUntilUtc")
+                        .HasDatabaseName("IX_Deliveries_Claim");
+
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("IX_Deliveries_Idempotency");
-
-                    b.HasIndex("ClaimedUntilUtc")
-                        .HasDatabaseName("IX_Deliveries_Claim");
 
                     b.HasIndex("Status", "NextAttemptAtUtc")
                         .HasDatabaseName("IX_Deliveries_Due");

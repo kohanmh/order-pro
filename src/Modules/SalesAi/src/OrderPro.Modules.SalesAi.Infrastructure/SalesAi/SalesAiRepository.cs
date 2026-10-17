@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.SalesAi.Domain;
 using OrderPro.Modules.SalesAi.Infrastructure.Database;
 
-namespace OrderPro.Modules.SalesAi.Infrastructure.Persistence;
+namespace OrderPro.Modules.SalesAi.Infrastructure.SalesAi;
 
 internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepository
 {

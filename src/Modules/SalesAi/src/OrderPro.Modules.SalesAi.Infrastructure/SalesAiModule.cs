@@ -8,7 +8,7 @@ using OrderPro.Modules.SalesAi.Application.Abstractions.Ordering;
 using OrderPro.Modules.SalesAi.Domain;
 using OrderPro.Modules.SalesAi.Infrastructure.Database;
 using OrderPro.Modules.SalesAi.Infrastructure.Http;
-using OrderPro.Modules.SalesAi.Infrastructure.Persistence;
+using OrderPro.Modules.SalesAi.Infrastructure.SalesAi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
