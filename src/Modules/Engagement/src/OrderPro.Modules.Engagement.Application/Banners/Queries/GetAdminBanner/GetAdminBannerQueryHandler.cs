@@ -21,8 +21,8 @@ internal sealed class GetAdminBannerQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT b.Id, b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.IsActive,
-                   b.StartsAtUtc, b.EndsAtUtc, b.CreatedAtUtc, b.UpdatedAtUtc, b.AudienceJson, b.RowVersion
+            SELECT b.Id, b.Title, b.MediaObjectKey, b.IsActive,
+                   b.StartsAtUtc, b.EndsAtUtc, b.CreatedAtUtc, b.UpdatedAtUtc, b.RowVersion
             FROM [engagement].Banners AS b
             WHERE b.Id = @Id;
             """;

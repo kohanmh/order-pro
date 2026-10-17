@@ -36,18 +36,15 @@ internal sealed class GetAdminBannersQueryHandler(
 
         string dataSql =
             $"""
-            SELECT 
-                b.[Id], 
-                b.[Title], 
-                b.[MediaObjectKey], 
-                b.[TargetPath], 
-                b.[SortOrder], 
+            SELECT
+                b.[Id],
+                b.[Title],
+                b.[MediaObjectKey],
                 b.[IsActive],
-                b.[StartsAtUtc], 
-                b.[EndsAtUtc], 
-                b.[CreatedAtUtc], 
-                b.[UpdatedAtUtc], 
-                b.[AudienceJson],
+                b.[StartsAtUtc],
+                b.[EndsAtUtc],
+                b.[CreatedAtUtc],
+                b.[UpdatedAtUtc],
                 b.[RowVersion]
             {baseSql}
             ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC
@@ -67,14 +64,11 @@ internal sealed record BannerAdminRow(
     Guid Id,
     string Title,
     string MediaObjectKey,
-    string TargetPath,
-    int SortOrder,
     bool IsActive,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    string AudienceJson,
     byte[] RowVersion);
 
 internal static class BannerAdminMapping
@@ -84,13 +78,10 @@ internal static class BannerAdminMapping
             row.Id,
             row.Title,
             storage.ToPublicPath(row.MediaObjectKey),
-            row.TargetPath,
-            row.SortOrder,
             row.IsActive,
             row.StartsAtUtc,
             row.EndsAtUtc,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            row.AudienceJson ?? "{}",
             Convert.ToBase64String(row.RowVersion ?? []));
 }
