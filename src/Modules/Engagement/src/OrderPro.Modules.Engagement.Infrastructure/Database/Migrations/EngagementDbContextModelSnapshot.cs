@@ -866,7 +866,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
                         .WithMany("Tiers")
                         .HasForeignKey("DiscountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Discount");

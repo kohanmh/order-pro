@@ -334,12 +334,43 @@ public sealed class Discount : Entity
 
     public Result ReplaceTiers(IReadOnlyList<DiscountTier> tiers)
     {
-        _tiers.Clear();
-        foreach (DiscountTier tier in tiers)
+        DiscountTier[] incoming = [.. tiers
+            .OrderBy(x => x.MinQuantity)
+            .ThenBy(x => x.MinAmount)
+            .ThenBy(x => x.MaxQuantity)
+            .ThenBy(x => x.MaxAmount)
+            .ThenBy(x => x.Value)];
+        DiscountTier[] current = [.. _tiers
+            .OrderBy(x => x.MinQuantity)
+            .ThenBy(x => x.MinAmount)
+            .ThenBy(x => x.MaxQuantity)
+            .ThenBy(x => x.MaxAmount)
+            .ThenBy(x => x.Value)];
+
+        if (current.Length == incoming.Length
+            && current.Zip(incoming, (left, right) => left.HasSameBounds(right)).All(same => same))
         {
-            _tiers.Add(tier);
+            return Result.Success();
         }
 
+        if (current.Length == incoming.Length)
+        {
+            for (int i = 0; i < current.Length; i++)
+            {
+                DiscountTier next = incoming[i];
+                current[i].Apply(
+                    next.MinQuantity,
+                    next.MaxQuantity,
+                    next.MinAmount,
+                    next.MaxAmount,
+                    next.Value);
+            }
+
+            return Result.Success();
+        }
+
+        _tiers.Clear();
+        _tiers.AddRange(incoming);
         return Result.Success();
     }
 }

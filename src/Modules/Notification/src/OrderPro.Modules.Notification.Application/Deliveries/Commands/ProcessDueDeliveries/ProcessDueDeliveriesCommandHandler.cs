@@ -8,8 +8,6 @@ using OrderPro.Modules.Notification.Domain.Deliveries;
 
 namespace OrderPro.Modules.Notification.Application.Deliveries.Commands.ProcessDueDeliveries;
 
-public sealed record ProcessDueDeliveriesCommand(int BatchSize) : ICommand<int>;
-
 internal sealed class ProcessDueDeliveriesCommandHandler(
     IDeliveryRepository deliveries,
     IEnumerable<IChannelSender> senders,

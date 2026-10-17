@@ -28,7 +28,7 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.HasMany(x => x.Tiers)
             .WithOne(x => x.Discount)
             .HasForeignKey(x => x.DiscountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

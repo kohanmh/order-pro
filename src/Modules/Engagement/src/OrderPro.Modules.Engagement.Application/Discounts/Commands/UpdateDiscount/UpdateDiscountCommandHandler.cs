@@ -102,6 +102,8 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(DiscountErrors.NotFound(request.Id));
         }
 
+        discountRepository.SetOriginalRowVersion(discount, rowVersion.Value);
+
         Result configured = discount.Configure(
             request.Name,
             request.Code,
@@ -148,7 +150,6 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(DiscountErrors.CodeAlreadyExists);
         }
 
-        discountRepository.SetOriginalRowVersion(discount, rowVersion.Value);
         Result receipt = MutationReceiptWriter.Insert(
             receiptRepository,
             request.IdempotencyKey,

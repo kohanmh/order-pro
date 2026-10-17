@@ -76,4 +76,25 @@ public sealed class DiscountTier : Entity
         && (MaxQuantity == 0 || quantity <= MaxQuantity)
         && (MinAmount == 0 || amount >= MinAmount)
         && (MaxAmount == 0 || amount <= MaxAmount);
+
+    public bool HasSameBounds(DiscountTier other) =>
+        MinQuantity == other.MinQuantity
+        && MaxQuantity == other.MaxQuantity
+        && MinAmount == other.MinAmount
+        && MaxAmount == other.MaxAmount
+        && Value == other.Value;
+
+    public void Apply(
+        int minQty,
+        int maxQty,
+        decimal minAmount,
+        decimal maxAmount,
+        decimal value)
+    {
+        MinQuantity = minQty;
+        MaxQuantity = maxQty;
+        MinAmount = minAmount;
+        MaxAmount = maxAmount;
+        Value = value;
+    }
 }
