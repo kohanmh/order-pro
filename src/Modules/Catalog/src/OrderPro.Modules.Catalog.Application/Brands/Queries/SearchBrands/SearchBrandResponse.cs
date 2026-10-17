@@ -7,4 +7,5 @@ public sealed record SearchBrandsResponse(
 
 public sealed record SearchBrandResponse(
     Guid Id,
-    string Name);
+    string Name,
+    string Slug);
