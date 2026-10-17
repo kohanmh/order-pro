@@ -18,10 +18,18 @@ internal sealed class GetAdminPushCampaignQueryHandler(IDbConnectionFactory dbCo
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT c.Id, c.Title, c.Body, c.AudienceKind, c.TargetPath, c.MediaObjectKey, c.MediaKind,
-                   c.PosterObjectKey, c.LastError, c.Status,
-                   c.RecipientCount, c.SubscriptionCount, c.SentCount, c.FailedCount, c.CreatedAtUtc,
-                   c.RowVersion, c.AudienceSpecification
+            SELECT
+                c.Id,
+                c.Title,
+                c.AudienceKind,
+                c.MediaKind,
+                c.Status,
+                c.RecipientCount,
+                c.SubscriptionCount,
+                c.SentCount,
+                c.FailedCount,
+                c.CreatedAtUtc,
+                c.RowVersion
             FROM [engagement].PushCampaigns AS c
             WHERE c.Id = @Id;
             """;

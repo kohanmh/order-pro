@@ -3,15 +3,14 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetAdminPushCampaigns;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Notifications.Queries.GetNotification;
 
 internal sealed class GetNotificationQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetNotificationQuery, PushCampaignAdminResponse>
+    : IQueryHandler<GetNotificationQuery, NotificationInboxResponse>
 {
-    public async Task<Result<PushCampaignAdminResponse>> Handle(
+    public async Task<Result<NotificationInboxResponse>> Handle(
         GetNotificationQuery request,
         CancellationToken cancellationToken)
     {
@@ -29,23 +28,28 @@ internal sealed class GetNotificationQueryHandler(IDbConnectionFactory dbConnect
             new { request.Id, request.ActorId, Status = CampaignRecipientStatus.Sent.ToString() });
         if (sent == 0)
         {
-            return Result.Failure<PushCampaignAdminResponse>(CampaignErrors.NotificationNotFound(request.Id));
+            return Result.Failure<NotificationInboxResponse>(CampaignErrors.NotificationNotFound(request.Id));
         }
 
         const string sql =
             """
-            SELECT c.Id, c.Title, c.Body, c.AudienceKind, c.TargetPath, c.MediaObjectKey, c.MediaKind,
-                   c.PosterObjectKey, c.LastError, c.Status,
-                   c.RecipientCount, c.SubscriptionCount, c.SentCount, c.FailedCount, c.CreatedAtUtc,
-                   c.RowVersion, c.AudienceSpecification
+            SELECT
+                c.Id,
+                c.Title,
+                c.Body,
+                c.TargetPath,
+                c.MediaObjectKey,
+                c.MediaKind,
+                c.PosterObjectKey,
+                c.CreatedAtUtc
             FROM [engagement].PushCampaigns AS c
             WHERE c.Id = @Id;
             """;
-        PushCampaignAdminRow? row = await connection.QuerySingleOrDefaultAsync<PushCampaignAdminRow>(
+        NotificationInboxResponse? row = await connection.QuerySingleOrDefaultAsync<NotificationInboxResponse>(
             sql,
             new { request.Id });
         return row is null
-            ? Result.Failure<PushCampaignAdminResponse>(CampaignErrors.NotificationNotFound(request.Id))
-            : PushCampaignAdminMapping.ToResponse(row);
+            ? Result.Failure<NotificationInboxResponse>(CampaignErrors.NotificationNotFound(request.Id))
+            : row;
     }
 }
