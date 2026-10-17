@@ -4,11 +4,13 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Application.Abstractions.Ordering;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrderItemDiscounts;
 
-internal sealed class GetAdminOrderItemDiscountsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminOrderItemDiscountsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IOrderingClient ordering)
     : IQueryHandler<GetAdminOrderItemDiscountsQuery, PaginatedResult<OrderItemDiscountAdminResponse>>
 {
     public async Task<Result<PaginatedResult<OrderItemDiscountAdminResponse>>> Handle(
@@ -38,18 +40,33 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(IDbConnectionFactor
 
         string dataSql =
             $"""
-            SELECT oid.Id, oid.OrderItemId, oid.OrderId, oid.PromotionId, oid.DiscountId, oid.DiscountUsageId,
-                   oid.Amount, oid.CreatedAtUtc, d.Code AS DiscountCode, d.Name AS DiscountName
+            SELECT
+                oid.Id,
+                oid.OrderItemId,
+                oid.OrderId,
+                oid.DiscountUsageId,
+                oid.Amount,
+                oid.CreatedAtUtc,
+                oid.DiscountId,
+                d.Name AS DiscountName,
+                d.Code AS DiscountCode
             {baseSql}
             ORDER BY oid.CreatedAtUtc DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<OrderItemDiscountAdminResponse> items =
-            (await connection.QueryAsync<OrderItemDiscountAdminResponse>(
-                dataSql,
-                new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+        List<OrderItemDiscountRow> rows = (await connection.QueryAsync<OrderItemDiscountRow>(
+            dataSql,
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+
+        Guid[] orderItemIds = [.. rows.Select(row => row.OrderItemId).Distinct()];
+        IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems = await ordering.GetOrderItemsAsync(
+            orderItemIds,
+            request.AccessToken,
+            cancellationToken);
+
+        var items = rows.Select(row => OrderItemDiscountAdminMapping.Map(row, orderItems)).ToList();
         return new PaginatedResult<OrderItemDiscountAdminResponse>(items, page, pageSize, totalCount);
     }
 }

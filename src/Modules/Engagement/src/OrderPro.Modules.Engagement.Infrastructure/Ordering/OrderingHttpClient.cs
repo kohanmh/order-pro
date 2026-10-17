@@ -83,5 +83,69 @@ internal sealed class OrderingHttpClient(HttpClient httpClient) : IOrderingClien
         }
     }
 
+    public async Task<IReadOnlyDictionary<Guid, OrderItemSnapshot>> GetOrderItemsAsync(
+        IReadOnlyList<Guid> orderItemIds,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. orderItemIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0 || string.IsNullOrWhiteSpace(accessToken))
+        {
+            return new Dictionary<Guid, OrderItemSnapshot>();
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/ordering/admin/order-items/by-ids")
+        {
+            Content = JsonContent.Create(new { ids }, options: JsonOptions)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new Dictionary<Guid, OrderItemSnapshot>();
+            }
+
+            OrderItemLookupRow[] items =
+                await response.Content.ReadFromJsonAsync<OrderItemLookupRow[]>(JsonOptions, cancellationToken) ?? [];
+            return items
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(
+                    group => group.Key,
+                    group =>
+                    {
+                        OrderItemLookupRow row = group.First();
+                        return new OrderItemSnapshot(
+                            row.Id,
+                            row.ProductId,
+                            row.ProductNameSnapshot ?? string.Empty,
+                            row.Quantity,
+                            row.UnitPriceMinorUnits);
+                    });
+        }
+        catch (HttpRequestException)
+        {
+            return new Dictionary<Guid, OrderItemSnapshot>();
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new Dictionary<Guid, OrderItemSnapshot>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<Guid, OrderItemSnapshot>();
+        }
+    }
+
     private sealed record OrderItemRow(Guid Id, Guid OrderId);
+
+    private sealed record OrderItemLookupRow(
+        Guid Id,
+        Guid ProductId,
+        int Quantity,
+        long UnitPriceMinorUnits,
+        string? ProductNameSnapshot);
 }
