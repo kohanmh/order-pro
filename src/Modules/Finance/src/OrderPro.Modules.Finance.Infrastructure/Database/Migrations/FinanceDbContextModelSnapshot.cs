@@ -31,8 +31,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.Property<string>("Content")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Error")
                         .HasColumnType("nvarchar(max)");
@@ -413,6 +412,17 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("VoidReason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("VoidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("VoidedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InvoiceNumber")
@@ -586,6 +596,106 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("FinanceMutationReceipts", "finance");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Reconciliation.ReconciliationIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AcknowledgedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AcknowledgedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssignedTo")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("CachedMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DifferenceMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("LedgerMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ResolutionNote")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("RunId", "Status");
+
+                    b.ToTable("ReconciliationIssues", "finance");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Reconciliation.ReconciliationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AccountsChecked")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("InvoicesChecked")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IssueCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("StartedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("WalletsChecked")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAtUtc");
+
+                    b.ToTable("ReconciliationRuns", "finance");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Wallets.Wallet", b =>
@@ -853,6 +963,17 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                     b.Navigation("Invoice");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Reconciliation.ReconciliationIssue", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Finance.Domain.Reconciliation.ReconciliationRun", "Run")
+                        .WithMany("Issues")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Run");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Wallets.WalletTopUpRequest", b =>
                 {
                     b.HasOne("OrderPro.Modules.Finance.Domain.Wallets.Wallet", "Wallet")
@@ -872,6 +993,11 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
             modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Invoices.Invoice", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Finance.Domain.Reconciliation.ReconciliationRun", b =>
+                {
+                    b.Navigation("Issues");
                 });
 #pragma warning restore 612, 618
         }

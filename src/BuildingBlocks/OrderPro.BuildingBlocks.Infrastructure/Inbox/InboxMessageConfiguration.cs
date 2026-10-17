@@ -9,6 +9,6 @@ public sealed class InboxMessageConfiguration : IEntityTypeConfiguration<InboxMe
     {
         builder.ToTable("InboxMessages");
         builder.HasKey(o => o.Id);
-        builder.Property(o => o.Content).HasMaxLength(2000);
+        builder.Property(o => o.Content).HasColumnType("nvarchar(max)");
     }
 }

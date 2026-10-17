@@ -88,7 +88,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Type = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Content = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     OccurredOnUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ProcessedOnUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     Error = table.Column<string>(type: "nvarchar(max)", nullable: true)
@@ -125,6 +125,9 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                     DocumentStatus = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
                     IssuedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     DueDate = table.Column<DateOnly>(type: "date", nullable: true),
+                    VoidedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    VoidedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    VoidReason = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -160,6 +163,25 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_OutboxMessages", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "ReconciliationRuns",
+                schema: "finance",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    StartedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    StartedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CompletedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    AccountsChecked = table.Column<int>(type: "int", nullable: false),
+                    WalletsChecked = table.Column<int>(type: "int", nullable: false),
+                    InvoicesChecked = table.Column<int>(type: "int", nullable: false),
+                    IssueCount = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ReconciliationRuns", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -329,6 +351,39 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         column: x => x.InvoiceId,
                         principalSchema: "finance",
                         principalTable: "Invoices",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "ReconciliationIssues",
+                schema: "finance",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    RunId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Scope = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    ResourceId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    CachedMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    LedgerMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    DifferenceMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    AssignedTo = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    AcknowledgedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    AcknowledgedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ResolvedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    ResolvedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ResolutionNote = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ReconciliationIssues", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_ReconciliationIssues_ReconciliationRuns_RunId",
+                        column: x => x.RunId,
+                        principalSchema: "finance",
+                        principalTable: "ReconciliationRuns",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -512,6 +567,24 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                 columns: new[] { "InvoiceId", "OccurredAtUtc" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_ReconciliationIssues_RunId",
+                schema: "finance",
+                table: "ReconciliationIssues",
+                column: "RunId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ReconciliationIssues_RunId_Status",
+                schema: "finance",
+                table: "ReconciliationIssues",
+                columns: new[] { "RunId", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ReconciliationRuns_StartedAtUtc",
+                schema: "finance",
+                table: "ReconciliationRuns",
+                column: "StartedAtUtc");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_WalletLedger_CustomerId_OccurredAtUtc",
                 schema: "finance",
                 table: "WalletLedger",
@@ -611,6 +684,10 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                 schema: "finance");
 
             migrationBuilder.DropTable(
+                name: "ReconciliationIssues",
+                schema: "finance");
+
+            migrationBuilder.DropTable(
                 name: "WalletLedger",
                 schema: "finance");
 
@@ -628,6 +705,10 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
             migrationBuilder.DropTable(
                 name: "CreditAccounts",
+                schema: "finance");
+
+            migrationBuilder.DropTable(
+                name: "ReconciliationRuns",
                 schema: "finance");
 
             migrationBuilder.DropTable(
