@@ -16,11 +16,12 @@ internal sealed class GetAdminDiscountUsage : IEndpoint
     {
         app.MapGet("engagement/admin/discount-usages/{id:guid}", async (
             Guid id,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<DiscountUsageAdminResponse> result =
-                await sender.Send(new GetAdminDiscountUsageQuery(id), cancellationToken);
+                await sender.Send(new GetAdminDiscountUsageQuery(id, AccessToken.From(httpContext)), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

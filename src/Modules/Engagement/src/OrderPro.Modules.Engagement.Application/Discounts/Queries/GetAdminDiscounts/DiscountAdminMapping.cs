@@ -22,7 +22,7 @@ internal static class DiscountAdminMapping
             Convert.ToBase64String(row.RowVersion ?? []),
             row.CreatedAtUtc,
             row.Code,
-            row.Category.ToString(),
+            ToPersian(row.Category),
             row.ValueKind.ToString(),
             row.Value,
             display.Text,
@@ -52,4 +52,14 @@ internal static class DiscountAdminMapping
             row.OutsourceId,
             row.OutsourceProductDiscountGroupId);
     }
+
+    private static string ToPersian(DiscountCategory category) => category switch
+    {
+        DiscountCategory.Product => "تخفیف کالا",
+        DiscountCategory.Cart => "تخفیف سبد خرید",
+        DiscountCategory.Payment => "تخفیف روش پرداخت",
+        DiscountCategory.Combo => "تخفیف ترکیبی",
+        DiscountCategory.Volume => "تخفیف حجمی",
+        _ => category.ToString()
+    };
 }

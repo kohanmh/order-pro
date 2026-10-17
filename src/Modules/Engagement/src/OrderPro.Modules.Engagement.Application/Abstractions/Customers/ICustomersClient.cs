@@ -15,6 +15,11 @@ public interface ICustomersClient
         IReadOnlyList<Guid> storeCategoryIds,
         string accessToken,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds,
+        string accessToken,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record CampaignCategoryValidationResponse(

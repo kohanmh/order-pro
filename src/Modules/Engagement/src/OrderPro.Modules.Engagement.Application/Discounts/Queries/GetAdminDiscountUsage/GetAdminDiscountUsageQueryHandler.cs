@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscountUsages;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscountUsage;
 
-internal sealed class GetAdminDiscountUsageQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminDiscountUsageQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICustomersClient customers)
     : IQueryHandler<GetAdminDiscountUsageQuery, DiscountUsageAdminResponse>
 {
     public async Task<Result<DiscountUsageAdminResponse>> Handle(
@@ -18,17 +21,36 @@ internal sealed class GetAdminDiscountUsageQueryHandler(IDbConnectionFactory dbC
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT u.Id, u.PromotionId, u.DiscountId, u.OrderId, u.CustomerId, u.Amount,
-                   u.Description, u.CreatedBy, u.CreatedAtUtc,
-                   d.Code AS DiscountCode, d.Name AS DiscountName
+            SELECT
+                u.Id,
+                u.OrderId,
+                u.Amount,
+                u.CreatedAtUtc,
+                u.CustomerId,
+                u.DiscountId,
+                d.Name AS DiscountName,
+                d.Code AS DiscountCode,
+                u.PromotionId,
+                p.Code AS PromotionCode
             FROM [engagement].DiscountUsages AS u
             LEFT JOIN [engagement].Discounts AS d ON d.Id = u.DiscountId
+            LEFT JOIN [engagement].Promotions AS p ON p.Id = u.PromotionId
             WHERE u.Id = @Id;
             """;
-        DiscountUsageAdminResponse? row =
-            await connection.QuerySingleOrDefaultAsync<DiscountUsageAdminResponse>(sql, new { request.Id });
-        return row is null
-            ? Result.Failure<DiscountUsageAdminResponse>(DiscountErrors.UsageNotFound(request.Id))
-            : row;
+
+        DiscountUsageRow? row = await connection.QuerySingleOrDefaultAsync<DiscountUsageRow>(
+            sql,
+            new { request.Id });
+        if (row is null)
+        {
+            return Result.Failure<DiscountUsageAdminResponse>(DiscountErrors.UsageNotFound(request.Id));
+        }
+
+        IReadOnlyDictionary<Guid, string> customerNames = await customers.GetCustomerNamesAsync(
+            [row.CustomerId],
+            request.AccessToken,
+            cancellationToken);
+
+        return DiscountUsageAdminMapping.Map(row, customerNames);
     }
 }

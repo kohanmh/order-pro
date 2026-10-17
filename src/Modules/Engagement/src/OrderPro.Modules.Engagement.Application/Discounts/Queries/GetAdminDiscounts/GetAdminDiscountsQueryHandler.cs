@@ -7,7 +7,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 
@@ -18,7 +17,7 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
         GetAdminDiscountsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PricingPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

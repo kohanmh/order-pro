@@ -3,18 +3,24 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscountUsages;
 
-public sealed record GetAdminDiscountUsagesQuery(int Page, int PageSize, string SearchTerm = "")
+public sealed record GetAdminDiscountUsagesQuery(
+    int Page,
+    int PageSize,
+    string SearchTerm = "",
+    string AccessToken = "")
     : IQuery<PaginatedResult<DiscountUsageAdminResponse>>;
+
+public sealed record DiscountUsageDiscountRef(Guid Id, string Name, string Code);
+
+public sealed record DiscountUsageCustomerRef(Guid Id, string Name);
+
+public sealed record DiscountUsagePromotionRef(Guid Id, string Code);
 
 public sealed record DiscountUsageAdminResponse(
     Guid Id,
-    Guid? PromotionId,
-    Guid? DiscountId,
     Guid OrderId,
-    Guid CustomerId,
     decimal Amount,
-    string Description,
-    Guid? CreatedBy,
     DateTime CreatedAtUtc,
-    string? DiscountCode = null,
-    string? DiscountName = null);
+    DiscountUsageDiscountRef? Discount,
+    DiscountUsageCustomerRef Customer,
+    DiscountUsagePromotionRef? Promotion);

@@ -17,7 +17,7 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
         GetAdminPushCampaignsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PricingPaging.Normalize(
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm);

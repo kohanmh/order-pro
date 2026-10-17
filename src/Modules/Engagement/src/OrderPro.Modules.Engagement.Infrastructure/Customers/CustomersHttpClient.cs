@@ -148,5 +148,53 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
         }
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = customerIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0 || string.IsNullOrWhiteSpace(accessToken) || httpClient.BaseAddress is null)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/customers/by-ids")
+        {
+            Content = JsonContent.Create(new { ids }, options: JsonOptions)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new Dictionary<Guid, string>();
+            }
+
+            CustomerNameDto[] items =
+                await response.Content.ReadFromJsonAsync<CustomerNameDto[]>(JsonOptions, cancellationToken) ?? [];
+            return items
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+        }
+        catch (HttpRequestException)
+        {
+            return new Dictionary<Guid, string>();
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new Dictionary<Guid, string>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<Guid, string>();
+        }
+    }
+
     private sealed record UserIdsBody(Guid[]? UserIds);
+
+    private sealed record CustomerNameDto(Guid Id, string? Name);
 }
