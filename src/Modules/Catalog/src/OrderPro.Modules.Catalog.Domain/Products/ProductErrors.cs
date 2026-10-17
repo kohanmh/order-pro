@@ -98,4 +98,7 @@ public static class ProductErrors
 
     public static readonly Error AudienceUnavailable =
         Error.Problem("Products.AudienceUnavailable", "Product audience could not be resolved");
+
+    public static readonly Error VendorCatalogUnavailable =
+        Error.Problem("Products.VendorCatalogUnavailable", "Vendor product catalog could not be resolved");
 }
