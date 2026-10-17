@@ -1,4 +1,5 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+﻿using Dapper;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.FieldSales.Infrastructure.Database;
@@ -24,6 +25,8 @@ public static class FieldSalesModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        SqlMapper.AddTypeHandler(new DateOnlyTypeHandler());
+        SqlMapper.AddTypeHandler(new NullableDateOnlyTypeHandler());
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);

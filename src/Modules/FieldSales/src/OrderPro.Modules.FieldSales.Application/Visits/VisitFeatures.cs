@@ -49,6 +49,53 @@ public sealed record VisitSyncPageResponse(
     string? NextCursor,
     bool HasMore);
 
+internal sealed class RouteVisitSqlRow
+{
+    public Guid Id { get; set; }
+    public Guid RouteId { get; set; }
+    public Guid StoreId { get; set; }
+    public Guid CustomerId { get; set; }
+    public DateTime VisitDate { get; set; }
+    public int Sequence { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string Outcome { get; set; } = string.Empty;
+    public string OutcomeNote { get; set; } = string.Empty;
+    public Guid? AssistedOrderId { get; set; }
+    public string? AssistedOrderStatus { get; set; }
+    public DateTime? StartedAtUtc { get; set; }
+    public DateTime? CompletedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+    public string Verification { get; set; } = string.Empty;
+    public string VerificationStrength { get; set; } = string.Empty;
+    public int? CheckInDistanceMeters { get; set; }
+    public bool NfcReady { get; set; }
+    public bool QrReady { get; set; }
+    public bool GpsReady { get; set; }
+
+    public RouteVisitResponse ToResponse() =>
+        new(
+            Id,
+            RouteId,
+            StoreId,
+            CustomerId,
+            DateOnly.FromDateTime(VisitDate),
+            Sequence,
+            Status,
+            Outcome,
+            OutcomeNote,
+            AssistedOrderId,
+            AssistedOrderStatus,
+            StartedAtUtc,
+            CompletedAtUtc,
+            UpdatedAtUtc,
+            Verification,
+            VerificationStrength,
+            CheckInDistanceMeters,
+            NfcReady,
+            QrReady,
+            GpsReady);
+}
+
 public sealed record DailyVisitSummaryResponse(
     int Total,
     int Done,
@@ -166,9 +213,14 @@ internal sealed class GetVisitorVisitsQueryHandler(
             ORDER BY v.VisitDate, v.Sequence, v.Id;
             """;
 
-        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitResponse>(
+        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(
             sql,
-            new { VisitorId = visitor.Value.Id, request.Day })).AsList();
+            new
+            {
+                VisitorId = visitor.Value.Id,
+                Day = request.Day?.ToDateTime(TimeOnly.MinValue)
+            })).AsList()
+            .ConvertAll(row => row.ToResponse());
         return rows;
     }
 }
@@ -211,13 +263,13 @@ internal sealed class GetVisitorVisitQueryHandler(
             WHERE v.VisitorId = @VisitorId AND v.Id = @VisitId;
             """;
 
-        RouteVisitResponse? row = await connection.QuerySingleOrDefaultAsync<RouteVisitResponse>(
+        RouteVisitSqlRow? row = await connection.QuerySingleOrDefaultAsync<RouteVisitSqlRow>(
             sql,
             new { VisitorId = visitor.Value.Id, request.VisitId });
 
         return row is null
             ? Result.Failure<RouteVisitResponse>(SalesRouteErrors.VisitNotFound(request.VisitId))
-            : row;
+            : row.ToResponse();
     }
 }
 
@@ -236,12 +288,13 @@ internal sealed class GetVisitSyncQueryHandler(
             visitorProfiles,
             request.SubjectId,
             cancellationToken);
+
         if (visitor.IsFailure)
         {
             return Result.Failure<VisitSyncPageResponse>(visitor.Error);
         }
 
-        Result<(DateTime After, Guid AfterId)> cursor = Decode(request.Cursor);
+        Result<(DateTime? After, Guid AfterId)> cursor = Decode(request.Cursor);
         if (cursor.IsFailure)
         {
             return Result.Failure<VisitSyncPageResponse>(cursor.Error);
@@ -250,7 +303,7 @@ internal sealed class GetVisitSyncQueryHandler(
         int limit = FieldSalesLimit.Clamp(request.Limit, 100, 200);
         int take = limit + 1;
         Guid visitorId = visitor.Value.Id;
-        DateTime afterUtc = cursor.Value.After;
+        DateTime? afterUtc = cursor.Value.After;
         Guid afterId = cursor.Value.AfterId;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
@@ -268,12 +321,16 @@ internal sealed class GetVisitSyncQueryHandler(
             LEFT JOIN [fieldsales].RouteStores AS rs
                 ON rs.RouteId = v.RouteId AND rs.StoreId = v.StoreId
             WHERE v.VisitorId = @VisitorId
-              AND (v.UpdatedAtUtc > @AfterUtc OR (v.UpdatedAtUtc = @AfterUtc AND v.Id > @AfterId))
+              AND (
+                    @AfterUtc IS NULL
+                    OR v.UpdatedAtUtc > @AfterUtc
+                    OR (v.UpdatedAtUtc = @AfterUtc AND v.Id > @AfterId)
+                  )
             ORDER BY v.UpdatedAtUtc, v.Id
             OFFSET 0 ROWS FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitResponse>(
+        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(
             sql,
             new
             {
@@ -281,7 +338,8 @@ internal sealed class GetVisitSyncQueryHandler(
                 AfterUtc = afterUtc,
                 AfterId = afterId,
                 Take = take
-            })).AsList();
+            })).AsList()
+            .ConvertAll(row => row.ToResponse());
 
         bool hasMore = rows.Count > limit;
         if (hasMore)
@@ -299,24 +357,25 @@ internal sealed class GetVisitSyncQueryHandler(
     private static string Encode(DateTime time, Guid id) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes($"{time.Ticks}:{id:D}"));
 
-    private static Result<(DateTime After, Guid AfterId)> Decode(string? value)
+    private static Result<(DateTime? After, Guid AfterId)> Decode(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return (DateTime.MinValue, Guid.Empty);
+            return (null, Guid.Empty);
         }
 
         try
         {
             string[] parts = Encoding.UTF8.GetString(Convert.FromBase64String(value)).Split(':');
-            return (
-                new DateTime(long.Parse(parts[0], CultureInfo.InvariantCulture), DateTimeKind.Utc),
-                Guid.Parse(parts[1]));
+            var after = new DateTime(long.Parse(parts[0], CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            return after.Year < 1753
+                ? (null, Guid.Empty)
+                : (after, Guid.Parse(parts[1]));
         }
         catch (Exception exception) when (exception is FormatException or IndexOutOfRangeException
             or ArgumentException or OverflowException)
         {
-            return Result.Failure<(DateTime After, Guid AfterId)>(FieldSalesErrors.InvalidCursor);
+            return Result.Failure<(DateTime? After, Guid AfterId)>(FieldSalesErrors.InvalidCursor);
         }
     }
 }
