@@ -37,6 +37,7 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
             SELECT
                 b.[Id],
                 b.[Name],
+                b.[Slug],
                 b.[CreatedAtUtc]
             FROM [catalog].Brands AS b
             WHERE b.[IsActive] = 1
@@ -100,7 +101,7 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
         return new SearchBrandsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }
 
-    private static SearchBrandResponse Map(BrandRow row) => new(row.Id, row.Name);
+    private static SearchBrandResponse Map(BrandRow row) => new(row.Id, row.Name, row.Slug);
 
-    private sealed record BrandRow(Guid Id, string Name, DateTime CreatedAtUtc);
+    private sealed record BrandRow(Guid Id, string Name, string Slug, DateTime CreatedAtUtc);
 }
