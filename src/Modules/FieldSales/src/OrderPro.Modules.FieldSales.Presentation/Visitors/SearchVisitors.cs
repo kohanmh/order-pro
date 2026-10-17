@@ -15,6 +15,7 @@ internal sealed class SearchVisitors : IEndpoint
     {
         app.MapGet("fieldsales/admin/visitors/search", async (
             [AsParameters] Request request,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -22,7 +23,8 @@ internal sealed class SearchVisitors : IEndpoint
                 request.Q ?? "",
                 request.All,
                 request.Limit ?? 20,
-                request.Cursor);
+                request.Cursor,
+                Bearer(httpContext));
             Result<SearchVisitorsResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -38,4 +40,13 @@ internal sealed class SearchVisitors : IEndpoint
         bool All = false,
         int? Limit = null,
         string? Cursor = null);
+
+    private static string Bearer(HttpContext httpContext)
+    {
+        string raw = httpContext.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? raw[prefix.Length..].Trim()
+            : raw.Trim();
+    }
 }

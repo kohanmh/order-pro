@@ -6,4 +6,5 @@ public sealed record SearchVisitorsQuery(
     string? Search,
     bool All,
     int Limit,
-    string? Cursor) : IQuery<SearchVisitorsResponse>;
+    string? Cursor,
+    string AccessToken = "") : IQuery<SearchVisitorsResponse>;

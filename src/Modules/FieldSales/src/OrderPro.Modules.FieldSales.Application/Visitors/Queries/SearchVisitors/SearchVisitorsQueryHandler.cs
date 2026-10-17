@@ -3,11 +3,14 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.FieldSales.Domain;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.SearchVisitors;
 
-internal sealed class SearchVisitorsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchVisitorsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IUserDirectoryClient users)
     : IQueryHandler<SearchVisitorsQuery, SearchVisitorsResponse>
 {
     private const int DefaultLimit = 20;
@@ -34,7 +37,8 @@ internal sealed class SearchVisitorsQueryHandler(IDbConnectionFactory dbConnecti
             """
             SELECT
                 p.[Id],
-                p.[Code] AS [Name],
+                p.[UserId],
+                p.[Code],
                 p.[CreatedAtUtc]
             FROM [fieldsales].VisitorProfiles AS p
             WHERE p.[IsActive] = 1
@@ -70,9 +74,15 @@ internal sealed class SearchVisitorsQueryHandler(IDbConnectionFactory dbConnecti
                 cancellationToken: cancellationToken)))
             .AsList();
 
+        Guid[] userIds = [.. items.Select(row => row.UserId).Distinct()];
+        IReadOnlyDictionary<Guid, string> userNames = await users.GetUserNamesAsync(
+            userIds,
+            request.AccessToken,
+            cancellationToken);
+
         if (request.All)
         {
-            return new SearchVisitorsResponse(items.Select(Map).ToList(), null, false);
+            return new SearchVisitorsResponse(items.Select(row => Map(row, userNames)).ToList(), null, false);
         }
 
         bool hasNextPage = items.Count > limit;
@@ -86,10 +96,20 @@ internal sealed class SearchVisitorsQueryHandler(IDbConnectionFactory dbConnecti
             ? new VisitorSearchCursor(last.CreatedAtUtc, last.Id).Encode()
             : null;
 
-        return new SearchVisitorsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
+        return new SearchVisitorsResponse(items.Select(row => Map(row, userNames)).ToList(), nextCursor, hasNextPage);
     }
 
-    private static SearchVisitorResponse Map(VisitorRow row) => new(row.Id, row.Name);
+    private static SearchVisitorResponse Map(
+        VisitorRow row,
+        IReadOnlyDictionary<Guid, string> userNames)
+    {
+        if (userNames.TryGetValue(row.UserId, out string? name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return new SearchVisitorResponse(row.Id, name.Trim());
+        }
 
-    private sealed record VisitorRow(Guid Id, string Name, DateTime CreatedAtUtc);
+        return new SearchVisitorResponse(row.Id, row.Code);
+    }
+
+    private sealed record VisitorRow(Guid Id, Guid UserId, string Code, DateTime CreatedAtUtc);
 }
