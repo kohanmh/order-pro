@@ -5,6 +5,11 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Commands.Create;
+using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Commands.Replace;
+using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Commands.Update;
+using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Moldes;
+using OrderPro.Modules.FieldSales.Application.SalesLineProducts.Queries;
 using OrderPro.Modules.FieldSales.Application.SalesLines;
 
 namespace OrderPro.Modules.FieldSales.Presentation.SalesLines;
@@ -98,11 +103,14 @@ internal sealed class GetSalesLineProducts : IEndpoint
     {
         app.MapGet("fieldsales/admin/sales-line-products", async (
             Guid? salesLineId,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<SalesLineProductResponse>> result =
-                await sender.Send(new GetSalesLineProductsQuery(salesLineId), cancellationToken);
+                await sender.Send(
+                    new GetSalesLineProductsQuery(salesLineId, CurrentUser.AccessToken(httpContext)),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)
