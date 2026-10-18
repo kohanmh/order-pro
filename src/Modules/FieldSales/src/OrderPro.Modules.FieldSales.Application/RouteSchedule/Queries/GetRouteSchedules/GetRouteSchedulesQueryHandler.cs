@@ -5,8 +5,9 @@ using System.Text;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.FieldSales.Application.Schedules;
 
-namespace OrderPro.Modules.FieldSales.Application.Schedules.Queries.GetRouteSchedules;
+namespace OrderPro.Modules.FieldSales.Application.RouteSchedule.Queries.GetRouteSchedules;
 
 internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConnectionFactory)
     : IQueryHandler<GetRouteSchedulesQuery, IReadOnlyList<RouteScheduleResponse>>

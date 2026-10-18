@@ -5,7 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 
-namespace OrderPro.Modules.FieldSales.Application.Visitors.VisitorProfile;
+namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.VisitorProfile;
 
 internal sealed class GetVisitorProfilesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,

@@ -2,10 +2,11 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Concurrency;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 
-namespace OrderPro.Modules.FieldSales.Application.Schedules.Commands.Update;
+namespace OrderPro.Modules.FieldSales.Application.RouteSchedule.Commands.Update;
 
 internal sealed class UpdateRouteScheduleCommandHandler(
     IRouteScheduleRepository schedules,

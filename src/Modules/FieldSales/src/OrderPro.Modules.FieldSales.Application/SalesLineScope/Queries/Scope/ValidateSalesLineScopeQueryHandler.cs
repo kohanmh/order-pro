@@ -3,7 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Visitors;
 
-namespace OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries;
+namespace OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Scope;
 
 internal sealed class ValidateSalesLineScopeQueryHandler(ISender sender)
     : IQueryHandler<ValidateSalesLineScopeQuery, ValidateSalesLineScopeResponse>

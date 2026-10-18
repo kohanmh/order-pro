@@ -1,11 +1,12 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
 
-namespace OrderPro.Modules.FieldSales.Application.Schedules.Commands.Create;
+namespace OrderPro.Modules.FieldSales.Application.RouteSchedule.Commands.Create;
 
 internal sealed class CreateRouteScheduleCommandHandler(
     ISalesRouteRepository routes,

@@ -1,6 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 
-namespace OrderPro.Modules.FieldSales.Application.Visitors.VisitorProfile;
+namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.VisitorProfile;
 
 public sealed record VisitorNamedRef(Guid Id, string Name);
 
