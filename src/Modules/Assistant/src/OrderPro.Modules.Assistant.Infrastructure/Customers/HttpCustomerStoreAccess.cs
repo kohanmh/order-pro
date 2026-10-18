@@ -35,7 +35,7 @@ internal sealed class HttpCustomerStoreAccess(HttpClient httpClient) : ICustomer
             }
 
             string payload = await response.Content.ReadAsStringAsync(cancellationToken);
-            StoreRow[] stores = JsonSerializer.Deserialize<StoreRow[]>(payload, Json) ?? [];
+            StoreRow[] stores = ReadStores(payload);
             return stores.Any(item => item.Id == storeId)
                 ? Result.Success()
                 : Result.Failure(AssistantErrors.Invalid);
@@ -44,10 +44,35 @@ internal sealed class HttpCustomerStoreAccess(HttpClient httpClient) : ICustomer
         {
             return Result.Failure(AssistantErrors.Invalid);
         }
+        catch (JsonException)
+        {
+            return Result.Failure(AssistantErrors.Invalid);
+        }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return Result.Failure(AssistantErrors.Invalid);
         }
+    }
+
+    private static StoreRow[] ReadStores(string payload)
+    {
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "[]" : payload);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("items", out JsonElement items))
+            {
+                root = items;
+            }
+            else if (root.TryGetProperty("data", out JsonElement data))
+            {
+                root = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("items", out JsonElement nested)
+                    ? nested
+                    : data;
+            }
+        }
+
+        return JsonSerializer.Deserialize<StoreRow[]>(root.GetRawText(), Json) ?? [];
     }
 
     private sealed record StoreRow(Guid Id);

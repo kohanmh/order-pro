@@ -17,9 +17,31 @@ public sealed class AssistantDomainTests
         Assert.Equal(ConversationStatus.Open, conversation.Status);
         Assert.True(conversation.EnsureScope(userId, customerId, Guid.NewGuid()).IsFailure);
         Assert.True(conversation.EnsureScope(userId, customerId, storeId).IsSuccess);
+        Assert.True(conversation.EnsureScope(Guid.NewGuid(), customerId, storeId).IsFailure);
+        Assert.True(conversation.EnsureScope(userId, Guid.NewGuid(), storeId).IsFailure);
 
+        conversation.SetTitle("  گفتگوی فروش  ", now);
+        Assert.Equal("گفتگوی فروش", conversation.Title);
         conversation.Close(now.AddMinutes(1));
         Assert.Equal(ConversationStatus.Closed, conversation.Status);
+    }
+
+    [Fact]
+    public void EnsureScope_allows_legacy_unassigned_store()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var userId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var storeId = Guid.NewGuid();
+        Conversation conversation = Conversation.Open(userId, customerId, storeId, now).Value;
+        typeof(Conversation).GetProperty(nameof(Conversation.StoreId))!
+            .GetSetMethod(nonPublic: true)!
+            .Invoke(conversation, [Conversation.UnassignedStoreId]);
+
+        Assert.True(conversation.EnsureScope(userId, customerId, storeId).IsSuccess);
+        conversation.AssignStoreIfMissing(storeId);
+        Assert.Equal(storeId, conversation.StoreId);
+        Assert.True(conversation.EnsureScope(userId, customerId, Guid.NewGuid()).IsFailure);
     }
 
     [Fact]
@@ -46,6 +68,7 @@ public sealed class AssistantDomainTests
         Assert.True(turn.EnsureFingerprint("other").IsFailure);
         Assert.True(turn.Complete("پاسخ", now).IsSuccess);
         Assert.Equal(TurnStatus.Completed, turn.Status);
+        Assert.Equal(now, turn.UpdatedAtUtc);
         Assert.True(turn.Complete("again", now).IsFailure);
     }
 

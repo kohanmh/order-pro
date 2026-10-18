@@ -40,26 +40,84 @@ internal sealed class SendAssistantMessageCommandHandler(IAssistantTurnRunner ru
             cancellationToken);
 }
 
-public sealed record GetAgentTurnQuery(Guid Id, Guid UserId) : IQuery<TurnStatus>;
+public sealed record AgentTurnStatusResponse(
+    Guid Id,
+    Guid ConversationId,
+    string Status,
+    string RequestId,
+    string? Reply,
+    string? ErrorCode,
+    string? ErrorMessage,
+    int? RetryAfterSeconds,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc);
 
-internal sealed class GetAgentTurnQueryHandler(IAssistantRepository store) : IQueryHandler<GetAgentTurnQuery, TurnStatus>
+public sealed record GetAgentTurnQuery(Guid Id, Guid UserId) : IQuery<AgentTurnStatusResponse>;
+
+internal sealed class GetAgentTurnQueryHandler(IAssistantRepository store)
+    : IQueryHandler<GetAgentTurnQuery, AgentTurnStatusResponse>
 {
-    public async Task<Result<TurnStatus>> Handle(GetAgentTurnQuery request, CancellationToken cancellationToken)
+    public async Task<Result<AgentTurnStatusResponse>> Handle(GetAgentTurnQuery request, CancellationToken cancellationToken)
     {
         AgentTurn? turn = await store.GetTurnAsync(request.Id, cancellationToken);
         if (turn is null)
         {
-            return Result.Failure<TurnStatus>(AssistantErrors.NotFound);
+            return Result.Failure<AgentTurnStatusResponse>(AssistantErrors.NotFound);
         }
 
         Conversation? conversation = await store.GetConversationAsync(turn.ConversationId, cancellationToken);
         if (conversation is null || conversation.UserId != request.UserId)
         {
-            return Result.Failure<TurnStatus>(AssistantErrors.NotFound);
+            return Result.Failure<AgentTurnStatusResponse>(AssistantErrors.NotFound);
         }
 
-        return turn.Status;
+        return AgentTurnMapping.Map(turn);
     }
+}
+
+public sealed record GetAgentTurnByRequestIdQuery(Guid UserId, Guid ConversationId, string RequestId)
+    : IQuery<AgentTurnStatusResponse>;
+
+internal sealed class GetAgentTurnByRequestIdQueryHandler(IAssistantRepository store)
+    : IQueryHandler<GetAgentTurnByRequestIdQuery, AgentTurnStatusResponse>
+{
+    public async Task<Result<AgentTurnStatusResponse>> Handle(
+        GetAgentTurnByRequestIdQuery request,
+        CancellationToken cancellationToken)
+    {
+        AgentTurn? turn = await store.GetTurnByRequestIdAsync(
+            request.ConversationId,
+            request.RequestId,
+            cancellationToken);
+        if (turn is null)
+        {
+            return Result.Failure<AgentTurnStatusResponse>(AssistantErrors.NotFound);
+        }
+
+        Conversation? conversation = await store.GetConversationAsync(turn.ConversationId, cancellationToken);
+        if (conversation is null || conversation.UserId != request.UserId)
+        {
+            return Result.Failure<AgentTurnStatusResponse>(AssistantErrors.NotFound);
+        }
+
+        return AgentTurnMapping.Map(turn);
+    }
+}
+
+file static class AgentTurnMapping
+{
+    public static AgentTurnStatusResponse Map(AgentTurn turn) =>
+        new(
+            turn.Id,
+            turn.ConversationId,
+            turn.Status.ToString(),
+            turn.RequestId,
+            turn.AssistantText,
+            turn.ErrorCode,
+            turn.ErrorMessage,
+            turn.RetryAfterSeconds,
+            turn.CreatedAtUtc,
+            turn.UpdatedAtUtc);
 }
 
 public sealed record ResetConversationCommand(Guid UserId, Guid CustomerId, Guid StoreId) : ICommand;
@@ -190,41 +248,63 @@ internal sealed class ProposeMemoryCommandHandler(IAssistantRepository store, IU
     }
 }
 
-public sealed record ConfirmMemoryCommand(Guid Id, Guid UserId) : ICommand;
-public sealed record UpdateMemoryCommand(Guid Id, Guid UserId, string Content) : ICommand;
-public sealed record DeleteMemoryCommand(Guid Id, Guid UserId) : ICommand;
+public sealed record ConfirmMemoryCommand(
+    Guid Id,
+    Guid ActorUserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string? ValueHash) : ICommand;
+
+public sealed record UpdateMemoryCommand(
+    Guid Id,
+    Guid ActorUserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Content) : ICommand;
+
+public sealed record DeleteMemoryCommand(Guid Id, Guid ActorUserId, Guid CustomerId, Guid StoreId) : ICommand;
 
 internal sealed class MemoryCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<ConfirmMemoryCommand>, ICommandHandler<UpdateMemoryCommand>, ICommandHandler<DeleteMemoryCommand>
 {
     public Task<Result> Handle(ConfirmMemoryCommand request, CancellationToken cancellationToken) =>
-        Change(request.Id, request.UserId, memory => memory.Confirm(request.UserId, clock.UtcNow), cancellationToken);
+        Change(
+            request.Id,
+            request.CustomerId,
+            request.StoreId,
+            memory => memory.Confirm(request.ActorUserId, clock.UtcNow, request.ValueHash),
+            cancellationToken);
 
     public Task<Result> Handle(UpdateMemoryCommand request, CancellationToken cancellationToken) =>
-        Change(request.Id, request.UserId, memory => memory.Update(request.Content, clock.UtcNow), cancellationToken);
+        Change(
+            request.Id,
+            request.CustomerId,
+            request.StoreId,
+            memory => memory.Update(request.Content, clock.UtcNow),
+            cancellationToken);
 
     public async Task<Result> Handle(DeleteMemoryCommand request, CancellationToken cancellationToken)
     {
         CustomerMemory? memory = await store.GetMemoryAsync(request.Id, cancellationToken);
-        if (memory is null || memory.UserId != request.UserId)
+        if (memory is null || !memory.MatchesScope(request.CustomerId, request.StoreId))
         {
             return Result.Failure(AssistantErrors.NotFound);
         }
 
-        Result rejected = memory.Reject(request.UserId, clock.UtcNow);
-        if (rejected.IsFailure)
-        {
-            return rejected;
-        }
-
+        store.RemoveMemory(memory);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 
-    private async Task<Result> Change(Guid id, Guid userId, Func<CustomerMemory, Result> change, CancellationToken cancellationToken)
+    private async Task<Result> Change(
+        Guid id,
+        Guid customerId,
+        Guid storeId,
+        Func<CustomerMemory, Result> change,
+        CancellationToken cancellationToken)
     {
         CustomerMemory? memory = await store.GetMemoryAsync(id, cancellationToken);
-        if (memory is null || memory.UserId != userId)
+        if (memory is null || !memory.MatchesScope(customerId, storeId))
         {
             return Result.Failure(AssistantErrors.NotFound);
         }
@@ -287,6 +367,7 @@ public sealed record AssistantPartyRef(Guid Id, string Name);
 
 public sealed record ListedConversation(
     Guid Id,
+    string Title,
     AssistantPartyRef Customer,
     AssistantPartyRef User,
     AssistantPartyRef Store,
@@ -336,6 +417,7 @@ internal sealed class ListConversationsQueryHandler(
         return new PaginatedAssistantResult<ListedConversation>(
             items.Select(item => new ListedConversation(
                 item.Id,
+                item.Title,
                 new AssistantPartyRef(item.CustomerId, NameOrEmpty(customers, item.CustomerId)),
                 new AssistantPartyRef(item.UserId, NameOrEmpty(users, item.UserId)),
                 new AssistantPartyRef(item.StoreId, NameOrEmpty(stores, item.StoreId)),
@@ -476,4 +558,115 @@ internal sealed class RunAssistantRetentionCommandHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return orphans.Count + stale.Count + purgedConversations + purgedMemories + purgedTools;
     }
+}
+
+public sealed record AssistantChatMessage(Guid Id, string Role, string Body, DateTime CreatedAtUtc);
+
+public sealed record AssistantChatMemory(
+    Guid Id,
+    string Category,
+    string Value,
+    string ValueHash,
+    string Status,
+    DateTime UpdatedAtUtc);
+
+public sealed record AssistantChatResponse(
+    Guid ConversationId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Title,
+    bool IsActive,
+    string? PendingRequestId,
+    IReadOnlyList<AssistantChatMessage> Messages,
+    IReadOnlyList<AssistantChatMemory> Memories);
+
+public sealed record GetAssistantChatQuery(
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId) : IQuery<AssistantChatResponse>;
+
+internal sealed class GetAssistantChatQueryHandler(IAssistantRepository store, IDateTimeProvider clock)
+    : IQueryHandler<GetAssistantChatQuery, AssistantChatResponse>
+{
+    public async Task<Result<AssistantChatResponse>> Handle(
+        GetAssistantChatQuery request,
+        CancellationToken cancellationToken)
+    {
+        Conversation? conversation = await store.GetOpenConversationAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        if (conversation is null)
+        {
+            return Result.Failure<AssistantChatResponse>(AssistantErrors.NotFound);
+        }
+
+        return await AssistantChatComposer.ComposeAsync(store, conversation, clock.UtcNow, cancellationToken);
+    }
+}
+
+public sealed record ListCustomerMemoriesQuery(Guid CustomerId, Guid StoreId)
+    : IQuery<IReadOnlyList<AssistantChatMemory>>;
+
+internal sealed class ListCustomerMemoriesQueryHandler(IAssistantRepository store, IDateTimeProvider clock)
+    : IQueryHandler<ListCustomerMemoriesQuery, IReadOnlyList<AssistantChatMemory>>
+{
+    public async Task<Result<IReadOnlyList<AssistantChatMemory>>> Handle(
+        ListCustomerMemoriesQuery request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CustomerMemory> items = await store.ListCustomerMemoriesAsync(
+            request.CustomerId,
+            request.StoreId,
+            clock.UtcNow,
+            cancellationToken);
+        return items.Select(AssistantChatComposer.MapMemory).ToArray();
+    }
+}
+
+file static class AssistantChatComposer
+{
+    public static async Task<AssistantChatResponse> ComposeAsync(
+        IAssistantRepository store,
+        Conversation conversation,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ConversationMessage> messages = await store.ListMessagesForConversationAsync(
+            conversation.Id,
+            200,
+            cancellationToken);
+        IReadOnlyList<AgentTurn> turns = await store.ListTurnsForConversationAsync(
+            conversation.Id,
+            cancellationToken);
+        var hiddenTurns = turns
+            .Where(item => item.Status == TurnStatus.Failed)
+            .Select(item => item.Id)
+            .ToHashSet();
+        AgentTurn? pending = turns.FirstOrDefault(item => item.Status == TurnStatus.Running);
+
+        IReadOnlyList<CustomerMemory> memories = await store.ListCustomerMemoriesAsync(
+            conversation.CustomerId,
+            conversation.StoreId,
+            now,
+            cancellationToken);
+
+        return new AssistantChatResponse(
+            conversation.Id,
+            conversation.CustomerId,
+            conversation.StoreId,
+            conversation.Title,
+            conversation.Status == ConversationStatus.Open,
+            pending?.RequestId,
+            messages
+                .Where(item => item.Role is MessageRole.User or MessageRole.Assistant)
+                .Where(item => item.TurnId is null || !hiddenTurns.Contains(item.TurnId.Value))
+                .Select(item => new AssistantChatMessage(item.Id, item.Role.ToString(), item.Body, item.CreatedAtUtc))
+                .ToArray(),
+            memories.Select(MapMemory).ToArray());
+    }
+
+    public static AssistantChatMemory MapMemory(CustomerMemory item) =>
+        new(item.Id, item.Category.ToString(), item.Content, item.ValueHash, item.Status.ToString(), item.UpdatedAtUtc);
 }

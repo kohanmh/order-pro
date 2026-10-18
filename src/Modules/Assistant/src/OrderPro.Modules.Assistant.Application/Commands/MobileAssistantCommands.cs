@@ -9,7 +9,13 @@ using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Commands;
 
-public sealed record MobileConversationResponse(Guid Id, Guid CustomerId, Guid StoreId, bool IsActive);
+public sealed record MobileConversationResponse(
+    Guid Id,
+    Guid CustomerId,
+    Guid StoreId,
+    string Title,
+    bool IsActive,
+    string? PendingRequestId);
 
 public sealed record OpenMobileConversationCommand(
     Guid UserId,
@@ -67,11 +73,23 @@ internal sealed class OpenMobileConversationCommandHandler(
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
+        Result scope = conversation.EnsureScope(request.UserId, request.CustomerId, request.StoreId);
+        if (scope.IsFailure)
+        {
+            return Result.Failure<MobileConversationResponse>(scope.Error);
+        }
+
+        conversation.AssignStoreIfMissing(request.StoreId);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        AgentTurn? pending = await store.GetProcessingTurnAsync(conversation.Id, cancellationToken);
         return new MobileConversationResponse(
             conversation.Id,
             conversation.CustomerId,
             conversation.StoreId,
-            conversation.Status == ConversationStatus.Open);
+            conversation.Title,
+            conversation.Status == ConversationStatus.Open,
+            pending?.RequestId);
     }
 }
 
@@ -197,12 +215,18 @@ internal sealed class GetMobileHistoryQueryHandler(IAssistantRepository store)
             conversation.Id,
             200,
             cancellationToken);
+        IReadOnlyList<AgentTurn> turns = await store.ListTurnsForConversationAsync(conversation.Id, cancellationToken);
+        var hiddenTurns = turns
+            .Where(item => item.Status == TurnStatus.Failed)
+            .Select(item => item.Id)
+            .ToHashSet();
         return new MobileHistoryResponse(
             conversation.Id,
             conversation.CustomerId,
             conversation.StoreId,
             messages
                 .Where(item => item.Role is MessageRole.User or MessageRole.Assistant)
+                .Where(item => item.TurnId is null || !hiddenTurns.Contains(item.TurnId.Value))
                 .Select(item => new MobileHistoryMessage(
                     item.Id,
                     item.Role.ToString(),

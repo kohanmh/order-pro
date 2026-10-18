@@ -107,6 +107,8 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(scope.Error);
         }
 
+        conversation.AssignStoreIfMissing(request.StoreId);
+
         AssistantRuntimeOptions runtime = runtimeOptions;
         Result<Guid> lease = conversation.TryAcquireLease(now, TimeSpan.FromSeconds(runtime.LeaseSeconds));
         if (lease.IsFailure)
@@ -193,6 +195,11 @@ internal sealed class AssistantTurnRunner(
 
         store.AddTurn(turn);
         store.AddMessage(userMessage.Value);
+        if (string.IsNullOrWhiteSpace(conversation.Title))
+        {
+            conversation.SetTitle(request.Message, now);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         string claimMode = await runtimeSettings.GetStringAsync("ASSISTANT_CLAIM_GUARD", "enforce", cancellationToken);
