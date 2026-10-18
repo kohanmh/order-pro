@@ -1,0 +1,18 @@
+{
+  "Customers": {
+    "Outbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Vendors": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    }
+  }
+}

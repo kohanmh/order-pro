@@ -1,0 +1,13 @@
+{
+  "Pricing": {
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Catalog": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    }
+  }
+}

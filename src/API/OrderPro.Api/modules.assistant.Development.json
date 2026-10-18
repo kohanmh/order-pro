@@ -1,16 +1,16 @@
 {
   "Assistant": {
     "Ordering": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Customers": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Catalog": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Finance": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Llm": {
       "BaseUrl": "",

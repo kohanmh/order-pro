@@ -1,0 +1,11 @@
+{
+  "MarketingIntel": {
+    "InternalApiKey": "dev-notification-internal-key",
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Inventory": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    }
+  }
+}

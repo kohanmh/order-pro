@@ -1,0 +1,33 @@
+{
+  "Ordering": {
+    "Outbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Pricing": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Catalog": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Engagement": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Inventory": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Proofs": {
+      "StorageRoot": "proofs"
+    }
+  }
+}

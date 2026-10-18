@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.FieldSales.Application.SalesRoutes;
+using OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.GetVisitorSales;
 
 namespace OrderPro.Modules.FieldSales.Presentation.SalesRoutes;
 

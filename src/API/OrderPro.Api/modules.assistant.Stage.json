@@ -1,0 +1,37 @@
+{
+  "Assistant": {
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Catalog": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Finance": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Llm": {
+      "BaseUrl": "",
+      "Model": "",
+      "AuthMode": "bearer",
+      "ApiKey": "",
+      "Temperature": 0.3,
+      "MaxOutputTokens": 1024,
+      "TimeoutSeconds": 45,
+      "MaxRounds": 6,
+      "MaxToolCalls": 12,
+      "MaxHistoryMessages": 24,
+      "LeaseSeconds": 90,
+      "MemoryContextLimit": 12,
+      "TurnDeadlineSeconds": 60
+    },
+    "RateLimits": {
+      "UserPerMinute": 20,
+      "CustomerPerMinute": 40,
+      "GlobalPerMinute": 200,
+      "ProviderPerMinute": 60
+    }
+  }
+}

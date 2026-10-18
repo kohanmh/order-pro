@@ -1,0 +1,16 @@
+{
+  "SalesAi": {
+    "Catalog": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Notification": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    }
+  }
+}

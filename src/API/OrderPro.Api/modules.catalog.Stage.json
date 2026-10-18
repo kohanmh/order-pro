@@ -1,0 +1,18 @@
+{
+  "Catalog": {
+    "Identity": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Engagement": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Ordering": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    }
+  }
+}
