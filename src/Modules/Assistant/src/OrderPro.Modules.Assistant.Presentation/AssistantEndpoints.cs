@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 using MediatR;
@@ -12,12 +13,45 @@ internal sealed class AssistantEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("assistant/messages", async (SendBody body, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
+        app.MapPost("assistant/messages", async (
+            SendBody body,
+            ClaimsPrincipal claims,
+            HttpRequest httpRequest,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(
-                new SendAssistantMessageCommand(claims.GetUserId(), body.CustomerId, body.StoreId, body.Text),
+            if (!httpRequest.Headers.TryGetValue("Authorization", out Microsoft.Extensions.Primitives.StringValues header)
+                || !header.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Unauthorized();
+            }
+
+            string bearer = header.ToString()["Bearer ".Length..].Trim();
+            string? idempotency = httpRequest.Headers.TryGetValue(
+                "Idempotency-Key",
+                out Microsoft.Extensions.Primitives.StringValues idempotencyHeader)
+                ? idempotencyHeader.ToString()
+                : body.IdempotencyKey;
+            Result<AssistantTurnOutcome> result = await sender.Send(
+                new SendAssistantMessageCommand(
+                    claims.GetUserId(),
+                    body.CustomerId,
+                    body.StoreId,
+                    body.Text,
+                    bearer,
+                    body.ConversationId,
+                    idempotency),
                 cancellationToken);
-            return result.Match(id => Results.Accepted(value: new { turnId = id, status = TurnStatus.Queued.ToString() }), ApiResults.Problem);
+            return result.Match(
+                outcome => Results.Ok(new
+                {
+                    turnId = outcome.TurnId,
+                    conversationId = outcome.ConversationId,
+                    status = outcome.Status,
+                    reply = outcome.Reply,
+                    replayed = outcome.Replayed
+                }),
+                ApiResults.Problem);
         }).RequireAuthorization().HasApiVersion(ApiVersions.V1).WithTags(Tags.Assistant);
 
         app.MapGet("assistant/turns/{id:guid}", async (Guid id, ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
@@ -95,6 +129,8 @@ internal sealed class AssistantEndpoints : IEndpoint
         public Guid CustomerId { get; init; }
         public Guid StoreId { get; init; }
         public string Text { get; init; } = string.Empty;
+        public Guid? ConversationId { get; init; }
+        public string? IdempotencyKey { get; init; }
     }
 
     internal sealed class ResetBody

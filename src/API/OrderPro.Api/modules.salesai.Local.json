@@ -1,3 +1,16 @@
 {
-  "SalesAi": {}
+  "SalesAi": {
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Ordering": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Notification": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
 }

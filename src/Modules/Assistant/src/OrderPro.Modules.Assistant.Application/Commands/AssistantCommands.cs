@@ -4,57 +4,39 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Commands;
 
-public sealed record SendAssistantMessageCommand(Guid UserId, Guid CustomerId, Guid StoreId, string Text) : ICommand<Guid>;
+public sealed record SendAssistantMessageCommand(
+    Guid UserId,
+    Guid CustomerId,
+    Guid StoreId,
+    string Text,
+    string Bearer,
+    Guid? ConversationId,
+    string? IdempotencyKey) : ICommand<AssistantTurnOutcome>;
 
-internal sealed class SendAssistantMessageCommandHandler(
-    IAssistantRepository store,
-    IUnitOfWork unitOfWork,
-    IDateTimeProvider clock) : ICommandHandler<SendAssistantMessageCommand, Guid>
+internal sealed class SendAssistantMessageCommandHandler(IAssistantTurnRunner runner)
+    : ICommandHandler<SendAssistantMessageCommand, AssistantTurnOutcome>
 {
-    public async Task<Result<Guid>> Handle(SendAssistantMessageCommand request, CancellationToken cancellationToken)
-    {
-        DateTime now = clock.UtcNow;
-        Conversation? conversation = await store.GetOpenConversationAsync(
-            request.UserId,
-            request.CustomerId,
-            request.StoreId,
+    public Task<Result<AssistantTurnOutcome>> Handle(
+        SendAssistantMessageCommand request,
+        CancellationToken cancellationToken) =>
+        runner.RunAsync(
+            new AssistantTurnRequest(
+                request.UserId,
+                request.ConversationId ?? Guid.Empty,
+                request.CustomerId,
+                request.StoreId,
+                request.Bearer,
+                request.Text,
+                request.IdempotencyKey,
+                CreateConversationIfMissing: true),
             cancellationToken);
-        if (conversation is null)
-        {
-            Result<Conversation> opened = Conversation.Open(request.UserId, request.CustomerId, request.StoreId, now);
-            if (opened.IsFailure)
-            {
-                return Result.Failure<Guid>(opened.Error);
-            }
-
-            conversation = opened.Value;
-            store.AddConversation(conversation);
-        }
-
-        Result<ConversationMessage> message = ConversationMessage.Write(conversation.Id, MessageRole.User, request.Text, now);
-        if (message.IsFailure)
-        {
-            return Result.Failure<Guid>(message.Error);
-        }
-
-        Result<AgentTurn> turn = AgentTurn.Start(conversation.Id, string.Empty, request.Text, Guid.NewGuid(), now);
-        if (turn.IsFailure)
-        {
-            return Result.Failure<Guid>(turn.Error);
-        }
-
-        conversation.Touch(now);
-        store.AddMessage(message.Value);
-        store.AddTurn(turn.Value);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return turn.Value.Id;
-    }
 }
 
 public sealed record GetAgentTurnQuery(Guid Id, Guid UserId) : IQuery<TurnStatus>;
@@ -515,9 +497,16 @@ internal sealed class RunAssistantRetentionCommandHandler(
             turn.Fail("orphaned_turn", "نوبت رهاشده بازیابی و بسته شد.", 409, now);
         }
 
+        IReadOnlyList<Conversation> stale = await store.ListStaleLeasedConversationsAsync(now.AddMinutes(-15), 100, cancellationToken);
+        foreach (Conversation conversation in stale)
+        {
+            conversation.ClearStaleLease(now);
+        }
+
         int purgedConversations = await store.PurgeClosedConversationsAsync(now.AddDays(-90), cancellationToken);
         int purgedMemories = await store.PurgeRejectedMemoriesAsync(now.AddDays(-180), cancellationToken);
+        int purgedTools = await store.PurgeToolMessagesAsync(now.AddDays(-14), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return orphans.Count + purgedConversations + purgedMemories;
+        return orphans.Count + stale.Count + purgedConversations + purgedMemories + purgedTools;
     }
 }

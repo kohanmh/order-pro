@@ -9,5 +9,5 @@ public sealed record ClaimEvidence(
 
 public interface IClaimGuard
 {
-    string Sanitize(string userText, string assistantText, ClaimEvidence evidence);
+    string Sanitize(string userText, string assistantText, ClaimEvidence evidence, string mode = "enforce");
 }

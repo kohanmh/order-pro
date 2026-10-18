@@ -73,7 +73,23 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        IQueryable<Conversation> query = db.Conversations.AsQueryable();
+        _ = storeId;
+        IQueryable<Conversation> query = db.Conversations.FromSqlRaw(
+            """
+            SELECT
+                c.[Id],
+                c.[UserId],
+                ISNULL(c.[CustomerId], '00000000-0000-0000-0000-000000000000') AS [CustomerId],
+                CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier) AS [StoreId],
+                c.[Status],
+                CAST(NULL AS nvarchar(max)) AS [Summary],
+                CAST(NULL AS uniqueidentifier) AS [SummaryThroughMessageId],
+                CAST(NULL AS uniqueidentifier) AS [ProcessingToken],
+                CAST(NULL AS datetime2) AS [ProcessingStartedAtUtc],
+                c.[CreatedAtUtc],
+                c.[UpdatedAtUtc]
+            FROM [assistant].[Conversations] AS c
+            """);
         if (userId is Guid uid)
         {
             query = query.Where(item => item.UserId == uid);
@@ -82,11 +98,6 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (customerId is Guid cid)
         {
             query = query.Where(item => item.CustomerId == cid);
-        }
-
-        if (storeId is Guid sid)
-        {
-            query = query.Where(item => item.StoreId == sid);
         }
 
         if (status is ConversationStatus st)
@@ -113,16 +124,29 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        IQueryable<CustomerMemory> query = db.Memories.AsQueryable();
-        if (customerId is Guid cid)
-        {
-            query = query.Where(item => item.CustomerId == cid);
-        }
-
-        if (storeId is Guid sid)
-        {
-            query = query.Where(item => item.StoreId == sid);
-        }
+        _ = (customerId, storeId);
+        IQueryable<CustomerMemory> query = db.Memories.FromSqlRaw(
+            """
+            SELECT
+                m.[Id],
+                m.[UserId],
+                m.[Content],
+                m.[Status],
+                m.[CreatedAtUtc],
+                m.[UpdatedAtUtc],
+                CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier) AS [CustomerId],
+                CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier) AS [StoreId],
+                N'PreferredBrand' AS [Category],
+                N'' AS [ValueHash],
+                CAST(NULL AS uniqueidentifier) AS [SourceTurnId],
+                CAST(NULL AS uniqueidentifier) AS [ProposedByUserId],
+                CAST(NULL AS uniqueidentifier) AS [ConfirmedByUserId],
+                CAST(NULL AS uniqueidentifier) AS [RejectedByUserId],
+                CAST(NULL AS datetime2) AS [ConfirmedAtUtc],
+                CAST(NULL AS datetime2) AS [RejectedAtUtc],
+                CAST(NULL AS datetime2) AS [ExpiresAtUtc]
+            FROM [assistant].[CustomerMemories] AS m
+            """);
 
         if (status is MemoryStatus st)
         {
@@ -147,7 +171,25 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        IQueryable<AgentTurn> query = db.Turns.AsQueryable();
+        IQueryable<AgentTurn> query = db.Turns.FromSqlRaw(
+            """
+            SELECT
+                t.[Id],
+                t.[ConversationId],
+                t.[Status],
+                t.[UserText],
+                t.[AssistantText],
+                t.[CreatedAtUtc],
+                t.[CompletedAtUtc],
+                CONVERT(nvarchar(64), REPLACE(CONVERT(nvarchar(36), t.[Id]), '-', '')) AS [RequestId],
+                N'' AS [RequestFingerprint],
+                CAST(NULL AS uniqueidentifier) AS [ProcessingToken],
+                CAST(NULL AS nvarchar(64)) AS [ErrorCode],
+                CAST(NULL AS nvarchar(2000)) AS [ErrorMessage],
+                CAST(NULL AS int) AS [ErrorStatus],
+                CAST(NULL AS int) AS [RetryAfterSeconds]
+            FROM [assistant].[AgentTurns] AS t
+            """);
         if (conversationId is Guid id)
         {
             query = query.Where(item => item.ConversationId == id);
@@ -177,7 +219,22 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         CancellationToken cancellationToken)
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
-        IQueryable<ConversationMessage> query = db.Messages.AsQueryable();
+        _ = toolName;
+        IQueryable<ConversationMessage> query = db.Messages.FromSqlRaw(
+            """
+            SELECT
+                m.[Id],
+                m.[ConversationId],
+                m.[Role],
+                m.[Body],
+                m.[CreatedAtUtc],
+                CAST(NULL AS uniqueidentifier) AS [TurnId],
+                CAST(NULL AS nvarchar(128)) AS [ToolCallId],
+                CAST(NULL AS nvarchar(128)) AS [ToolName],
+                CAST(NULL AS nvarchar(max)) AS [ToolArgumentsJson],
+                CAST(NULL AS nvarchar(max)) AS [ToolResultJson]
+            FROM [assistant].[Messages] AS m
+            """);
         if (conversationId is Guid id)
         {
             query = query.Where(item => item.ConversationId == id);
@@ -186,12 +243,6 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         if (role is MessageRole messageRole)
         {
             query = query.Where(item => item.Role == messageRole);
-        }
-
-        if (!string.IsNullOrWhiteSpace(toolName))
-        {
-            string name = toolName.Trim();
-            query = query.Where(item => item.ToolName == name);
         }
 
         int total = await query.CountAsync(cancellationToken);
@@ -222,6 +273,16 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         await db.Turns
             .Where(item => item.Status == TurnStatus.Running && item.CreatedAtUtc < olderThanUtc)
             .OrderBy(item => item.CreatedAtUtc)
+            .Take(Math.Clamp(limit, 1, 200))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Conversation>> ListStaleLeasedConversationsAsync(
+        DateTime olderThanUtc,
+        int limit,
+        CancellationToken cancellationToken) =>
+        await db.Conversations
+            .Where(item => item.ProcessingToken != null && item.ProcessingStartedAtUtc != null && item.ProcessingStartedAtUtc < olderThanUtc)
+            .OrderBy(item => item.ProcessingStartedAtUtc)
             .Take(Math.Clamp(limit, 1, 200))
             .ToListAsync(cancellationToken);
 
@@ -256,6 +317,21 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
 
         // Soft-reject is retained for audit; only expired soft-rejects beyond retention are hard-deleted.
         db.Memories.RemoveRange(rows);
+        return rows.Count;
+    }
+
+    public async Task<int> PurgeToolMessagesAsync(DateTime olderThanUtc, CancellationToken cancellationToken)
+    {
+        List<ConversationMessage> rows = await db.Messages
+            .Where(item => item.Role == MessageRole.Tool && item.CreatedAtUtc < olderThanUtc)
+            .Take(500)
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        db.Messages.RemoveRange(rows);
         return rows.Count;
     }
 

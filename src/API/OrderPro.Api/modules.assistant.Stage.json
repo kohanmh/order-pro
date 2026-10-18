@@ -12,20 +12,41 @@
     "Finance": {
       "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
     },
+    "Inventory": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "SalesAi": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Engagement": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "FieldSales": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Notification": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Retention": {
+      "IntervalInSeconds": 300
+    },
     "Llm": {
-      "BaseUrl": "",
-      "Model": "",
+      "BaseUrl": "https://api.gapgpt.app/v1",
+      "Model": "deepseek-v4-flash",
       "AuthMode": "bearer",
-      "ApiKey": "",
-      "Temperature": 0.3,
-      "MaxOutputTokens": 1024,
-      "TimeoutSeconds": 45,
-      "MaxRounds": 6,
-      "MaxToolCalls": 12,
-      "MaxHistoryMessages": 24,
-      "LeaseSeconds": 90,
+      "ApiKey": "sk-huloYeQjqEEK9kEm0M2VOIx3bNN4IXEUKqV0MVEsc4VyXkgG",
+      "Temperature": 0.2,
+      "MaxOutputTokens": 4096,
+      "TimeoutSeconds": 40,
+      "MaxRounds": 4,
+      "MaxToolCalls": 8,
+      "MaxHistoryMessages": 15,
+      "LeaseSeconds": 75,
       "MemoryContextLimit": 12,
-      "TurnDeadlineSeconds": 60
+      "TurnDeadlineSeconds": 45
     },
     "RateLimits": {
       "UserPerMinute": 20,

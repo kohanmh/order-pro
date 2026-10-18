@@ -1,10 +1,14 @@
 using System.Text.Json;
+using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
+using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
+using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
+using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Tools;
@@ -13,68 +17,78 @@ internal sealed class AssistantToolRegistry(
     IAssistantCatalogClient catalog,
     IAssistantOrderingClient ordering,
     IAssistantFinanceClient finance,
+    IAssistantHttpGateway http,
     IAssistantRepository store,
-    IUnitOfWork unitOfWork) : IAssistantToolRegistry
+    IUnitOfWork unitOfWork,
+    ISender sender,
+    IAssistantOutbound outbound) : IAssistantToolRegistry
 {
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
     {
-        "search_products",
-        "get_cart",
-        "add_to_cart",
-        "remove_from_cart",
-        "get_recent_orders",
-        "get_wallet_and_credit",
-        "propose_customer_memory"
+        "search_products", "browse_catalog", "get_cart", "add_to_cart", "remove_from_cart",
+        "get_recent_orders", "get_order_items", "get_order_status", "reorder_to_cart",
+        "get_typical_basket", "get_neighbourhood_basket", "fill_cart_from_history",
+        "fill_shelf_from_filters", "suggest_promoted_repeats", "get_wallet_and_credit",
+        "get_cart_discount_hints", "propose_customer_memory", "get_sales_policy_summary",
+        "detect_sales_opportunities", "list_personalized_offers", "generate_personalized_offers",
+        "apply_personalized_offer", "reject_personalized_offer", "preview_checkout", "place_order",
+        "get_visit_plan", "complete_visit_mission", "check_availability", "suggest_substitutes",
+        "list_incoming_stock", "get_credit_terms", "request_credit_offer", "schedule_visit_followup",
+        "get_daily_briefing", "get_scheduled_visit", "apply_visit_draft_to_cart", "complete_scheduled_visit"
     };
 
     private static readonly HashSet<string> Mutating = new(StringComparer.OrdinalIgnoreCase)
     {
-        "add_to_cart",
-        "remove_from_cart",
-        "propose_customer_memory"
+        "add_to_cart", "remove_from_cart", "reorder_to_cart", "fill_cart_from_history",
+        "fill_shelf_from_filters", "propose_customer_memory", "apply_personalized_offer",
+        "reject_personalized_offer", "place_order", "complete_visit_mission", "request_credit_offer",
+        "schedule_visit_followup", "apply_visit_draft_to_cart", "complete_scheduled_visit",
+        "generate_personalized_offers"
     };
 
     public IReadOnlyList<object> Schemas { get; } =
     [
-        Schema("search_products", "Search catalog products in the active store scope.", new
-        {
-            type = "object",
-            properties = new { query = new { type = "string" }, limit = new { type = "integer" } },
-            required = new[] { "query" }
-        }),
-        Schema("get_cart", "Read the current cart for the active store.", new { type = "object", properties = new { } }),
-        Schema("add_to_cart", "Add a product to the cart.", new
-        {
-            type = "object",
-            properties = new
-            {
-                productId = new { type = "string" },
-                quantity = new { type = "number" }
-            },
-            required = new[] { "productId", "quantity" }
-        }),
-        Schema("remove_from_cart", "Remove a product from the cart.", new
-        {
-            type = "object",
-            properties = new { productId = new { type = "string" } },
-            required = new[] { "productId" }
-        }),
-        Schema("get_recent_orders", "List recent orders for the customer/store.", new
-        {
-            type = "object",
-            properties = new { limit = new { type = "integer" } }
-        }),
-        Schema("get_wallet_and_credit", "Read wallet balance and credit for the customer.", new { type = "object", properties = new { } }),
-        Schema("propose_customer_memory", "Propose a durable customer preference memory.", new
-        {
-            type = "object",
-            properties = new
-            {
-                category = new { type = "string" },
-                value = new { type = "string" }
-            },
-            required = new[] { "category", "value" }
-        })
+        Schema("search_products", "Search/browse catalog with optional brand, category, promotion filters.",
+            Param(("query", "string"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("limit", "integer")), "query"),
+        Schema("browse_catalog", "Same as search_products for category/brand browsing.",
+            Param(("query", "string"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("limit", "integer"))),
+        Schema("get_cart", "Read current cart lines and totals.", Param()),
+        Schema("get_order_items", "Lines of one order with qty and unit price.", Param(("order_number", "string")), "order_number"),
+        Schema("get_neighbourhood_basket", "Popular products among nearby stores (city/province/radius).", Param(("scope", "string")), "scope"),
+        Schema("get_typical_basket", "Typical basket report for a period. Does not mutate the cart.", Param(("period", "string")), "period"),
+        Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string")), "period"),
+        Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string")), "period"),
+        Schema("reorder_to_cart", "Add lines of a past order to the cart.", Param(("order_number", "string")), "order_number"),
+        Schema("add_to_cart", "Add a catalog product to the cart. product_id must come from search.", Param(("product_id", "string"), ("quantity", "number")), "product_id", "quantity"),
+        Schema("remove_from_cart", "Remove a product from the cart.", Param(("product_id", "string")), "product_id"),
+        Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
+        Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
+        Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart.", Param()),
+        Schema("propose_customer_memory", "Propose a durable customer preference memory.", Param(("category", "string"), ("value", "string")), "category", "value"),
+        Schema("get_sales_policy_summary", "Active sales policy summary.", Param()),
+        Schema("detect_sales_opportunities", "Detect sales opportunities for this store.", Param()),
+        Schema("list_personalized_offers", "List active personalized offers.", Param()),
+        Schema("generate_personalized_offers", "Generate/refresh personalized offers.", Param()),
+        Schema("apply_personalized_offer", "Apply a personalized offer to the cart.", Param(("offer_id", "string")), "offer_id"),
+        Schema("reject_personalized_offer", "Reject a personalized offer.", Param(("offer_id", "string")), "offer_id"),
+        Schema("preview_checkout", "Checkout preview with confirmation token.", Param(("vendor_id", "string"))),
+        Schema("place_order", "Place order only with confirm=true and a valid preview_token.",
+            Param(("confirm", "boolean"), ("preview_token", "string"), ("notes", "string"), ("vendor_id", "string")), "confirm", "preview_token"),
+        Schema("get_order_status", "Status of one store-scoped order.", Param(("order_number", "string")), "order_number"),
+        Schema("get_visit_plan", "Today visit missions.", Param()),
+        Schema("complete_visit_mission", "Mark a visit mission done or skipped.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
+        Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters.",
+            Param(("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("max_items", "integer"))),
+        Schema("check_availability", "Orderability and approximate stock for one product.", Param(("product_id", "string")), "product_id"),
+        Schema("suggest_substitutes", "Same-category/brand substitutes.", Param(("product_id", "string"), ("limit", "integer")), "product_id"),
+        Schema("list_incoming_stock", "Incoming stock / ETA.", Param(("product_id", "string"))),
+        Schema("get_credit_terms", "Approved credit terms and remaining balance.", Param()),
+        Schema("request_credit_offer", "Request a credit offer for manager approval.", Param(("terms_days", "integer"))),
+        Schema("schedule_visit_followup", "Send a fixed SMS/Push follow-up template.", Param(("template_key", "string"))),
+        Schema("get_daily_briefing", "Daily sales manager briefing.", Param()),
+        Schema("get_scheduled_visit", "Active scheduled visit and draft cart.", Param()),
+        Schema("apply_visit_draft_to_cart", "Apply scheduled visit draft lines to the live cart.", Param(("visit_id", "string"))),
+        Schema("complete_scheduled_visit", "Close a scheduled visit.", Param(("visit_id", "string"), ("outcome", "string")))
     ];
 
     public bool IsKnown(string name) => Known.Contains(name);
@@ -95,21 +109,51 @@ internal sealed class AssistantToolRegistry(
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
         JsonElement root = document.RootElement;
         string normalized = name.Trim().ToLowerInvariant();
-
         Result<string> payload = normalized switch
         {
-            "search_products" => await SearchProducts(root, scope, cancellationToken),
+            "search_products" or "browse_catalog" => await SearchCatalog(root, scope, cancellationToken),
             "get_cart" => await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken),
             "add_to_cart" => await AddToCart(root, scope, cancellationToken),
             "remove_from_cart" => await RemoveFromCart(root, scope, cancellationToken),
-            "get_recent_orders" => await ordering.GetRecentOrdersAsync(
+            "get_recent_orders" => await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 5, cancellationToken),
+            "get_order_items" or "get_order_status" => await GetOrder(root, scope, cancellationToken),
+            "reorder_to_cart" => await Reorder(root, scope, cancellationToken),
+            "get_typical_basket" or "get_neighbourhood_basket" => await Get(
+                "Assistant.Ordering",
+                $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
                 scope.Bearer,
-                scope.CustomerId,
-                scope.StoreId,
-                ReadInt(root, "limit", 5),
                 cancellationToken),
+            "fill_cart_from_history" => await FillFromHistory(scope, cancellationToken),
+            "fill_shelf_from_filters" => await FillShelf(root, scope, cancellationToken),
+            "suggest_promoted_repeats" => await SuggestPromoted(scope, cancellationToken),
             "get_wallet_and_credit" => await finance.GetWalletAndCreditAsync(scope.Bearer, scope.CustomerId, cancellationToken),
+            "get_cart_discount_hints" => await DiscountHints(scope, cancellationToken),
             "propose_customer_memory" => await ProposeMemory(root, scope, cancellationToken),
+            "get_sales_policy_summary" => await Get("Assistant.SalesAi", "v1/intelligence/admin/sales-ai/policies", scope.Bearer, cancellationToken),
+            "detect_sales_opportunities" => await Get("Assistant.SalesAi", "v1/sales-ai/roi", scope.Bearer, cancellationToken),
+            "list_personalized_offers" => await Get("Assistant.SalesAi", "v1/sales-ai/offers", scope.Bearer, cancellationToken),
+            "generate_personalized_offers" => await GenerateOffers(scope, cancellationToken),
+            "apply_personalized_offer" => await OfferAction(root, scope, "apply", cancellationToken),
+            "reject_personalized_offer" => await OfferAction(root, scope, "reject", cancellationToken),
+            "preview_checkout" => await PreviewCheckout(root, scope, cancellationToken),
+            "place_order" => await PlaceOrder(root, scope, cancellationToken),
+            "get_visit_plan" => await Get("Assistant.FieldSales", "v1/fieldsales/today-plan", scope.Bearer, cancellationToken),
+            "complete_visit_mission" => await CompleteVisit(root, scope, cancellationToken),
+            "check_availability" => await ProductPath(root, scope, id => $"v1/inventory/assistant/products/{id}/availability", "Assistant.Inventory", cancellationToken),
+            "suggest_substitutes" => await ProductPath(
+                root,
+                scope,
+                id => $"v1/catalog/products/{id}/substitutes?limit={ReadInt(root, "limit", 6)}&customerId={scope.CustomerId}&storeId={scope.StoreId}",
+                "Assistant.Catalog",
+                cancellationToken),
+            "list_incoming_stock" => await Incoming(root, scope, cancellationToken),
+            "get_credit_terms" => await Get("Assistant.Finance", $"v1/finance/credit-accounts/{scope.CustomerId}", scope.Bearer, cancellationToken),
+            "request_credit_offer" => await RequestCredit(root, scope, cancellationToken),
+            "schedule_visit_followup" => await Followup(root, scope, cancellationToken),
+            "get_daily_briefing" => await Get("Assistant.SalesAi", "v1/sales-ai/briefings", scope.Bearer, cancellationToken),
+            "get_scheduled_visit" => await Get("Assistant.SalesAi", "v1/sales-ai/visits", scope.Bearer, cancellationToken),
+            "apply_visit_draft_to_cart" => await ApplyVisitDraft(root, scope, cancellationToken),
+            "complete_scheduled_visit" => await CompleteVisit(root, scope, cancellationToken),
             _ => Result.Failure<string>(AssistantErrors.UnknownTool)
         };
 
@@ -121,40 +165,169 @@ internal sealed class AssistantToolRegistry(
         return new AssistantToolResult(normalized, argumentsJson, payload.Value, IsMutating(normalized), true);
     }
 
-    private async Task<Result<string>> SearchProducts(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    private async Task<Result<string>> SearchCatalog(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
         string query = ReadString(root, "query");
-        Result<IReadOnlyList<AssistantProductHit>> hits = await catalog.SearchAsync(
-            scope.Bearer,
-            scope.CustomerId,
-            scope.StoreId,
-            query,
-            ReadInt(root, "limit", 6),
-            cancellationToken);
-        return hits.IsFailure
-            ? Result.Failure<string>(hits.Error)
-            : JsonSerializer.Serialize(new { success = true, items = hits.Value });
+        string brand = ReadString(root, "brand");
+        string category = ReadString(root, "category_slug");
+        if (string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category))
+        {
+            Result<IReadOnlyList<AssistantProductHit>> hits = await catalog.SearchAsync(
+                scope.Bearer,
+                scope.CustomerId,
+                scope.StoreId,
+                query,
+                ReadInt(root, "limit", 6),
+                cancellationToken);
+            return hits.IsFailure
+                ? Result.Failure<string>(hits.Error)
+                : JsonSerializer.Serialize(new { success = true, items = hits.Value });
+        }
+
+        int limit = Math.Clamp(ReadInt(root, "limit", 12), 1, 24);
+        string path =
+            $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&brand={Uri.EscapeDataString(brand)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
+        return await Get("Assistant.Catalog", path, scope.Bearer, cancellationToken);
     }
 
     private async Task<Result<string>> AddToCart(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(ReadString(root, "productId"), out Guid productId))
+        if (!TryReadGuid(root, out Guid productId, "product_id", "productId"))
         {
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        decimal quantity = ReadDecimal(root, "quantity", 1);
-        return await ordering.AddToCartAsync(scope.Bearer, scope.StoreId, productId, quantity, cancellationToken);
+        return await ordering.AddToCartAsync(scope.Bearer, scope.StoreId, productId, ReadDecimal(root, "quantity", 1), cancellationToken);
     }
 
     private async Task<Result<string>> RemoveFromCart(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(ReadString(root, "productId"), out Guid productId))
+        if (!TryReadGuid(root, out Guid productId, "product_id", "productId"))
         {
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
         return await ordering.RemoveFromCartAsync(scope.Bearer, scope.StoreId, productId, cancellationToken);
+    }
+
+    private async Task<Result<string>> GetOrder(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        string number = ReadString(root, "order_number");
+        if (Guid.TryParse(number, out Guid orderId))
+        {
+            return await Get(
+                "Assistant.Ordering",
+                $"v1/orders/{orderId}?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+                scope.Bearer,
+                cancellationToken);
+        }
+
+        Result<string> list = await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 20, cancellationToken);
+        if (list.IsFailure)
+        {
+            return list;
+        }
+
+        return JsonSerializer.Serialize(new { success = true, orderNumber = number, orders = JsonSerializer.Deserialize<JsonElement>(list.Value) });
+    }
+
+    private async Task<Result<string>> Reorder(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        string number = ReadString(root, "order_number");
+        if (!Guid.TryParse(number, out Guid orderId))
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
+        return await http.SendAsync(
+            "Assistant.Ordering",
+            "POST",
+            $"v1/orders/{orderId}/reorder",
+            scope.Bearer,
+            JsonSerializer.Serialize(new { storeId = scope.StoreId, idempotencyKey = scope.TurnId.ToString("N") }),
+            cancellationToken);
+    }
+
+    private async Task<Result<string>> FillFromHistory(AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<string> basket = await Get(
+            "Assistant.Ordering",
+            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            cancellationToken);
+        if (basket.IsFailure)
+        {
+            return basket;
+        }
+
+        int added = 0;
+        foreach (Guid productId in EnumerateProductIds(basket.Value))
+        {
+            Result<string> add = await ordering.AddToCartAsync(scope.Bearer, scope.StoreId, productId, 1, cancellationToken);
+            if (add.IsSuccess)
+            {
+                added++;
+            }
+        }
+
+        return JsonSerializer.Serialize(new { success = added > 0, added_count = added, source = basket.Value });
+    }
+
+    private async Task<Result<string>> FillShelf(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<string> catalogJson = await SearchCatalog(root, scope, cancellationToken);
+        if (catalogJson.IsFailure)
+        {
+            return catalogJson;
+        }
+
+        int maxItems = Math.Clamp(ReadInt(root, "max_items", 8), 1, 24);
+        int added = 0;
+        foreach (Guid productId in EnumerateProductIds(catalogJson.Value).Take(maxItems))
+        {
+            Result<string> add = await ordering.AddToCartAsync(scope.Bearer, scope.StoreId, productId, 1, cancellationToken);
+            if (add.IsSuccess)
+            {
+                added++;
+            }
+        }
+
+        return JsonSerializer.Serialize(new { success = added > 0, added_count = added });
+    }
+
+    private async Task<Result<string>> SuggestPromoted(AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<string> basket = await Get(
+            "Assistant.Ordering",
+            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            cancellationToken);
+        Result<string> promotions = await Get("Assistant.Engagement", "v1/engagement/promotions", scope.Bearer, cancellationToken);
+        return JsonSerializer.Serialize(new
+        {
+            success = basket.IsSuccess && promotions.IsSuccess,
+            typicalBasket = basket.IsSuccess ? basket.Value : basket.Error.Code,
+            promotions = promotions.IsSuccess ? promotions.Value : promotions.Error.Code
+        });
+    }
+
+    private async Task<Result<string>> DiscountHints(AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
+        long subtotal = 0;
+        int quantity = 0;
+        if (cart.IsSuccess)
+        {
+            using var document = JsonDocument.Parse(cart.Value);
+            subtotal = ReadLong(document.RootElement, "subtotalMinorUnits", "subtotal", "total");
+            quantity = ReadInt(document.RootElement, "quantity", 1);
+        }
+
+        return await Get(
+            "Assistant.Engagement",
+            $"v1/engagement/promotions/hints?subtotalMinorUnits={Math.Max(0, subtotal)}&quantity={Math.Max(0, quantity)}",
+            scope.Bearer,
+            cancellationToken);
     }
 
     private async Task<Result<string>> ProposeMemory(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
@@ -182,31 +355,390 @@ internal sealed class AssistantToolRegistry(
         return JsonSerializer.Serialize(new { success = true, memoryId = created.Value.Id, status = "Proposed" });
     }
 
-    private static Dictionary<string, object> Schema(string name, string description, object parameters) => new()
+    private Task<Result<string>> GenerateOffers(AssistantToolScope scope, CancellationToken cancellationToken) =>
+        http.SendAsync(
+            "Assistant.SalesAi",
+            "POST",
+            "v1/sales-ai/opportunities",
+            scope.Bearer,
+            JsonSerializer.Serialize(new
+            {
+                customerId = scope.CustomerId,
+                title = "assistant-generated",
+                score = 1
+            }),
+            cancellationToken);
+
+    private Task<Result<string>> OfferAction(
+        JsonElement root,
+        AssistantToolScope scope,
+        string action,
+        CancellationToken cancellationToken)
     {
-        ["type"] = "function",
-        ["function"] = new Dictionary<string, object>
+        if (!TryReadGuid(root, out Guid offerId, "offer_id", "offerId"))
         {
-            ["name"] = name,
-            ["description"] = description,
-            ["parameters"] = parameters
+            return Task.FromResult(Result.Failure<string>(AssistantErrors.Invalid));
         }
-    };
 
-    private static string ReadString(JsonElement root, string name) =>
-        root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
+        if (action == "apply")
+        {
+            return http.SendAsync(
+                "Assistant.SalesAi",
+                "POST",
+                $"v1/intelligence/admin/sales-ai/offers/{offerId}/action",
+                scope.Bearer,
+                JsonSerializer.Serialize(new
+                {
+                    action = "apply",
+                    storeId = scope.StoreId,
+                    idempotencyKey = scope.TurnId.ToString("N")
+                }),
+                cancellationToken);
+        }
+
+        return http.SendAsync(
+            "Assistant.SalesAi",
+            "POST",
+            $"v1/sales-ai/offers/{offerId}/reject",
+            scope.Bearer,
+            "{}",
+            cancellationToken);
+    }
+
+    private async Task<Result<string>> PreviewCheckout(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
+        if (cart.IsFailure || !TryFindGuid(cart.Value, out Guid cartId, "id", "cartId"))
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
+        string body = JsonSerializer.Serialize(new
+        {
+            vendorId = ReadString(root, "vendor_id")
+        });
+        return await sender.Send(new CheckoutProxyCommand(cartId, scope.UserId, scope.Bearer, body, false), cancellationToken);
+    }
+
+    private async Task<Result<string>> PlaceOrder(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        if (!root.TryGetProperty("confirm", out JsonElement confirm) || confirm.ValueKind != JsonValueKind.True)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = "confirm_required" });
+        }
+
+        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
+        if (cart.IsFailure || !TryFindGuid(cart.Value, out Guid cartId, "id", "cartId"))
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
+        string body = JsonSerializer.Serialize(new
+        {
+            previewToken = ReadString(root, "preview_token"),
+            notes = ReadString(root, "notes"),
+            vendorId = ReadString(root, "vendor_id")
+        });
+        return await sender.Send(new CheckoutProxyCommand(cartId, scope.UserId, scope.Bearer, body, true), cancellationToken);
+    }
+
+    private Task<Result<string>> CompleteVisit(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        if (!TryReadGuid(root, out Guid visitId, "mission_id", "visit_id", "visitId"))
+        {
+            return Task.FromResult(Result.Failure<string>(AssistantErrors.Invalid));
+        }
+
+        string outcome = ReadString(root, "outcome");
+        string path = string.Equals(outcome, "skipped", StringComparison.OrdinalIgnoreCase)
+            ? $"v1/sales-ai/visits/{visitId}/cancel"
+            : $"v1/sales-ai/visits/{visitId}/complete";
+        return http.SendAsync("Assistant.SalesAi", "POST", path, scope.Bearer, "{}", cancellationToken);
+    }
+
+    private Task<Result<string>> Incoming(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        string suffix = TryReadGuid(root, out Guid productId, "product_id", "productId")
+            ? $"?productId={productId}"
             : string.Empty;
+        return Get("Assistant.Inventory", $"v1/inventory/assistant/incoming{suffix}", scope.Bearer, cancellationToken);
+    }
 
-    private static int ReadInt(JsonElement root, string name, int fallback) =>
-        root.TryGetProperty(name, out JsonElement value) && value.TryGetInt32(out int number)
-            ? number
-            : fallback;
+    private Task<Result<string>> RequestCredit(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken) =>
+        http.SendAsync(
+            "Assistant.SalesAi",
+            "POST",
+            "v1/sales-ai/opportunities",
+            scope.Bearer,
+            JsonSerializer.Serialize(new
+            {
+                customerId = scope.CustomerId,
+                title = $"credit-offer-{ReadInt(root, "terms_days", 30)}d",
+                score = 1
+            }),
+            cancellationToken);
+
+    private async Task<Result<string>> Followup(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        string template = ReadString(root, "template_key");
+        if (string.Equals(template, "order_placed", StringComparison.OrdinalIgnoreCase))
+        {
+            await outbound.NotifyOrderPlacedAsync(scope.UserId, "follow-up", scope.Bearer, cancellationToken);
+        }
+        else
+        {
+            await outbound.NotifyVisitFollowupAsync(scope.UserId, template, scope.Bearer, cancellationToken);
+        }
+
+        return JsonSerializer.Serialize(new { success = true, template });
+    }
+
+    private async Task<Result<string>> ApplyVisitDraft(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    {
+        if (!TryReadGuid(root, out Guid visitId, "visit_id", "visitId"))
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
+        Result<string> prepared = await http.SendAsync(
+            "Assistant.SalesAi",
+            "POST",
+            $"v1/sales-ai/visits/{visitId}/prepare-draft",
+            scope.Bearer,
+            JsonSerializer.Serialize(new { }),
+            cancellationToken);
+        if (prepared.IsFailure)
+        {
+            return prepared;
+        }
+
+        Result<string> visits = await Get("Assistant.SalesAi", "v1/sales-ai/visits", scope.Bearer, cancellationToken);
+        int added = 0;
+        if (visits.IsSuccess)
+        {
+            foreach (Guid productId in EnumerateProductIds(visits.Value).Take(24))
+            {
+                Result<string> add = await ordering.AddToCartAsync(scope.Bearer, scope.StoreId, productId, 1, cancellationToken);
+                if (add.IsSuccess)
+                {
+                    added++;
+                }
+            }
+        }
+
+        return JsonSerializer.Serialize(new { success = true, added_count = added, prepared = prepared.Value });
+    }
+
+    private Task<Result<string>> ProductPath(
+        JsonElement root,
+        AssistantToolScope scope,
+        Func<Guid, string> path,
+        string client,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadGuid(root, out Guid productId, "product_id", "productId"))
+        {
+            return Task.FromResult(Result.Failure<string>(AssistantErrors.Invalid));
+        }
+
+        return Get(client, path(productId), scope.Bearer, cancellationToken);
+    }
+
+    private Task<Result<string>> Get(string client, string path, string bearer, CancellationToken cancellationToken) =>
+        http.SendAsync(client, "GET", path, bearer, null, cancellationToken);
+
+    private static Dictionary<string, object> Schema(string name, string description, object parameters, params string[] required)
+    {
+        if (parameters is Dictionary<string, object> bag && required.Length > 0)
+        {
+            bag["required"] = required;
+        }
+
+        return new()
+        {
+            ["type"] = "function",
+            ["function"] = new Dictionary<string, object>
+            {
+                ["name"] = name,
+                ["description"] = description,
+                ["parameters"] = parameters
+            }
+        };
+    }
+
+    private static Dictionary<string, object> Param(params (string Name, string Type)[] fields)
+    {
+        var properties = new Dictionary<string, object>();
+        foreach ((string fieldName, string type) in fields)
+        {
+            properties[fieldName] = new Dictionary<string, object> { ["type"] = type };
+        }
+
+        return new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["properties"] = properties
+        };
+    }
+
+    private static string ReadString(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value))
+        {
+            return string.Empty;
+        }
+
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
+    }
+
+    private static int ReadInt(JsonElement root, string name, int fallback)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value))
+        {
+            return fallback;
+        }
+
+        if (value.TryGetInt32(out int number))
+        {
+            return number;
+        }
+
+        return int.TryParse(value.ToString(), out int parsed) ? parsed : fallback;
+    }
 
     private static decimal ReadDecimal(JsonElement root, string name, decimal fallback) =>
         root.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal number)
             ? number
             : fallback;
+
+    private static long ReadLong(JsonElement root, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (root.TryGetProperty(name, out JsonElement value) && value.TryGetInt64(out long number))
+            {
+                return number;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool TryReadGuid(JsonElement root, out Guid id, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (!root.TryGetProperty(name, out JsonElement value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out id))
+            {
+                return true;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && Guid.TryParse(value.ToString(), out id))
+            {
+                return true;
+            }
+        }
+
+        id = Guid.Empty;
+        return false;
+    }
+
+    private static bool TryFindGuid(string json, out Guid id, params string[] names)
+    {
+        id = Guid.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return TryReadGuid(document.RootElement, out id, names)
+                || FindGuidRecursive(document.RootElement, names, out id);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool FindGuidRecursive(JsonElement element, string[] names, out Guid id)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (TryReadGuid(element, out id, names))
+            {
+                return true;
+            }
+
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                if (FindGuidRecursive(property.Value, names, out id))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in element.EnumerateArray())
+            {
+                if (FindGuidRecursive(item, names, out id))
+                {
+                    return true;
+                }
+            }
+        }
+
+        id = Guid.Empty;
+        return false;
+    }
+
+    private static IEnumerable<Guid> EnumerateProductIds(string json)
+    {
+        var ids = new List<Guid>();
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            CollectGuids(document.RootElement, ids, "productId", "product_id", "id");
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        return ids.Distinct();
+    }
+
+    private static void CollectGuids(JsonElement element, List<Guid> ids, params string[] names)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (string name in names)
+            {
+                if (element.TryGetProperty(name, out JsonElement value)
+                    && value.ValueKind == JsonValueKind.String
+                    && Guid.TryParse(value.GetString(), out Guid parsed)
+                    && (name != "id" || element.TryGetProperty("productId", out _) || element.TryGetProperty("sku", out _)))
+                {
+                    ids.Add(parsed);
+                }
+            }
+
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                CollectGuids(property.Value, ids, names);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in element.EnumerateArray())
+            {
+                CollectGuids(item, ids, names);
+            }
+        }
+    }
 
     private static bool TryParseCategory(string value, out MemoryCategory category) =>
         Enum.TryParse(value.Replace("_", string.Empty), ignoreCase: true, out category);

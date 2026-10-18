@@ -46,4 +46,33 @@ internal sealed class HttpRuntimeSettingsClient(HttpClient httpClient) : IRuntim
             return fallback;
         }
     }
+
+    public async Task<string> GetStringAsync(string key, string fallback, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+                "v1/identity/runtime-settings/values",
+                new { keys = new[] { key } },
+                Json,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return fallback;
+            }
+
+            Dictionary<string, string>? map =
+                await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(Json, cancellationToken);
+            if (map is null || !map.TryGetValue(key, out string? raw) || string.IsNullOrWhiteSpace(raw))
+            {
+                return fallback;
+            }
+
+            return raw.Trim();
+        }
+        catch (Exception)
+        {
+            return fallback;
+        }
+    }
 }

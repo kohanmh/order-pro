@@ -163,6 +163,13 @@ public sealed class Conversation
         return Result.Success();
     }
 
+    public void ClearStaleLease(DateTime now)
+    {
+        ProcessingToken = null;
+        ProcessingStartedAtUtc = null;
+        UpdatedAtUtc = now;
+    }
+
     public void SetSummary(string summary, Guid throughMessageId, DateTime now)
     {
         Summary = summary;
@@ -609,6 +616,8 @@ public interface IAssistantRepository
         int limit,
         CancellationToken cancellationToken);
     Task<IReadOnlyList<AgentTurn>> ListOrphanedTurnsAsync(DateTime olderThanUtc, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Conversation>> ListStaleLeasedConversationsAsync(DateTime olderThanUtc, int limit, CancellationToken cancellationToken);
     Task<int> PurgeClosedConversationsAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
     Task<int> PurgeRejectedMemoriesAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
+    Task<int> PurgeToolMessagesAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
 }
