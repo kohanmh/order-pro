@@ -7,6 +7,12 @@ internal sealed class ClaimGuard : IClaimGuard
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
+    private static readonly Regex[] WeakCartClaims =
+    [
+        Rx(@"سبد[^.،؛!؟\n]{0,50}(آماده|حاضر|کامل)"),
+        Rx(@"(چیدم|چیده شد)[^.،؛!؟\n]{0,20}سبد")
+    ];
+
     private static readonly Regex[] StrongCartClaims =
     [
         Rx(@"سبد[^.،؛!؟\n]{0,40}(پر شد|پر شده|پر کردم|پر کرده\u200cام|پرش کردم)"),
@@ -39,10 +45,22 @@ internal sealed class ClaimGuard : IClaimGuard
     private const string UnearnedOrder =
         "No order was placed. Checkout requires an explicit confirmed tool result.";
 
-    public string Sanitize(string userText, string assistantText, ClaimEvidence evidence)
+    public string Sanitize(string userText, string assistantText, ClaimEvidence evidence, string mode = "enforce")
     {
         string text = assistantText ?? string.Empty;
+        if (string.Equals(mode, "observe", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = userText;
+            return text.Trim();
+        }
+
         if (!evidence.CartMutated && StrongCartClaims.Any(pattern => pattern.IsMatch(text)))
+        {
+            return UnearnedCart;
+        }
+
+        if (!evidence.CartMutated && WeakCartClaims.Any(pattern => pattern.IsMatch(text)))
         {
             return UnearnedCart;
         }

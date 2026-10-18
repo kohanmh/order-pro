@@ -21,6 +21,9 @@ public static class AssistantErrors
     public static readonly Error PreviewInvalid = Error.Problem("Assistant.PreviewInvalid", "Checkout preview token is invalid or expired");
     public static readonly Error Forbidden = Error.Problem("Assistant.Forbidden", "Assistant admin permission is required");
     public static readonly Error Disabled = Error.Problem("Assistant.Disabled", "The sales assistant is disabled");
+    public static readonly Error MemoryConfirmationConflict = Error.Conflict(
+        "Assistant.MemoryConfirmationConflict",
+        "This preference changed after it was shown; review the new value and confirm again");
 }
 
 public enum ConversationStatus
@@ -63,6 +66,8 @@ public enum MemoryCategory
 
 public sealed class Conversation
 {
+    public static readonly Guid UnassignedStoreId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
     private Conversation()
     {
     }
@@ -71,6 +76,7 @@ public sealed class Conversation
     public Guid UserId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid StoreId { get; private set; }
+    public string Title { get; private set; } = string.Empty;
     public ConversationStatus Status { get; private set; }
     public string? Summary { get; private set; }
     public Guid? SummaryThroughMessageId { get; private set; }
@@ -92,6 +98,7 @@ public sealed class Conversation
             UserId = userId,
             CustomerId = customerId,
             StoreId = storeId,
+            Title = string.Empty,
             Status = ConversationStatus.Open,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -100,11 +107,45 @@ public sealed class Conversation
 
     public Result EnsureScope(Guid userId, Guid customerId, Guid storeId)
     {
-        if (UserId != userId || CustomerId != customerId || StoreId != storeId)
+        if (UserId != userId || CustomerId != customerId)
         {
             return Result.Failure(AssistantErrors.ScopeMismatch);
         }
 
+        // Rows created before StoreId existed were backfilled with UnassignedStoreId.
+        if (!HasAssignedStore())
+        {
+            return Result.Success();
+        }
+
+        if (StoreId != storeId)
+        {
+            return Result.Failure(AssistantErrors.ScopeMismatch);
+        }
+
+        return Result.Success();
+    }
+
+    public void AssignStoreIfMissing(Guid storeId)
+    {
+        if (!HasAssignedStore() && storeId != Guid.Empty)
+        {
+            StoreId = storeId;
+        }
+    }
+
+    private bool HasAssignedStore() => StoreId != Guid.Empty && StoreId != UnassignedStoreId;
+
+    public Result SetTitle(string? title, DateTime now)
+    {
+        string text = (title ?? string.Empty).Trim();
+        if (text.Length > 200)
+        {
+            text = text[..200];
+        }
+
+        Title = text;
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 
@@ -161,6 +202,13 @@ public sealed class Conversation
         ProcessingToken = null;
         ProcessingStartedAtUtc = null;
         return Result.Success();
+    }
+
+    public void ClearStaleLease(DateTime now)
+    {
+        ProcessingToken = null;
+        ProcessingStartedAtUtc = null;
+        UpdatedAtUtc = now;
     }
 
     public void SetSummary(string summary, Guid throughMessageId, DateTime now)
@@ -237,13 +285,24 @@ public sealed class ConversationMessage
             ConversationId = conversationId,
             TurnId = turnId,
             Role = MessageRole.Tool,
-            Body = string.Empty,
+            Body = PersistToolBody(resultJson),
             ToolCallId = callId,
             ToolName = name,
             ToolArgumentsJson = argumentsJson ?? "{}",
             ToolResultJson = resultJson ?? "{}",
             CreatedAtUtc = now
         };
+    }
+
+    private static string PersistToolBody(string? resultJson)
+    {
+        string text = (resultJson ?? "{}").Trim();
+        if (text.Length == 0)
+        {
+            return "{}";
+        }
+
+        return text.Length <= 8000 ? text : text[..8000];
     }
 }
 
@@ -271,6 +330,7 @@ public sealed class AgentTurn
     public int? ErrorStatus { get; private set; }
     public int? RetryAfterSeconds { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
 
     public static Result<string> NormalizeRequestId(string? value)
@@ -318,7 +378,8 @@ public sealed class AgentTurn
             Status = TurnStatus.Running,
             UserText = text,
             ProcessingToken = processingToken,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 
@@ -350,6 +411,7 @@ public sealed class AgentTurn
         ErrorStatus = null;
         RetryAfterSeconds = null;
         CompletedAtUtc = now;
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 
@@ -375,6 +437,7 @@ public sealed class AgentTurn
         ErrorStatus = status;
         RetryAfterSeconds = retryAfterSeconds;
         CompletedAtUtc = now;
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 }
@@ -440,7 +503,7 @@ public sealed class CustomerMemory
         };
     }
 
-    public Result Confirm(Guid actorUserId, DateTime now)
+    public Result Confirm(Guid actorUserId, DateTime now, string? expectedValueHash = null)
     {
         if (Status == MemoryStatus.Confirmed)
         {
@@ -450,6 +513,12 @@ public sealed class CustomerMemory
         if (Status == MemoryStatus.Rejected || actorUserId == Guid.Empty)
         {
             return Result.Failure(AssistantErrors.Invalid);
+        }
+
+        if (expectedValueHash is not null
+            && !string.Equals(ValueHash, expectedValueHash.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(AssistantErrors.MemoryConfirmationConflict);
         }
 
         Status = MemoryStatus.Confirmed;
@@ -499,6 +568,9 @@ public sealed class CustomerMemory
 
     public bool IsActiveForContext(DateTime now) =>
         Status == MemoryStatus.Confirmed && (ExpiresAtUtc is null || ExpiresAtUtc > now);
+
+    public bool MatchesScope(Guid customerId, Guid storeId) =>
+        CustomerId == customerId && StoreId == storeId;
 }
 
 public sealed class CheckoutPreview
@@ -574,6 +646,13 @@ public interface IAssistantRepository
         DateTime now,
         int limit,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<CustomerMemory>> ListCustomerMemoriesAsync(
+        Guid customerId,
+        Guid storeId,
+        DateTime now,
+        CancellationToken cancellationToken);
+    void RemoveMemory(CustomerMemory memory);
+    Task<AgentTurn?> GetProcessingTurnAsync(Guid conversationId, CancellationToken cancellationToken);
     void AddCheckoutPreview(CheckoutPreview preview);
     Task<CheckoutPreview?> GetCheckoutPreviewByTokenAsync(string token, CancellationToken cancellationToken);
     Task<(IReadOnlyList<Conversation> Items, int Total)> SearchConversationsAsync(
@@ -608,7 +687,12 @@ public interface IAssistantRepository
         Guid conversationId,
         int limit,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<AgentTurn>> ListTurnsForConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken);
     Task<IReadOnlyList<AgentTurn>> ListOrphanedTurnsAsync(DateTime olderThanUtc, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Conversation>> ListStaleLeasedConversationsAsync(DateTime olderThanUtc, int limit, CancellationToken cancellationToken);
     Task<int> PurgeClosedConversationsAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
     Task<int> PurgeRejectedMemoriesAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
+    Task<int> PurgeToolMessagesAsync(DateTime olderThanUtc, CancellationToken cancellationToken);
 }

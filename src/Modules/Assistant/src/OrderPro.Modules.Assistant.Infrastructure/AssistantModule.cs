@@ -1,20 +1,27 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
+using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
 using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
+using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Infrastructure.Catalog;
 using OrderPro.Modules.Assistant.Infrastructure.Customers;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
+using OrderPro.Modules.Assistant.Infrastructure.Directory;
 using OrderPro.Modules.Assistant.Infrastructure.Finance;
+using OrderPro.Modules.Assistant.Infrastructure.Http;
+using OrderPro.Modules.Assistant.Infrastructure.Jobs;
 using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Infrastructure.Identity;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
@@ -58,6 +65,18 @@ public static class AssistantModule
         services.AddScoped<IClaimGuard, ClaimGuard>();
         services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
+        services.AddScoped<IAssistantDirectoryClient, HttpAssistantDirectoryClient>();
+        services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
+        services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
+        services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
+        services.AddScoped<IAssistantOutbound, HttpAssistantOutbound>();
+        services.ConfigureOptions<ConfigureAssistantRetentionJob>();
+        RegisterPeerClient(services, configuration, "Assistant.Inventory", "Assistant:Inventory");
+        RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
+        RegisterPeerClient(services, configuration, "Assistant.Engagement", "Assistant:Engagement");
+        RegisterPeerClient(services, configuration, "Assistant.FieldSales", "Assistant:FieldSales");
+        RegisterPeerClient(services, configuration, "Assistant.Notification", "Assistant:Notification");
+        RegisterPeerClient(services, configuration, "Assistant.MarketingIntel", "Assistant:MarketingIntel");
 
         RegisterHttpClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient, AssistantOrderingOptions>(
             services,
@@ -131,6 +150,32 @@ public static class AssistantModule
         {
             TOptions options = serviceProvider.GetRequiredService<IOptions<TOptions>>().Value;
             string? configured = baseUrl(options);
+            if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? baseAddress))
+            {
+                throw new InvalidOperationException($"{sectionName}:BaseUrl is required.");
+            }
+
+            string absolute = baseAddress.AbsoluteUri;
+            if (!absolute.EndsWith('/'))
+            {
+                absolute += "/";
+            }
+
+            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+            httpClient.Timeout = TimeSpan.FromSeconds(30);
+        });
+    }
+
+    private static void RegisterPeerClient(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string name,
+        string sectionName)
+    {
+        services.AddHttpClient(name, httpClient =>
+        {
+            string? configured = configuration[$"{sectionName}:BaseUrl"]
+                ?? configuration["Assistant:Ordering:BaseUrl"];
             if (!Uri.TryCreate(configured, UriKind.Absolute, out Uri? baseAddress))
             {
                 throw new InvalidOperationException($"{sectionName}:BaseUrl is required.");

@@ -12,20 +12,41 @@
     "Finance": {
       "BaseUrl": "http://localhost:5000/"
     },
+    "Inventory": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "SalesAi": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Engagement": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "FieldSales": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Notification": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Retention": {
+      "IntervalInSeconds": 300
+    },
     "Llm": {
-      "BaseUrl": "",
-      "Model": "",
+      "BaseUrl": "https://api.gapgpt.app/v1",
+      "Model": "deepseek-v4-flash",
       "AuthMode": "bearer",
-      "ApiKey": "",
-      "Temperature": 0.3,
-      "MaxOutputTokens": 1024,
-      "TimeoutSeconds": 45,
-      "MaxRounds": 6,
-      "MaxToolCalls": 12,
-      "MaxHistoryMessages": 24,
-      "LeaseSeconds": 90,
+      "ApiKey": "sk-huloYeQjqEEK9kEm0M2VOIx3bNN4IXEUKqV0MVEsc4VyXkgG",
+      "Temperature": 0.2,
+      "MaxOutputTokens": 4096,
+      "TimeoutSeconds": 40,
+      "MaxRounds": 4,
+      "MaxToolCalls": 8,
+      "MaxHistoryMessages": 15,
+      "LeaseSeconds": 75,
       "MemoryContextLimit": 12,
-      "TurnDeadlineSeconds": 60
+      "TurnDeadlineSeconds": 45
     },
     "RateLimits": {
       "UserPerMinute": 20,
