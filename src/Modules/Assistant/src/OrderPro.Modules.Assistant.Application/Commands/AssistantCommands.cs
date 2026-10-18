@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
+using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Domain;
 
@@ -301,11 +302,13 @@ internal sealed class AdminMemoryCommandHandler(IAssistantRepository store, IUni
     }
 }
 
+public sealed record AssistantPartyRef(Guid Id, string Name);
+
 public sealed record ListedConversation(
     Guid Id,
-    Guid UserId,
-    Guid CustomerId,
-    Guid StoreId,
+    AssistantPartyRef Customer,
+    AssistantPartyRef User,
+    AssistantPartyRef Store,
     string Status,
     DateTime UpdatedAtUtc);
 
@@ -314,12 +317,12 @@ public sealed record PaginatedAssistantResult<T>(IReadOnlyList<T> Items, int Tot
 public sealed record ListConversationsQuery(
     int Page,
     int PageSize,
-    Guid? UserId,
-    Guid? CustomerId,
-    Guid? StoreId,
-    string? Status) : IQuery<PaginatedAssistantResult<ListedConversation>>;
+    string? Status,
+    string Bearer) : IQuery<PaginatedAssistantResult<ListedConversation>>;
 
-internal sealed class ListConversationsQueryHandler(IAssistantRepository store)
+internal sealed class ListConversationsQueryHandler(
+    IAssistantRepository store,
+    IAssistantDirectoryClient directory)
     : IQueryHandler<ListConversationsQuery, PaginatedAssistantResult<ListedConversation>>
 {
     public async Task<Result<PaginatedAssistantResult<ListedConversation>>> Handle(
@@ -330,23 +333,40 @@ internal sealed class ListConversationsQueryHandler(IAssistantRepository store)
         (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
             request.Page,
             request.PageSize,
-            request.UserId,
-            request.CustomerId,
-            request.StoreId,
+            userId: null,
+            customerId: null,
+            storeId: null,
             status,
             cancellationToken);
+
+        IReadOnlyDictionary<Guid, string> customers = await directory.GetCustomerNamesAsync(
+            items.Select(item => item.CustomerId).ToArray(),
+            request.Bearer,
+            cancellationToken);
+        IReadOnlyDictionary<Guid, string> users = await directory.GetUserNamesAsync(
+            items.Select(item => item.UserId).ToArray(),
+            request.Bearer,
+            cancellationToken);
+        IReadOnlyDictionary<Guid, string> stores = await directory.GetStoreNamesAsync(
+            items.Select(item => item.StoreId).ToArray(),
+            request.Bearer,
+            cancellationToken);
+
         return new PaginatedAssistantResult<ListedConversation>(
             items.Select(item => new ListedConversation(
                 item.Id,
-                item.UserId,
-                item.CustomerId,
-                item.StoreId,
+                new AssistantPartyRef(item.CustomerId, NameOrEmpty(customers, item.CustomerId)),
+                new AssistantPartyRef(item.UserId, NameOrEmpty(users, item.UserId)),
+                new AssistantPartyRef(item.StoreId, NameOrEmpty(stores, item.StoreId)),
                 item.Status.ToString(),
                 item.UpdatedAtUtc)).ToArray(),
             total,
             Math.Max(1, request.Page),
             Math.Clamp(request.PageSize, 1, 100));
     }
+
+    private static string NameOrEmpty(IReadOnlyDictionary<Guid, string> names, Guid id) =>
+        id != Guid.Empty && names.TryGetValue(id, out string? name) ? name : string.Empty;
 }
 
 public sealed record ListedMemory(
