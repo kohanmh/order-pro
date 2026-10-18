@@ -20,6 +20,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             SELECT
                 s.Id,
                 s.CustomerId,
+                c.Name AS CustomerName,
                 s.Name,
                 s.Code,
                 s.Phone,
@@ -39,6 +40,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
                 city.Id AS CityId,
                 city.Name AS CityName
             FROM [customers].Stores AS s
+            LEFT JOIN [customers].Customers AS c ON s.CustomerId = c.Id
             LEFT JOIN [customers].Cities AS city ON s.CityId = city.Id
             WHERE s.Id = @StoreId;
 
@@ -83,7 +85,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
 
         return new StoreResponse(
             store.Id,
-            store.CustomerId,
+            new StoreCustomerResponse(store.CustomerId, store.CustomerName ?? string.Empty),
             store.Name,
             store.Code,
             store.Phone,
@@ -160,6 +162,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
     private sealed record StoreRow(
         Guid Id,
         Guid CustomerId,
+        string? CustomerName,
         string Name,
         string Code,
         string Phone,

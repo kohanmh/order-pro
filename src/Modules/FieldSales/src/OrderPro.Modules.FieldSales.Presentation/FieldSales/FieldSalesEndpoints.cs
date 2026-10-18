@@ -5,7 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.FieldSales.Application.Capabilities;
+using OrderPro.Modules.FieldSales.Application.Capabilities.Queries.ServiceCapabilities;
 
 namespace OrderPro.Modules.FieldSales.Presentation.FieldSales;
 

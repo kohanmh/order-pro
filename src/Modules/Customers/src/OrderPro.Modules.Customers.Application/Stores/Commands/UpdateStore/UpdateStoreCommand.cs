@@ -8,6 +8,7 @@ public sealed record UpdateStoreCommand(
     string RowVersion,
     string IdempotencyKey,
     decimal DiscountPercent,
+    Guid? CustomerId = null,
     string? Name = null,
     string? Code = null,
     string? Phone = null,

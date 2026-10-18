@@ -2,11 +2,13 @@ namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
 
 public sealed record StoreCityResponse(int Id, string Name);
 
+public sealed record StoreCustomerResponse(Guid Id, string Name);
+
 public sealed record StoreAssignedCategoryResponse(Guid Id, string Name);
 
 public sealed record StoreResponse(
     Guid Id,
-    Guid CustomerId,
+    StoreCustomerResponse Customer,
     string Name,
     string Code,
     string Phone,

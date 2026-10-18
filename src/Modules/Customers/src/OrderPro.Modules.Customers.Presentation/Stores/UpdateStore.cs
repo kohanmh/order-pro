@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Caching;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
@@ -14,6 +15,7 @@ internal sealed class UpdateStore : IEndpoint
             Guid id,
             Request request,
             ISender sender,
+            ICacheService cacheService,
             CancellationToken cancellationToken) =>
         {
             var command = new UpdateStoreCommand(
@@ -22,6 +24,7 @@ internal sealed class UpdateStore : IEndpoint
                 RowVersion: request.RowVersion,
                 IdempotencyKey: request.IdempotencyKey,
                 DiscountPercent: request.DiscountPercent,
+                CustomerId: request.CustomerId,
                 Name: request.Name,
                 Code: request.Code,
                 Phone: request.Phone,
@@ -40,6 +43,10 @@ internal sealed class UpdateStore : IEndpoint
                 AllowedDeliveryMethodIds: request.AllowedDeliveryMethodIds);
 
             Result result = await sender.Send(command, cancellationToken);
+            if (result.IsSuccess)
+            {
+                await cacheService.RemoveAsync($"store:v2:{id}", cancellationToken);
+            }
 
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
@@ -52,6 +59,7 @@ internal sealed class UpdateStore : IEndpoint
         public string RowVersion { get; init; } = string.Empty;
         public string IdempotencyKey { get; init; } = string.Empty;
         public decimal DiscountPercent { get; init; }
+        public Guid? CustomerId { get; init; }
         public string? Name { get; init; }
         public string? Code { get; init; }
         public string? Phone { get; init; }

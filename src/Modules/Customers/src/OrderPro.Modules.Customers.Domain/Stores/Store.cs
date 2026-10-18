@@ -197,6 +197,17 @@ public sealed class Store : Entity
         Code = code.Trim();
     }
 
+    public Result AssignCustomer(Guid customerId)
+    {
+        if (customerId == Guid.Empty)
+        {
+            return Result.Failure(StoreErrors.CustomerNotFound);
+        }
+
+        CustomerId = customerId;
+        return Result.Success();
+    }
+
     public void ReplaceCategories(IReadOnlyList<Guid> categoryIds)
     {
         var desired = categoryIds

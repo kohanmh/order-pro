@@ -17,7 +17,7 @@ internal sealed class GetStore : IEndpoint
             ICacheService cacheService,
             CancellationToken cancellationToken) =>
         {
-            string cacheKey = $"store:{id}";
+            string cacheKey = $"store:v2:{id}";
             StoreResponse? cached = await cacheService.GetAsync<StoreResponse>(cacheKey, cancellationToken);
             if (cached is not null)
             {
