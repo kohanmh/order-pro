@@ -27,11 +27,12 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.ToTable("Conversations");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
-        builder.Property(item => item.Summary).HasMaxLength(8000);
-        builder.HasIndex(item => new { item.UserId, item.CustomerId, item.StoreId, item.Status });
-        builder.HasIndex(item => new { item.UserId, item.CustomerId, item.StoreId })
-            .IsUnique()
-            .HasFilter("[Status] = 'Open'");
+        builder.Ignore(item => item.StoreId);
+        builder.Ignore(item => item.Summary);
+        builder.Ignore(item => item.SummaryThroughMessageId);
+        builder.Ignore(item => item.ProcessingToken);
+        builder.Ignore(item => item.ProcessingStartedAtUtc);
+        builder.HasIndex(item => new { item.UserId, item.Status });
     }
 }
 

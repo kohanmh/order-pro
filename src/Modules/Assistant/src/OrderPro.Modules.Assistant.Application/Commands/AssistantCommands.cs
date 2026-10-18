@@ -240,25 +240,6 @@ internal sealed class MemoryCommandHandler(IAssistantRepository store, IUnitOfWo
     }
 }
 
-public sealed record CloseConversationCommand(Guid Id) : ICommand;
-
-internal sealed class CloseConversationCommandHandler(IAssistantRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
-    : ICommandHandler<CloseConversationCommand>
-{
-    public async Task<Result> Handle(CloseConversationCommand request, CancellationToken cancellationToken)
-    {
-        Conversation? conversation = await store.GetConversationAsync(request.Id, cancellationToken);
-        if (conversation is null)
-        {
-            return Result.Failure(AssistantErrors.NotFound);
-        }
-
-        conversation.Close(clock.UtcNow);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
-    }
-}
-
 public sealed record AdminConfirmMemoryCommand(Guid Id, Guid ActorUserId) : ICommand;
 public sealed record AdminRejectMemoryCommand(Guid Id, Guid ActorUserId) : ICommand;
 
@@ -422,40 +403,6 @@ public sealed record ListedTurn(
     string RequestId,
     DateTime CreatedAtUtc,
     string? ErrorCode);
-
-public sealed record ListTurnsQuery(
-    int Page,
-    int PageSize,
-    Guid? ConversationId,
-    string? Status) : IQuery<PaginatedAssistantResult<ListedTurn>>;
-
-internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
-    : IQueryHandler<ListTurnsQuery, PaginatedAssistantResult<ListedTurn>>
-{
-    public async Task<Result<PaginatedAssistantResult<ListedTurn>>> Handle(
-        ListTurnsQuery request,
-        CancellationToken cancellationToken)
-    {
-        TurnStatus? status = Enum.TryParse(request.Status, true, out TurnStatus parsed) ? parsed : null;
-        (IReadOnlyList<AgentTurn> items, int total) = await store.SearchTurnsAsync(
-            request.Page,
-            request.PageSize,
-            request.ConversationId,
-            status,
-            cancellationToken);
-        return new PaginatedAssistantResult<ListedTurn>(
-            items.Select(item => new ListedTurn(
-                item.Id,
-                item.ConversationId,
-                item.Status.ToString(),
-                item.RequestId,
-                item.CreatedAtUtc,
-                item.ErrorCode)).ToArray(),
-            total,
-            Math.Max(1, request.Page),
-            Math.Clamp(request.PageSize, 1, 100));
-    }
-}
 
 public sealed record ListedMessage(
     Guid Id,

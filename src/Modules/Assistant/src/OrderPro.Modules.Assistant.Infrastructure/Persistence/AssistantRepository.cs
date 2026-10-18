@@ -9,19 +9,21 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
     public void AddConversation(Conversation conversation) => db.Conversations.Add(conversation);
 
     public Task<Conversation?> GetConversationAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Conversations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        CompatibleConversations().FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
     public Task<Conversation?> GetOpenConversationAsync(
         Guid userId,
         Guid customerId,
         Guid storeId,
-        CancellationToken cancellationToken) =>
-        db.Conversations.FirstOrDefaultAsync(
+        CancellationToken cancellationToken)
+    {
+        _ = storeId;
+        return CompatibleConversations().FirstOrDefaultAsync(
             item => item.UserId == userId
                 && item.CustomerId == customerId
-                && item.StoreId == storeId
                 && item.Status == ConversationStatus.Open,
             cancellationToken);
+    }
 
     public void AddMessage(ConversationMessage message) => db.Messages.Add(message);
 
@@ -74,22 +76,7 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
     {
         (int safePage, int safeSize) = Clamp(page, pageSize);
         _ = storeId;
-        IQueryable<Conversation> query = db.Conversations.FromSqlRaw(
-            """
-            SELECT
-                c.[Id],
-                c.[UserId],
-                ISNULL(c.[CustomerId], '00000000-0000-0000-0000-000000000000') AS [CustomerId],
-                CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier) AS [StoreId],
-                c.[Status],
-                CAST(NULL AS nvarchar(max)) AS [Summary],
-                CAST(NULL AS uniqueidentifier) AS [SummaryThroughMessageId],
-                CAST(NULL AS uniqueidentifier) AS [ProcessingToken],
-                CAST(NULL AS datetime2) AS [ProcessingStartedAtUtc],
-                c.[CreatedAtUtc],
-                c.[UpdatedAtUtc]
-            FROM [assistant].[Conversations] AS c
-            """);
+        IQueryable<Conversation> query = CompatibleConversations();
         if (userId is Guid uid)
         {
             query = query.Where(item => item.UserId == uid);
@@ -276,19 +263,18 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
             .Take(Math.Clamp(limit, 1, 200))
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Conversation>> ListStaleLeasedConversationsAsync(
+    public Task<IReadOnlyList<Conversation>> ListStaleLeasedConversationsAsync(
         DateTime olderThanUtc,
         int limit,
-        CancellationToken cancellationToken) =>
-        await db.Conversations
-            .Where(item => item.ProcessingToken != null && item.ProcessingStartedAtUtc != null && item.ProcessingStartedAtUtc < olderThanUtc)
-            .OrderBy(item => item.ProcessingStartedAtUtc)
-            .Take(Math.Clamp(limit, 1, 200))
-            .ToListAsync(cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        _ = (olderThanUtc, limit, cancellationToken);
+        return Task.FromResult<IReadOnlyList<Conversation>>([]);
+    }
 
     public async Task<int> PurgeClosedConversationsAsync(DateTime olderThanUtc, CancellationToken cancellationToken)
     {
-        List<Conversation> rows = await db.Conversations
+        List<Conversation> rows = await CompatibleConversations()
             .Where(item => item.Status == ConversationStatus.Closed && item.UpdatedAtUtc < olderThanUtc)
             .Take(200)
             .ToListAsync(cancellationToken);
@@ -334,6 +320,19 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         db.Messages.RemoveRange(rows);
         return rows.Count;
     }
+
+    private IQueryable<Conversation> CompatibleConversations() =>
+        db.Conversations.FromSqlRaw(
+            """
+            SELECT
+                c.[Id],
+                c.[UserId],
+                ISNULL(c.[CustomerId], '00000000-0000-0000-0000-000000000000') AS [CustomerId],
+                c.[Status],
+                c.[CreatedAtUtc],
+                c.[UpdatedAtUtc]
+            FROM [assistant].[Conversations] AS c
+            """);
 
     private static (int Page, int PageSize) Clamp(int page, int pageSize) =>
         (Math.Max(1, page), Math.Clamp(pageSize, 1, 100));
