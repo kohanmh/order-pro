@@ -10,6 +10,9 @@ public sealed record GetProductsQuery(
     string SearchTerm,
     string? CategorySlug,
     string? BrandSlug,
+    Guid? VendorId,
+    string? SortBy,
+    string? SortDirection,
     Guid CustomerId,
     Guid StoreId,
     Guid UserId) : IQuery<PaginatedResult<ProductCardResponse>>;

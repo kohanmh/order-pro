@@ -134,6 +134,21 @@ public static class CatalogModule
                 client.BaseAddress = orderingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri pricingBaseAddress = configuration.GetValue<Uri>("Catalog:Pricing:BaseUrl")
+            ?? throw new InvalidOperationException("Catalog:Pricing:BaseUrl is required.");
+        if (!pricingBaseAddress.IsAbsoluteUri)
+        {
+            throw new InvalidOperationException("Catalog:Pricing:BaseUrl must be an absolute URI.");
+        }
+
+        services.AddHttpClient<IVendorProductCatalogClient, VendorProductCatalogClient>(
+            "Catalog.Pricing.VendorProducts",
+            client =>
+            {
+                client.BaseAddress = pricingBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(10);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 
     private static void ConfigureIdentityClient(IServiceProvider serviceProvider, HttpClient client)

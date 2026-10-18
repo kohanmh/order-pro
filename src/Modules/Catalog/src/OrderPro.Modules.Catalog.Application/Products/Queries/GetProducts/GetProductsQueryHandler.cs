@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
@@ -15,6 +16,7 @@ internal sealed class GetProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorProductCatalogClient vendorProductCatalog,
     IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
 {
@@ -67,6 +69,14 @@ internal sealed class GetProductsQueryHandler(
                 )
             )
             AND (
+                @HasVendor = 0
+                OR p.Id IN (
+                    SELECT TRY_CONVERT(uniqueidentifier, value)
+                    FROM STRING_SPLIT(@VendorProductIds, ',')
+                    WHERE TRY_CONVERT(uniqueidentifier, value) IS NOT NULL
+                )
+            )
+            AND (
                 @ApplyAudience = 0
                 OR (
                     (
@@ -109,7 +119,7 @@ internal sealed class GetProductsQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm,
-            defaultPageSize: 10);
+            defaultPageSize: 25);
 
         string normalized = CatalogProductComposer.SearchName(term);
         if (normalized.Length == 1)
@@ -176,6 +186,29 @@ internal sealed class GetProductsQueryHandler(
             ? null
             : request.BrandSlug.Trim().ToLowerInvariant();
 
+        Guid? vendorId = request.VendorId is { } id && id != Guid.Empty ? id : null;
+        string vendorProductIds = string.Empty;
+        if (vendorId is not null)
+        {
+            Result<IReadOnlyList<Guid>> vendorProducts = await vendorProductCatalog.GetProductIdsAsync(
+                vendorId.Value,
+                cancellationToken);
+            if (vendorProducts.IsFailure)
+            {
+                return Result.Failure<PaginatedResult<ProductCardResponse>>(vendorProducts.Error);
+            }
+
+            if (vendorProducts.Value.Count == 0)
+            {
+                return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
+            }
+
+            vendorProductIds = string.Join(',', vendorProducts.Value);
+        }
+
+        bool sortByPrice = string.Equals(request.SortBy, "price", StringComparison.OrdinalIgnoreCase);
+        bool sortPriceDescending = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
+
         bool hasSearch = normalized.Length > 0;
         bool contains = normalized.Length >= 4;
         string skuPrefix = normalized.ToUpperInvariant();
@@ -191,6 +224,10 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("CategoryIds", categoryIds ?? [Guid.Empty]);
         parameters.Add("HasBrand", brandSlug is not null ? 1 : 0);
         parameters.Add("BrandSlug", brandSlug ?? string.Empty);
+        parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
+        parameters.Add("VendorProductIds", vendorProductIds);
+        parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
+        parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
         parameters.Add("Offset", (page - 1) * pageSize);
         parameters.Add("PageSize", pageSize);
         parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
@@ -204,7 +241,10 @@ internal sealed class GetProductsQueryHandler(
             + " "
             + BaseSql
             + """
-             ORDER BY p.Name ASC
+             ORDER BY
+                CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 1 THEN p.BasePrice END DESC,
+                CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 0 THEN p.BasePrice END ASC,
+                p.Name ASC
              OFFSET @Offset ROWS
              FETCH NEXT @PageSize ROWS ONLY;
              """;
@@ -213,7 +253,7 @@ internal sealed class GetProductsQueryHandler(
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        if (storefront.Value is not null && items.Count > 0)
+        if (!sortByPrice && storefront.Value is not null && items.Count > 0)
         {
             items = await RankByStoreStockAsync(items, storefront.Value.StoreId, cancellationToken);
         }

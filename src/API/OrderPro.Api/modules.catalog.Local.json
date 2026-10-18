@@ -13,6 +13,9 @@
     },
     "Ordering": {
       "BaseUrl": "http://localhost:5000/"
+    },
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
     }
   }
 }
