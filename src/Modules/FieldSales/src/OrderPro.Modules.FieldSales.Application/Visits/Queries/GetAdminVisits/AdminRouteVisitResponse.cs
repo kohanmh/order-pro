@@ -1,0 +1,27 @@
+namespace OrderPro.Modules.FieldSales.Application.Visits.Queries.GetAdminVisits;
+
+public sealed record AdminRouteVisitResponse(
+    Guid Id,
+    Guid RouteId,
+    Guid VisitorId,
+    Guid StoreId,
+    Guid CustomerId,
+    DateTime VisitDate,
+    int Sequence,
+    string Status,
+    string Outcome,
+    string OutcomeNote,
+    Guid? AssistedOrderId,
+    string ClientOperationId,
+    DateTime? StartedAtUtc,
+    DateTime? CompletedAtUtc,
+    string Verification,
+    string VerificationStrength,
+    decimal? CheckInLatitude,
+    decimal? CheckInLongitude,
+    int? CheckInDistanceMeters,
+    string VerificationDetail,
+    string ScannedNfcTagUid,
+    string ScannedQrCode,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc);

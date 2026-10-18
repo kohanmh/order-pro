@@ -51,6 +51,8 @@ Do not create global `Handlers/`, `DTOs/`, `Validators/`, `Commands/` at the App
 
 Put a file in the slice only when the use case needs it. Do not add empty validators or mapping classes.
 
+One type per file. Queries get the same per-use-case subfolders as Commands (not a flat `Queries/` dump). Canonical split: SalesLineProducts and Visits. Details: `11-application-slice-files.mdc`.
+
 ---
 
 # Messaging Contracts

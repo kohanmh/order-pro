@@ -6,7 +6,8 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.FieldSales.Application.Visits;
+using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitorVisit;
+using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitorVisits;
 
 namespace OrderPro.Modules.FieldSales.Presentation.Visits;
 
