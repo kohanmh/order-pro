@@ -9,6 +9,8 @@ public interface IRouteStoreRepository
     Task<RouteStore?> GetStopAsync(Guid routeId, Guid storeId, CancellationToken cancellationToken = default);
 
     void Insert(RouteStore store);
+
+    void Delete(RouteStore store);
 }
 
 public interface IRouteScheduleRepository

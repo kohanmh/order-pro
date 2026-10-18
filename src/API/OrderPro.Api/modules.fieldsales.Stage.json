@@ -2,6 +2,9 @@
   "FieldSales": {
     "Identity": {
       "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
     }
   }
 }

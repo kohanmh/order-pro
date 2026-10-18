@@ -122,6 +122,8 @@ internal sealed class RouteStoreRepository(FieldSalesDbContext context) : IRoute
             cancellationToken);
 
     public void Insert(RouteStore store) => context.RouteStores.Add(store);
+
+    public void Delete(RouteStore store) => context.RouteStores.Remove(store);
 }
 
 internal sealed class RouteScheduleRepository(FieldSalesDbContext context) : IRouteScheduleRepository

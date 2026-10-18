@@ -1,7 +1,9 @@
 ﻿using Dapper;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Customers;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
+using OrderPro.Modules.FieldSales.Infrastructure.Customers;
 using OrderPro.Modules.FieldSales.Infrastructure.Database;
 using OrderPro.Modules.FieldSales.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -62,6 +64,25 @@ public static class FieldSalesModule
             client =>
             {
                 string? baseUrl = configuration["FieldSales:Identity:BaseUrl"];
+                if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
+                {
+                    string absolute = uri.AbsoluteUri;
+                    if (!absolute.EndsWith('/'))
+                    {
+                        absolute += "/";
+                    }
+
+                    client.BaseAddress = new Uri(absolute);
+                }
+
+                client.Timeout = TimeSpan.FromSeconds(5);
+            });
+
+        services.AddHttpClient<ICustomerStoreDirectory, CustomerStoreDirectoryClient>(
+            "FieldSales.Customers",
+            client =>
+            {
+                string? baseUrl = configuration["FieldSales:Customers:BaseUrl"];
                 if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri))
                 {
                     string absolute = uri.AbsoluteUri;
