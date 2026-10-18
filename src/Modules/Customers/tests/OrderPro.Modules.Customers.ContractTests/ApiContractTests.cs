@@ -99,7 +99,7 @@ public sealed class ApiContractTests
         var properties = typeof(StoreResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         foreach (string required in new[]
                  {
-                     "CustomerId", "Name", "Code", "Phone", "Fax", "Address", "PostalCode", "Latitude", "Longitude",
+                     "Customer", "Name", "Code", "Phone", "Fax", "Address", "PostalCode", "Latitude", "Longitude",
                      "City", "TagCode", "NfcTagUid", "VisitQrCode", "Description", "DiscountPercent", "CategoryIds",
                      "Categories",
                      "AllowedPaymentMethodIds", "AllowedDeliveryMethodIds", "IsActive", "CreatedAt", "RowVersion"
@@ -107,6 +107,11 @@ public sealed class ApiContractTests
         {
             Assert.Contains(required, properties);
         }
+
+        Assert.DoesNotContain("CustomerId", properties);
+        var customer = typeof(StoreCustomerResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Id", customer);
+        Assert.Contains("Name", customer);
     }
 
     [Fact]

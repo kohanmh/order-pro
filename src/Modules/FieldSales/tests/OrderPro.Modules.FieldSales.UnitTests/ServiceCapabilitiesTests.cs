@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.FieldSales.Application.Capabilities;
+using OrderPro.Modules.FieldSales.Application.Capabilities.Queries.ServiceCapabilities;
 
 namespace OrderPro.Modules.FieldSales.UnitTests;
 

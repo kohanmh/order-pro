@@ -1,15 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 
-namespace OrderPro.Modules.FieldSales.Application.Capabilities;
-
-public sealed record GetServiceCapabilitiesQuery() : IQuery<ServiceCapabilityResponse>;
-
-public sealed record ServiceCapabilityResponse(
-    string Service,
-    IReadOnlyList<string> Capabilities,
-    string DataOwnership,
-    string ConsistencyModel);
+namespace OrderPro.Modules.FieldSales.Application.Capabilities.Queries.ServiceCapabilities;
 
 internal sealed class GetServiceCapabilitiesQueryHandler
     : IQueryHandler<GetServiceCapabilitiesQuery, ServiceCapabilityResponse>

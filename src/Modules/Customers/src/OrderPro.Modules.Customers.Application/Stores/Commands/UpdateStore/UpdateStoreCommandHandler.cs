@@ -13,6 +13,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.UpdateStore;
 
 internal sealed class UpdateStoreCommandHandler(
     IStoreRepository storeRepository,
+    ICustomerRepository customerRepository,
     ICityRepository cityRepository,
     IStoreCategoryRepository storeCategoryRepository,
     IOrderingMethodsClient orderingMethodsClient,
@@ -28,6 +29,7 @@ internal sealed class UpdateStoreCommandHandler(
 
         string fingerprint = IdempotencyFingerprint.Compute(
             request.Id,
+            request.CustomerId,
             request.Name,
             request.Code,
             request.Phone,
@@ -64,6 +66,12 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Success();
         }
 
+        if (request.CustomerId is Guid customerId &&
+            !await customerRepository.ExistsAsync(customerId, cancellationToken))
+        {
+            return Result.Failure(StoreErrors.CustomerNotFound);
+        }
+
         if (request.CityId is not null && !await cityRepository.ExistsAsync(request.CityId.Value, cancellationToken))
         {
             return Result.Failure(StoreErrors.CityNotFound);
@@ -95,6 +103,15 @@ internal sealed class UpdateStoreCommandHandler(
         if (store is null)
         {
             return Result.Failure(StoreErrors.NotFound(request.Id));
+        }
+
+        if (request.CustomerId is Guid nextCustomerId)
+        {
+            Result assigned = store.AssignCustomer(nextCustomerId);
+            if (assigned.IsFailure)
+            {
+                return assigned;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.Name) && !string.IsNullOrWhiteSpace(request.Code))
