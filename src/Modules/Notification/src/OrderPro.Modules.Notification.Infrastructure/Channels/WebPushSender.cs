@@ -19,18 +19,18 @@ internal sealed class WebPushSender(
 {
     public NotificationChannel Channel => NotificationChannel.Push;
 
-    public async Task<ProviderOutcome> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
+    public async Task<ChannelSendResult> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
     {
         Result<Uri> endpoint = await ResolveEndpointAsync(delivery.Destination, cancellationToken);
         if (endpoint.IsFailure)
         {
-            return ProviderOutcome.Gone;
+            return new ChannelSendResult(ProviderOutcome.Gone, "invalid-endpoint");
         }
 
         PushPayloadParts? payload = JsonSerializer.Deserialize<PushPayloadParts>(delivery.PayloadJson);
         if (payload is null || string.IsNullOrWhiteSpace(options.Value.PublicKey) || string.IsNullOrWhiteSpace(options.Value.PrivateKey))
         {
-            return ProviderOutcome.Failed;
+            return new ChannelSendResult(ProviderOutcome.Failed, "push-unconfigured");
         }
 
         var subscription = new WebPushSubscription
@@ -65,21 +65,21 @@ internal sealed class WebPushSender(
                 subscription,
                 new PushMessage(json) { TimeToLive = 86400 },
                 cancellationToken);
-            return ProviderOutcome.Sent;
+            return new ChannelSendResult(ProviderOutcome.Sent);
         }
-        catch (PushServiceClientException exception) when (exception.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+        catch (PushServiceClientException exception) when (exception.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
-            return ProviderOutcome.Gone;
+            return new ChannelSendResult(ProviderOutcome.Gone, exception.StatusCode.ToString());
         }
         catch (PushServiceClientException exception) when ((int)exception.StatusCode is 408 or 425 or 429 or >= 500)
         {
             logger.LogWarning(exception, "Web push retryable failure {Status}", exception.StatusCode);
-            return ProviderOutcome.Retry;
+            return new ChannelSendResult(ProviderOutcome.Retry, exception.StatusCode.ToString());
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Web push failed");
-            return ProviderOutcome.Failed;
+            return new ChannelSendResult(ProviderOutcome.Failed, exception.GetType().Name);
         }
     }
 

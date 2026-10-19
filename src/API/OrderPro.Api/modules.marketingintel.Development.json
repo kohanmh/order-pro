@@ -6,6 +6,12 @@
     },
     "Inventory": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Host": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }

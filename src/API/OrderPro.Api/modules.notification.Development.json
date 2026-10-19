@@ -6,17 +6,17 @@
       "InternalApiKey": "dev-notification-internal-key"
     },
     "MarketingIntel": {
-      "BaseUrl": "",
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Sms": {
       "Enabled": true,
       "Provider": "ghasedak",
-      "ApiKey": "",
-      "VerifyUrl": "https://api.ghasedaksms.com/v2/send/verify",
-      "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
+      "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
+      "VerifyUrl": "http://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
+      "SendUrl": "http://api.ghasedaksms.com/v2/send/simple",
       "Template": "simorghotp",
-      "LineNumber": "30001234"
+      "LineNumber": "30007609"
     },
     "Email": {
       "Enabled": false,

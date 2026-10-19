@@ -16,7 +16,7 @@ internal sealed class OtpEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("auth/otp", async (RequestOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
+        app.MapPost("auth/send-otp", async (RequestOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
         {
             Result<RequestOtpResponse> result = await sender.Send(
                 new RequestOtpCommand(request.Mobile, ClientIp(httpContext)),
@@ -27,7 +27,7 @@ internal sealed class OtpEndpoints : IEndpoint
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
 
-        app.MapPost("auth/otp/verify", async (VerifyOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
+        app.MapPost("auth/verify-otp", async (VerifyOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
         {
             if (!AuthClients.TryRead(httpContext.Request, out string clientId))
             {

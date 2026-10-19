@@ -6,6 +6,12 @@
     },
     "Inventory": {
       "BaseUrl": "http://localhost:5000/"
+    },
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Host": {
+      "BaseUrl": "http://localhost:5000/"
     }
   }
 }

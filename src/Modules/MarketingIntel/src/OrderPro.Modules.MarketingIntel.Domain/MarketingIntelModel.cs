@@ -19,6 +19,9 @@ public static class MarketingIntelErrors
     public static readonly Error Conflict =
         Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
 
+    public static readonly Error InvalidCursor =
+        Error.Problem("MarketingIntel.InvalidCursor", "The marketing intelligence cursor is invalid");
+
     public static readonly Error TransactionalLocked =
         Error.Problem(
             "MarketingIntel.TransactionalLocked",
