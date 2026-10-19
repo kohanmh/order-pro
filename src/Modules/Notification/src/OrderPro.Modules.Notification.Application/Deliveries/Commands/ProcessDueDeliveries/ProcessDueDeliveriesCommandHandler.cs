@@ -45,13 +45,13 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
             }
 
             IChannelSender? sender = senders.FirstOrDefault(item => item.Channel == delivery.Channel);
-            ProviderOutcome outcome = sender is null
-                ? ProviderOutcome.Failed
+            ChannelSendResult sent = sender is null
+                ? new ChannelSendResult(ProviderOutcome.Failed, "no-sender")
                 : await sender.SendAsync(delivery, cancellationToken);
             string provider = sender?.GetType().Name ?? "none";
-            delivery.Apply(outcome, dateTimeProvider.UtcNow, null, provider, delivery.Id.ToString("N"));
+            delivery.Apply(sent.Outcome, dateTimeProvider.UtcNow, sent.Error, provider, delivery.Id.ToString("N"));
             await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
-            if (outcome == ProviderOutcome.Gone && delivery.SubscriptionId is Guid subscriptionId)
+            if (sent.Outcome == ProviderOutcome.Gone && delivery.SubscriptionId is Guid subscriptionId)
             {
                 await directory.DeactivateSubscriptionAsync(subscriptionId, cancellationToken);
             }

@@ -55,7 +55,10 @@ public static class NotificationModule
 
         services.AddHttpClient("Notification.WebPush", client => client.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
-        services.AddHttpClient("Notification.Ghasedak", client => client.Timeout = TimeSpan.FromSeconds(10));
+
+        services.AddHttpClient("Notification.Ghasedak", client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
+
         services
             .AddHttpClient<IIdentityDirectory, IdentityDirectory>("Notification.Identity", (serviceProvider, httpClient) =>
             {

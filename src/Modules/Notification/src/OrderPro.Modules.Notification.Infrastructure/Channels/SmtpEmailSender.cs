@@ -14,19 +14,19 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
 
     public NotificationChannel Channel => NotificationChannel.Email;
 
-    public async Task<ProviderOutcome> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
+    public async Task<ChannelSendResult> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
     {
         EmailOptions settings = options.Value;
         EmailBody? payload = JsonSerializer.Deserialize<EmailBody>(delivery.PayloadJson, Json);
         if (payload is null || !settings.Enabled)
         {
-            return ProviderOutcome.Failed;
+            return new ChannelSendResult(ProviderOutcome.Failed, "email-unconfigured");
         }
 
         if (string.IsNullOrWhiteSpace(settings.Host))
         {
             logger.LogInformation("Marketing email used the console provider");
-            return ProviderOutcome.Sent;
+            return new ChannelSendResult(ProviderOutcome.Sent);
         }
 
         try
@@ -44,21 +44,21 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
                     : new NetworkCredential(settings.UserName, settings.Password)
             };
             await client.SendMailAsync(message, cancellationToken);
-            return ProviderOutcome.Sent;
+            return new ChannelSendResult(ProviderOutcome.Sent);
         }
         catch (SmtpException exception) when (exception.StatusCode is SmtpStatusCode.TransactionFailed or SmtpStatusCode.ServiceNotAvailable or SmtpStatusCode.MailboxBusy)
         {
             logger.LogWarning(exception, "Email delivery retryable");
-            return ProviderOutcome.Retry;
+            return new ChannelSendResult(ProviderOutcome.Retry, exception.StatusCode.ToString());
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return ProviderOutcome.Retry;
+            return new ChannelSendResult(ProviderOutcome.Retry, "timeout");
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Email delivery failed");
-            return ProviderOutcome.Failed;
+            return new ChannelSendResult(ProviderOutcome.Failed, exception.GetType().Name);
         }
     }
 

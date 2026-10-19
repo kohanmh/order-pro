@@ -6,5 +6,5 @@ public interface IChannelSender
 {
     NotificationChannel Channel { get; }
 
-    Task<ProviderOutcome> SendAsync(Delivery delivery, CancellationToken cancellationToken = default);
+    Task<ChannelSendResult> SendAsync(Delivery delivery, CancellationToken cancellationToken = default);
 }

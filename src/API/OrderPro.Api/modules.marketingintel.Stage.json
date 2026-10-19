@@ -6,6 +6,12 @@
     },
     "Inventory": {
       "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Host": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
     }
   }
 }
