@@ -1,10 +1,11 @@
-using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using RouteScheduleEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.RouteSchedule;
+using ScheduleExceptionEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.ScheduleException;
 
 namespace OrderPro.Modules.FieldSales.Application.Schedules;
 
 internal static class ScheduleMapper
 {
-    internal static RouteScheduleResponse Map(RouteSchedule schedule) =>
+    internal static RouteScheduleResponse Map(RouteScheduleEntity schedule) =>
         new(
             schedule.Id,
             schedule.RouteId,
@@ -29,7 +30,7 @@ internal static class ScheduleMapper
             row.VisitorSalesLineId,
             row.LinesMatch);
 
-    internal static ScheduleExceptionResponse Map(ScheduleException exception) =>
+    internal static ScheduleExceptionResponse Map(ScheduleExceptionEntity exception) =>
         new(
             exception.Id,
             exception.Date.ToDateTime(TimeOnly.MinValue),

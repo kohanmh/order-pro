@@ -112,12 +112,98 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
             return false;
         }
 
-        Result<AvailabilityRow> availability = await ReadAsync<AvailabilityRow>(
-            $"v1/inventory/products/{productId}/availability?storeId={storeId}",
+        Result<IReadOnlyDictionary<Guid, bool>> map = await GetPositiveStockMapAsync(
+            storeId,
+            [productId],
             cancellationToken);
-        return availability.IsFailure
-            ? Result.Failure<bool>(availability.Error)
-            : availability.Value.Available > 0;
+        if (map.IsFailure)
+        {
+            return Result.Failure<bool>(map.Error);
+        }
+
+        return map.Value.TryGetValue(productId, out bool available) && available;
+    }
+
+    public async Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+        Guid storeId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = productIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (storeId == Guid.Empty || ids.Length == 0)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        if (httpClient.BaseAddress is null)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, bool>>(HomepageSectionErrors.AudienceUnavailable);
+        }
+
+        const int chunkSize = 500;
+        if (ids.Length <= chunkSize)
+        {
+            return await FetchPositiveStockChunkAsync(storeId, ids, cancellationToken);
+        }
+
+        List<Guid[]> chunks = [];
+        for (int offset = 0; offset < ids.Length; offset += chunkSize)
+        {
+            chunks.Add(ids.AsSpan(offset, Math.Min(chunkSize, ids.Length - offset)).ToArray());
+        }
+
+        Result<IReadOnlyDictionary<Guid, bool>>[] chunkResults =
+            await Task.WhenAll(chunks.Select(chunk => FetchPositiveStockChunkAsync(storeId, chunk, cancellationToken)));
+
+        Dictionary<Guid, bool> merged = new(ids.Length);
+        foreach (Result<IReadOnlyDictionary<Guid, bool>> chunkResult in chunkResults)
+        {
+            if (chunkResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, bool>>(chunkResult.Error);
+            }
+
+            foreach ((Guid productId, bool available) in chunkResult.Value)
+            {
+                merged[productId] = available;
+            }
+        }
+
+        return merged;
+    }
+
+    private async Task<Result<IReadOnlyDictionary<Guid, bool>>> FetchPositiveStockChunkAsync(
+        Guid storeId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+                "v1/inventory/products/availability",
+                new { storeId, productIds },
+                Json,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, bool>>(HomepageSectionErrors.AudienceUnavailable);
+            }
+
+            AvailabilityRow[] rows =
+                await response.Content.ReadFromJsonAsync<AvailabilityRow[]>(Json, cancellationToken) ?? [];
+            return rows
+                .Where(row => row.ProductId != Guid.Empty)
+                .GroupBy(row => row.ProductId)
+                .ToDictionary(group => group.Key, group => group.First().Available > 0);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, bool>>(HomepageSectionErrors.AudienceUnavailable);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, bool>>(HomepageSectionErrors.AudienceUnavailable);
+        }
     }
 
     private async Task<Result<IReadOnlyList<Guid>>> ReadIdsAsync(
@@ -167,5 +253,5 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
 
     private sealed record StoreRow(Guid Id, bool IsActive);
 
-    private sealed record AvailabilityRow(decimal Available);
+    private sealed record AvailabilityRow(Guid ProductId, decimal Available);
 }

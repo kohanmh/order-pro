@@ -5,6 +5,7 @@ using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using RouteScheduleEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.RouteSchedule;
 
 namespace OrderPro.Modules.FieldSales.Application.RouteSchedules.Commands.Update;
 
@@ -22,7 +23,7 @@ internal sealed class UpdateRouteScheduleCommandHandler(
             return Result.Failure<RouteScheduleResponse>(version.Error);
         }
 
-        RouteSchedule? schedule = await schedules.GetAsync(request.ScheduleId, cancellationToken);
+        RouteScheduleEntity? schedule = await schedules.GetAsync(request.ScheduleId, cancellationToken);
         if (schedule is null)
         {
             return Result.Failure<RouteScheduleResponse>(SalesRouteErrors.ScheduleNotFound(request.ScheduleId));

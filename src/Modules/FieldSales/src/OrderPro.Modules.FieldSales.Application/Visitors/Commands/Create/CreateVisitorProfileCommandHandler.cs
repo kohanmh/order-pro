@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesLines;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfile;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Commands.Create;

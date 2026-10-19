@@ -1,29 +1,59 @@
+using System.Data;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
 internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetOrdersQuery, IReadOnlyList<OrderResponse>>
+    : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
-    public async Task<Result<IReadOnlyList<OrderResponse>>> Handle(
+    private const int DefaultLimit = 20;
+    private const int MaxLimit = 100;
+    private static readonly string[] EmptyStatuses = ["__none__"];
+
+    public async Task<Result<GetOrdersPageResponse>> Handle(
         GetOrdersQuery request,
         CancellationToken cancellationToken)
     {
         if (request.ActorUserId == Guid.Empty)
         {
-            return Result.Failure<IReadOnlyList<OrderResponse>>(OrderingErrors.ActorRequired);
+            return Result.Failure<GetOrdersPageResponse>(OrderingErrors.ActorRequired);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        int limit = request.Limit <= 0
+            ? DefaultLimit
+            : Math.Min(request.Limit, MaxLimit);
+
+        var cursor = OrderSearchCursor.Decode(request.Cursor);
+        if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
+        {
+            return Result.Failure<GetOrdersPageResponse>(OrderErrors.InvalidCursor);
+        }
+
+        Result<string[]> statuses = ParseStatuses(request.Status);
+        if (statuses.IsFailure)
+        {
+            return Result.Failure<GetOrdersPageResponse>(statuses.Error);
+        }
+
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        if (search is { Length: > 100 })
+        {
+            search = search[..100];
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-
-        const string orderSql =
+        const string sql =
             """
-            SELECT TOP (500)
+            SELECT TOP (@Take)
                 o.Id,
                 o.CustomerId,
                 o.StoreId,
@@ -44,16 +74,56 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
             WHERE o.UserId = @ActorUserId
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+              AND (@HasStatuses = 0 OR o.Status IN @Statuses)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
+                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR (
+                        N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
+                        + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
+                    ) LIKE N'%' + @Search + N'%'
+                  )
+              AND (
+                    @CreatedAtUtc IS NULL
+                    OR o.CreatedAtUtc < @CreatedAtUtc
+                    OR (
+                        o.CreatedAtUtc = @CreatedAtUtc
+                        AND o.Id < @Id
+                    )
+                  )
             ORDER BY o.CreatedAtUtc DESC, o.Id DESC;
             """;
 
+        string[] statusValues = statuses.Value;
+        var parameters = new DynamicParameters();
+        parameters.Add("ActorUserId", request.ActorUserId);
+        parameters.Add("CustomerId", request.CustomerId);
+        parameters.Add("StoreId", request.StoreId);
+        parameters.Add("HasStatuses", statusValues.Length > 0 ? 1 : 0);
+        parameters.Add("Statuses", statusValues.Length > 0 ? statusValues : EmptyStatuses);
+        parameters.Add("Search", search);
+        parameters.Add("CreatedAtUtc", cursor?.CreatedAtUtc);
+        parameters.Add("Id", cursor?.Id);
+        parameters.Add("Take", limit + 1, DbType.Int32);
+
         List<OrderRow> orders = (await connection.QueryAsync<OrderRow>(
-            orderSql,
-            new { request.ActorUserId, request.CustomerId, request.StoreId })).AsList();
+            new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: cancellationToken))).AsList();
+
+        bool hasNextPage = orders.Count > limit;
+        if (orders.Count > limit)
+        {
+            orders.RemoveRange(limit, orders.Count - limit);
+        }
 
         if (orders.Count == 0)
         {
-            return Array.Empty<OrderResponse>();
+            return new GetOrdersPageResponse([], null, false);
         }
 
         Guid[] orderIds = orders.Select(x => x.Id).ToArray();
@@ -84,11 +154,55 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
             """;
 
         List<OrderLineRow> lines =
-            (await connection.QueryAsync<OrderLineRow>(lineSql, new { OrderIds = orderIds })).AsList();
+            (await connection.QueryAsync<OrderLineRow>(
+                new CommandDefinition(
+                    lineSql,
+                    new { OrderIds = orderIds },
+                    cancellationToken: cancellationToken))).AsList();
         ILookup<Guid, OrderLineRow> grouped = lines.ToLookup(x => x.OrderId);
 
-        return orders.Select(order => OrderResponseFactory.Create(
+        var items = orders.Select(order => OrderResponseFactory.Create(
             order,
-            grouped[order.Id].Select(OrderResponseFactory.MapLine).ToArray())).ToArray();
+            grouped[order.Id].Select(OrderResponseFactory.MapLine).ToArray())).ToList();
+
+        OrderRow last = orders[^1];
+        string? nextCursor = hasNextPage
+            ? new OrderSearchCursor(last.CreatedAtUtc, last.Id).Encode()
+            : null;
+
+        return new GetOrdersPageResponse(items, nextCursor, hasNextPage);
+    }
+
+    private static Result<string[]> ParseStatuses(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) ||
+            raw.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            return Array.Empty<string>();
+        }
+
+        var statuses = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (token.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!OrderStatusParser.TryParse(token, out OrderStatus parsed))
+            {
+                return Result.Failure<string[]>(OrderErrors.InvalidSearchStatus);
+            }
+
+            statuses.Add(parsed.ToString());
+            if (parsed == OrderStatus.Pending)
+            {
+                statuses.Add(OrderStatus.Draft.ToString());
+            }
+        }
+
+        return statuses.Count == 0
+            ? Result.Failure<string[]>(OrderErrors.InvalidSearchStatus)
+            : Result.Success<string[]>([.. statuses]);
     }
 }

@@ -35,4 +35,9 @@ public interface IAudienceCategoryLookupClient
         Guid storeId,
         Guid productId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+        Guid storeId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default);
 }

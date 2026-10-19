@@ -15,8 +15,14 @@ internal sealed class GetOrders : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("orders/", async (
+            HttpRequest httpRequest,
             Guid? customerId,
             Guid? storeId,
+            string? q,
+            string? searchTerm,
+            int? limit,
+            string? cursor,
+            string? status,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -26,14 +32,35 @@ internal sealed class GetOrders : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<IReadOnlyList<OrderResponse>> result = await sender.Send(
-                new GetOrdersQuery(userId, customerId, storeId),
+            string? search = string.IsNullOrWhiteSpace(q) ? searchTerm : q;
+            int pageSize = limit ?? 0;
+            if (pageSize <= 0
+                && int.TryParse(httpRequest.Query["limit"].ToString(), out int queried)
+                && queried > 0)
+            {
+                pageSize = queried;
+            }
+
+            if (pageSize <= 0)
+            {
+                pageSize = 20;
+            }
+
+            Result<GetOrdersPageResponse> result = await sender.Send(
+                new GetOrdersQuery(
+                    userId,
+                    customerId,
+                    storeId,
+                    search,
+                    pageSize,
+                    cursor,
+                    status),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<OrderResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<GetOrdersPageResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Orders);
     }
