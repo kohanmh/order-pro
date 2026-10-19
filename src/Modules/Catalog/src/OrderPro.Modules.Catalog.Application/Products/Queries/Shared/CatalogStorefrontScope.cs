@@ -72,10 +72,18 @@ internal static class CatalogStorefrontScope
             return (CatalogStorefrontContext?)null;
         }
 
-        Result<bool> storeAllowed = await audienceLookup.IsActiveStoreForCustomerAsync(
+        Task<Result<bool>> storeAllowedTask = audienceLookup.IsActiveStoreForCustomerAsync(
             customerId,
             storeId,
             cancellationToken);
+        Task<Result<IReadOnlyList<Guid>>> customerCategoriesTask =
+            audienceLookup.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        Task<Result<IReadOnlyList<Guid>>> storeCategoriesTask =
+            audienceLookup.GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
+
+        await Task.WhenAll(storeAllowedTask, customerCategoriesTask, storeCategoriesTask);
+
+        Result<bool> storeAllowed = await storeAllowedTask;
         if (storeAllowed.IsFailure)
         {
             return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.StoreUnavailable);
@@ -86,17 +94,13 @@ internal static class CatalogStorefrontScope
             return (CatalogStorefrontContext?)null;
         }
 
-        Result<IReadOnlyList<Guid>> customerCategories = await audienceLookup.GetAssignedCustomerCategoryIdsAsync(
-            customerId,
-            cancellationToken);
+        Result<IReadOnlyList<Guid>> customerCategories = await customerCategoriesTask;
         if (customerCategories.IsFailure)
         {
             return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
         }
 
-        Result<IReadOnlyList<Guid>> storeCategories = await audienceLookup.GetAssignedStoreCategoryIdsAsync(
-            storeId,
-            cancellationToken);
+        Result<IReadOnlyList<Guid>> storeCategories = await storeCategoriesTask;
         if (storeCategories.IsFailure)
         {
             return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);

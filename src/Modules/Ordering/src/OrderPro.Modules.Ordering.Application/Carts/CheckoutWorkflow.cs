@@ -17,12 +17,26 @@ internal static class CheckoutWorkflow
         Guid? vendorBranchId = null)
     {
         IReadOnlyList<CartItem> ordered = items.OrderBy(x => x.Id).ToArray();
-        if (vendorBranchId is Guid branch && branch != Guid.Empty)
+        Guid? branch = vendorBranchId is Guid id && id != Guid.Empty ? id : null;
+        Guid? vendor = vendorId is Guid value && value != Guid.Empty ? value : null;
+
+        if (branch is Guid selectedBranch)
         {
-            return CheckoutScope.Select(ordered, x => x.VendorBranchId ?? Guid.Empty, vendorBranchId);
+            CartItem[] byBranch = ordered.Where(x => x.VendorBranchId == selectedBranch).ToArray();
+            if (byBranch.Length > 0)
+            {
+                return Result.Success<IReadOnlyList<CartItem>>(byBranch);
+            }
+
+            return CheckoutScope.Select(ordered, x => x.VendorId, vendor ?? selectedBranch);
         }
 
-        return CheckoutScope.Select(ordered, x => x.VendorId, vendorId);
+        if (vendor is Guid selectedVendor)
+        {
+            return CheckoutScope.Select(ordered, x => x.VendorId, selectedVendor);
+        }
+
+        return Result.Success<IReadOnlyList<CartItem>>(ordered);
     }
 
     public static async Task<Result<CheckoutContext>> PrepareAsync(

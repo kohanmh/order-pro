@@ -1,9 +1,11 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfile;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
+using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorAccess;
 
@@ -16,7 +18,7 @@ internal sealed class GetVisitorAccessScopeQueryHandler(
         GetVisitorAccessScopeQuery request,
         CancellationToken cancellationToken)
     {
-        VisitorProfile? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
+        Visitor? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
         if (profile is null || !profile.IsActive)
         {
             return Empty();

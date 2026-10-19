@@ -70,11 +70,7 @@ internal sealed class GetProductsQueryHandler(
             )
             AND (
                 @HasVendor = 0
-                OR p.Id IN (
-                    SELECT TRY_CONVERT(uniqueidentifier, value)
-                    FROM STRING_SPLIT(@VendorProductIds, ',')
-                    WHERE TRY_CONVERT(uniqueidentifier, value) IS NOT NULL
-                )
+                OR p.Id IN @VendorProductIds
             )
             AND (
                 @ApplyAudience = 0
@@ -127,11 +123,17 @@ internal sealed class GetProductsQueryHandler(
             return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
         }
 
-        Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
+        Guid? vendorId = request.VendorId is { } id && id != Guid.Empty ? id : null;
+        Task<Result<CatalogStorefrontContext?>> storefrontTask = CatalogStorefrontScope.ResolveAsync(
             audienceLookup,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
+        Task<Result<IReadOnlyList<Guid>>>? vendorProductsTask = vendorId is null
+            ? null
+            : vendorProductCatalog.GetProductIdsAsync(vendorId.Value, cancellationToken);
+
+        Result<CatalogStorefrontContext?> storefront = await storefrontTask;
         if (storefront.IsFailure)
         {
             return Result.Failure<PaginatedResult<ProductCardResponse>>(storefront.Error);
@@ -186,13 +188,10 @@ internal sealed class GetProductsQueryHandler(
             ? null
             : request.BrandSlug.Trim().ToLowerInvariant();
 
-        Guid? vendorId = request.VendorId is { } id && id != Guid.Empty ? id : null;
-        string vendorProductIds = string.Empty;
-        if (vendorId is not null)
+        Guid[] vendorProductIds = [Guid.Empty];
+        if (vendorProductsTask is not null)
         {
-            Result<IReadOnlyList<Guid>> vendorProducts = await vendorProductCatalog.GetProductIdsAsync(
-                vendorId.Value,
-                cancellationToken);
+            Result<IReadOnlyList<Guid>> vendorProducts = await vendorProductsTask;
             if (vendorProducts.IsFailure)
             {
                 return Result.Failure<PaginatedResult<ProductCardResponse>>(vendorProducts.Error);
@@ -203,7 +202,7 @@ internal sealed class GetProductsQueryHandler(
                 return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
             }
 
-            vendorProductIds = string.Join(',', vendorProducts.Value);
+            vendorProductIds = [.. vendorProducts.Value];
         }
 
         bool sortByPrice = string.Equals(request.SortBy, "price", StringComparison.OrdinalIgnoreCase);
@@ -232,6 +231,20 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("PageSize", pageSize);
         parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
 
+        bool rankByStock = !sortByPrice && storefront.Value is not null;
+        if (rankByStock)
+        {
+            Result<PaginatedResult<ProductCardResponse>> ranked = await RankStorefrontPageAsync(
+                connection,
+                request.UserId,
+                storefront.Value!.StoreId,
+                parameters,
+                page,
+                pageSize,
+                cancellationToken);
+            return ranked;
+        }
+
         const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
         int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
 
@@ -253,35 +266,87 @@ internal sealed class GetProductsQueryHandler(
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        if (!sortByPrice && storefront.Value is not null && items.Count > 0)
-        {
-            items = await RankByStoreStockAsync(items, storefront.Value.StoreId, cancellationToken);
-        }
-
         return new PaginatedResult<ProductCardResponse>(items.ToList(), page, pageSize, totalCount);
     }
 
-    private async Task<IReadOnlyList<ProductCardResponse>> RankByStoreStockAsync(
-        IReadOnlyList<ProductCardResponse> items,
+    private async Task<Result<PaginatedResult<ProductCardResponse>>> RankStorefrontPageAsync(
+        DbConnection connection,
+        Guid userId,
         Guid storeId,
+        DynamicParameters parameters,
+        int page,
+        int pageSize,
         CancellationToken cancellationToken)
     {
-        List<(ProductCardResponse Card, bool Available)> ranked = new(items.Count);
-        foreach (ProductCardResponse card in items)
+        const string candidateSql =
+            "SELECT p.[Id], p.[SortOrder], p.[Name] "
+            + BaseSql
+            + " ORDER BY p.[SortOrder] ASC, p.[Name] ASC;";
+
+        List<ProductStockRankRow> candidates =
+            (await connection.QueryAsync<ProductStockRankRow>(candidateSql, parameters)).AsList();
+        if (candidates.Count == 0)
         {
-            Result<bool> stock = await audienceLookup.HasPositiveStockAsync(
-                storeId,
-                card.Id,
-                cancellationToken);
-            bool available = stock.IsSuccess && stock.Value;
-            ranked.Add((card with { InStock = stock.IsSuccess ? stock.Value : null }, available));
+            return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
         }
 
-        return ranked
-            .OrderByDescending(x => x.Available)
-            .ThenBy(x => x.Card.SortOrder)
-            .ThenBy(x => x.Card.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(x => x.Card)
-            .ToArray();
+        Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
+            storeId,
+            candidates.Select(row => row.Id).ToArray(),
+            cancellationToken);
+        IReadOnlyDictionary<Guid, bool> map = stock.IsSuccess
+            ? stock.Value
+            : new Dictionary<Guid, bool>();
+
+        Guid[] pageIds =
+        [
+            .. candidates
+                .Select(row =>
+                {
+                    bool available = stock.IsSuccess
+                        && map.TryGetValue(row.Id, out bool inStock)
+                        && inStock;
+                    return (row.Id, row.SortOrder, row.Name, available);
+                })
+                .OrderByDescending(x => x.available)
+                .ThenBy(x => x.SortOrder)
+                .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(x => x.Id)
+        ];
+
+        if (pageIds.Length == 0)
+        {
+            return new PaginatedResult<ProductCardResponse>([], page, pageSize, candidates.Count);
+        }
+
+        IReadOnlyList<ProductCardRow> loaded =
+            await CatalogProductComposer.LoadActiveByIdsAsync(connection, pageIds);
+        var byId = loaded.ToDictionary(row => row.Id);
+        List<ProductCardRow> orderedRows = [];
+        foreach (Guid id in pageIds)
+        {
+            if (byId.TryGetValue(id, out ProductCardRow? row))
+            {
+                orderedRows.Add(row);
+            }
+        }
+
+        IReadOnlyList<ProductCardResponse> composed =
+            await CatalogProductComposer.ComposeAsync(connection, userId, orderedRows, storage);
+
+        var items = new List<ProductCardResponse>(composed.Count);
+        foreach (ProductCardResponse card in composed)
+        {
+            bool? inStock = stock.IsSuccess && map.TryGetValue(card.Id, out bool available)
+                ? available
+                : null;
+            items.Add(card with { InStock = inStock });
+        }
+
+        return new PaginatedResult<ProductCardResponse>(items, page, pageSize, candidates.Count);
     }
+
+    private sealed record ProductStockRankRow(Guid Id, int SortOrder, string Name);
 }

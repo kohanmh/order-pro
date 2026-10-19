@@ -5,6 +5,7 @@ using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using ScheduleExceptionEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.ScheduleException;
 
 namespace OrderPro.Modules.FieldSales.Application.ScheduleExceptions.Commands.Update;
 
@@ -21,7 +22,7 @@ internal sealed class UpdateScheduleExceptionCommandHandler(
             return Result.Failure<ScheduleExceptionResponse>(SalesRouteErrors.InvalidAction);
         }
 
-        ScheduleException? exception = await exceptions.GetAsync(request.ExceptionId, cancellationToken);
+        ScheduleExceptionEntity? exception = await exceptions.GetAsync(request.ExceptionId, cancellationToken);
         if (exception is null)
         {
             return Result.Failure<ScheduleExceptionResponse>(SalesRouteErrors.ExceptionNotFound(request.ExceptionId));

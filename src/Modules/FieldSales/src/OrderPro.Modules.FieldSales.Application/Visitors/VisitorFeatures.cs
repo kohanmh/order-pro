@@ -14,8 +14,11 @@ public sealed record VisitorProfileResponse(
 public sealed record VisitorMeResponse(
     Guid Id,
     string Code,
+    string UserName,
     Guid? SupervisorId,
+    string SupervisorName,
     Guid? SalesLineId,
+    string SalesLineName,
     Guid? VendorBranchId);
 
 public sealed record VisitorAccessScopeResponse(

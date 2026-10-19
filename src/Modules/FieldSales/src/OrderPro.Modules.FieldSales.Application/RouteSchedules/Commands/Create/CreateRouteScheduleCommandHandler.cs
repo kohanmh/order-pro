@@ -5,6 +5,7 @@ using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
+using RouteScheduleEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.RouteSchedule;
 
 namespace OrderPro.Modules.FieldSales.Application.RouteSchedules.Commands.Create;
 
@@ -28,7 +29,7 @@ internal sealed class CreateRouteScheduleCommandHandler(
             return Result.Failure<RouteScheduleResponse>(VisitorErrors.NotFound(request.VisitorId));
         }
 
-        Result<RouteSchedule> create = RouteSchedule.Create(
+        Result<RouteScheduleEntity> create = RouteScheduleEntity.Create(
             request.RouteId,
             request.VisitorId,
             request.Weekday,
@@ -39,7 +40,7 @@ internal sealed class CreateRouteScheduleCommandHandler(
             return Result.Failure<RouteScheduleResponse>(create.Error);
         }
 
-        RouteSchedule schedule = create.Value;
+        RouteScheduleEntity schedule = create.Value;
         Result configured = schedule.Configure(
             request.RouteId,
             request.VisitorId,

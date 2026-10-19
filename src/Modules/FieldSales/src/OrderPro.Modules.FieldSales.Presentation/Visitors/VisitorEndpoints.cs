@@ -24,6 +24,7 @@ internal sealed class GetVisitorProfile : IEndpoint
     {
         app.MapGet("fieldsales/profile", async (
             ClaimsPrincipal claims,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -33,7 +34,9 @@ internal sealed class GetVisitorProfile : IEndpoint
             }
 
             Result<VisitorMeResponse> result =
-                await sender.Send(new GetVisitorProfileQuery(subjectId), cancellationToken);
+                await sender.Send(
+                    new GetVisitorProfileQuery(subjectId, CurrentUser.AccessToken(httpContext)),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

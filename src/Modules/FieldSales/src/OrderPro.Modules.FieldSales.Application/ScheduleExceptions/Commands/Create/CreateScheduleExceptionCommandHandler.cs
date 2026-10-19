@@ -5,6 +5,7 @@ using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
 using OrderPro.Modules.FieldSales.Application.Schedules;
 using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using ScheduleExceptionEntity = OrderPro.Modules.FieldSales.Domain.SalesRoutes.ScheduleException;
 
 namespace OrderPro.Modules.FieldSales.Application.ScheduleExceptions.Commands.Create;
 
@@ -22,7 +23,7 @@ internal sealed class CreateScheduleExceptionCommandHandler(
             return Result.Failure<ScheduleExceptionResponse>(SalesRouteErrors.InvalidAction);
         }
 
-        Result<ScheduleException> create = ScheduleException.Create(
+        Result<ScheduleExceptionEntity> create = ScheduleExceptionEntity.Create(
             request.Date,
             request.RouteId,
             request.VisitorId,
