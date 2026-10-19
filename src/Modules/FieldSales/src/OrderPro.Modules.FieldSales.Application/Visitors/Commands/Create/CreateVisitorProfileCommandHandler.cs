@@ -1,5 +1,4 @@
-﻿using FluentValidation;
-using OrderPro.BuildingBlocks.Application.Clock;
+﻿using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
@@ -73,6 +72,18 @@ internal sealed class CreateVisitorProfileCommandHandler(
 
         return save.IsFailure
             ? Result.Failure<VisitorProfileResponse>(save.Error)
-            : VisitorProfileMapper.Map(profile);
+            : Map(profile);
     }
+
+    private static VisitorProfileResponse Map(VisitorProfile profile) =>
+        new(
+            profile.Id,
+            profile.UserId,
+            profile.Code,
+            profile.SupervisorId,
+            profile.SalesLineId,
+            profile.VendorBranchId,
+            profile.IsActive,
+            profile.CreatedAtUtc,
+            Convert.ToBase64String(profile.RowVersion ?? []));
 }

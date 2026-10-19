@@ -35,6 +35,9 @@
       "CustomerClientId": "orderpro-customer-client",
       "SalesClientId": "orderpro-sales-client",
       "DriverClientId": "orderpro-driver-client"
+    },
+    "Encryption": {
+      "Key": "jqKA8Ux64W/weq+y43ehnwHGOU+HDyDnoOQF6CiQoeg="
     }
   }
 }

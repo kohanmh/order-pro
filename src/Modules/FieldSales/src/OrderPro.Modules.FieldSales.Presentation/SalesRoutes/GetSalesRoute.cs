@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.GetSalesRoute;
 using OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.GetSalesRoutes;
 
 namespace OrderPro.Modules.FieldSales.Presentation.SalesRoutes;

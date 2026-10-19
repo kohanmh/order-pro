@@ -8,7 +8,7 @@ internal sealed class LoginUser : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("auth/login", async (Request request, HttpRequest httpRequest, ISender sender) =>
+        app.MapPost("auth/login", async (LoginRequest request, HttpRequest httpRequest, ISender sender) =>
         {
             if (!AuthClients.TryRead(httpRequest, out string clientId))
             {
@@ -23,7 +23,7 @@ internal sealed class LoginUser : IEndpoint
         .WithTags(Tags.Auth);
     }
 
-    internal sealed class Request
+    internal sealed class LoginRequest
     {
         public string Username { get; init; }
         public string Password { get; init; }

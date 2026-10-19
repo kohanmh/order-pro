@@ -16,18 +16,43 @@ public static class SalesAiErrors
         Error.Problem("SalesAi.PolicyBlocked", string.IsNullOrWhiteSpace(reason) ? "The suggestion violates an active sales policy" : reason.Trim());
 }
 
+public enum OpportunityType
+{
+    Replenish = 1,
+    AbandonedCart = 2,
+    Winback = 3,
+    CrossSell = 4,
+    UpsellPack = 5,
+    CreditAvailable = 6,
+    NewArrival = 7
+}
+
 public enum OpportunityStatus
 {
     Open = 1,
     Accepted = 2,
-    Dismissed = 3
+    Dismissed = 3,
+    Expired = 4
 }
 
 public enum OfferStatus
 {
     Proposed = 1,
     Accepted = 2,
-    Expired = 3
+    Expired = 3,
+    Draft = 4,
+    Active = 5,
+    Presented = 6,
+    Applied = 7,
+    Rejected = 8
+}
+
+public enum OfferKind
+{
+    Sku = 1,
+    VolumeLadder = 2,
+    Basket = 3,
+    Credit = 4
 }
 
 public enum OfferApprovalStatus
@@ -45,7 +70,11 @@ public enum OfferEventKind
     Expired = 3,
     ManagerApproved = 4,
     ManagerRejected = 5,
-    AppliedToCart = 6
+    AppliedToCart = 6,
+    Presented = 7,
+    PolicyBlocked = 8,
+    Created = 9,
+    Rejected = 10
 }
 
 public enum VisitSlotStatus
@@ -54,7 +83,18 @@ public enum VisitSlotStatus
     Completed = 2,
     Cancelled = 3,
     DraftReady = 4,
-    Notified = 5
+    Notified = 5,
+    InProgress = 6,
+    Skipped = 7,
+    Failed = 8
+}
+
+public enum VisitChannel
+{
+    Both = 1,
+    Sms = 2,
+    Push = 3,
+    None = 4
 }
 
 public enum SalesDecisionKind
@@ -79,10 +119,31 @@ public sealed class SalesPolicy
     }
 
     public Guid Id { get; private set; }
+    public string Code { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
+    public string Description { get; private set; } = string.Empty;
     public string RuleJson { get; private set; } = "{}";
     public bool IsActive { get; private set; }
+    public int Priority { get; private set; }
+    public decimal MaxDiscountPercent { get; private set; }
+    public int MaxOffersPerDay { get; private set; }
+    public decimal MinCartAmount { get; private set; }
+    public bool RequireInStock { get; private set; }
+    public bool AllowReplenish { get; private set; }
+    public bool AllowAbandonedCart { get; private set; }
+    public bool AllowWinback { get; private set; }
+    public bool AllowCrossSell { get; private set; }
+    public bool AllowUpsellPack { get; private set; }
+    public bool AllowVolumeLadder { get; private set; }
+    public bool AllowBasketDeal { get; private set; }
+    public bool AllowCreditOffer { get; private set; }
+    public int MaxCreditTermsDays { get; private set; }
+    public int WinbackIdleDays { get; private set; }
+    public decimal ReplenishCycleFactor { get; private set; }
+    public string RfmLabelsIncludeJson { get; private set; } = "[]";
+    public string RfmLabelsExcludeJson { get; private set; } = "[]";
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
     public static Result<SalesPolicy> Create(string name, string? ruleJson, DateTime now)
     {
@@ -95,10 +156,31 @@ public sealed class SalesPolicy
         return new SalesPolicy
         {
             Id = Guid.NewGuid(),
+            Code = SalesAiText.Slug(normalized, 64),
             Name = normalized,
+            Description = string.Empty,
             RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim(),
             IsActive = true,
-            CreatedAtUtc = now
+            Priority = 100,
+            MaxDiscountPercent = 15m,
+            MaxOffersPerDay = 8,
+            MinCartAmount = 0m,
+            RequireInStock = true,
+            AllowReplenish = true,
+            AllowAbandonedCart = true,
+            AllowWinback = true,
+            AllowCrossSell = true,
+            AllowUpsellPack = true,
+            AllowVolumeLadder = true,
+            AllowBasketDeal = true,
+            AllowCreditOffer = true,
+            MaxCreditTermsDays = 30,
+            WinbackIdleDays = 45,
+            ReplenishCycleFactor = 1.20m,
+            RfmLabelsIncludeJson = "[]",
+            RfmLabelsExcludeJson = "[]",
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 }
@@ -111,13 +193,33 @@ public sealed class SalesOpportunity
 
     public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public Guid? UserId { get; private set; }
     public Guid? ProductId { get; private set; }
+    public OpportunityType OpportunityType { get; private set; }
     public string Title { get; private set; } = string.Empty;
+    public string Reason { get; private set; } = string.Empty;
     public decimal Score { get; private set; }
     public OpportunityStatus Status { get; private set; }
+    public string MetadataJson { get; private set; } = "{}";
+    public DateTime DetectedAtUtc { get; private set; }
+    public DateTime? ExpiresAtUtc { get; private set; }
+    public string Source { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
 
-    public static Result<SalesOpportunity> Open(Guid customerId, Guid? productId, string title, decimal score, DateTime now)
+    public static Result<SalesOpportunity> Open(
+        Guid customerId,
+        Guid? productId,
+        string title,
+        decimal score,
+        DateTime now,
+        Guid? storeId = null,
+        Guid? userId = null,
+        OpportunityType type = OpportunityType.CrossSell,
+        string? reason = null,
+        string? metadataJson = null,
+        DateTime? expiresAtUtc = null,
+        string? source = null)
     {
         string normalized = (title ?? string.Empty).Trim();
         if (customerId == Guid.Empty || normalized.Length is 0 or > 200)
@@ -129,10 +231,18 @@ public sealed class SalesOpportunity
         {
             Id = Guid.NewGuid(),
             CustomerId = customerId,
-            ProductId = productId is null || productId == Guid.Empty ? null : productId,
+            StoreId = SalesAiText.EmptyToNull(storeId),
+            UserId = SalesAiText.EmptyToNull(userId),
+            ProductId = SalesAiText.EmptyToNull(productId),
+            OpportunityType = type,
             Title = normalized,
+            Reason = SalesAiText.Trim(reason, 4000),
             Score = score,
             Status = OpportunityStatus.Open,
+            MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? "{}" : metadataJson.Trim(),
+            DetectedAtUtc = now,
+            ExpiresAtUtc = expiresAtUtc,
+            Source = SalesAiText.Trim(source, 64),
             CreatedAtUtc = now
         };
     }
@@ -140,6 +250,8 @@ public sealed class SalesOpportunity
     public Result Accept() => Move(OpportunityStatus.Accepted);
 
     public Result Dismiss() => Move(OpportunityStatus.Dismissed);
+
+    public Result Expire() => Move(OpportunityStatus.Expired);
 
     private Result Move(OpportunityStatus status)
     {
@@ -161,13 +273,45 @@ public sealed class PersonalizedOffer
 
     public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public Guid? UserId { get; private set; }
+    public Guid? PolicyId { get; private set; }
+    public Guid? OpportunityId { get; private set; }
     public Guid ProductId { get; private set; }
+    public OfferKind OfferKind { get; private set; }
+    public string TermsJson { get; private set; } = "{}";
     public decimal Amount { get; private set; }
+    public decimal ListPrice { get; private set; }
+    public decimal DiscountPercent { get; private set; }
+    public int SuggestedQuantity { get; private set; }
+    public string Pitch { get; private set; } = string.Empty;
+    public string Reason { get; private set; } = string.Empty;
     public OfferStatus Status { get; private set; }
     public OfferApprovalStatus ApprovalStatus { get; private set; }
+    public DateTime? ExpiresAtUtc { get; private set; }
+    public DateTime? PresentedAtUtc { get; private set; }
+    public DateTime? AcceptedAtUtc { get; private set; }
+    public DateTime? AppliedAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
-    public static Result<PersonalizedOffer> Propose(Guid customerId, Guid productId, decimal amount, DateTime now)
+    public static Result<PersonalizedOffer> Propose(
+        Guid customerId,
+        Guid productId,
+        decimal amount,
+        DateTime now,
+        Guid? storeId = null,
+        Guid? userId = null,
+        Guid? policyId = null,
+        Guid? opportunityId = null,
+        OfferKind kind = OfferKind.Sku,
+        decimal? listPrice = null,
+        decimal? discountPercent = null,
+        int suggestedQuantity = 1,
+        string? pitch = null,
+        string? reason = null,
+        string? termsJson = null,
+        DateTime? expiresAtUtc = null)
     {
         if (customerId == Guid.Empty || productId == Guid.Empty || amount < 0)
         {
@@ -178,11 +322,24 @@ public sealed class PersonalizedOffer
         {
             Id = Guid.NewGuid(),
             CustomerId = customerId,
+            StoreId = SalesAiText.EmptyToNull(storeId),
+            UserId = SalesAiText.EmptyToNull(userId),
+            PolicyId = SalesAiText.EmptyToNull(policyId),
+            OpportunityId = SalesAiText.EmptyToNull(opportunityId),
             ProductId = productId,
+            OfferKind = kind,
+            TermsJson = string.IsNullOrWhiteSpace(termsJson) ? "{}" : termsJson.Trim(),
             Amount = amount,
+            ListPrice = listPrice ?? 0m,
+            DiscountPercent = discountPercent ?? 0m,
+            SuggestedQuantity = suggestedQuantity <= 0 ? 1 : suggestedQuantity,
+            Pitch = SalesAiText.Trim(pitch, 400),
+            Reason = SalesAiText.Trim(reason, 4000),
             Status = OfferStatus.Proposed,
             ApprovalStatus = OfferApprovalStatus.AutoApproved,
-            CreatedAtUtc = now
+            ExpiresAtUtc = expiresAtUtc,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 
@@ -196,6 +353,31 @@ public sealed class PersonalizedOffer
         return Move(OfferStatus.Accepted);
     }
 
+    public Result Present(DateTime now)
+    {
+        Result moved = Move(OfferStatus.Presented);
+        if (moved.IsSuccess)
+        {
+            PresentedAtUtc = now;
+            UpdatedAtUtc = now;
+        }
+
+        return moved;
+    }
+
+    public Result Apply(DateTime now)
+    {
+        if (Status != OfferStatus.Accepted)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = OfferStatus.Applied;
+        AppliedAtUtc = now;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result Expire() => Move(OfferStatus.Expired);
 
     private Result Move(OfferStatus status)
@@ -206,6 +388,7 @@ public sealed class PersonalizedOffer
         }
 
         Status = status;
+        UpdatedAtUtc = CreatedAtUtc;
         return Result.Success();
     }
 
@@ -251,15 +434,27 @@ public sealed class PersonalizedOfferEvent
 
     public Guid Id { get; private set; }
     public Guid OfferId { get; private set; }
+    public Guid? ActorId { get; private set; }
     public OfferEventKind Kind { get; private set; }
+    public string SnapshotJson { get; private set; } = "{}";
+    public string RequestId { get; private set; } = string.Empty;
     public DateTime OccurredAtUtc { get; private set; }
 
-    public static PersonalizedOfferEvent Record(Guid offerId, OfferEventKind kind, DateTime now) =>
+    public static PersonalizedOfferEvent Record(
+        Guid offerId,
+        OfferEventKind kind,
+        DateTime now,
+        Guid? actorId = null,
+        string? snapshotJson = null,
+        string? requestId = null) =>
         new()
         {
             Id = Guid.NewGuid(),
             OfferId = offerId,
+            ActorId = SalesAiText.EmptyToNull(actorId),
             Kind = kind,
+            SnapshotJson = string.IsNullOrWhiteSpace(snapshotJson) ? "{}" : snapshotJson.Trim(),
+            RequestId = SalesAiText.Trim(requestId, 64),
             OccurredAtUtc = now
         };
 }
@@ -272,10 +467,22 @@ public sealed class DailySalesBriefing
 
     public Guid Id { get; private set; }
     public Guid VisitorUserId { get; private set; }
+    public Guid? CreatedBy { get; private set; }
     public DateOnly BriefingDate { get; private set; }
+    public string Title { get; private set; } = string.Empty;
+    public string Notes { get; private set; } = string.Empty;
     public string Body { get; private set; } = string.Empty;
+    public decimal RevenueTarget { get; private set; }
+    public decimal? MaxDiscountPercent { get; private set; }
+    public string PushBrandsJson { get; private set; } = "[]";
+    public string PushProductIdsJson { get; private set; } = "[]";
+    public string MandatoryProductIdsJson { get; private set; } = "[]";
+    public string PromoOfWeek { get; private set; } = string.Empty;
+    public string PriorityCustomerIdsJson { get; private set; } = "[]";
+    public string PriorityStoreIdsJson { get; private set; } = "[]";
     public bool IsPublished { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
     public static Result<DailySalesBriefing> Write(Guid visitorUserId, DateOnly briefingDate, string body, DateTime now)
     {
@@ -285,20 +492,39 @@ public sealed class DailySalesBriefing
             return Result.Failure<DailySalesBriefing>(SalesAiErrors.Invalid);
         }
 
+        string title = text.Split('\n')[0].Trim();
+        if (title.Length > 200)
+        {
+            title = title[..200];
+        }
+
         return new DailySalesBriefing
         {
             Id = Guid.NewGuid(),
             VisitorUserId = visitorUserId,
+            CreatedBy = visitorUserId,
             BriefingDate = briefingDate,
+            Title = title,
+            Notes = text,
             Body = text,
+            PushBrandsJson = "[]",
+            PushProductIdsJson = "[]",
+            MandatoryProductIdsJson = "[]",
+            PromoOfWeek = string.Empty,
+            PriorityCustomerIdsJson = "[]",
+            PriorityStoreIdsJson = "[]",
             IsPublished = false,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 
     public void Replace(string body)
     {
         Body = (body ?? string.Empty).Trim();
+        Notes = Body;
+        string title = Body.Split('\n')[0].Trim();
+        Title = title.Length > 200 ? title[..200] : title;
     }
 
     public void Publish() => IsPublished = true;
@@ -315,13 +541,35 @@ public sealed class VisitSlot
     public Guid Id { get; private set; }
     public Guid VisitorUserId { get; private set; }
     public Guid? CustomerId { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public Guid? BriefingId { get; private set; }
+    public Guid? OpportunityId { get; private set; }
+    public Guid? JourneyRunId { get; private set; }
     public DateTime StartsAtUtc { get; private set; }
     public DateTime EndsAtUtc { get; private set; }
     public VisitSlotStatus Status { get; private set; }
+    public VisitChannel Channel { get; private set; }
     public string DraftLinesJson { get; private set; } = "[]";
+    public DateTime? DraftPreparedAtUtc { get; private set; }
+    public DateTime? NotifiedAtUtc { get; private set; }
+    public DateTime? OpenedAtUtc { get; private set; }
+    public DateTime? CompletedAtUtc { get; private set; }
+    public string Outcome { get; private set; } = string.Empty;
     public string OutreachJson { get; private set; } = "{}";
+    public string FollowupJson { get; private set; } = "{}";
+    public string MetadataJson { get; private set; } = "{}";
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
-    public static Result<VisitSlot> Schedule(Guid visitorUserId, Guid? customerId, DateTime startsAtUtc, DateTime endsAtUtc)
+    public static Result<VisitSlot> Schedule(
+        Guid visitorUserId,
+        Guid? customerId,
+        DateTime startsAtUtc,
+        DateTime endsAtUtc,
+        Guid? storeId = null,
+        VisitChannel channel = VisitChannel.Both,
+        Guid? briefingId = null,
+        Guid? opportunityId = null)
     {
         if (visitorUserId == Guid.Empty || endsAtUtc <= startsAtUtc)
         {
@@ -332,12 +580,20 @@ public sealed class VisitSlot
         {
             Id = Guid.NewGuid(),
             VisitorUserId = visitorUserId,
-            CustomerId = customerId is null || customerId == Guid.Empty ? null : customerId,
+            CustomerId = SalesAiText.EmptyToNull(customerId),
+            StoreId = SalesAiText.EmptyToNull(storeId),
+            BriefingId = SalesAiText.EmptyToNull(briefingId),
+            OpportunityId = SalesAiText.EmptyToNull(opportunityId),
             StartsAtUtc = startsAtUtc,
             EndsAtUtc = endsAtUtc,
             Status = VisitSlotStatus.Open,
+            Channel = channel,
             DraftLinesJson = "[]",
-            OutreachJson = "{}"
+            OutreachJson = "{}",
+            FollowupJson = "{}",
+            MetadataJson = "{}",
+            CreatedAtUtc = startsAtUtc,
+            UpdatedAtUtc = startsAtUtc
         };
     }
 
@@ -354,11 +610,12 @@ public sealed class VisitSlot
 
         DraftLinesJson = string.IsNullOrWhiteSpace(draftLinesJson) ? "[]" : draftLinesJson.Trim();
         Status = VisitSlotStatus.DraftReady;
-        _ = now;
+        DraftPreparedAtUtc = now;
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 
-    public Result MarkNotified(string outreachJson)
+    public Result MarkNotified(string outreachJson, DateTime now)
     {
         if (Status is VisitSlotStatus.Completed or VisitSlotStatus.Cancelled)
         {
@@ -367,6 +624,8 @@ public sealed class VisitSlot
 
         OutreachJson = string.IsNullOrWhiteSpace(outreachJson) ? "{}" : outreachJson.Trim();
         Status = VisitSlotStatus.Notified;
+        NotifiedAtUtc = now;
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 
@@ -378,7 +637,36 @@ public sealed class VisitSlot
         }
 
         Status = status;
+        if (status == VisitSlotStatus.Completed)
+        {
+            CompletedAtUtc = StartsAtUtc;
+        }
+
+        UpdatedAtUtc = StartsAtUtc;
         return Result.Success();
+    }
+}
+
+file static class SalesAiText
+{
+    public static Guid? EmptyToNull(Guid? value) => value is null || value == Guid.Empty ? null : value;
+
+    public static string Trim(string? value, int max)
+    {
+        string text = (value ?? string.Empty).Trim();
+        return text.Length <= max ? text : text[..max];
+    }
+
+    public static string Slug(string value, int max)
+    {
+        char[] chars = [.. value.Where(static ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')];
+        string slug = new string(chars).ToLowerInvariant();
+        if (slug.Length == 0)
+        {
+            slug = "policy";
+        }
+
+        return slug.Length <= max ? slug : slug[..max];
     }
 }
 
@@ -432,6 +720,7 @@ public interface ISalesAiRepository
     Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken);
     Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(CancellationToken cancellationToken);
     Task<SalesRoi> GetRoiAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesPolicy>> ListPoliciesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<PersonalizedOffer>> ListOffersAsync(CancellationToken cancellationToken);

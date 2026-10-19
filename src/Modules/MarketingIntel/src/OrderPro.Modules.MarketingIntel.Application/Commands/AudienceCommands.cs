@@ -13,7 +13,10 @@ public sealed record TrackCustomerEventCommand(
     Guid? CustomerId,
     Guid? UserId,
     string? PayloadJson,
-    string? EventKey = null) : ICommand<Guid>;
+    string? EventKey = null,
+    Guid? StoreId = null,
+    string? SessionKey = null,
+    EventSource Source = EventSource.Server) : ICommand<Guid>;
 
 internal sealed class TrackCustomerEventCommandHandler(
     IMarketingIntelRepository store,
@@ -45,7 +48,10 @@ internal sealed class TrackCustomerEventCommandHandler(
             request.UserId,
             request.PayloadJson,
             clock.UtcNow,
-            eventKey);
+            eventKey,
+            request.StoreId,
+            request.SessionKey,
+            request.Source);
         store.AddEvent(tracked);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await webhooks.DispatchAsync(
@@ -61,7 +67,10 @@ public sealed record RecordConsentCommand(
     string? Destination,
     IntelChannel Channel,
     ConsentDecision Decision,
-    ConsentPurpose Purpose = ConsentPurpose.Marketing) : ICommand<Guid>;
+    ConsentPurpose Purpose = ConsentPurpose.Marketing,
+    Guid? CustomerId = null,
+    string? Source = null,
+    string? Notes = null) : ICommand<Guid>;
 
 internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork, IDateTimeProvider clock)
     : ICommandHandler<RecordConsentCommand, Guid>
@@ -93,7 +102,10 @@ internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository stor
             request.Channel,
             request.Decision,
             now,
-            request.Purpose);
+            request.Purpose,
+            request.CustomerId,
+            request.Source,
+            request.Notes);
         store.AddConsent(consent);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return consent.Id;

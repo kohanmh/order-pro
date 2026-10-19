@@ -1,6 +1,6 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
-using OrderPro.Modules.Assistant.Application.Commands;
+using OrderPro.Modules.Assistant.Application.Retention.Commands.RunAssistantRetention;
 using Quartz;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Jobs;

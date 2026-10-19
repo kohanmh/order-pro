@@ -10,9 +10,14 @@ public sealed class CustomerEvent
     public string Name { get; private set; } = string.Empty;
     public Guid? CustomerId { get; private set; }
     public Guid? UserId { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public EventSource Source { get; private set; }
+    public string IdempotencyScope { get; private set; } = "server:c-:u-";
+    public string SessionKey { get; private set; } = string.Empty;
     public string PayloadJson { get; private set; } = "{}";
     public string? EventKey { get; private set; }
     public DateTime OccurredAtUtc { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
 
     public static CustomerEvent Track(
         string name,
@@ -20,17 +25,29 @@ public sealed class CustomerEvent
         Guid? userId,
         string? payloadJson,
         DateTime now,
-        string? eventKey = null) =>
-        new()
+        string? eventKey = null,
+        Guid? storeId = null,
+        string? sessionKey = null,
+        EventSource source = EventSource.Server)
+    {
+        Guid? customer = EmptyToNull(customerId);
+        Guid? user = EmptyToNull(userId);
+        return new()
         {
             Id = Guid.NewGuid(),
             Name = Trim(name, 120),
-            CustomerId = EmptyToNull(customerId),
-            UserId = EmptyToNull(userId),
+            CustomerId = customer,
+            UserId = user,
+            StoreId = EmptyToNull(storeId),
+            Source = source,
+            IdempotencyScope = $"{source.ToString().ToLowerInvariant()}:c{customer?.ToString("D") ?? "-"}:u{user?.ToString("D") ?? "-"}",
+            SessionKey = Trim(sessionKey, 40),
             PayloadJson = string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson.Trim(),
             EventKey = string.IsNullOrWhiteSpace(eventKey) ? null : Trim(eventKey, 64),
-            OccurredAtUtc = now
+            OccurredAtUtc = now,
+            CreatedAtUtc = now
         };
+    }
 
     internal static string Trim(string? value, int max)
     {
@@ -49,10 +66,13 @@ public sealed class ConsentRecord
 
     public Guid Id { get; private set; }
     public Guid? UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
     public string Destination { get; private set; } = string.Empty;
     public ConsentPurpose Purpose { get; private set; }
     public IntelChannel Channel { get; private set; }
     public ConsentDecision Decision { get; private set; }
+    public string Source { get; private set; } = string.Empty;
+    public string Notes { get; private set; } = string.Empty;
     public DateTime RecordedAtUtc { get; private set; }
     public DateTime? GrantedAtUtc { get; private set; }
     public DateTime? RevokedAtUtc { get; private set; }
@@ -63,15 +83,21 @@ public sealed class ConsentRecord
         IntelChannel channel,
         ConsentDecision decision,
         DateTime now,
-        ConsentPurpose purpose = ConsentPurpose.Marketing)
+        ConsentPurpose purpose = ConsentPurpose.Marketing,
+        Guid? customerId = null,
+        string? source = null,
+        string? notes = null)
     {
         var consent = new ConsentRecord
         {
             Id = Guid.NewGuid(),
             UserId = CustomerEvent.EmptyToNull(userId),
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
             Destination = CustomerEvent.Trim(destination, 200),
             Purpose = purpose,
             Channel = channel,
+            Source = CustomerEvent.Trim(source, 64),
+            Notes = CustomerEvent.Trim(notes, 255),
             RecordedAtUtc = now
         };
         consent.ApplyDecision(decision, now);
@@ -87,7 +113,7 @@ public sealed class ConsentRecord
             GrantedAtUtc = now;
             RevokedAtUtc = null;
         }
-        else
+        else if (decision == ConsentDecision.Denied)
         {
             RevokedAtUtc = now;
         }

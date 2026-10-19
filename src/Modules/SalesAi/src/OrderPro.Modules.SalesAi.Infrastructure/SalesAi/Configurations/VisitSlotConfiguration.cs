@@ -10,9 +10,15 @@ internal sealed class VisitSlotConfiguration : IEntityTypeConfiguration<VisitSlo
     {
         builder.ToTable("VisitSlots");
         builder.HasKey(item => item.Id);
-        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(item => item.Channel).HasConversion<string>().HasMaxLength(10);
         builder.Property(item => item.DraftLinesJson).HasMaxLength(8000).IsRequired();
+        builder.Property(item => item.Outcome).HasMaxLength(16).IsRequired();
         builder.Property(item => item.OutreachJson).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.FollowupJson).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.MetadataJson).HasMaxLength(4000).IsRequired();
         builder.HasIndex(item => new { item.VisitorUserId, item.StartsAtUtc });
+        builder.HasIndex(item => new { item.Status, item.StartsAtUtc });
+        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Status });
     }
 }

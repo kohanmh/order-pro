@@ -77,3 +77,19 @@ public enum KillScope
     Sms = 3,
     Email = 4
 }
+
+public enum EventSource
+{
+    Server = 1,
+    Client = 2
+}
+
+public enum JourneyTriggerType
+{
+    AbandonedCart = 1,
+    RepeatPurchase = 2,
+    Winback = 3,
+    SegmentEnter = 4,
+    Onboarding = 5,
+    Vip = 6
+}

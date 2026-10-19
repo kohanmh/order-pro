@@ -20,7 +20,7 @@ public sealed class MigrationScriptRegressionTests
         Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[SalesRoutes]"));
         Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[RouteVisits]"));
         Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[AssistedOrders]"));
-        Assert.DoesNotContain("CREATE TABLE [fieldsales].[InboxMessages]", script, StringComparison.Ordinal);
+        Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[InboxMessages]"));
     }
 
     private static int Count(string value, string token) =>

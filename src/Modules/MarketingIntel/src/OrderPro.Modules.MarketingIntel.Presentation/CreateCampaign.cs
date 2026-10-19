@@ -1,0 +1,80 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.MarketingIntel.Application.Commands;
+using OrderPro.Modules.MarketingIntel.Domain;
+using System.Text.Json.Serialization;
+using MediatR;
+
+namespace OrderPro.Modules.MarketingIntel.Presentation;
+
+internal sealed class CreateCampaign : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("marketing-intel/campaigns", async (
+            Request body,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<Guid> result = await sender.Send(
+                new CreateIntelCampaignCommand(
+                    body.Title,
+                    body.Objective,
+                    body.Channel,
+                    body.SegmentId,
+                    body.ControlRate,
+                    body.VariantBRate,
+                    body.FrequencyCapCount,
+                    body.FrequencyCapHours,
+                    body.MessageTitle,
+                    body.MessageBody,
+                    body.VariantBTitle,
+                    body.VariantBBody,
+                    claims.GetUserId(),
+                    body.BudgetLimit,
+                    body.CostPerMessage,
+                    body.MinChurnScore,
+                    body.MinPropensityScore,
+                    body.RequireInStockProductId,
+                    body.Hypothesis,
+                    body.ScheduledAtUtc,
+                    body.KpiName,
+                    body.ConversionWindowDays < 1 ? 14 : body.ConversionWindowDays,
+                    body.ScenarioType),
+                cancellationToken);
+            return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.ManageCampaigns)
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.MarketingIntel);
+    }
+
+    internal sealed class Request
+    {
+        public string Title { get; init; } = string.Empty;
+        public string? Objective { get; init; }
+        [JsonConverter(typeof(JsonStringEnumConverter))]
+        public IntelChannel Channel { get; init; }
+        public Guid? SegmentId { get; init; }
+        public decimal ControlRate { get; init; }
+        public decimal VariantBRate { get; init; }
+        public int FrequencyCapCount { get; init; }
+        public int FrequencyCapHours { get; init; }
+        public string? MessageTitle { get; init; }
+        public string? MessageBody { get; init; }
+        public string? VariantBTitle { get; init; }
+        public string? VariantBBody { get; init; }
+        public decimal? BudgetLimit { get; init; }
+        public decimal CostPerMessage { get; init; }
+        public decimal? MinChurnScore { get; init; }
+        public decimal? MinPropensityScore { get; init; }
+        public Guid? RequireInStockProductId { get; init; }
+        public string? Hypothesis { get; init; }
+        public DateTime? ScheduledAtUtc { get; init; }
+        public string? KpiName { get; init; }
+        public int ConversionWindowDays { get; init; } = 14;
+        public string? ScenarioType { get; init; }
+    }
+}

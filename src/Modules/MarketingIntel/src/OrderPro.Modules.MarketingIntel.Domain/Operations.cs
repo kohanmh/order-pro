@@ -23,7 +23,9 @@ public enum JourneyRunStatus
 {
     Active = 1,
     Completed = 2,
-    Cancelled = 3
+    Cancelled = 3,
+    Waiting = 4,
+    Exited = 5
 }
 
 public sealed class ContentDraft
@@ -36,12 +38,14 @@ public sealed class ContentDraft
     public Guid CampaignId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Body { get; private set; } = string.Empty;
+    public string PolicyFlagsJson { get; private set; } = "[]";
     public bool Approved { get; private set; }
+    public Guid? CreatedBy { get; private set; }
     public Guid? ApprovedBy { get; private set; }
     public DateTime? ApprovedAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
-    public static Result<ContentDraft> Create(Guid campaignId, string title, string? body, DateTime now)
+    public static Result<ContentDraft> Create(Guid campaignId, string title, string? body, DateTime now, Guid? createdBy = null, string? policyFlagsJson = null)
     {
         string normalized = (title ?? string.Empty).Trim();
         if (campaignId == Guid.Empty || normalized.Length is 0 or > 200)
@@ -55,6 +59,8 @@ public sealed class ContentDraft
             CampaignId = campaignId,
             Title = normalized,
             Body = body ?? string.Empty,
+            PolicyFlagsJson = string.IsNullOrWhiteSpace(policyFlagsJson) ? "[]" : policyFlagsJson.Trim(),
+            CreatedBy = CustomerEvent.EmptyToNull(createdBy),
             CreatedAtUtc = now
         };
     }
@@ -175,6 +181,7 @@ public sealed class ChannelDeliveryLog
     public Guid? CampaignId { get; private set; }
     public Guid? ExecutionId { get; private set; }
     public string ErrorCode { get; private set; } = string.Empty;
+    public string PayloadJson { get; private set; } = "{}";
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -192,6 +199,7 @@ public sealed class ChannelDeliveryLog
             Status = DeliveryStatus.Queued,
             CampaignId = CustomerEvent.EmptyToNull(campaignId),
             ExecutionId = CustomerEvent.EmptyToNull(executionId),
+            PayloadJson = "{}",
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -223,17 +231,26 @@ public sealed class CampaignExecution
     public Guid Id { get; private set; }
     public Guid CampaignId { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public Guid? AssignmentId { get; private set; }
     public ExecutionStatus Status { get; private set; }
     public string SkipReason { get; private set; } = string.Empty;
+    public string DecisionReason { get; private set; } = string.Empty;
+    public IntelChannel? Channel { get; private set; }
+    public DateTime? SentAtUtc { get; private set; }
+    public DateTime? ConvertedAtUtc { get; private set; }
+    public Guid? OrderId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public static CampaignExecution Pending(Guid campaignId, Guid userId, DateTime now) =>
+    public static CampaignExecution Pending(Guid campaignId, Guid userId, DateTime now, Guid? customerId = null, Guid? assignmentId = null) =>
         new()
         {
             Id = Guid.NewGuid(),
             CampaignId = campaignId,
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
+            AssignmentId = CustomerEvent.EmptyToNull(assignmentId),
             Status = ExecutionStatus.Pending,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -248,8 +265,13 @@ public sealed class CampaignExecution
 
         Status = status;
         SkipReason = status == ExecutionStatus.Skipped
-            ? CustomerEvent.Trim(skipReason, 32)
+            ? CustomerEvent.Trim(skipReason, 64)
             : string.Empty;
+        if (status == ExecutionStatus.Sent)
+        {
+            SentAtUtc = now;
+        }
+
         UpdatedAtUtc = now;
         return Result.Success();
     }
@@ -262,6 +284,7 @@ public sealed class CampaignExecution
         }
 
         Status = ExecutionStatus.Converted;
+        ConvertedAtUtc = now;
         UpdatedAtUtc = now;
         return Result.Success();
     }
@@ -276,12 +299,15 @@ public sealed class JourneyRun
     public Guid Id { get; private set; }
     public Guid JourneyId { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
     public JourneyRunStatus Status { get; private set; }
     public string Step { get; private set; } = "start";
+    public DateTime? WaitUntilUtc { get; private set; }
+    public string ContextJson { get; private set; } = "{}";
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public static Result<JourneyRun> Start(Guid journeyId, Guid userId, DateTime now)
+    public static Result<JourneyRun> Start(Guid journeyId, Guid userId, DateTime now, Guid? customerId = null)
     {
         if (journeyId == Guid.Empty || userId == Guid.Empty)
         {
@@ -293,8 +319,10 @@ public sealed class JourneyRun
             Id = Guid.NewGuid(),
             JourneyId = journeyId,
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
             Status = JourneyRunStatus.Active,
             Step = "start",
+            ContextJson = "{}",
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -302,7 +330,7 @@ public sealed class JourneyRun
 
     public Result Advance(string? step, DateTime now)
     {
-        if (Status != JourneyRunStatus.Active)
+        if (Status is not (JourneyRunStatus.Active or JourneyRunStatus.Waiting))
         {
             return Result.Failure(MarketingIntelErrors.InvalidTransition);
         }
@@ -323,7 +351,7 @@ public sealed class JourneyRun
 
     private Result Finish(JourneyRunStatus status, DateTime now)
     {
-        if (Status != JourneyRunStatus.Active)
+        if (Status is not (JourneyRunStatus.Active or JourneyRunStatus.Waiting))
         {
             return Result.Failure(MarketingIntelErrors.InvalidTransition);
         }
@@ -344,6 +372,9 @@ public sealed class IntelAuditLog
     public Guid? ActorId { get; private set; }
     public string Action { get; private set; } = string.Empty;
     public string Subject { get; private set; } = string.Empty;
+    public string ObjectType { get; private set; } = string.Empty;
+    public string ObjectId { get; private set; } = string.Empty;
+    public string DetailJson { get; private set; } = "{}";
     public DateTime OccurredAtUtc { get; private set; }
 
     public static IntelAuditLog Record(Guid? actorId, string action, string? subject, DateTime now) =>
@@ -353,6 +384,9 @@ public sealed class IntelAuditLog
             ActorId = CustomerEvent.EmptyToNull(actorId),
             Action = CustomerEvent.Trim(action, 80),
             Subject = CustomerEvent.Trim(subject, 200),
+            ObjectType = CustomerEvent.Trim(action, 64),
+            ObjectId = CustomerEvent.Trim(subject, 64),
+            DetailJson = "{}",
             OccurredAtUtc = now
         };
 }
@@ -365,11 +399,12 @@ public sealed class CustomerFeatureSnapshot
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
     public string Version { get; private set; } = "v1";
     public string ValuesJson { get; private set; } = "{}";
     public DateTime SnapshotAtUtc { get; private set; }
 
-    public static Result<CustomerFeatureSnapshot> Capture(Guid userId, string? version, string? valuesJson, DateTime now)
+    public static Result<CustomerFeatureSnapshot> Capture(Guid userId, string? version, string? valuesJson, DateTime now, Guid? customerId = null)
     {
         if (userId == Guid.Empty)
         {
@@ -380,6 +415,7 @@ public sealed class CustomerFeatureSnapshot
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
             Version = CustomerEvent.Trim(string.IsNullOrWhiteSpace(version) ? "v1" : version, 32),
             ValuesJson = string.IsNullOrWhiteSpace(valuesJson) ? "{}" : valuesJson.Trim(),
             SnapshotAtUtc = now

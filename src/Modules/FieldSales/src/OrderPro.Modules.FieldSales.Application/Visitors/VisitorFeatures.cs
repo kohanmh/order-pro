@@ -1,16 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using FluentValidation;
-using MediatR;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
-using OrderPro.Modules.FieldSales.Domain;
-using OrderPro.Modules.FieldSales.Domain.SalesLines;
-using OrderPro.Modules.FieldSales.Domain.Visitors;
-
 namespace OrderPro.Modules.FieldSales.Application.Visitors;
 
 public sealed record VisitorProfileResponse(

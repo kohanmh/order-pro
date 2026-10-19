@@ -1,6 +1,0 @@
-﻿using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.FieldSales.Application.Schedules;
-
-namespace OrderPro.Modules.FieldSales.Application.RouteSchedule.Queries.GetRouteSchedules;
-
-public sealed record GetRouteSchedulesQuery() : IQuery<IReadOnlyList<RouteScheduleResponse>>;

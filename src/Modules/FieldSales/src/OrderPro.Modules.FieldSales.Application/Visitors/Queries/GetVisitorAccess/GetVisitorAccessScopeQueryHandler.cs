@@ -1,4 +1,5 @@
 ﻿using System.Data.Common;
+using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -32,7 +33,7 @@ internal sealed class GetVisitorAccessScopeQueryHandler(
             WHERE schedule.VisitorId = @VisitorId;
             """;
 
-        List<VisitorProfileMapper.GrantRow> rows = (await connection.QueryAsync<VisitorProfileMapper.GrantRow>(
+        List<GrantRow> rows = (await connection.QueryAsync<GrantRow>(
             sql,
             new { VisitorId = profile.Id })).AsList();
 
@@ -58,5 +59,13 @@ internal sealed class GetVisitorAccessScopeQueryHandler(
 
     private static VisitorAccessScopeResponse Empty() =>
         new(false, false, false, false, false, [], []);
+
+    private sealed record GrantRow(
+        Guid CustomerId,
+        Guid StoreId,
+        bool ScheduleIsActive,
+        bool RouteIsActive,
+        bool MembershipIsActive,
+        bool StoreIsActive);
 }
 

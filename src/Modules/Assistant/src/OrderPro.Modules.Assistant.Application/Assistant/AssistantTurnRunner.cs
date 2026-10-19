@@ -7,7 +7,6 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
-using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;

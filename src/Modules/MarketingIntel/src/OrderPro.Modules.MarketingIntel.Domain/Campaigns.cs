@@ -10,8 +10,13 @@ public sealed class SegmentDefinition
 
     public Guid Id { get; private set; }
     public string Name { get; private set; } = string.Empty;
+    public string Description { get; private set; } = string.Empty;
+    public Guid? OwnerId { get; private set; }
+    public int Version { get; private set; }
     public string RuleJson { get; private set; } = "{}";
+    public bool IsActive { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
 
     public static Result<SegmentDefinition> Create(string name, string? ruleJson, DateTime now)
     {
@@ -25,8 +30,12 @@ public sealed class SegmentDefinition
         {
             Id = Guid.NewGuid(),
             Name = normalized,
+            Description = string.Empty,
+            Version = 1,
             RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim(),
-            CreatedAtUtc = now
+            IsActive = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
     }
 
@@ -40,6 +49,7 @@ public sealed class SegmentDefinition
 
         Name = normalized;
         RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim();
+        Version += 1;
         return Result.Success();
     }
 }
@@ -53,14 +63,19 @@ public sealed class SegmentMembership
     public Guid Id { get; private set; }
     public Guid SegmentId { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
     public DateTime AddedAtUtc { get; private set; }
+    public DateTime? ValidToUtc { get; private set; }
 
-    public static SegmentMembership Add(Guid segmentId, Guid userId, DateTime now) =>
+    public static SegmentMembership Add(Guid segmentId, Guid userId, DateTime now, Guid? customerId = null, string? reason = null) =>
         new()
         {
             Id = Guid.NewGuid(),
             SegmentId = segmentId,
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
+            Reason = CustomerEvent.Trim(reason, 255),
             AddedAtUtc = now
         };
 }
@@ -341,8 +356,10 @@ public sealed class CampaignAssignment
     public Guid Id { get; private set; }
     public Guid CampaignId { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
     public AssignmentVariant Variant { get; private set; }
     public ContentVariant Content { get; private set; }
+    public string AssignmentKey { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
 
     public static CampaignAssignment Create(
@@ -350,14 +367,17 @@ public sealed class CampaignAssignment
         Guid userId,
         AssignmentVariant variant,
         ContentVariant content,
-        DateTime now) =>
+        DateTime now,
+        Guid? customerId = null) =>
         new()
         {
             Id = Guid.NewGuid(),
             CampaignId = campaignId,
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
             Variant = variant,
             Content = content,
+            AssignmentKey = Guid.NewGuid().ToString("N"),
             CreatedAtUtc = now
         };
 }

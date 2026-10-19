@@ -55,8 +55,8 @@ public partial class MarketingIntelQaParity : Migration
                 [Name] nvarchar(120) NOT NULL,
                 [Version] nvarchar(32) NOT NULL,
                 [Status] nvarchar(32) NOT NULL,
-                [MetricsJson] nvarchar(8000) NOT NULL,
-                [FeatureSchemaJson] nvarchar(8000) NOT NULL,
+                [MetricsJson] nvarchar(max) NOT NULL,
+                [FeatureSchemaJson] nvarchar(max) NOT NULL,
                 [OwnerId] uniqueidentifier NULL,
                 [Notes] nvarchar(500) NOT NULL,
                 [RowVersion] rowversion NOT NULL,
@@ -65,6 +65,16 @@ public partial class MarketingIntelQaParity : Migration
             );
 
             CREATE UNIQUE INDEX [IX_ModelRegistries_Name_Version] ON [marketingintel].[ModelRegistries] ([Name], [Version]);
+
+            ;WITH duplicates AS (
+                SELECT Id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY UserId, Purpose, Channel
+                           ORDER BY RecordedAtUtc DESC, Id DESC) AS RowNumber
+                FROM [marketingintel].[ConsentRecords]
+                WHERE UserId IS NOT NULL
+            )
+            DELETE FROM duplicates WHERE RowNumber > 1;
 
             CREATE UNIQUE INDEX [IX_ConsentRecords_UserId_Purpose_Channel]
             ON [marketingintel].[ConsentRecords] ([UserId], [Purpose], [Channel])

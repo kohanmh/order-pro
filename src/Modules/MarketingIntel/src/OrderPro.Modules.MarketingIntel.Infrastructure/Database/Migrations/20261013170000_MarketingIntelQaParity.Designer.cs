@@ -321,7 +321,6 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
 
                     b.Property<string>("ValuesJson")
                         .IsRequired()
-                        .HasMaxLength(8000)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Version")
@@ -567,7 +566,6 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
 
                     b.Property<string>("DefinitionJson")
                         .IsRequired()
-                        .HasMaxLength(8000)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsActive")
@@ -785,13 +783,11 @@ namespace OrderPro.Modules.MarketingIntel.Infrastructure.Database.Migrations
 
                     b.Property<string>("FeatureSchemaJson")
                         .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("nvarchar(8000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MetricsJson")
                         .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("nvarchar(8000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Name")
                         .IsRequired()

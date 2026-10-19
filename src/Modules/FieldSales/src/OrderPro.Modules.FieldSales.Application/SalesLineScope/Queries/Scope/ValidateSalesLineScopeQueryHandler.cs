@@ -1,6 +1,7 @@
 ﻿using MediatR;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Get;
 using OrderPro.Modules.FieldSales.Application.Visitors;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Scope;

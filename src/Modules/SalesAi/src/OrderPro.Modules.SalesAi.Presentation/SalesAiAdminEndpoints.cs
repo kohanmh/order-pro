@@ -43,6 +43,22 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
             (await sender.Send(new ListDecisionsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
             .RequireAuthorization(Permissions.Read);
 
+        admin.MapGet("opportunities", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListOpportunitiesQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
+
+        admin.MapGet("offers", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListOffersQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
+
+        admin.MapGet("offer-events", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListOfferEventsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
+
+        admin.MapGet("briefings", async (ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new ListBriefingsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
+            .RequireAuthorization(Permissions.Read);
+
         admin.MapPost("opportunities", async (OpportunityAdminBody body, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new OpenSalesOpportunityCommand(body.CustomerId, body.ProductId, body.Title, body.Score), cancellationToken))
                 .Match(id => Results.Ok(new { id }), ApiResults.Problem))
@@ -87,6 +103,14 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         }).RequireAuthorization(Permissions.Write);
 
+        admin.MapPost("briefings/{id:guid}/publish", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new PublishBriefingCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.Write);
+
+        admin.MapPost("briefings/{id:guid}/unpublish", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new UnpublishBriefingCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.Write);
+
         admin.MapGet("visits", async (ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new ListVisitsQuery(), cancellationToken)).Match(Results.Ok, ApiResults.Problem))
             .RequireAuthorization(Permissions.Read);
@@ -108,6 +132,10 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
 
         admin.MapPost("visits/{id:guid}/outreach", async (Guid id, ISender sender, CancellationToken cancellationToken) =>
             (await sender.Send(new DispatchVisitOutreachCommand(id), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
+            .RequireAuthorization(Permissions.WriteVisits);
+
+        admin.MapPost("visits/{id:guid}/prepare-draft", async (Guid id, DraftPrepAdminBody body, ISender sender, CancellationToken cancellationToken) =>
+            (await sender.Send(new PrepareVisitDraftCommand(id, body.BriefingId), cancellationToken)).Match(() => Results.NoContent(), ApiResults.Problem))
             .RequireAuthorization(Permissions.WriteVisits);
     }
 
@@ -160,5 +188,10 @@ internal sealed class SalesAiAdminEndpoints : IEndpoint
         public Guid UserId { get; init; }
         public Guid? CustomerId { get; init; }
         public DateTime ScheduledAtUtc { get; init; }
+    }
+
+    internal sealed class DraftPrepAdminBody
+    {
+        public Guid? BriefingId { get; init; }
     }
 }

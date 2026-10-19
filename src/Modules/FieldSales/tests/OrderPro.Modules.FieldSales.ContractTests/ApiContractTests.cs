@@ -1,6 +1,7 @@
 using System.Text.Json;
-using OrderPro.Modules.FieldSales.Application.Capabilities;
+using OrderPro.Modules.FieldSales.Application.Capabilities.Queries.ServiceCapabilities;
 using OrderPro.Modules.FieldSales.Application.SalesRoutes;
+using OrderPro.Modules.FieldSales.Application.SalesRoutes.Commands.Create;
 using OrderPro.Modules.FieldSales.Presentation.SalesRoutes;
 using OrderPro.Modules.FieldSales.Presentation.Visits;
 
@@ -62,7 +63,7 @@ public sealed class ApiContractTests
             RouteId = Guid.NewGuid(),
             StoreId = Guid.NewGuid(),
             CustomerId = Guid.NewGuid(),
-            VisitDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            VisitDate = DateTime.UtcNow.Date,
             Sequence = 1,
             ClientOperationId = "device-1"
         };

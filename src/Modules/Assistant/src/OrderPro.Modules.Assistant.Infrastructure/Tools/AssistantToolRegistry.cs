@@ -8,7 +8,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
-using OrderPro.Modules.Assistant.Application.Commands;
+using OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Tools;

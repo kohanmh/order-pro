@@ -11,6 +11,20 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
     public Task<Conversation?> GetConversationAsync(Guid id, CancellationToken cancellationToken) =>
         db.Conversations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Conversation>> ListConversationsByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Conversations
+            .Where(item => ids.Contains(item.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<Conversation?> GetOpenConversationAsync(
         Guid userId,
         Guid customerId,

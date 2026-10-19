@@ -629,6 +629,9 @@ public interface IAssistantRepository
 {
     void AddConversation(Conversation conversation);
     Task<Conversation?> GetConversationAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Conversation>> ListConversationsByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken);
     Task<Conversation?> GetOpenConversationAsync(
         Guid userId,
         Guid customerId,

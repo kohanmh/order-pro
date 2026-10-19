@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 using MediatR;
 

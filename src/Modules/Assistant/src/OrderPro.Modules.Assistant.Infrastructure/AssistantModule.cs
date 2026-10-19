@@ -13,7 +13,6 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
-using OrderPro.Modules.Assistant.Application.Commands;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Infrastructure.Catalog;
 using OrderPro.Modules.Assistant.Infrastructure.Customers;

@@ -11,6 +11,8 @@ public sealed class JourneyDefinition
     public Guid Id { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public string DefinitionJson { get; private set; } = "{}";
+    public JourneyTriggerType TriggerType { get; private set; }
+    public Guid? LinkedCampaignId { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -27,6 +29,7 @@ public sealed class JourneyDefinition
             Id = Guid.NewGuid(),
             Name = normalized,
             DefinitionJson = string.IsNullOrWhiteSpace(definitionJson) ? "{}" : definitionJson.Trim(),
+            TriggerType = JourneyTriggerType.SegmentEnter,
             IsActive = true,
             CreatedAtUtc = now
         };
@@ -55,8 +58,11 @@ public sealed class ExperimentDefinition
 
     public Guid Id { get; private set; }
     public string Name { get; private set; } = string.Empty;
+    public Guid? CampaignId { get; private set; }
     public string Hypothesis { get; private set; } = string.Empty;
     public string Status { get; private set; } = "draft";
+    public string PrimaryMetric { get; private set; } = string.Empty;
+    public string GuardrailMetric { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
 
     public static Result<ExperimentDefinition> Create(string name, string? hypothesis, DateTime now)
@@ -73,6 +79,8 @@ public sealed class ExperimentDefinition
             Name = normalized,
             Hypothesis = CustomerEvent.Trim(hypothesis, 500),
             Status = "draft",
+            PrimaryMetric = string.Empty,
+            GuardrailMetric = string.Empty,
             CreatedAtUtc = now
         };
     }
@@ -105,11 +113,13 @@ public sealed class CustomerScore
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CustomerId { get; private set; }
     public string ScoreName { get; private set; } = string.Empty;
     public decimal Value { get; private set; }
+    public string Label { get; private set; } = string.Empty;
     public DateTime ComputedAtUtc { get; private set; }
 
-    public static Result<CustomerScore> Record(Guid userId, string scoreName, decimal value, DateTime now)
+    public static Result<CustomerScore> Record(Guid userId, string scoreName, decimal value, DateTime now, Guid? customerId = null, string? label = null)
     {
         string name = (scoreName ?? string.Empty).Trim();
         if (userId == Guid.Empty || name.Length is 0 or > 64)
@@ -121,8 +131,10 @@ public sealed class CustomerScore
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            CustomerId = CustomerEvent.EmptyToNull(customerId),
             ScoreName = name,
             Value = value,
+            Label = CustomerEvent.Trim(label, 64),
             ComputedAtUtc = now
         };
     }

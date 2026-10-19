@@ -119,9 +119,6 @@ internal sealed class ProposeOfferCommandHandler(
 {
     public async Task<Result<Guid>> Handle(ProposeOfferCommand request, CancellationToken cancellationToken)
     {
-        _ = request.StoreId;
-        _ = request.OpportunityId;
-        _ = request.SuggestedQuantity;
         DateTime now = clock.UtcNow;
         if (request.ProductId != Guid.Empty)
         {
@@ -434,6 +431,16 @@ internal sealed class PrepareVisitDraftCommandHandler(
                 {
                     candidates.Add((productId, "briefing", "briefing"));
                 }
+
+                foreach (Guid productId in ParseIds(briefing.MandatoryProductIdsJson))
+                {
+                    candidates.Add((productId, "mandatory", "briefing"));
+                }
+
+                foreach (Guid productId in ParseIds(briefing.PushProductIdsJson))
+                {
+                    candidates.Add((productId, "push", "briefing"));
+                }
             }
         }
 
@@ -495,6 +502,21 @@ internal sealed class PrepareVisitDraftCommandHandler(
 
         using (document)
         {
+            if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (System.Text.Json.JsonElement item in document.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.String
+                        && Guid.TryParse(item.GetString(), out Guid arrayId)
+                        && arrayId != Guid.Empty)
+                    {
+                        yield return arrayId;
+                    }
+                }
+
+                yield break;
+            }
+
             foreach (string name in new[] { "mandatoryProductIds", "pushProductIds" })
             {
                 if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
@@ -574,7 +596,7 @@ internal sealed class DispatchVisitOutreachCommandHandler(
             return Result.Failure(SalesAiErrors.OutreachBlocked);
         }
 
-        Result notified = visit.MarkNotified(outreachJson);
+        Result notified = visit.MarkNotified(outreachJson, now);
         if (notified.IsFailure)
         {
             return notified;
@@ -594,6 +616,37 @@ internal sealed class ListPoliciesQueryHandler(ISalesAiRepository store) : IQuer
     {
         IReadOnlyList<SalesPolicy> rows = await store.ListPoliciesAsync(cancellationToken);
         return rows.Select(item => new ListedPolicy(item.Id, item.Name, item.RuleJson, item.IsActive)).ToArray();
+    }
+}
+
+public sealed record ListedOpportunity(
+    Guid Id,
+    Guid CustomerId,
+    Guid? StoreId,
+    Guid? ProductId,
+    string Title,
+    string OpportunityType,
+    decimal Score,
+    string Status,
+    DateTime DetectedAtUtc);
+public sealed record ListOpportunitiesQuery : IQuery<IReadOnlyList<ListedOpportunity>>;
+
+internal sealed class ListOpportunitiesQueryHandler(ISalesAiRepository store)
+    : IQueryHandler<ListOpportunitiesQuery, IReadOnlyList<ListedOpportunity>>
+{
+    public async Task<Result<IReadOnlyList<ListedOpportunity>>> Handle(ListOpportunitiesQuery request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SalesOpportunity> rows = await store.ListOpportunitiesAsync(cancellationToken);
+        return rows.Select(item => new ListedOpportunity(
+            item.Id,
+            item.CustomerId,
+            item.StoreId,
+            item.ProductId,
+            item.Title,
+            item.OpportunityType.ToString(),
+            item.Score,
+            item.Status.ToString(),
+            item.DetectedAtUtc)).ToArray();
     }
 }
 

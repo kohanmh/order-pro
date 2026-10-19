@@ -10,8 +10,13 @@ internal sealed class SalesOpportunityConfiguration : IEntityTypeConfiguration<S
     {
         builder.ToTable("Opportunities");
         builder.HasKey(item => item.Id);
+        builder.Property(item => item.OpportunityType).HasConversion<string>().HasMaxLength(32);
         builder.Property(item => item.Title).HasMaxLength(200).IsRequired();
-        builder.Property(item => item.Score).HasPrecision(18, 4);
+        builder.Property(item => item.Reason).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.Score).HasPrecision(5, 4);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.MetadataJson).HasMaxLength(4000).IsRequired();
+        builder.Property(item => item.Source).HasMaxLength(64).IsRequired();
+        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Status });
     }
 }

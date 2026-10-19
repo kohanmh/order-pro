@@ -6,9 +6,15 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.FieldSales.Application.EffectiveVendorBranch.Queries;
+using OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Get;
+using OrderPro.Modules.FieldSales.Application.SalesLineScope.Queries.Scope;
 using OrderPro.Modules.FieldSales.Application.Visitors;
+using OrderPro.Modules.FieldSales.Application.Visitors.Commands.Create;
 using OrderPro.Modules.FieldSales.Application.Visitors.Commands.UpdateVisitor;
-using OrderPro.Modules.FieldSales.Application.Visitors.Queries.VisitorProfile;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorAccess;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfile;
+using OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
 namespace OrderPro.Modules.FieldSales.Presentation.Visitors;
 

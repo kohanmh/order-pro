@@ -35,6 +35,8 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Identity.Domain.Users.Repositories;
+using OrderPro.Modules.Identity.Infrastructure.Security;
+using OrderPro.Modules.Identity.Application.Abstractions.Security;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
 
@@ -78,6 +80,10 @@ public static class IdentityModule
 
         services.AddTransient<IIdentityProviderService, IdentityProviderService>();
         services.AddTransient<KeyCloakAuthDelegatingHandler>();
+
+        services.Configure<EncryptionOptions>(
+        configuration.GetSection(EncryptionOptions.SectionName));
+        services.AddSingleton<IEncryptionService, AesEncryptionService>();
 
         //httpclient-admin
         services.AddHttpClient<KeyCloakClient>((serviceProvider, httpClient) =>
