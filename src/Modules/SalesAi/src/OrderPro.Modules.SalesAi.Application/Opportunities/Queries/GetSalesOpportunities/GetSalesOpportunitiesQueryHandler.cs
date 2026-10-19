@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
+using OrderPro.Modules.SalesAi.Application.Opportunities;
 using OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunity;
 
 namespace OrderPro.Modules.SalesAi.Application.Opportunities.Queries.GetSalesOpportunities;
@@ -92,7 +93,7 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
                 NamedOrNull(row.StoreId, storeNames),
                 NamedOrNull(row.ProductId, productNames),
                 row.Title,
-                row.OpportunityType,
+                OpportunityTypeLabels.ToPersian(row.OpportunityType),
                 row.Score,
                 row.Status,
                 row.DetectedAtUtc))

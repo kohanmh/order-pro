@@ -27,13 +27,13 @@ internal static class SalesOpportunityCommandSupport
 
         return compact.ToLowerInvariant() switch
         {
-            "crosssell" or "cross" => OpportunityType.CrossSell,
+            "replenish" or "restock" or "stockcompletion" => OpportunityType.Replenish,
             "abandonedcart" or "abandoned" or "cart" => OpportunityType.AbandonedCart,
+            "winback" => OpportunityType.Winback,
+            "crosssell" or "cross" => OpportunityType.CrossSell,
             "upsellpack" or "upsell" or "pack" => OpportunityType.UpsellPack,
             "creditavailable" or "credit" => OpportunityType.CreditAvailable,
             "newarrival" or "arrival" => OpportunityType.NewArrival,
-            "replenish" or "restock" => OpportunityType.Replenish,
-            "winback" => OpportunityType.Winback,
             _ => Result.Failure<OpportunityType>(SalesAiErrors.Invalid)
         };
     }
