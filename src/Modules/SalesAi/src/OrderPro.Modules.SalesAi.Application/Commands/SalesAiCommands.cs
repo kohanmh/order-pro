@@ -29,7 +29,18 @@ internal sealed class CreateSalesPolicyCommandHandler(ISalesAiRepository store, 
     }
 }
 
-public sealed record OpenSalesOpportunityCommand(Guid CustomerId, Guid? ProductId, string Title, decimal Score) : ICommand<Guid>;
+public sealed record OpenSalesOpportunityCommand(
+    Guid CustomerId,
+    Guid? ProductId,
+    string Title,
+    decimal Score,
+    Guid? StoreId = null,
+    Guid? UserId = null,
+    string? Reason = null,
+    string? Source = null,
+    string? OpportunityType = null,
+    string? MetadataJson = null,
+    DateTime? ExpiresAtUtc = null) : ICommand<Guid>;
 
 internal sealed class OpenSalesOpportunityCommandHandler(
     ISalesAiRepository store,
@@ -40,24 +51,40 @@ internal sealed class OpenSalesOpportunityCommandHandler(
     public async Task<Result<Guid>> Handle(OpenSalesOpportunityCommand request, CancellationToken cancellationToken)
     {
         DateTime now = clock.UtcNow;
-        if (request.ProductId is Guid productId && productId != Guid.Empty)
+        Result productCheck = await SalesOpportunityCommandSupport.EnsureProductOrderableAsync(
+            store,
+            unitOfWork,
+            catalog,
+            request.CustomerId,
+            request.ProductId,
+            now,
+            cancellationToken);
+        if (productCheck.IsFailure)
         {
-            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([productId], cancellationToken);
-            if (!existing.Contains(productId))
-            {
-                store.AddDecision(SalesDecision.Record(
-                    SalesDecisionKind.Opportunity,
-                    request.CustomerId,
-                    productId,
-                    SalesDecisionOutcome.Blocked,
-                    "policy-blocked: product is not orderable",
-                    now));
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                return Result.Failure<Guid>(SalesAiErrors.ProductNotOrderable);
-            }
+            return Result.Failure<Guid>(productCheck.Error);
         }
 
-        Result<SalesOpportunity> created = SalesOpportunity.Open(request.CustomerId, request.ProductId, request.Title, request.Score, now);
+        Result<OpportunityType> type = SalesOpportunityCommandSupport.ParseOpportunityType(
+            request.OpportunityType,
+            OpportunityType.CrossSell);
+        if (type.IsFailure)
+        {
+            return Result.Failure<Guid>(type.Error);
+        }
+
+        Result<SalesOpportunity> created = SalesOpportunity.Open(
+            request.CustomerId,
+            request.ProductId,
+            request.Title,
+            request.Score,
+            now,
+            request.StoreId,
+            request.UserId,
+            type.Value,
+            request.Reason,
+            request.MetadataJson,
+            request.ExpiresAtUtc,
+            request.Source);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);
@@ -66,6 +93,77 @@ internal sealed class OpenSalesOpportunityCommandHandler(
         store.AddOpportunity(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
+    }
+}
+
+public sealed record UpdateSalesOpportunityCommand(
+    Guid Id,
+    Guid CustomerId,
+    Guid? ProductId,
+    string Title,
+    decimal Score,
+    Guid? StoreId = null,
+    Guid? UserId = null,
+    string? Reason = null,
+    string? Source = null,
+    string? OpportunityType = null,
+    string? MetadataJson = null,
+    DateTime? ExpiresAtUtc = null) : ICommand;
+
+internal sealed class UpdateSalesOpportunityCommandHandler(
+    ISalesAiRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    ICatalogProductClient catalog) : ICommandHandler<UpdateSalesOpportunityCommand>
+{
+    public async Task<Result> Handle(UpdateSalesOpportunityCommand request, CancellationToken cancellationToken)
+    {
+        SalesOpportunity? opportunity = await store.GetOpportunityAsync(request.Id, cancellationToken);
+        if (opportunity is null)
+        {
+            return Result.Failure(SalesAiErrors.NotFound);
+        }
+
+        Result productCheck = await SalesOpportunityCommandSupport.EnsureProductOrderableAsync(
+            store,
+            unitOfWork,
+            catalog,
+            request.CustomerId,
+            request.ProductId,
+            clock.UtcNow,
+            cancellationToken);
+        if (productCheck.IsFailure)
+        {
+            return productCheck;
+        }
+
+        Result<OpportunityType> type = SalesOpportunityCommandSupport.ParseOpportunityType(
+            request.OpportunityType,
+            opportunity.OpportunityType);
+        if (type.IsFailure)
+        {
+            return Result.Failure(type.Error);
+        }
+
+        Result updated = opportunity.Update(
+            request.CustomerId,
+            request.ProductId,
+            request.Title,
+            request.Score,
+            request.StoreId,
+            request.UserId,
+            type.Value,
+            request.Reason,
+            request.MetadataJson,
+            request.ExpiresAtUtc,
+            request.Source);
+        if (updated.IsFailure)
+        {
+            return updated;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
     }
 }
 
@@ -709,5 +807,51 @@ internal sealed class ListBriefingsQueryHandler(ISalesAiRepository store) : IQue
     {
         IReadOnlyList<DailySalesBriefing> rows = await store.ListBriefingsAsync(cancellationToken);
         return rows.Select(item => new ListedBriefing(item.Id, item.VisitorUserId, item.BriefingDate, item.IsPublished)).ToArray();
+    }
+}
+
+file static class SalesOpportunityCommandSupport
+{
+    public static Result<OpportunityType> ParseOpportunityType(string? value, OpportunityType fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        return Enum.TryParse(value.Trim(), ignoreCase: true, out OpportunityType type) && Enum.IsDefined(type)
+            ? type
+            : Result.Failure<OpportunityType>(SalesAiErrors.Invalid);
+    }
+
+    public static async Task<Result> EnsureProductOrderableAsync(
+        ISalesAiRepository store,
+        IUnitOfWork unitOfWork,
+        ICatalogProductClient catalog,
+        Guid customerId,
+        Guid? productId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        if (productId is not Guid id || id == Guid.Empty)
+        {
+            return Result.Success();
+        }
+
+        IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([id], cancellationToken);
+        if (existing.Contains(id))
+        {
+            return Result.Success();
+        }
+
+        store.AddDecision(SalesDecision.Record(
+            SalesDecisionKind.Opportunity,
+            customerId,
+            id,
+            SalesDecisionOutcome.Blocked,
+            "policy-blocked: product is not orderable",
+            now));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Failure(SalesAiErrors.ProductNotOrderable);
     }
 }

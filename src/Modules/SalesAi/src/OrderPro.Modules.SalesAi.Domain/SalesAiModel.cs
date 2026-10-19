@@ -247,6 +247,39 @@ public sealed class SalesOpportunity
         };
     }
 
+    public Result Update(
+        Guid customerId,
+        Guid? productId,
+        string title,
+        decimal score,
+        Guid? storeId,
+        Guid? userId,
+        OpportunityType type,
+        string? reason,
+        string? metadataJson,
+        DateTime? expiresAtUtc,
+        string? source)
+    {
+        string normalized = (title ?? string.Empty).Trim();
+        if (customerId == Guid.Empty || normalized.Length is 0 or > 200)
+        {
+            return Result.Failure(SalesAiErrors.Invalid);
+        }
+
+        CustomerId = customerId;
+        StoreId = SalesAiText.EmptyToNull(storeId);
+        UserId = SalesAiText.EmptyToNull(userId);
+        ProductId = SalesAiText.EmptyToNull(productId);
+        OpportunityType = type;
+        Title = normalized;
+        Reason = SalesAiText.Trim(reason, 4000);
+        Score = score;
+        MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? "{}" : metadataJson.Trim();
+        ExpiresAtUtc = expiresAtUtc;
+        Source = SalesAiText.Trim(source, 64);
+        return Result.Success();
+    }
+
     public Result Accept() => Move(OpportunityStatus.Accepted);
 
     public Result Dismiss() => Move(OpportunityStatus.Dismissed);

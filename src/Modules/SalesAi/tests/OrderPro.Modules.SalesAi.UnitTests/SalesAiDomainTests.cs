@@ -13,7 +13,41 @@ public sealed class SalesAiDomainTests
         Assert.True(SalesPolicy.Create("upsell", null, now).IsSuccess);
 
         Assert.True(SalesOpportunity.Open(Guid.Empty, null, "title", 1m, now).IsFailure);
-        SalesOpportunity opportunity = SalesOpportunity.Open(Guid.NewGuid(), null, "restock", 0.8m, now).Value;
+        var storeId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        SalesOpportunity opportunity = SalesOpportunity.Open(
+            Guid.NewGuid(),
+            null,
+            "restock",
+            0.8m,
+            now,
+            storeId,
+            userId,
+            OpportunityType.Replenish,
+            "low stock",
+            "{}",
+            now.AddDays(1),
+            "admin").Value;
+        Assert.Equal(storeId, opportunity.StoreId);
+        Assert.Equal(userId, opportunity.UserId);
+        Assert.Equal("low stock", opportunity.Reason);
+        Assert.Equal("admin", opportunity.Source);
+        var nextStore = Guid.NewGuid();
+        Assert.True(opportunity.Update(
+            opportunity.CustomerId,
+            null,
+            "restock",
+            0.9m,
+            nextStore,
+            userId,
+            OpportunityType.Winback,
+            "updated reason",
+            "{}",
+            now.AddDays(2),
+            "crm").IsSuccess);
+        Assert.Equal(nextStore, opportunity.StoreId);
+        Assert.Equal("updated reason", opportunity.Reason);
+        Assert.Equal("crm", opportunity.Source);
         Assert.True(opportunity.Accept().IsSuccess);
         Assert.True(opportunity.Dismiss().IsFailure);
     }
