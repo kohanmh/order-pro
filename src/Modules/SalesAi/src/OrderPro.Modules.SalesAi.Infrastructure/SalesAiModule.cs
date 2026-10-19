@@ -1,7 +1,9 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Customers;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Identity;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Marketing;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Notification;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Ordering;
@@ -31,6 +33,8 @@ public static class SalesAiModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         AddNamedClient<ICatalogProductClient, CatalogProductClient>(services, configuration, "SalesAi:Catalog:BaseUrl", "SalesAi.Catalog");
+        AddNamedClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "SalesAi:Customers:BaseUrl", "SalesAi.Customers");
+        AddNamedClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "SalesAi:Identity:BaseUrl", "SalesAi.Identity");
         AddNamedClient<ISalesCartClient, SalesCartClient>(services, configuration, "SalesAi:Ordering:BaseUrl", "SalesAi.Ordering");
         AddNamedClient<IMarketingGateClient, MarketingGateClient>(services, configuration, "SalesAi:MarketingIntel:BaseUrl", "SalesAi.MarketingIntel");
         AddNamedClient<IVisitSmsClient, VisitSmsClient>(services, configuration, "SalesAi:Notification:BaseUrl", "SalesAi.Notification");

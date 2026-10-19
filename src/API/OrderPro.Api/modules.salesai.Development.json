@@ -3,6 +3,12 @@
     "Catalog": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
+    "Customers": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
     "Ordering": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },

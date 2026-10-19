@@ -13,6 +13,7 @@ public sealed class User : Entity
     public string FirstName { get; private set; }
     public string LastName { get; private set; }
     public string? Username { get; private set; }
+    public string? PasswordHash { get; private set; }
     public string? Email { get; private set; }
     public string Mobile { get; private set; }
     public string? Position { get; private set; }
@@ -28,7 +29,14 @@ public sealed class User : Entity
     public DateTime UpdatedAt { get; private set; }
     public IReadOnlyCollection<Role> Roles => _roles.AsReadOnly();
 
-    public static User Create(string firstName, string lastName, string email, string mobile, string identityId, DateTime now)
+    public static User Create(
+        string firstName,
+        string lastName,
+        string email,
+        string mobile,
+        string identityId,
+        DateTime now,
+        string? passwordHash = null)
     {
         Guid identityGuid = !string.IsNullOrEmpty(identityId) ? Guid.Parse(identityId) : Guid.NewGuid();
         var user = new User()
@@ -37,6 +45,7 @@ public sealed class User : Entity
             FirstName = firstName,
             LastName = lastName,
             Username = email,
+            PasswordHash = passwordHash,
             Email = email,
             Mobile = mobile,
             IdentityId = identityId,

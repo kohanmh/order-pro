@@ -17,7 +17,7 @@ internal sealed class GetUserPermissionsQueryHandler(IDbConnectionFactory dbConn
         GetUserPermissionsQuery request,
         CancellationToken cancellationToken)
     {
-        string cacheKey = $"user-permissions:{request.IdentityId}";
+        string cacheKey = UserPermissionCache.Key(request.IdentityId);
 
         PermissionsResponse? cached =
             await cacheService.GetAsync<PermissionsResponse>(cacheKey, cancellationToken);

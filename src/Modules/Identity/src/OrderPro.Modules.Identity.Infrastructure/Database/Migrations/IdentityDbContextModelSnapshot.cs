@@ -547,6 +547,10 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.Property<bool>("MobileVerified")
                         .HasColumnType("bit");
 
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
                     b.Property<string>("Position")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");

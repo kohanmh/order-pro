@@ -3,6 +3,12 @@
     "Catalog": {
       "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
     },
+    "Customers": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
+    "Identity": {
+      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+    },
     "Ordering": {
       "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
     },
