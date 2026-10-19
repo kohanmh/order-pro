@@ -213,69 +213,6 @@ internal sealed class IdentityProviderService(
         }
     }
 
-    public async Task<Result<UserLoginResponse>> IssueUserTokensAsync(
-        string clientId,
-        string identityId,
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(identityId))
-        {
-            return Result.Failure<UserLoginResponse>(IdentityProviderErrors.UserTokenIssueFailed);
-        }
-
-        KeyCloakOptions keyCloakOptions = options.Value;
-        string audienceClientId = ResolvePublicClientId(clientId, keyCloakOptions);
-        HttpClient httpClient = httpClientFactory.CreateClient("KeycloakPublicClient");
-
-        Result<string> subjectToken = await RequestConfidentialAccessTokenAsync(
-            httpClient,
-            keyCloakOptions,
-            cancellationToken);
-        if (subjectToken.IsFailure)
-        {
-            return Result.Failure<UserLoginResponse>(subjectToken.Error);
-        }
-
-        var formData = new Dictionary<string, string>
-        {
-            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
-            ["client_id"] = keyCloakOptions.ConfidentialClientId,
-            ["client_secret"] = keyCloakOptions.ConfidentialClientSecret,
-            ["subject_token"] = subjectToken.Value,
-            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
-            ["requested_token_type"] = "urn:ietf:params:oauth:token-type:refresh_token",
-            ["requested_subject"] = identityId.Trim(),
-            ["audience"] = audienceClientId,
-            ["scope"] = "openid email"
-        };
-
-        return await PostTokenAsync(httpClient, formData, "token exchange", cancellationToken);
-    }
-
-    private async Task<Result<string>> RequestConfidentialAccessTokenAsync(
-        HttpClient httpClient,
-        KeyCloakOptions keyCloakOptions,
-        CancellationToken cancellationToken)
-    {
-        var formData = new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials",
-            ["client_id"] = keyCloakOptions.ConfidentialClientId,
-            ["client_secret"] = keyCloakOptions.ConfidentialClientSecret,
-            ["scope"] = "openid"
-        };
-
-        Result<KeycloakTokenResponse> token = await PostTokenResponseAsync(
-            httpClient,
-            formData,
-            requireRefreshToken: false,
-            "client credentials",
-            cancellationToken);
-        return token.IsFailure
-            ? Result.Failure<string>(token.Error)
-            : token.Value.AccessToken;
-    }
-
     private async Task<Result<UserLoginResponse>> PostTokenAsync(
         HttpClient httpClient,
         Dictionary<string, string> formData,

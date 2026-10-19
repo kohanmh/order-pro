@@ -13,5 +13,4 @@ public interface IIdentityProviderService
         string refreshToken,
         string? accessToken,
         CancellationToken cancellationToken = default);
-    Task<Result<UserLoginResponse>> IssueUserTokensAsync(string clientId, string identityId, CancellationToken cancellationToken = default);
 }

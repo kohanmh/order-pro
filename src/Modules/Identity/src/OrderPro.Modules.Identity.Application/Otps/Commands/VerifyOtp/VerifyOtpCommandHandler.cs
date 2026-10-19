@@ -2,8 +2,10 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using System.Security.Cryptography;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
+using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Otps;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
@@ -22,7 +24,8 @@ internal sealed class VerifyOtpCommandHandler(
     IDateTimeProvider clock,
     IOtpSettings otpSettings,
     IRuntimeSettingReader runtimeSettings,
-    IIdentityProviderService identityProvider) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    IIdentityProviderService identityProvider,
+    IEncryptionService encryptionService) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {
@@ -117,9 +120,34 @@ internal sealed class VerifyOtpCommandHandler(
             return new VerifyOtpResponse(true, user.Id, null);
         }
 
-        Result<UserLoginResponse> tokens = await identityProvider.IssueUserTokensAsync(
+        string? username = string.IsNullOrWhiteSpace(user.Username) ? user.Email : user.Username;
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(user.PasswordHash))
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+        }
+
+        string password;
+        try
+        {
+            password = encryptionService.Decrypt(user.PasswordHash);
+        }
+        catch (FormatException)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+        }
+        catch (CryptographicException)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+        }
+        catch (ArgumentException)
+        {
+            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+        }
+
+        Result<UserLoginResponse> tokens = await identityProvider.LoginUserAsync(
             request.ClientId,
-            user.IdentityId,
+            username.Trim(),
+            password,
             cancellationToken);
         return tokens.IsFailure
             ? Result.Failure<VerifyOtpResponse>(tokens.Error)
