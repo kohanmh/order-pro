@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.SalesAi.Application.Commands;
+using OrderPro.Modules.SalesAi.Application.Roi.Queries.GetSalesRoi;
 using OrderPro.Modules.SalesAi.Domain;
 using MediatR;
 

@@ -1,5 +1,7 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.SalesAi.Application.Commands;
+using OrderPro.Modules.SalesAi.Application.Offers.Commands.ApproveOffer;
+using OrderPro.Modules.SalesAi.Application.Offers.Commands.ExpireOffer;
+using OrderPro.Modules.SalesAi.Application.Offers.Commands.RejectOffer;
 using OrderPro.Modules.SalesAi.Application.Offers.Commands.ApplyOfferToCart;
 using OrderPro.Modules.SalesAi.Domain;
 using MediatR;

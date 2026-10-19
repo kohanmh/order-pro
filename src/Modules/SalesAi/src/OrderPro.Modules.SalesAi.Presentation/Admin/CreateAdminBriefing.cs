@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.SalesAi.Application.Commands;
+using OrderPro.Modules.SalesAi.Application.Briefings.Commands.WriteBriefing;
 using MediatR;
 
 namespace OrderPro.Modules.SalesAi.Presentation;

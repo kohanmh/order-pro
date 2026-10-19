@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.SalesAi.Application.Commands;
+using OrderPro.Modules.SalesAi.Application.Visits.Queries.ListVisits;
 using MediatR;
 
 namespace OrderPro.Modules.SalesAi.Presentation;
