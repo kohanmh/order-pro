@@ -1,0 +1,45 @@
+---
+description: Split *Features.cs and add Application use cases as one type per file under Commands/<UseCase>/ and Queries/<UseCase>/ (SalesLineProducts / VisitFeatures layout).
+globs: src/Modules/**/OrderPro.Modules.*.Application/**/*.cs
+alwaysApply: false
+---
+
+# Application slice files
+
+When adding or splitting an Application use case (including `*Features.cs` god-files), match **SalesLineProducts** and **Visits**.
+
+## Folders
+
+```text
+Application/<Concept>/
+  Commands/<UseCase>/     # Plan, Start, Replace, CheckIn
+  Queries/<UseCase>/      # GetVisitorVisits, GetAdminVisits
+```
+
+Folder name = use case **without** `Command` / `Query` / `Handler` suffix.
+
+Namespace = folder path, e.g. `OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitorVisits`.
+
+Do **not** dump every query into a flat `Queries/` folder. Subfolder each use case like Commands.
+
+## One type per file
+
+Each file has exactly one `class` or `record`:
+
+| File | Type |
+|---|---|
+| `*Command.cs` | `public sealed record *Command` |
+| `*Query.cs` | `public sealed record *Query` |
+| `*CommandHandler.cs` / `*QueryHandler.cs` | `internal sealed class` |
+| `*Validator.cs` | `internal sealed class` — Commands only |
+| `*Response.cs` | `public sealed record` in the owning use-case folder |
+
+No Command+Handler+Validator in one file. No two response records in one file.
+
+Shared read-model: keep it in the **primary** query folder; other slices `using` that namespace. Do not duplicate the type.
+
+Private helpers stay on the handler. A shared helper is its own type in its own file.
+
+## Move-only splits
+
+When the user asks to “structure like SalesLineProducts / Visits”: relocate types and fix Presentation `using`s. Do not change HTTP, SQL, or handler behavior.

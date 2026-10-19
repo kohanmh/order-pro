@@ -1,0 +1,67 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Application.SalesRoutes;
+using OrderPro.Modules.FieldSales.Application.Visitors;
+using OrderPro.Modules.FieldSales.Domain;
+using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using OrderPro.Modules.FieldSales.Domain.Visitors;
+using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
+
+namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.SubmitAssistedOrder;
+
+internal sealed class SubmitAssistedOrderCommandHandler(
+    IVisitorProfileRepository visitorProfiles,
+    IRouteVisitRepository visits,
+    IAssistedOrderRepository orders,
+    IDateTimeProvider clock,
+    IUnitOfWork unitOfWork) : ICommandHandler<SubmitAssistedOrderCommand, FieldSalesResourceResponse>
+{
+    public Task<Result<FieldSalesResourceResponse>> Handle(
+        SubmitAssistedOrderCommand request,
+        CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(async ct =>
+        {
+            Result<Visitor> visitor = await VisitorLookup.GetActiveAsync(
+                visitorProfiles,
+                request.SubjectId,
+                ct);
+            if (visitor.IsFailure)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(visitor.Error);
+            }
+
+            AssistedOrder? existing = await orders.GetByClientOperationAsync(request.ClientOperationId, ct);
+            if (existing is not null)
+            {
+                return existing.VisitorId == visitor.Value.Id && existing.VisitId == request.VisitId
+                    ? new FieldSalesResourceResponse(existing.Id, true)
+                    : Result.Failure<FieldSalesResourceResponse>(FieldSalesErrors.IdempotencyConflict);
+            }
+
+            RouteVisit? visit = await visits.GetOwnedAsync(visitor.Value.Id, request.VisitId, ct);
+            if (visit is null)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.VisitNotFound(request.VisitId));
+            }
+
+            Result<AssistedOrder> submitted = AssistedOrder.Submit(
+                request.VisitId,
+                visit.CustomerId,
+                visit.StoreId,
+                visitor.Value.Id,
+                request.ClientOperationId,
+                clock.UtcNow);
+            if (submitted.IsFailure)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(submitted.Error);
+            }
+
+            orders.Insert(submitted.Value);
+            return new FieldSalesResourceResponse(submitted.Value.Id, false);
+        },
+        FieldSalesErrors.ConcurrencyConflict,
+        FieldSalesErrors.IdempotencyConflict,
+        cancellationToken);
+}

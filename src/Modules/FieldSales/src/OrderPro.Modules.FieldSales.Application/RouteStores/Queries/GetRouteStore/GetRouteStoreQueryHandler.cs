@@ -9,7 +9,7 @@ using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 
 namespace OrderPro.Modules.FieldSales.Application.RouteStores.Queries.GetRouteStore;
 
-internal sealed class GetRouteStoreQueryHandler(
+internal sealed partial class GetRouteStoreQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerStoreDirectory directory)
     : IQueryHandler<GetRouteStoreQuery, RouteStoreDetailResponse>
@@ -68,18 +68,4 @@ internal sealed class GetRouteStoreQueryHandler(
             RouteStoreNameComposer.Named(row.StoreId, stores),
             RouteStoreNameComposer.Named(row.CustomerId, customers));
     }
-
-    private sealed record RouteStoreDetailRow(
-        Guid Id,
-        int Sequence,
-        bool IsActive,
-        bool StoreIsActive,
-        decimal? Latitude,
-        decimal? Longitude,
-        string? NfcTagUid,
-        string? QrCode,
-        Guid RouteId,
-        string? RouteName,
-        Guid StoreId,
-        Guid CustomerId);
 }
