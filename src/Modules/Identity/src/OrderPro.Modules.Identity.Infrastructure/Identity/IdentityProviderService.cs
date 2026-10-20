@@ -326,6 +326,41 @@ internal sealed class IdentityProviderService(
         }
     }
 
+    public async Task<Result> ChangePasswordAsync(
+        string identityId,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(identityId) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            return Result.Failure(IdentityProviderErrors.PasswordChangeFailed);
+        }
+
+        try
+        {
+            await keyCloakClient.ResetPasswordAsync(
+                identityId,
+                new CredentialRepresentation(PasswordCredentialType, newPassword, false),
+                cancellationToken);
+            return Result.Success();
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode is HttpStatusCode.BadRequest)
+        {
+            logger.LogWarning(exception, "Keycloak rejected the new password for identity {IdentityId}", identityId);
+            return Result.Failure(IdentityProviderErrors.PasswordChangeFailed);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            logger.LogWarning(exception, "Keycloak user not found for identity {IdentityId}", identityId);
+            return Result.Failure(IdentityProviderErrors.PasswordChangeFailed);
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogError(exception, "Keycloak password change failed for identity {IdentityId}", identityId);
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
     private static bool TryReadJwt(string? token, out string? sessionId, out string? tokenId, out TimeSpan ttl)
     {
         sessionId = null;

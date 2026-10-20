@@ -13,4 +13,6 @@ public interface IIdentityProviderService
         string refreshToken,
         string? accessToken,
         CancellationToken cancellationToken = default);
+
+    Task<Result> ChangePasswordAsync(string identityId, string newPassword, CancellationToken cancellationToken = default);
 }
