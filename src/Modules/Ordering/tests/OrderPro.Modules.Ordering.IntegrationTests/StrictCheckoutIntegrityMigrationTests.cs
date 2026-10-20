@@ -138,7 +138,8 @@ public sealed class StrictCheckoutIntegrityMigrationTests
             vendor,
             null,
             "AQID",
-            "checkout");
+            "checkout",
+            "idempotency");
         CheckoutCartCommand full = request with { VendorId = null };
         Assert.NotNull(request.VendorId);
         Assert.Null(full.VendorId);

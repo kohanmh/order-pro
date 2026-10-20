@@ -19,17 +19,24 @@ internal sealed class DeliveryRepository(NotificationDbContext context) : IDeliv
                 $"""
                 WITH due AS (
                     SELECT TOP ({take}) d.Id
-                    FROM [notification].[Deliveries] AS d WITH (UPDLOCK, READPAST, ROWLOCK)
+                    FROM [notification].[Deliveries] AS d
                     WHERE (d.Status = N'Pending' AND (d.NextAttemptAtUtc IS NULL OR d.NextAttemptAtUtc <= {now}))
                        OR (d.Status = N'Sending' AND d.ClaimedUntilUtc IS NOT NULL AND d.ClaimedUntilUtc < {now})
                     ORDER BY d.NextAttemptAtUtc, d.Id
                 )
                 UPDATE target
                 SET target.Status = N'Sending',
+                    target.AttemptCount = target.AttemptCount + 1,
+                    target.AttemptedAtUtc = {now},
                     target.ClaimedUntilUtc = DATEADD(MINUTE, 10, {now})
                 OUTPUT INSERTED.Id AS Id
                 FROM [notification].[Deliveries] AS target
                 INNER JOIN due ON due.Id = target.Id
+                WHERE (target.Status = N'Pending'
+                    AND (target.NextAttemptAtUtc IS NULL OR target.NextAttemptAtUtc <= {now}))
+                   OR (target.Status = N'Sending'
+                    AND target.ClaimedUntilUtc IS NOT NULL
+                    AND target.ClaimedUntilUtc < {now})
                 """)
             .ToListAsync(cancellationToken))
             .Select(row => row.Id)];

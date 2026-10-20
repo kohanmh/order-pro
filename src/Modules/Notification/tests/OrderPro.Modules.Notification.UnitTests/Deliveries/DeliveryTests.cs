@@ -61,6 +61,29 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public void Claim_does_not_increment_attempt_when_already_sending()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Delivery delivery = Delivery.Create(
+            NotificationChannel.Sms,
+            null,
+            null,
+            "09123456789",
+            "{}",
+            null,
+            "sms-claim-once",
+            now).Value;
+
+        Assert.True(delivery.Claim(now).IsSuccess);
+        Assert.Equal(1, delivery.AttemptCount);
+        Assert.Equal(DeliveryStatus.Sending, delivery.Status);
+
+        Assert.True(delivery.Claim(now.AddMinutes(1)).IsSuccess);
+        Assert.Equal(1, delivery.AttemptCount);
+        Assert.Equal(DeliveryStatus.Sending, delivery.Status);
+    }
+
+    [Fact]
     public void Apply_sent_and_gone_are_terminal()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);

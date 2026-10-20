@@ -24,12 +24,6 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
         int processed = 0;
         foreach (Delivery delivery in due)
         {
-            Result claimed = delivery.Claim(now);
-            if (claimed.IsFailure)
-            {
-                continue;
-            }
-
             MarketingDecision gate = await marketingGate.EvaluateAsync(delivery, cancellationToken);
             if (!gate.Allowed)
             {
@@ -39,8 +33,12 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
                     gate.Reason,
                     "marketing-gate",
                     delivery.Id.ToString("N"));
-                await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
-                processed++;
+                if (await SaveDeliveryAsync(cancellationToken))
+                {
+                    await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
+                    processed++;
+                }
+
                 continue;
             }
 
@@ -50,6 +48,11 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
                 : await sender.SendAsync(delivery, cancellationToken);
             string provider = sender?.GetType().Name ?? "none";
             delivery.Apply(sent.Outcome, dateTimeProvider.UtcNow, sent.Error, provider, delivery.Id.ToString("N"));
+            if (!await SaveDeliveryAsync(cancellationToken))
+            {
+                continue;
+            }
+
             await campaignOutcomes.NotifyAsync(delivery, cancellationToken);
             if (sent.Outcome == ProviderOutcome.Gone && delivery.SubscriptionId is Guid subscriptionId)
             {
@@ -59,7 +62,14 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
             processed++;
         }
 
-        Result saved = await unitOfWork.SaveAsync(NotificationErrors.IdempotencyConflict, cancellationToken);
-        return saved.IsFailure ? Result.Failure<int>(saved.Error) : processed;
+        return processed;
+
+        async Task<bool> SaveDeliveryAsync(CancellationToken saveCancellationToken)
+        {
+            Result saved = await unitOfWork.SaveAsync(
+                NotificationErrors.IdempotencyConflict,
+                saveCancellationToken);
+            return saved.IsSuccess;
+        }
     }
 }

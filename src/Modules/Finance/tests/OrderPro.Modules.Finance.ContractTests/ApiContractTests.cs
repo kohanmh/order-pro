@@ -97,7 +97,7 @@ public sealed class ApiContractTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             "accepted",
-            [new IssueCreditNoteLine(Guid.NewGuid(), 2, 100, 0, 0, 0)],
+            [new IssueCreditNoteLine(Guid.NewGuid(), 2)],
             "credit:1");
         string json = JsonSerializer.Serialize(request, SerializerOptions);
         Assert.DoesNotContain("tenantId", json, StringComparison.OrdinalIgnoreCase);
