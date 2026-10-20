@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Domain;
@@ -19,6 +20,7 @@ internal sealed class ReorderOrderCommandHandler(
     IRoutingOperationRepository operations,
     IPricingQuoteClient pricing,
     ICatalogRuleClient catalogRules,
+    IInventoryAvailabilityClient inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ReorderOrderCommand, ReorderResultResponse>
 {
@@ -202,6 +204,18 @@ internal sealed class ReorderOrderCommandHandler(
                     skipped.Add(new SkippedReorderLineResponse(productId, quantityCheck.Error.Description));
                     continue;
                 }
+            }
+
+            Result<decimal> available = await inventory.GetAvailableAsync(
+                quote.Value.ProductId,
+                request.StoreId,
+                quote.Value.VendorBranchId,
+                request.BearerToken,
+                cancellationToken);
+            if (available.IsFailure || available.Value < quantity)
+            {
+                skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OutOfStock.Description));
+                continue;
             }
 
             Result<CartItem> saved = CartQuoteApplier.Apply(
