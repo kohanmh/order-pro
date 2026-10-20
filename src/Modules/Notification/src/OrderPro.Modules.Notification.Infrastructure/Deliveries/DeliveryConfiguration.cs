@@ -21,7 +21,7 @@ internal sealed class DeliveryConfiguration : IEntityTypeConfiguration<Delivery>
         builder.Property(delivery => delivery.Provider).HasMaxLength(64).IsRequired();
         builder.Property(delivery => delivery.ExternalId).HasMaxLength(128).IsRequired();
         builder.Property(delivery => delivery.ErrorCode).HasMaxLength(64).IsRequired();
-        builder.Property(delivery => delivery.LastError).HasMaxLength(200);
+        builder.Property(delivery => delivery.LastError).HasMaxLength(Delivery.MaxLastErrorLength);
         builder.HasIndex(delivery => delivery.IdempotencyKey)
             .IsUnique()
             .HasDatabaseName("IX_Deliveries_Idempotency");

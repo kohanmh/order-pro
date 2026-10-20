@@ -49,7 +49,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
         catch (SmtpException exception) when (exception.StatusCode is SmtpStatusCode.TransactionFailed or SmtpStatusCode.ServiceNotAvailable or SmtpStatusCode.MailboxBusy)
         {
             logger.LogWarning(exception, "Email delivery retryable");
-            return new ChannelSendResult(ProviderOutcome.Retry, exception.StatusCode.ToString());
+            return new ChannelSendResult(ProviderOutcome.Retry, $"{exception.StatusCode}: {exception.Message}");
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -58,7 +58,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Email delivery failed");
-            return new ChannelSendResult(ProviderOutcome.Failed, exception.GetType().Name);
+            return new ChannelSendResult(ProviderOutcome.Failed, exception.Message);
         }
     }
 

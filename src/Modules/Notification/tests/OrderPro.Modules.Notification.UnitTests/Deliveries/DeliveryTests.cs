@@ -113,4 +113,26 @@ public sealed class DeliveryTests
         gone.Apply(ProviderOutcome.Gone, now, "unsubscribed");
         Assert.Equal(DeliveryStatus.Failed, gone.Status);
     }
+
+    [Fact]
+    public void Apply_stores_last_error_up_to_max_length()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Delivery delivery = Delivery.Create(
+            NotificationChannel.Sms,
+            null,
+            null,
+            "09123456789",
+            "{}",
+            null,
+            "sms-last-error",
+            now).Value;
+        Assert.True(delivery.Claim(now).IsSuccess);
+
+        string error = new string('x', Delivery.MaxLastErrorLength + 25);
+        delivery.Apply(ProviderOutcome.Failed, now, error);
+
+        Assert.Equal(Delivery.MaxLastErrorLength, delivery.LastError!.Length);
+        Assert.Equal(error[..Delivery.MaxLastErrorLength], delivery.LastError);
+    }
 }
