@@ -3,5 +3,6 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAllCategori
 public sealed record AllCategoryResponse(
     Guid Id,
     string Name,
+    string Slug,
     Guid? ParentId,
     string? ImagePath);
