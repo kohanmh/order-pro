@@ -1,21 +1,21 @@
 {
   "Catalog": {
     "Identity": {
-      "BaseUrl": "http://localhost:5000/",
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Engagement": {
-      "BaseUrl": "http://localhost:5000/",
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Customers": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Ordering": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Pricing": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }
