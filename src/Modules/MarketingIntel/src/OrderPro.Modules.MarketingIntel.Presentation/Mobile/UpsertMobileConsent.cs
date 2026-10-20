@@ -1,8 +1,7 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Mobile;
 

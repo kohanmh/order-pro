@@ -55,6 +55,13 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
     public Task<SegmentDefinition?> GetSegmentAsync(Guid id, CancellationToken cancellationToken) =>
         db.Segments.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public void RemoveSegment(SegmentDefinition segment)
+    {
+        db.SegmentMemberships.RemoveRange(
+            db.SegmentMemberships.Where(item => item.SegmentId == segment.Id).ToList());
+        db.Segments.Remove(segment);
+    }
+
     public void AddMembership(SegmentMembership membership) => db.SegmentMemberships.Add(membership);
 
     public Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, CancellationToken cancellationToken) =>
@@ -77,6 +84,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public Task<JourneyDefinition?> GetJourneyAsync(Guid id, CancellationToken cancellationToken) =>
         db.Journeys.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveJourney(JourneyDefinition journey) => db.Journeys.Remove(journey);
 
     public void AddExperiment(ExperimentDefinition experiment) => db.Experiments.Add(experiment);
 
@@ -164,6 +173,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
     public Task<JourneyRun?> GetJourneyRunAsync(Guid id, CancellationToken cancellationToken) =>
         db.JourneyRuns.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public void RemoveJourneyRun(JourneyRun run) => db.JourneyRuns.Remove(run);
+
     public async Task<IReadOnlyList<JourneyRun>> ListJourneyRunsAsync(CancellationToken cancellationToken) =>
         await db.JourneyRuns.OrderByDescending(item => item.UpdatedAtUtc).ToListAsync(cancellationToken);
 
@@ -173,6 +184,11 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
         await db.AuditLogs.OrderByDescending(item => item.OccurredAtUtc).Take(Normalize(take)).ToListAsync(cancellationToken);
 
     public void AddFeatureSnapshot(CustomerFeatureSnapshot snapshot) => db.FeatureSnapshots.Add(snapshot);
+
+    public Task<CustomerFeatureSnapshot?> GetFeatureSnapshotAsync(Guid id, CancellationToken cancellationToken) =>
+        db.FeatureSnapshots.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveFeatureSnapshot(CustomerFeatureSnapshot snapshot) => db.FeatureSnapshots.Remove(snapshot);
 
     public async Task<IReadOnlyList<CustomerFeatureSnapshot>> ListSnapshotsAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.FeatureSnapshots.Where(item => item.UserId == userId).OrderByDescending(item => item.SnapshotAtUtc).ToListAsync(cancellationToken);
@@ -222,6 +238,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public Task<ModelRegistry?> GetModelByNameVersionAsync(string name, string version, CancellationToken cancellationToken) =>
         db.ModelRegistries.FirstOrDefaultAsync(item => item.Name == name && item.Version == version, cancellationToken);
+
+    public void RemoveModel(ModelRegistry model) => db.ModelRegistries.Remove(model);
 
     public async Task<IReadOnlyList<ModelRegistry>> ListModelsAsync(CancellationToken cancellationToken) =>
         await db.ModelRegistries.OrderBy(item => item.Name).ThenBy(item => item.Version).ToListAsync(cancellationToken);

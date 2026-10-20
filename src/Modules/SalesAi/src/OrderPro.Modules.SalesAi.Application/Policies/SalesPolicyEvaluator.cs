@@ -13,11 +13,11 @@ internal static class SalesPolicyEvaluator
             SalesPolicy? selected = active.FirstOrDefault(item => item.Id == id);
             if (selected is not null)
             {
-                return SalesPolicyRulesParser.Parse(selected.RuleJson);
+                return FromPolicy(selected);
             }
         }
 
-        IReadOnlyList<SalesPolicyRules> rules = [.. active.Select(item => SalesPolicyRulesParser.Parse(item.RuleJson))];
+        IReadOnlyList<SalesPolicyRules> rules = [.. active.Select(FromPolicy)];
         if (rules.Count == 0)
         {
             return new SalesPolicyRules(string.Empty, 0, null, null);
@@ -37,12 +37,44 @@ internal static class SalesPolicyEvaluator
 
     public static decimal DiscountPercent(decimal? listPriceMinorUnits, decimal offerPriceMinorUnits, decimal? provided)
     {
+        if (provided is decimal value)
+        {
+            return value;
+        }
+
         if (listPriceMinorUnits is > 0)
         {
             return Math.Round((listPriceMinorUnits.Value - offerPriceMinorUnits) / listPriceMinorUnits.Value * 100m, 4);
         }
 
-        return provided ?? 0m;
+        return 0m;
+    }
+
+    public static (decimal OfferPrice, decimal DiscountPercent) BoundOfferPrice(
+        SalesPolicyRules rules,
+        decimal? listPriceMinorUnits,
+        decimal offerPriceMinorUnits,
+        decimal discountPercent)
+    {
+        if (rules.MaxDiscountPercent is not decimal cap)
+        {
+            return (offerPriceMinorUnits, discountPercent);
+        }
+
+        decimal ceiling = Math.Max(0m, cap);
+        if (discountPercent <= ceiling)
+        {
+            return (offerPriceMinorUnits, discountPercent);
+        }
+
+        if (listPriceMinorUnits is not > 0)
+        {
+            return (offerPriceMinorUnits, ceiling);
+        }
+
+        decimal list = listPriceMinorUnits.Value;
+        decimal capped = Math.Round(list * (100m - ceiling) / 100m, 2);
+        return (Math.Min(list, capped), ceiling);
     }
 
     public static Result DiscountAllowed(SalesPolicyRules rules, decimal discountPercent)
@@ -53,6 +85,18 @@ internal static class SalesPolicyEvaluator
         }
 
         return Result.Success();
+    }
+
+    private static SalesPolicyRules FromPolicy(SalesPolicy policy)
+    {
+        SalesPolicyRules parsed = SalesPolicyRulesParser.Parse(policy.RuleJson);
+        return parsed with
+        {
+            Code = string.IsNullOrWhiteSpace(parsed.Code) ? policy.Code : parsed.Code,
+            Priority = parsed.Priority == 0 ? policy.Priority : parsed.Priority,
+            MaxDiscountPercent = parsed.MaxDiscountPercent ?? policy.MaxDiscountPercent,
+            MaxOffersPerDay = parsed.MaxOffersPerDay ?? policy.MaxOffersPerDay
+        };
     }
 
     public static Result DailyCapAllowed(SalesPolicyRules rules, int offersToday)

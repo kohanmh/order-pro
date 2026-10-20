@@ -15,14 +15,19 @@ internal sealed class SearchAdminSegments : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<SearchAdminSegmentsResponse> result = await sender.Send(
-                new SearchAdminSegmentsQuery(request.Q, request.Limit ?? 20, request.Cursor),
+                new SearchAdminSegmentsQuery(request.Q ?? string.Empty, request.All, request.Limit ?? 20, request.Cursor),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.View)
+        .Produces<Result<SearchAdminSegmentsResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.MarketingIntel);
     }
 
-    internal sealed record Request(string? Q = null, int? Limit = null, string? Cursor = null);
+    internal sealed record Request(
+        string? Q = null,
+        bool All = false,
+        int? Limit = null,
+        string? Cursor = null);
 }

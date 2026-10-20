@@ -1,7 +1,6 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;
@@ -17,7 +16,7 @@ internal sealed class RegisterAdminModel : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new RegisterModelCommand(
+                new AddModelCommand(
                     body.Name,
                     body.Version ?? string.Empty,
                     body.MetricsJson,

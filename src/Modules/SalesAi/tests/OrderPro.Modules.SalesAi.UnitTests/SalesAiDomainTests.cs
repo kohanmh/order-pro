@@ -70,6 +70,14 @@ public sealed class SalesAiDomainTests
         Assert.True(rejected.ManagerReject().IsSuccess);
         Assert.True(rejected.Accept().IsFailure);
         Assert.True(PersonalizedOffer.Propose(Guid.NewGuid(), Guid.NewGuid(), -1m, now).IsFailure);
+        PersonalizedOffer withoutProduct = PersonalizedOffer.Propose(
+            Guid.NewGuid(),
+            null,
+            0m,
+            now,
+            status: OfferStatus.Active).Value;
+        Assert.Equal(Guid.Empty, withoutProduct.ProductId);
+        Assert.Equal(OfferStatus.Active, withoutProduct.Status);
     }
 
     [Fact]
@@ -107,6 +115,10 @@ public sealed class SalesAiDomainTests
         Assert.True(SalesPolicyEvaluator.DiscountAllowed(rules, discount).IsFailure);
         Assert.Equal("SalesAi.PolicyBlocked", SalesPolicyEvaluator.DiscountAllowed(rules, discount).Error.Code);
         Assert.True(SalesPolicyEvaluator.DiscountAllowed(rules, 10m).IsSuccess);
+        Assert.Equal(10m, SalesPolicyEvaluator.DiscountPercent(1000m, 0m, 10m));
+        (decimal boundedPrice, decimal boundedPercent) = SalesPolicyEvaluator.BoundOfferPrice(rules, 1000m, 0m, 100m);
+        Assert.Equal(850m, boundedPrice);
+        Assert.Equal(15m, boundedPercent);
         Assert.True(SalesPolicyEvaluator.DailyCapAllowed(rules, 2).IsFailure);
         Assert.True(SalesPolicyEvaluator.DailyCapAllowed(rules, 1).IsSuccess);
 

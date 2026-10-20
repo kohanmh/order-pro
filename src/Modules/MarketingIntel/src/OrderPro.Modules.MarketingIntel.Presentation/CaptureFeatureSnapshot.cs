@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
+﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
@@ -14,7 +13,7 @@ internal sealed class CaptureFeatureSnapshot : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new CaptureFeatureSnapshotCommand(body.UserId, body.Version, body.ValuesJson),
+                new AddFeatureSnapshotCommand(body.UserId, body.Version, body.ValuesJson),
                 cancellationToken);
             return result.Match(snapshotId => Results.Ok(new { id = snapshotId }), ApiResults.Problem);
         })

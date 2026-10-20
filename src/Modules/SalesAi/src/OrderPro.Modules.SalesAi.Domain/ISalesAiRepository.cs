@@ -15,6 +15,7 @@ public interface ISalesAiRepository
     Task<SalesOpportunity?> GetOpportunityAsync(Guid id, CancellationToken cancellationToken);
     void AddOffer(PersonalizedOffer offer);
     Task<PersonalizedOffer?> GetOfferAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveOffer(PersonalizedOffer offer);
     void AddOfferEvent(PersonalizedOfferEvent offerEvent);
     Task<DailySalesBriefing?> GetBriefingAsync(Guid visitorUserId, DateOnly briefingDate, CancellationToken cancellationToken);
     void AddBriefing(DailySalesBriefing briefing);
@@ -22,6 +23,7 @@ public interface ISalesAiRepository
     Task<VisitSlot?> GetVisitAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken);
     Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveBriefing(DailySalesBriefing briefing);
     Task<IReadOnlyList<SalesOpportunity>> ListOpenOpportunitiesAsync(Guid customerId, CancellationToken cancellationToken);
     Task<IReadOnlyList<SalesOpportunity>> ListOpportunitiesAsync(CancellationToken cancellationToken);
     Task<SalesRoi> GetRoiAsync(CancellationToken cancellationToken);

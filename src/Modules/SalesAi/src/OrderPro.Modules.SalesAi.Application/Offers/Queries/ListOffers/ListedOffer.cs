@@ -1,3 +1,14 @@
 namespace OrderPro.Modules.SalesAi.Application.Offers.Queries.ListOffers;
 
-public sealed record ListedOffer(Guid Id, Guid CustomerId, Guid ProductId, decimal Amount, string Status, string ApprovalStatus);
+public sealed record ListedOffer(
+    Guid Id,
+    OfferNamedRef Customer,
+    OfferNamedRef? Store,
+    OfferNamedRef? Product,
+    string OfferKind,
+    string Status,
+    int SuggestedQuantity,
+    decimal Amount,
+    decimal DiscountPercent,
+    DateTime? ExpiresAtUtc,
+    DateTime CreatedAtUtc);
