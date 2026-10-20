@@ -147,14 +147,14 @@ internal sealed class GetProductsQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         Guid[]? categoryIds = null;
-        string? categorySlug = string.IsNullOrWhiteSpace(request.CategorySlug)
+        string? categoryKey = string.IsNullOrWhiteSpace(request.CategorySlug)
             ? null
-            : request.CategorySlug.Trim().ToLowerInvariant();
-        if (categorySlug is not null)
+            : request.CategorySlug.Trim();
+        if (categoryKey is not null)
         {
             const string treeSql = "SELECT Id, ParentId, Slug FROM [catalog].Categories WHERE IsActive = 1";
             List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(treeSql)).AsList();
-            HashSet<Guid> descendants = CatalogProductComposer.Descendants(tree, categorySlug);
+            HashSet<Guid> descendants = CatalogProductComposer.Descendants(tree, categoryKey);
             if (descendants.Count == 0)
             {
                 return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);

@@ -23,6 +23,7 @@ internal sealed class GetAllCategoriesQueryHandler(
             SELECT
                 c.[Id],
                 c.[Name],
+                c.[Slug],
                 c.[ParentId],
                 c.[ImagePath]
             FROM [catalog].Categories AS c

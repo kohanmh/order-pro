@@ -246,9 +246,9 @@ internal static class CatalogProductComposer
         }).ToArray();
     }
 
-    public static HashSet<Guid> Descendants(IReadOnlyList<CategoryTreeRow> categories, string slug)
+    public static HashSet<Guid> Descendants(IReadOnlyList<CategoryTreeRow> categories, string category)
     {
-        CategoryTreeRow? root = categories.SingleOrDefault(x => x.Slug == slug);
+        CategoryTreeRow? root = ResolveCategory(categories, category);
         if (root is null)
         {
             return [];
@@ -269,6 +269,17 @@ internal static class CatalogProductComposer
     }
 
     public static string SearchName(string term) => PersianSearchNormalizer.NormalizeCollapsed(term);
+
+    private static CategoryTreeRow? ResolveCategory(IReadOnlyList<CategoryTreeRow> categories, string category)
+    {
+        if (Guid.TryParse(category, out Guid id))
+        {
+            return categories.SingleOrDefault(x => x.Id == id);
+        }
+
+        return categories.SingleOrDefault(x =>
+            string.Equals(x.Slug, category, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 internal sealed record ProductCardRow(
