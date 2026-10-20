@@ -6,6 +6,7 @@ namespace OrderPro.Modules.Notification.Domain.Deliveries;
 public sealed class Delivery : Entity
 {
     public const int MaxAttempts = 3;
+    public const int MaxLastErrorLength = 4000;
     private static readonly JsonSerializerOptions PushJson = new(JsonSerializerDefaults.Web);
 
     private Delivery()
@@ -120,7 +121,7 @@ public sealed class Delivery : Entity
 
     public void Apply(ProviderOutcome outcome, DateTime now, string? error, string? provider = null, string? externalId = null)
     {
-        LastError = string.IsNullOrWhiteSpace(error) ? null : error.Trim()[..Math.Min(error.Trim().Length, 200)];
+        LastError = TruncateLastError(error);
         if (!string.IsNullOrWhiteSpace(provider))
         {
             Provider = provider.Trim()[..Math.Min(provider.Trim().Length, 64)];
@@ -152,6 +153,17 @@ public sealed class Delivery : Entity
         ClaimedUntilUtc = null;
         int seconds = Math.Min(15 * 60, 60 * (int)Math.Pow(2, Math.Max(0, AttemptCount - 1)));
         NextAttemptAtUtc = now.AddSeconds(seconds);
+    }
+
+    private static string? TruncateLastError(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return null;
+        }
+
+        string trimmed = error.Trim();
+        return trimmed.Length <= MaxLastErrorLength ? trimmed : trimmed[..MaxLastErrorLength];
     }
 
     public static string MaskDestination(string destination)

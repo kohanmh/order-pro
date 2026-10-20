@@ -74,12 +74,12 @@ internal sealed class WebPushSender(
         catch (PushServiceClientException exception) when ((int)exception.StatusCode is 408 or 425 or 429 or >= 500)
         {
             logger.LogWarning(exception, "Web push retryable failure {Status}", exception.StatusCode);
-            return new ChannelSendResult(ProviderOutcome.Retry, exception.StatusCode.ToString());
+            return new ChannelSendResult(ProviderOutcome.Retry, $"{(int)exception.StatusCode}: {exception.Message}");
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Web push failed");
-            return new ChannelSendResult(ProviderOutcome.Failed, exception.GetType().Name);
+            return new ChannelSendResult(ProviderOutcome.Failed, exception.Message);
         }
     }
 
