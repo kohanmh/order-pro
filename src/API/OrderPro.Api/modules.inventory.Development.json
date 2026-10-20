@@ -9,19 +9,19 @@
       "BatchSize": 20
     },
     "Catalog": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Pricing": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Customers": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Ordering": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
     "Identity": {
-      "BaseUrl": "http://localhost:5000/"
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
     }
   }
 }
