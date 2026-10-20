@@ -32,6 +32,9 @@ public static class MethodErrors
     public static readonly Error KindInvalid =
         Error.Problem("OrderMethods.KindInvalid", "Method kind is invalid");
 
+    public static readonly Error InvalidCursor =
+        Error.Problem("OrderMethods.InvalidCursor", "Cursor value is invalid.");
+
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("OrderMethods.ConcurrencyConflict", "Method changed since it was loaded");
 
