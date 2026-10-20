@@ -387,6 +387,30 @@ public sealed class ModelRegistry
         Status = next;
         return Result.Success();
     }
+
+    public Result Update(
+        string name,
+        string version,
+        string? metricsJson,
+        string? featureSchemaJson,
+        Guid? ownerId,
+        string? notes)
+    {
+        string normalizedName = (name ?? string.Empty).Trim();
+        string normalizedVersion = (version ?? string.Empty).Trim();
+        if (normalizedName.Length is 0 or > 120 || normalizedVersion.Length is 0 or > 32)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Name = normalizedName;
+        Version = normalizedVersion;
+        MetricsJson = string.IsNullOrWhiteSpace(metricsJson) ? "{}" : metricsJson.Trim();
+        FeatureSchemaJson = string.IsNullOrWhiteSpace(featureSchemaJson) ? "{}" : featureSchemaJson.Trim();
+        OwnerId = CustomerEvent.EmptyToNull(ownerId);
+        Notes = CustomerEvent.Trim(notes, 500);
+        return Result.Success();
+    }
 }
 
 public sealed record SendGate(bool Allowed, string Reason);
@@ -410,6 +434,7 @@ public interface IMarketingIntelRepository
     Task<bool> IsBlacklistedAsync(Guid? userId, string destination, CancellationToken cancellationToken);
     void AddSegment(SegmentDefinition segment);
     Task<SegmentDefinition?> GetSegmentAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveSegment(SegmentDefinition segment);
     void AddMembership(SegmentMembership membership);
     Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> GetMemberIdsAsync(Guid segmentId, CancellationToken cancellationToken);
@@ -419,6 +444,7 @@ public interface IMarketingIntelRepository
     void AddAssignment(CampaignAssignment assignment);
     void AddJourney(JourneyDefinition journey);
     Task<JourneyDefinition?> GetJourneyAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveJourney(JourneyDefinition journey);
     void AddExperiment(ExperimentDefinition experiment);
     Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken);
     void AddScore(CustomerScore score);
@@ -450,10 +476,13 @@ public interface IMarketingIntelRepository
     Task<CampaignExecution?> GetExecutionAsync(Guid id, CancellationToken cancellationToken);
     void AddJourneyRun(JourneyRun run);
     Task<JourneyRun?> GetJourneyRunAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveJourneyRun(JourneyRun run);
     Task<IReadOnlyList<JourneyRun>> ListJourneyRunsAsync(CancellationToken cancellationToken);
     void AddAudit(IntelAuditLog log);
     Task<IReadOnlyList<IntelAuditLog>> ListAuditAsync(int take, CancellationToken cancellationToken);
     void AddFeatureSnapshot(CustomerFeatureSnapshot snapshot);
+    Task<CustomerFeatureSnapshot?> GetFeatureSnapshotAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveFeatureSnapshot(CustomerFeatureSnapshot snapshot);
     Task<IReadOnlyList<CustomerFeatureSnapshot>> ListSnapshotsAsync(Guid userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ContentDraft>> ListAllDraftsAsync(CancellationToken cancellationToken);
     Task<ContentDraft?> GetDraftAsync(Guid id, CancellationToken cancellationToken);
@@ -469,5 +498,6 @@ public interface IMarketingIntelRepository
     void AddModel(ModelRegistry model);
     Task<ModelRegistry?> GetModelAsync(Guid id, CancellationToken cancellationToken);
     Task<ModelRegistry?> GetModelByNameVersionAsync(string name, string version, CancellationToken cancellationToken);
+    void RemoveModel(ModelRegistry model);
     Task<IReadOnlyList<ModelRegistry>> ListModelsAsync(CancellationToken cancellationToken);
 }

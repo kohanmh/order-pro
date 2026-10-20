@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
 using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.Modules.SalesAi.Application.Offers;
 using OrderPro.Modules.SalesAi.Application.Policies;
 using OrderPro.Modules.SalesAi.Domain;
 
@@ -17,15 +18,16 @@ internal sealed class ProposeOfferCommandHandler(
     public async Task<Result<Guid>> Handle(ProposeOfferCommand request, CancellationToken cancellationToken)
     {
         DateTime now = clock.UtcNow;
-        if (request.ProductId != Guid.Empty)
+        Guid? productId = request.ProductId is Guid id && id != Guid.Empty ? id : null;
+        if (productId is Guid catalogId)
         {
-            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([request.ProductId], cancellationToken);
-            if (!existing.Contains(request.ProductId))
+            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([catalogId], cancellationToken);
+            if (!existing.Contains(catalogId))
             {
                 store.AddDecision(SalesDecision.Record(
                     SalesDecisionKind.Offer,
                     request.CustomerId,
-                    request.ProductId,
+                    catalogId,
                     SalesDecisionOutcome.Blocked,
                     "policy-blocked: product is not orderable",
                     now));
@@ -34,22 +36,35 @@ internal sealed class ProposeOfferCommandHandler(
             }
         }
 
+        Result<OfferKind> kind = OfferCommandSupport.ParseKind(request.OfferKind);
+        if (kind.IsFailure)
+        {
+            return Result.Failure<Guid>(kind.Error);
+        }
+
+        Result<OfferStatus> status = OfferCommandSupport.ParseStatus(request.Status);
+        if (status.IsFailure)
+        {
+            return Result.Failure<Guid>(status.Error);
+        }
+
+        Result<OfferApprovalStatus> approval = OfferCommandSupport.ParseApproval(request.ApprovalStatus);
+        if (approval.IsFailure)
+        {
+            return Result.Failure<Guid>(approval.Error);
+        }
+
         IReadOnlyList<SalesPolicy> policies = await store.ListPoliciesAsync(cancellationToken);
         SalesPolicyRules rules = SalesPolicyEvaluator.Combine(policies, request.PolicyId);
-        decimal discount = SalesPolicyEvaluator.DiscountPercent(request.ListPriceMinorUnits, request.Amount, request.DiscountPercent);
-        Result discountOk = SalesPolicyEvaluator.DiscountAllowed(rules, discount);
-        if (discountOk.IsFailure)
-        {
-            store.AddDecision(SalesDecision.Record(
-                SalesDecisionKind.Offer,
-                request.CustomerId,
-                request.ProductId,
-                SalesDecisionOutcome.Blocked,
-                discountOk.Error.Description,
-                now));
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            return Result.Failure<Guid>(discountOk.Error);
-        }
+        decimal discount = SalesPolicyEvaluator.DiscountPercent(
+            request.ListPriceMinorUnits,
+            request.Amount,
+            request.DiscountPercent);
+        (decimal amount, decimal boundedDiscount) = SalesPolicyEvaluator.BoundOfferPrice(
+            rules,
+            request.ListPriceMinorUnits,
+            request.Amount,
+            discount);
 
         DateTime dayStart = now.Date;
         int offersToday = await store.CountOffersForCustomerOnUtcDateAsync(
@@ -63,7 +78,7 @@ internal sealed class ProposeOfferCommandHandler(
             store.AddDecision(SalesDecision.Record(
                 SalesDecisionKind.Offer,
                 request.CustomerId,
-                request.ProductId,
+                productId,
                 SalesDecisionOutcome.Blocked,
                 capOk.Error.Description,
                 now));
@@ -71,7 +86,25 @@ internal sealed class ProposeOfferCommandHandler(
             return Result.Failure<Guid>(capOk.Error);
         }
 
-        Result<PersonalizedOffer> created = PersonalizedOffer.Propose(request.CustomerId, request.ProductId, request.Amount, now);
+        Result<PersonalizedOffer> created = PersonalizedOffer.Propose(
+            request.CustomerId,
+            productId,
+            amount,
+            now,
+            request.StoreId,
+            request.UserId,
+            request.PolicyId,
+            request.OpportunityId,
+            kind.Value,
+            request.ListPriceMinorUnits,
+            boundedDiscount,
+            request.SuggestedQuantity,
+            request.Pitch,
+            request.Reason,
+            request.TermsJson,
+            request.ExpiresAtUtc,
+            status.Value,
+            approval.Value);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

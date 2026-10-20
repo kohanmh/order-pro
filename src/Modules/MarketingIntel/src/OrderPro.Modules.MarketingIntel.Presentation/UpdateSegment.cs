@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
+﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
@@ -15,7 +14,7 @@ internal sealed class UpdateSegment : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result result = await sender.Send(
-                new UpdateSegmentCommand(id, body.Name, body.RuleJson),
+                new EditSegmentCommand(id, body.Name, body.RuleJson),
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })

@@ -18,6 +18,12 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
     public Task<PersonalizedOffer?> GetOfferAsync(Guid id, CancellationToken cancellationToken) =>
         db.Offers.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public void RemoveOffer(PersonalizedOffer offer)
+    {
+        db.OfferEvents.RemoveRange(db.OfferEvents.Where(item => item.OfferId == offer.Id));
+        db.Offers.Remove(offer);
+    }
+
     public void AddOfferEvent(PersonalizedOfferEvent offerEvent) => db.OfferEvents.Add(offerEvent);
 
     public Task<DailySalesBriefing?> GetBriefingAsync(Guid visitorUserId, DateOnly briefingDate, CancellationToken cancellationToken) =>
@@ -33,6 +39,8 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
         await db.Opportunities.OrderByDescending(item => item.Score).ThenByDescending(item => item.DetectedAtUtc).Take(200).ToListAsync(cancellationToken);
 
     public void AddBriefing(DailySalesBriefing briefing) => db.Briefings.Add(briefing);
+
+    public void RemoveBriefing(DailySalesBriefing briefing) => db.Briefings.Remove(briefing);
 
     public void AddVisit(VisitSlot visit) => db.Visits.Add(visit);
 

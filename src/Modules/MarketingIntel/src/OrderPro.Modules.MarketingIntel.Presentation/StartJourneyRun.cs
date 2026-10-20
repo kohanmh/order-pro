@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
+﻿using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.MarketingIntel.Application.JourneyRuns.Commands.CreateJourneyRun;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
@@ -14,7 +14,12 @@ internal sealed class StartJourneyRun : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new StartJourneyRunCommand(body.JourneyId, body.UserId),
+                new CreateJourneyRunCommand(
+                    body.JourneyId,
+                    body.UserId,
+                    body.CustomerId,
+                    body.ContextJson,
+                    body.WaitUntilUtc),
                 cancellationToken);
             return result.Match(runId => Results.Ok(new { id = runId }), ApiResults.Problem);
         })
@@ -27,5 +32,8 @@ internal sealed class StartJourneyRun : IEndpoint
     {
         public Guid JourneyId { get; init; }
         public Guid UserId { get; init; }
+        public Guid? CustomerId { get; init; }
+        public string? ContextJson { get; init; }
+        public DateTime? WaitUntilUtc { get; init; }
     }
 }
