@@ -1,5 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
 
-public sealed record ListConsentsQuery(int Take) : IQuery<IReadOnlyList<ListedConsent>>;
+public sealed record ListConsentsQuery(int Page, int PageSize)
+    : IQuery<PaginatedResult<ListedConsent>>;

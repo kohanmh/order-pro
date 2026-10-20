@@ -18,7 +18,7 @@ internal sealed class ListOperationalRecords : IEndpoint
                     .Match(Results.Ok, ApiResults.Problem),
                 "feature-snapshots" => (await sender.Send(new GetFeatureSnapshotsQuery(), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),
-                "scores" => (await sender.Send(new ListAllScoresQuery(), cancellationToken))
+                "scores" => (await sender.Send(new GetScoresQuery(1, 10), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),
                 "audits" => (await sender.Send(new ListAuditQuery(50), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),

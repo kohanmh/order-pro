@@ -42,6 +42,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
     public Task<BlacklistEntry?> GetBlacklistAsync(Guid id, CancellationToken cancellationToken) =>
         db.BlacklistEntries.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
+    public void RemoveBlacklist(BlacklistEntry entry) => db.BlacklistEntries.Remove(entry);
+
     public Task<bool> IsBlacklistedAsync(Guid? userId, string destination, CancellationToken cancellationToken)
     {
         string normalized = destination.Trim();
