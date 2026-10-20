@@ -80,6 +80,18 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
         return identityId;
     }
 
+    internal async Task ResetPasswordAsync(
+        string identityId,
+        CredentialRepresentation credential,
+        CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage response = await httpClient.PutAsJsonAsync(
+            $"users/{identityId}/reset-password",
+            credential,
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
 }
 internal sealed record KeycloakTokenResponse(
         [property: JsonPropertyName("access_token")] string AccessToken,

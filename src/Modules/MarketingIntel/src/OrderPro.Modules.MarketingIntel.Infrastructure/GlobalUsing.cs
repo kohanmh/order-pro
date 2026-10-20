@@ -1,0 +1,15 @@
+global using OrderPro.Modules.MarketingIntel.Domain;
+global using OrderPro.Modules.MarketingIntel.Domain.Audit;
+global using OrderPro.Modules.MarketingIntel.Domain.Blacklist;
+global using OrderPro.Modules.MarketingIntel.Domain.Campaigns;
+global using OrderPro.Modules.MarketingIntel.Domain.Consents;
+global using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
+global using OrderPro.Modules.MarketingIntel.Domain.Experiments;
+global using OrderPro.Modules.MarketingIntel.Domain.FeatureSnapshots;
+global using OrderPro.Modules.MarketingIntel.Domain.Journeys;
+global using OrderPro.Modules.MarketingIntel.Domain.KillSwitches;
+global using OrderPro.Modules.MarketingIntel.Domain.Models;
+global using OrderPro.Modules.MarketingIntel.Domain.Rfm;
+global using OrderPro.Modules.MarketingIntel.Domain.Scores;
+global using OrderPro.Modules.MarketingIntel.Domain.Segments;
+global using OrderPro.Modules.MarketingIntel.Domain.Webhooks;

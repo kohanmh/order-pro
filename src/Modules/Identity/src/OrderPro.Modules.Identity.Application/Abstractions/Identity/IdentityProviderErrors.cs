@@ -31,5 +31,9 @@ public static class IdentityProviderErrors
     public static readonly Error UserTokenIssueFailed = Error.Failure(
         "Identity.UserTokenIssueFailed",
         "The identity provider could not issue tokens for the verified user.");
+
+    public static readonly Error PasswordChangeFailed = Error.Problem(
+        "Identity.PasswordChangeFailed",
+        "The identity provider rejected the new password.");
 }
 

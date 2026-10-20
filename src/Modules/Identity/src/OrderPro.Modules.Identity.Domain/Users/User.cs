@@ -108,6 +108,12 @@ public sealed class User : Entity
         }
     }
 
+    public void SetPasswordHash(string passwordHash, DateTime now)
+    {
+        PasswordHash = passwordHash;
+        UpdatedAt = now;
+    }
+
     public void UpdatePosition(string? position, DateTime now)
     {
         string? normalizedPosition = NormalizeOptional(position, 100);

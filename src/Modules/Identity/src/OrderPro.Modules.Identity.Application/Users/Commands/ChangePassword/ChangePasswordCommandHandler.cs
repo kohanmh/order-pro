@@ -1,0 +1,93 @@
+using System.Security.Cryptography;
+using System.Text;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.Application.Abstractions.Security;
+using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.Repositories;
+
+namespace OrderPro.Modules.Identity.Application.Users.Commands.ChangePassword;
+
+internal sealed class ChangePasswordCommandHandler(
+    IUserRepository userRepository,
+    IIdentityProviderService identityProviderService,
+    IEncryptionService encryptionService,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler<ChangePasswordCommand>
+{
+    public async Task<Result> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
+    {
+        User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
+        if (user is null)
+        {
+            return Result.Failure(UserErrors.NotFound(request.UserId));
+        }
+
+        Result verified = await VerifyCurrentPasswordAsync(user, request, cancellationToken);
+        if (verified.IsFailure)
+        {
+            return verified;
+        }
+
+        Result changed = await identityProviderService.ChangePasswordAsync(
+            user.IdentityId,
+            request.NewPassword,
+            cancellationToken);
+        if (changed.IsFailure)
+        {
+            return changed;
+        }
+
+        user.SetPasswordHash(encryptionService.Encrypt(request.NewPassword), dateTimeProvider.UtcNow);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    private async Task<Result> VerifyCurrentPasswordAsync(
+        User user,
+        ChangePasswordCommand request,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(user.PasswordHash))
+        {
+            try
+            {
+                string stored = encryptionService.Decrypt(user.PasswordHash);
+                return PasswordsEqual(stored, request.CurrentPassword)
+                    ? Result.Success()
+                    : Result.Failure(IdentityProviderErrors.InvalidCredentials);
+            }
+            catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
+            {
+                return Result.Failure(IdentityProviderErrors.InvalidCredentials);
+            }
+        }
+
+        string? username = user.Email ?? user.Username ?? user.Mobile;
+        if (string.IsNullOrWhiteSpace(request.ClientId) || string.IsNullOrWhiteSpace(username))
+        {
+            return Result.Failure(IdentityProviderErrors.InvalidCredentials);
+        }
+
+        Result<UserLoginResponse> login = await identityProviderService.LoginUserAsync(
+            request.ClientId,
+            username,
+            request.CurrentPassword,
+            cancellationToken);
+        return login.IsFailure
+            ? Result.Failure(IdentityProviderErrors.InvalidCredentials)
+            : Result.Success();
+    }
+
+    private static bool PasswordsEqual(string stored, string provided)
+    {
+        byte[] storedBytes = Encoding.UTF8.GetBytes(stored);
+        byte[] providedBytes = Encoding.UTF8.GetBytes(provided);
+        return storedBytes.Length == providedBytes.Length
+            && CryptographicOperations.FixedTimeEquals(storedBytes, providedBytes);
+    }
+}

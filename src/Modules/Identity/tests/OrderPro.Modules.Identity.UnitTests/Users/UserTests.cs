@@ -20,6 +20,19 @@ public sealed class UserTests
     }
 
     [Fact]
+    public void SetPasswordHash_stores_hash_and_updates_timestamp()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
+        DateTime later = now.AddMinutes(5);
+
+        user.SetPasswordHash("encrypted-password", later);
+
+        Assert.Equal("encrypted-password", user.PasswordHash);
+        Assert.Equal(later, user.UpdatedAt);
+    }
+
+    [Fact]
     public void Update_applies_profile_fields_and_skips_when_unchanged()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
