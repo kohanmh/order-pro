@@ -25,6 +25,11 @@ internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbCon
         }
 
         string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        if (search is { Length: > 100 })
+        {
+            search = search[..100];
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
@@ -50,11 +55,19 @@ internal sealed class SearchAdminSegmentsQueryHandler(IDbConnectionFactory dbCon
                 new
                 {
                     Search = search,
-                    cursor?.CreatedAtUtc,
-                    cursor?.Id,
-                    Take = limit + 1
+                    CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
+                    Id = request.All ? null : cursor?.Id,
+                    Take = request.All ? MaxLimit : limit + 1
                 },
                 cancellationToken: cancellationToken))).AsList();
+
+        if (request.All)
+        {
+            return new SearchAdminSegmentsResponse(
+                [.. items.Select(row => new SearchAdminSegmentResponse(row.Id, row.Name))],
+                null,
+                false);
+        }
 
         bool hasNextPage = items.Count > limit;
         if (hasNextPage)

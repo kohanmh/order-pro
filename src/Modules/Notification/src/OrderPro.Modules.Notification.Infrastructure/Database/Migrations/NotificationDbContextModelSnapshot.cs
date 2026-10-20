@@ -162,8 +162,8 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(160)");
 
                     b.Property<string>("LastError")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.Property<DateTime?>("NextAttemptAtUtc")
                         .HasColumnType("datetime2");

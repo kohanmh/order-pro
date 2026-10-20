@@ -307,7 +307,13 @@ public sealed class JourneyRun
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public static Result<JourneyRun> Start(Guid journeyId, Guid userId, DateTime now, Guid? customerId = null)
+    public static Result<JourneyRun> Start(
+        Guid journeyId,
+        Guid userId,
+        DateTime now,
+        Guid? customerId = null,
+        string? contextJson = null,
+        DateTime? waitUntilUtc = null)
     {
         if (journeyId == Guid.Empty || userId == Guid.Empty)
         {
@@ -322,10 +328,26 @@ public sealed class JourneyRun
             CustomerId = CustomerEvent.EmptyToNull(customerId),
             Status = JourneyRunStatus.Active,
             Step = "start",
-            ContextJson = "{}",
+            WaitUntilUtc = waitUntilUtc,
+            ContextJson = string.IsNullOrWhiteSpace(contextJson) ? "{}" : CustomerEvent.Trim(contextJson, 4000),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+    }
+
+    public Result Update(string? step, DateTime? waitUntilUtc, string? contextJson, Guid? customerId, DateTime now)
+    {
+        Step = CustomerEvent.Trim(step, 64);
+        if (string.IsNullOrWhiteSpace(Step))
+        {
+            Step = "start";
+        }
+
+        WaitUntilUtc = waitUntilUtc;
+        ContextJson = string.IsNullOrWhiteSpace(contextJson) ? "{}" : CustomerEvent.Trim(contextJson, 4000);
+        CustomerId = CustomerEvent.EmptyToNull(customerId);
+        UpdatedAtUtc = now;
+        return Result.Success();
     }
 
     public Result Advance(string? step, DateTime now)
@@ -420,6 +442,18 @@ public sealed class CustomerFeatureSnapshot
             ValuesJson = string.IsNullOrWhiteSpace(valuesJson) ? "{}" : valuesJson.Trim(),
             SnapshotAtUtc = now
         };
+    }
+
+    public Result Update(string? version, string? valuesJson, Guid? customerId)
+    {
+        Version = CustomerEvent.Trim(string.IsNullOrWhiteSpace(version) ? Version : version, 32);
+        if (!string.IsNullOrWhiteSpace(valuesJson))
+        {
+            ValuesJson = valuesJson.Trim();
+        }
+
+        CustomerId = customerId is null ? CustomerId : CustomerEvent.EmptyToNull(customerId);
+        return Result.Success();
     }
 }
 

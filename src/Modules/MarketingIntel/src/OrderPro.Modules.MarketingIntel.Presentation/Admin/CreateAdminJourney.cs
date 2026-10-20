@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
+using OrderPro.Modules.MarketingIntel.Application.Journeys.Commands.CreateJourney;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;

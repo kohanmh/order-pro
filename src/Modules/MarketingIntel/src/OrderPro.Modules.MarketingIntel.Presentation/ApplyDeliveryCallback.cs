@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Commands;
+﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.MarketingIntel.Domain;
 using System.Text.Json.Serialization;
 using MediatR;

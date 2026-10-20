@@ -24,7 +24,30 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
         int processed = 0;
         foreach (Delivery delivery in due)
         {
-            MarketingDecision gate = await marketingGate.EvaluateAsync(delivery, cancellationToken);
+            MarketingDecision gate;
+            try
+            {
+                gate = await marketingGate.EvaluateAsync(delivery, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                delivery.Apply(
+                    ProviderOutcome.Retry,
+                    dateTimeProvider.UtcNow,
+                    exception.Message,
+                    "marketing-gate",
+                    delivery.Id.ToString("N"));
+                if (await SaveDeliveryAsync(cancellationToken))
+                {
+                    processed++;
+                }
+
+                continue;
+            }
             if (!gate.Allowed)
             {
                 delivery.Apply(
@@ -43,9 +66,22 @@ internal sealed class ProcessDueDeliveriesCommandHandler(
             }
 
             IChannelSender? sender = senders.FirstOrDefault(item => item.Channel == delivery.Channel);
-            ChannelSendResult sent = sender is null
-                ? new ChannelSendResult(ProviderOutcome.Failed, "no-sender")
-                : await sender.SendAsync(delivery, cancellationToken);
+            ChannelSendResult sent;
+            try
+            {
+                sent = sender is null
+                    ? new ChannelSendResult(ProviderOutcome.Failed, "no-sender")
+                    : await sender.SendAsync(delivery, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                sent = new ChannelSendResult(ProviderOutcome.Retry, exception.Message);
+            }
+
             string provider = sender?.GetType().Name ?? "none";
             delivery.Apply(sent.Outcome, dateTimeProvider.UtcNow, sent.Error, provider, delivery.Id.ToString("N"));
             if (!await SaveDeliveryAsync(cancellationToken))

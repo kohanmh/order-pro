@@ -47,7 +47,9 @@ internal sealed class GhasedakSmsSender(
         catch (HttpRequestException exception)
         {
             logger.LogWarning(exception, "Ghasedak request failed");
-            return new ChannelSendResult(ProviderOutcome.Retry, "network");
+            return new ChannelSendResult(
+                ProviderOutcome.Retry,
+                string.IsNullOrWhiteSpace(exception.Message) ? "network" : $"network: {exception.Message}");
         }
     }
 
@@ -67,7 +69,14 @@ internal sealed class GhasedakSmsSender(
         ChannelSendResult legacy = await DispatchAsync(
             LegacyVerify(settings, delivery.Destination, code),
             cancellationToken);
-        return legacy.Outcome == ProviderOutcome.Failed ? modern : legacy;
+        if (legacy.Outcome == ProviderOutcome.Failed)
+        {
+            return new ChannelSendResult(
+                ProviderOutcome.Failed,
+                CombineErrors("gateway", modern.Error, "legacy", legacy.Error));
+        }
+
+        return legacy;
     }
 
     private async Task<ChannelSendResult> DispatchAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -81,7 +90,7 @@ internal sealed class GhasedakSmsSender(
             GhasedakRead body = GhasedakOutcome.Read(raw, response.IsSuccessStatusCode);
             if (status is 408 or 425 or 429 or >= 500)
             {
-                return new ChannelSendResult(ProviderOutcome.Retry, body.Message ?? $"http-{status}");
+                return new ChannelSendResult(ProviderOutcome.Retry, DescribeHttpError(status, body.Message, raw));
             }
 
             if (body.Success)
@@ -93,8 +102,30 @@ internal sealed class GhasedakSmsSender(
                 "Ghasedak rejected SMS http {Status} {Message}",
                 status,
                 body.Message);
-            return new ChannelSendResult(ProviderOutcome.Failed, body.Message ?? $"http-{status}");
+            return new ChannelSendResult(ProviderOutcome.Failed, DescribeHttpError(status, body.Message, raw));
         }
+    }
+
+    private static string DescribeHttpError(int status, string? message, string raw)
+    {
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            return $"http-{status}: {message}";
+        }
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return $"http-{status}: empty-body";
+        }
+
+        return $"http-{status}: {raw.Trim()}";
+    }
+
+    private static string CombineErrors(string firstLabel, string? first, string secondLabel, string? second)
+    {
+        string left = string.IsNullOrWhiteSpace(first) ? firstLabel : $"{firstLabel}: {first.Trim()}";
+        string right = string.IsNullOrWhiteSpace(second) ? secondLabel : $"{secondLabel}: {second.Trim()}";
+        return $"{left}; {right}";
     }
 
     private static bool IsOtp(SmsBody payload) =>
@@ -301,7 +332,7 @@ internal static class GhasedakOutcome
     private static string Truncate(string value)
     {
         string trimmed = value.Trim();
-        return trimmed.Length <= 200 ? trimmed : trimmed[..200];
+        return trimmed.Length <= Delivery.MaxLastErrorLength ? trimmed : trimmed[..Delivery.MaxLastErrorLength];
     }
 }
 

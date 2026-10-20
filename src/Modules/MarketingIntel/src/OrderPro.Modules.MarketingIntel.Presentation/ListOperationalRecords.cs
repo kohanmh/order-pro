@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.MarketingIntel.Application.Queries;
+﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
@@ -16,6 +15,8 @@ internal sealed class ListOperationalRecords : IEndpoint
             return kind switch
             {
                 "journey-runs" => (await sender.Send(new ListJourneyRunsQuery(), cancellationToken))
+                    .Match(Results.Ok, ApiResults.Problem),
+                "feature-snapshots" => (await sender.Send(new GetFeatureSnapshotsQuery(), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),
                 "scores" => (await sender.Send(new ListAllScoresQuery(), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),

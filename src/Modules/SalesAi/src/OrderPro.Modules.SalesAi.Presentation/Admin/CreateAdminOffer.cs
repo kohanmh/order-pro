@@ -13,18 +13,29 @@ internal sealed class CreateAdminOffer : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Guid productId = request.ProductId ?? Guid.Empty;
+            string? terms = string.IsNullOrWhiteSpace(request.TermsJson)
+                ? request.Snapshot
+                : request.TermsJson;
+
             Result<Guid> result = await sender.Send(
                 new ProposeOfferCommand(
                     request.CustomerId,
-                    productId,
+                    EmptyToNull(request.ProductId),
                     request.OfferPriceMinorUnits,
-                    request.PolicyId,
-                    request.StoreId,
-                    request.OpportunityId,
+                    EmptyToNull(request.PolicyId),
+                    EmptyToNull(request.StoreId),
+                    EmptyToNull(request.OpportunityId),
+                    EmptyToNull(request.UserId),
                     request.ListPriceMinorUnits,
                     request.DiscountPercent,
-                    request.SuggestedQuantity <= 0 ? 1 : request.SuggestedQuantity),
+                    request.SuggestedQuantity <= 0 ? 1 : request.SuggestedQuantity,
+                    request.OfferKind,
+                    string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status,
+                    request.ApprovalStatus,
+                    request.Pitch,
+                    request.Reason,
+                    terms,
+                    request.ExpiresAtUtc),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -40,9 +51,22 @@ internal sealed class CreateAdminOffer : IEndpoint
         public Guid? PolicyId { get; init; }
         public Guid? StoreId { get; init; }
         public Guid? OpportunityId { get; init; }
+        public Guid? UserId { get; init; }
         public decimal OfferPriceMinorUnits { get; init; }
         public decimal? ListPriceMinorUnits { get; init; }
         public decimal? DiscountPercent { get; init; }
         public int SuggestedQuantity { get; init; }
+        public string? OfferKind { get; init; }
+        public string? Status { get; init; }
+        public string? ApprovalStatus { get; init; }
+        public string? Pitch { get; init; }
+        public string? Reason { get; init; }
+        public string? TermsJson { get; init; }
+        public string? Snapshot { get; init; }
+        public DateTime? ExpiresAtUtc { get; init; }
+        public string? IdempotencyKey { get; init; }
     }
+
+    private static Guid? EmptyToNull(Guid? id) =>
+        id is Guid value && value != Guid.Empty ? value : null;
 }

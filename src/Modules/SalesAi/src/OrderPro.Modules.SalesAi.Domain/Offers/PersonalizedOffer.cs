@@ -34,7 +34,7 @@ public sealed class PersonalizedOffer
 
     public static Result<PersonalizedOffer> Propose(
         Guid customerId,
-        Guid productId,
+        Guid? productId,
         decimal amount,
         DateTime now,
         Guid? storeId = null,
@@ -48,9 +48,11 @@ public sealed class PersonalizedOffer
         string? pitch = null,
         string? reason = null,
         string? termsJson = null,
-        DateTime? expiresAtUtc = null)
+        DateTime? expiresAtUtc = null,
+        OfferStatus status = OfferStatus.Proposed,
+        OfferApprovalStatus approvalStatus = OfferApprovalStatus.AutoApproved)
     {
-        if (customerId == Guid.Empty || productId == Guid.Empty || amount < 0)
+        if (customerId == Guid.Empty || amount < 0)
         {
             return Result.Failure<PersonalizedOffer>(SalesAiErrors.Invalid);
         }
@@ -63,17 +65,17 @@ public sealed class PersonalizedOffer
             UserId = SalesAiText.EmptyToNull(userId),
             PolicyId = SalesAiText.EmptyToNull(policyId),
             OpportunityId = SalesAiText.EmptyToNull(opportunityId),
-            ProductId = productId,
+            ProductId = SalesAiText.EmptyToNull(productId) ?? Guid.Empty,
             OfferKind = kind,
-            TermsJson = string.IsNullOrWhiteSpace(termsJson) ? "{}" : termsJson.Trim(),
+            TermsJson = string.IsNullOrWhiteSpace(termsJson) ? "{}" : SalesAiText.Trim(termsJson, 4000),
             Amount = amount,
             ListPrice = listPrice ?? 0m,
             DiscountPercent = discountPercent ?? 0m,
             SuggestedQuantity = suggestedQuantity <= 0 ? 1 : suggestedQuantity,
             Pitch = SalesAiText.Trim(pitch, 400),
             Reason = SalesAiText.Trim(reason, 4000),
-            Status = OfferStatus.Proposed,
-            ApprovalStatus = OfferApprovalStatus.AutoApproved,
+            Status = status,
+            ApprovalStatus = approvalStatus,
             ExpiresAtUtc = expiresAtUtc,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
