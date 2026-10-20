@@ -8,7 +8,8 @@ public sealed record MobileConversationResponse(
     Guid StoreId,
     string Title,
     bool IsActive,
-    string? PendingRequestId);
+    string? PendingRequestId,
+    int TurnTimeoutSeconds);
 
 public sealed record OpenMobileConversationCommand(
     Guid UserId,

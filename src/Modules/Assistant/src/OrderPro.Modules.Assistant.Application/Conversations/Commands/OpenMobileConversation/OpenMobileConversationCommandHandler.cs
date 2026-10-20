@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.OpenMobileConversation;
@@ -12,6 +13,7 @@ internal sealed class OpenMobileConversationCommandHandler(
     IAssistantRepository store,
     ICustomerStoreAccess customers,
     IRuntimeSettingsClient runtimeSettings,
+    AssistantRuntimeOptions runtimeOptions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
     : ICommandHandler<OpenMobileConversationCommand, MobileConversationResponse>
@@ -68,12 +70,24 @@ internal sealed class OpenMobileConversationCommandHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         AgentTurn? pending = await store.GetProcessingTurnAsync(conversation.Id, cancellationToken);
+        int llmTimeoutSeconds = Math.Clamp(
+            await runtimeSettings.GetIntAsync("LLM_TIMEOUT_SECONDS", runtimeOptions.TimeoutSeconds, cancellationToken),
+            5,
+            180);
+        int turnDeadlineSeconds = Math.Clamp(
+            await runtimeSettings.GetIntAsync(
+                "ASSISTANT_TURN_DEADLINE_SECONDS",
+                runtimeOptions.TurnDeadlineSeconds,
+                cancellationToken),
+            5,
+            180);
         return new MobileConversationResponse(
             conversation.Id,
             conversation.CustomerId,
             conversation.StoreId,
             conversation.Title,
             conversation.Status == ConversationStatus.Open,
-            pending?.RequestId);
+            pending?.RequestId,
+            Math.Max(llmTimeoutSeconds, turnDeadlineSeconds) + 5);
     }
 }
