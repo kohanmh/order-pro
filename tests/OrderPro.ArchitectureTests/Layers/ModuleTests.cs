@@ -25,7 +25,7 @@ using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Infrastructure;
-using OrderPro.Modules.SalesAi.Domain;
+using OrderPro.Modules.SalesAi.Domain.Policies;
 using OrderPro.Modules.SalesAi.Infrastructure;
 
 namespace OrderPro.ArchitectureTests.Layers;

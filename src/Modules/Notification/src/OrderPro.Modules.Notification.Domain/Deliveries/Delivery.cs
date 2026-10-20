@@ -106,6 +106,11 @@ public sealed class Delivery : Entity
             return Result.Failure(NotificationErrors.InvalidPayload);
         }
 
+        if (Status == DeliveryStatus.Sending)
+        {
+            return Result.Success();
+        }
+
         Status = DeliveryStatus.Sending;
         AttemptCount++;
         AttemptedAtUtc = now;
