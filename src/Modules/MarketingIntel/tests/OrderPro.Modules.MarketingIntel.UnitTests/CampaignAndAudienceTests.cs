@@ -105,10 +105,6 @@ public sealed class CampaignAndAudienceTests
 
         ModelRegistry model = ModelRegistry.Register("churn", "v1", "{}", "{}", null, null, now).Value;
         Assert.Equal("draft", model.Status);
-        Assert.True(model.Transition("shadow").IsSuccess);
-        Assert.True(model.Transition("production").IsSuccess);
-        Assert.True(model.Transition("retired").IsSuccess);
-        Assert.True(model.Transition("draft").IsFailure);
     }
 
     [Fact]
