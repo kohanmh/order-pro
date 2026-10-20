@@ -1,6 +1,9 @@
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
+public sealed record OrderStatusCountResponse(string Status, int Count);
+
 public sealed record GetOrdersPageResponse(
     IReadOnlyList<OrderResponse> Items,
     string? NextCursor,
-    bool HasNextPage);
+    bool HasNextPage,
+    IReadOnlyList<OrderStatusCountResponse> StatusCounts);

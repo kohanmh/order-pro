@@ -114,6 +114,8 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 sql,
                 parameters,
                 cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<OrderStatusCountResponse> statusCounts =
+            await ReadStatusCountsAsync(connection, request, search, cancellationToken);
 
         bool hasNextPage = orders.Count > limit;
         if (orders.Count > limit)
@@ -123,7 +125,7 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
 
         if (orders.Count == 0)
         {
-            return new GetOrdersPageResponse([], null, false);
+            return new GetOrdersPageResponse([], null, false, statusCounts);
         }
 
         Guid[] orderIds = orders.Select(x => x.Id).ToArray();
@@ -170,8 +172,56 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
             ? new OrderSearchCursor(last.CreatedAtUtc, last.Id).Encode()
             : null;
 
-        return new GetOrdersPageResponse(items, nextCursor, hasNextPage);
+        return new GetOrdersPageResponse(items, nextCursor, hasNextPage, statusCounts);
     }
+
+    private static async Task<IReadOnlyList<OrderStatusCountResponse>> ReadStatusCountsAsync(
+        DbConnection connection,
+        GetOrdersQuery request,
+        string? search,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT
+                o.Status,
+                COUNT(*) AS Total
+            FROM [ordering].Orders AS o
+            WHERE o.UserId = @ActorUserId
+              AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
+              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+              AND (
+                    @Search IS NULL
+                    OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
+                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR (
+                        N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
+                        + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
+                    ) LIKE N'%' + @Search + N'%'
+                  )
+            GROUP BY o.Status;
+            """;
+
+        List<StatusCountRow> rows = (await connection.QueryAsync<StatusCountRow>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    request.ActorUserId,
+                    request.CustomerId,
+                    request.StoreId,
+                    Search = search
+                },
+                cancellationToken: cancellationToken))).AsList();
+
+        return rows
+            .Select(row => new OrderStatusCountResponse(row.Status, row.Total))
+            .ToArray();
+    }
+
+    private sealed record StatusCountRow(string Status, int Total);
 
     private static Result<string[]> ParseStatuses(string? raw)
     {
