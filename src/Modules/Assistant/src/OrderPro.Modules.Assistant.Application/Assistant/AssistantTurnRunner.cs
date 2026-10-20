@@ -202,6 +202,13 @@ internal sealed class AssistantTurnRunner(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         string claimMode = await runtimeSettings.GetStringAsync("ASSISTANT_CLAIM_GUARD", "enforce", cancellationToken);
+        int llmTimeoutSeconds = ClampLlmSeconds(
+            await runtimeSettings.GetIntAsync("LLM_TIMEOUT_SECONDS", runtime.TimeoutSeconds, cancellationToken));
+        int turnDeadlineSeconds = ClampLlmSeconds(
+            await runtimeSettings.GetIntAsync(
+                "ASSISTANT_TURN_DEADLINE_SECONDS",
+                runtime.TurnDeadlineSeconds,
+                cancellationToken));
 
         try
         {
@@ -244,7 +251,7 @@ internal sealed class AssistantTurnRunner(
 
             var evidence = new ClaimEvidence(false, false, false, false, false);
             int toolCalls = 0;
-            DateTime deadline = clock.UtcNow.AddSeconds(runtime.TurnDeadlineSeconds);
+            DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
             bool orderPlaced = false;
@@ -262,10 +269,18 @@ internal sealed class AssistantTurnRunner(
                 await unitOfWork.SaveChangesAsync(cancellationToken);
 
                 TimeSpan remaining = deadline - clock.UtcNow;
+                var llmBudget = TimeSpan.FromSeconds(llmTimeoutSeconds);
+                TimeSpan callTimeout = remaining < llmBudget ? remaining : llmBudget;
+                if (callTimeout <= TimeSpan.Zero)
+                {
+                    turn.Fail("deadline", "Turn deadline exceeded.", 408, clock.UtcNow);
+                    break;
+                }
+
                 Result<LlmCompletion> completion = await llm.CompleteAsync(
                     messages,
                     tools.Schemas,
-                    remaining,
+                    callTimeout,
                     cancellationToken);
                 if (completion.IsFailure)
                 {
@@ -422,6 +437,8 @@ internal sealed class AssistantTurnRunner(
             throw;
         }
     }
+
+    private static int ClampLlmSeconds(int seconds) => Math.Clamp(seconds, 5, 180);
 
     private static AssistantTurnOutcome Completed(AgentTurn turn, Conversation conversation, bool replayed) =>
         new(

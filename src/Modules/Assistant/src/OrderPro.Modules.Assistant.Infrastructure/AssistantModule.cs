@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
@@ -37,6 +38,10 @@ namespace OrderPro.Modules.Assistant.Infrastructure;
 
 public static class AssistantModule
 {
+    private static readonly TimeSpan LlmAttemptTimeout = TimeSpan.FromSeconds(180);
+    private static readonly TimeSpan LlmTotalTimeout = TimeSpan.FromSeconds(186);
+    private static readonly TimeSpan LlmHttpClientTimeout = TimeSpan.FromSeconds(190);
+
     public static IServiceCollection AddAssistantModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
@@ -57,6 +62,7 @@ public static class AssistantModule
                 MaxToolCalls = llm.MaxToolCalls,
                 MaxHistoryMessages = llm.MaxHistoryMessages,
                 MemoryContextLimit = llm.MemoryContextLimit,
+                TimeoutSeconds = llm.TimeoutSeconds,
                 TurnDeadlineSeconds = llm.TurnDeadlineSeconds
             };
         });
@@ -107,24 +113,37 @@ public static class AssistantModule
             "Assistant.Finance",
             AssistantFinanceOptions.SectionName,
             options => options.BaseUrl);
-        services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>("Assistant.Llm", (serviceProvider, httpClient) =>
+        IHttpClientBuilder llmClient = services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>(
+            "Assistant.Llm",
+            (serviceProvider, httpClient) =>
+            {
+                AssistantLlmOptions options = serviceProvider.GetRequiredService<IOptions<AssistantLlmOptions>>().Value;
+                if (string.IsNullOrWhiteSpace(options.BaseUrl)
+                    || !Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    httpClient.BaseAddress = new Uri("http://127.0.0.1/");
+                    httpClient.Timeout = LlmHttpClientTimeout;
+                    return;
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = LlmHttpClientTimeout;
+            });
+#pragma warning disable EXTEXP0001 // named LLM client must drop the host 10s hedging pipeline
+        llmClient.RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
+        llmClient.AddStandardHedgingHandler().Configure(static options =>
         {
-            AssistantLlmOptions options = serviceProvider.GetRequiredService<IOptions<AssistantLlmOptions>>().Value;
-            if (string.IsNullOrWhiteSpace(options.BaseUrl)
-                || !Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-            {
-                httpClient.BaseAddress = new Uri("http://127.0.0.1/");
-                return;
-            }
-
-            string absolute = baseAddress.AbsoluteUri;
-            if (!absolute.EndsWith('/'))
-            {
-                absolute += "/";
-            }
-
-            httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-            httpClient.Timeout = TimeSpan.FromSeconds(Math.Max(5, options.TimeoutSeconds));
+            options.Hedging.ShouldHandle = static _ => ValueTask.FromResult(false);
+            options.Endpoint.Timeout.Timeout = LlmAttemptTimeout;
+            options.Endpoint.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(370);
+            options.TotalRequestTimeout.Timeout = LlmTotalTimeout;
         });
 
         services.AddDbContext<AssistantDbContext>(options =>
