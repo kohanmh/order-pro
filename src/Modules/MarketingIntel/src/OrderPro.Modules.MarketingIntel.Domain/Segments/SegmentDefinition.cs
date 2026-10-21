@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Domain;
+using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Domain.Segments;
 
@@ -19,10 +20,21 @@ public sealed class SegmentDefinition
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public static Result<SegmentDefinition> Create(string name, string? ruleJson, DateTime now)
+    public static Result<SegmentDefinition> Create(
+        string name,
+        string? ruleJson,
+        DateTime now,
+        Guid? ownerId = null,
+        int? version = null,
+        string? description = null)
     {
         string normalized = (name ?? string.Empty).Trim();
         if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure<SegmentDefinition>(MarketingIntelErrors.Invalid);
+        }
+
+        if (version is < 1)
         {
             return Result.Failure<SegmentDefinition>(MarketingIntelErrors.Invalid);
         }
@@ -31,8 +43,9 @@ public sealed class SegmentDefinition
         {
             Id = Guid.NewGuid(),
             Name = normalized,
-            Description = string.Empty,
-            Version = 1,
+            Description = CustomerEvent.Trim(description, 500),
+            OwnerId = CustomerEvent.EmptyToNull(ownerId),
+            Version = version ?? 1,
             RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim(),
             IsActive = true,
             CreatedAtUtc = now,
@@ -40,7 +53,14 @@ public sealed class SegmentDefinition
         };
     }
 
-    public Result Update(string name, string? ruleJson)
+    public Result Update(
+        string name,
+        string? ruleJson,
+        DateTime now,
+        Guid? ownerId = null,
+        int? version = null,
+        string? description = null,
+        bool? isActive = null)
     {
         string normalized = (name ?? string.Empty).Trim();
         if (normalized.Length is 0 or > 200)
@@ -48,9 +68,30 @@ public sealed class SegmentDefinition
             return Result.Failure(MarketingIntelErrors.Invalid);
         }
 
+        if (version is < 1)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
         Name = normalized;
+        if (description is not null)
+        {
+            Description = CustomerEvent.Trim(description, 500);
+        }
+
+        if (ownerId.HasValue)
+        {
+            OwnerId = CustomerEvent.EmptyToNull(ownerId);
+        }
+
         RuleJson = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson.Trim();
-        Version += 1;
+        Version = version ?? Version + 1;
+        if (isActive is bool active)
+        {
+            IsActive = active;
+        }
+
+        UpdatedAtUtc = now;
         return Result.Success();
     }
 }

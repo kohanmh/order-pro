@@ -13,7 +13,13 @@ internal sealed class AddSegmentCommandHandler(
 {
     public async Task<Result<Guid>> Handle(AddSegmentCommand request, CancellationToken cancellationToken)
     {
-        Result<SegmentDefinition> created = SegmentDefinition.Create(request.Name, request.RuleJson, clock.UtcNow);
+        Result<SegmentDefinition> created = SegmentDefinition.Create(
+            request.Name,
+            request.RuleJson,
+            clock.UtcNow,
+            request.OwnerId,
+            request.Version,
+            request.Description);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

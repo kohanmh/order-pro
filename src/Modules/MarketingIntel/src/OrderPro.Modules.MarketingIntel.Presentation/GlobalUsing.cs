@@ -27,6 +27,8 @@ global using OrderPro.Modules.MarketingIntel.Application.Blacklist.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands;
 global using OrderPro.Modules.MarketingIntel.Application.Campaigns.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands;
+global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Delete;
+global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Update;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
 global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands;
@@ -63,6 +65,7 @@ global using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.ListScor
 global using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScore;
 global using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScores;
 global using OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Commands.AddSegmentMember;
+global using OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Queries.GetAdminSegmentMemberships;
 global using OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Queries.ListSegmentMembers;
 global using OrderPro.Modules.MarketingIntel.Application.Segments.Commands;
 global using OrderPro.Modules.MarketingIntel.Application.Segments.Commands.Add;

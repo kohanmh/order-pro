@@ -13,7 +13,12 @@ internal sealed class CreateAdminSegment : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new AddSegmentCommand(body.Name, body.QueryDefinition),
+                new AddSegmentCommand(
+                    body.Name,
+                    body.RuleJson ?? body.QueryDefinition,
+                    body.OwnerId,
+                    body.Version,
+                    body.Description),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -25,6 +30,10 @@ internal sealed class CreateAdminSegment : IEndpoint
     internal sealed class Request
     {
         public string Name { get; init; } = string.Empty;
+        public Guid? OwnerId { get; init; }
+        public int? Version { get; init; }
+        public string? Description { get; init; }
+        public string? RuleJson { get; init; }
         public string? QueryDefinition { get; init; }
     }
 }

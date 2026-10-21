@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Domain.CustomerEvents;
 
@@ -62,5 +63,47 @@ public sealed class ConsentRecord
         {
             RevokedAtUtc = now;
         }
+    }
+
+    public void SetCustomer(Guid? customerId)
+    {
+        CustomerId = CustomerEvent.EmptyToNull(customerId);
+    }
+
+    public void SetSource(string? source)
+    {
+        Source = CustomerEvent.Trim(source, 64);
+    }
+
+    public void SetNotes(string? notes)
+    {
+        Notes = CustomerEvent.Trim(notes, 255);
+    }
+
+    public Result Update(
+        Guid? userId,
+        Guid? customerId,
+        string? destination,
+        IntelChannel channel,
+        ConsentDecision decision,
+        ConsentPurpose purpose,
+        string? source,
+        string? notes,
+        DateTime now)
+    {
+        if (userId is null && string.IsNullOrWhiteSpace(destination))
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        UserId = CustomerEvent.EmptyToNull(userId);
+        SetCustomer(customerId);
+        Destination = CustomerEvent.Trim(destination, 200);
+        Purpose = purpose;
+        Channel = channel;
+        SetSource(source);
+        SetNotes(notes);
+        ApplyDecision(decision, now);
+        return Result.Success();
     }
 }
