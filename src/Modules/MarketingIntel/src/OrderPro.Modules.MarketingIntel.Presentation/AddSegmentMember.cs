@@ -13,8 +13,16 @@ internal sealed class AddSegmentMember : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result result = await sender.Send(new AddSegmentMemberCommand(id, body.UserId), cancellationToken);
-            return result.Match(() => Results.NoContent(), ApiResults.Problem);
+            Result<Guid> result = await sender.Send(
+                new AddSegmentMemberCommand(
+                    id,
+                    body.UserId,
+                    body.CustomerId,
+                    body.Reason,
+                    body.ValidFromUtc,
+                    body.ValidToUtc),
+                cancellationToken);
+            return result.Match(membershipId => Results.Ok(new { id = membershipId }), ApiResults.Problem);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
@@ -24,5 +32,9 @@ internal sealed class AddSegmentMember : IEndpoint
     internal sealed class Request
     {
         public Guid UserId { get; init; }
+        public Guid? CustomerId { get; init; }
+        public string? Reason { get; init; }
+        public DateTime? ValidFromUtc { get; init; }
+        public DateTime? ValidToUtc { get; init; }
     }
 }

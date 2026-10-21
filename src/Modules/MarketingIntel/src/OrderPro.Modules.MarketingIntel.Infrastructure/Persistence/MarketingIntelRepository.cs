@@ -71,8 +71,18 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public void AddMembership(SegmentMembership membership) => db.SegmentMemberships.Add(membership);
 
+    public Task<SegmentMembership?> GetMembershipAsync(Guid id, CancellationToken cancellationToken) =>
+        db.SegmentMemberships.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveMembership(SegmentMembership membership) => db.SegmentMemberships.Remove(membership);
+
     public Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, CancellationToken cancellationToken) =>
         db.SegmentMemberships.AnyAsync(item => item.SegmentId == segmentId && item.UserId == userId, cancellationToken);
+
+    public Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, Guid exceptId, CancellationToken cancellationToken) =>
+        db.SegmentMemberships.AnyAsync(
+            item => item.SegmentId == segmentId && item.UserId == userId && item.Id != exceptId,
+            cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> GetMemberIdsAsync(Guid segmentId, CancellationToken cancellationToken) =>
         await db.SegmentMemberships.Where(item => item.SegmentId == segmentId).Select(item => item.UserId).ToListAsync(cancellationToken);

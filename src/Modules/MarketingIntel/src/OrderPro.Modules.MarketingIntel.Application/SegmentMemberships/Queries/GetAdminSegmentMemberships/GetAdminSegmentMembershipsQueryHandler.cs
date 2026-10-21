@@ -31,6 +31,7 @@ internal sealed class GetAdminSegmentMembershipsQueryHandler(IDbConnectionFactor
                 m.CustomerId,
                 m.Reason,
                 m.AddedAtUtc,
+                m.AddedAtUtc AS ValidFromUtc,
                 m.ValidToUtc
             {fromSql}
             ORDER BY m.AddedAtUtc DESC, m.Id DESC

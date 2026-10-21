@@ -1,0 +1,24 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+
+namespace OrderPro.Modules.MarketingIntel.Presentation;
+
+internal sealed class ListScoreRecords : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("marketing-intel/records/scores", async (
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<PaginatedResult<ListedScoreRow>> result = await sender.Send(
+                new GetScoresQuery(1, 10),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.View)
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.MarketingIntel);
+    }
+}

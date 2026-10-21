@@ -12,7 +12,7 @@ internal sealed class ListAdminContentDrafts : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OperationalRecord>> result = await sender.Send(
-                new ListOperationalRecordsQuery("content"),
+                new ListOperationalContentDraftsQuery(),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

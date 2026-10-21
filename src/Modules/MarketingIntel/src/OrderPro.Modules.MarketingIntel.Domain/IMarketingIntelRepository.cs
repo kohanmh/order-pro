@@ -39,7 +39,10 @@ public interface IMarketingIntelRepository
     Task<SegmentDefinition?> GetSegmentAsync(Guid id, CancellationToken cancellationToken);
     void RemoveSegment(SegmentDefinition segment);
     void AddMembership(SegmentMembership membership);
+    Task<SegmentMembership?> GetMembershipAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveMembership(SegmentMembership membership);
     Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, CancellationToken cancellationToken);
+    Task<bool> MembershipExistsAsync(Guid segmentId, Guid userId, Guid exceptId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Guid>> GetMemberIdsAsync(Guid segmentId, CancellationToken cancellationToken);
     void AddCampaign(IntelCampaign campaign);
     Task<IntelCampaign?> GetCampaignAsync(Guid id, CancellationToken cancellationToken);

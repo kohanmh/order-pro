@@ -78,7 +78,13 @@ internal sealed class MaterializeSegmentCommandHandler(
                 continue;
             }
 
-            store.AddMembership(SegmentMembership.Add(request.SegmentId, userId, now));
+            Result<SegmentMembership> membership = SegmentMembership.Add(request.SegmentId, userId, now);
+            if (membership.IsFailure)
+            {
+                continue;
+            }
+
+            store.AddMembership(membership.Value);
             added++;
         }
 
