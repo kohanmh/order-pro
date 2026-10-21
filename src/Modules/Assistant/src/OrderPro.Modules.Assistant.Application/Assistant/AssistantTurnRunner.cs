@@ -454,11 +454,23 @@ internal sealed class AssistantTurnRunner(
 
             return Completed(turn, conversation, replayed: false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (turn.Status == TurnStatus.Running)
+            {
+                turn.Fail("deadline", "Turn canceled.", 408, clock.UtcNow);
+            }
+
+            conversation.ReleaseLease(token);
+            await unitOfWork.SaveChangesAsync(CancellationToken.None);
+            return Result.Failure<AssistantTurnOutcome>(
+                Error.Problem(turn.ErrorCode ?? "deadline", turn.ErrorMessage ?? "Turn canceled."));
+        }
         catch
         {
             turn.Fail("unexpected", "پردازش پیام با خطا متوقف شد.", 500, clock.UtcNow);
             conversation.ReleaseLease(token);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(CancellationToken.None);
             throw;
         }
     }

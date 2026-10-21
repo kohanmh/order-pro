@@ -43,13 +43,13 @@
       "ApiKey": "sk-huloYeQjqEEK9kEm0M2VOIx3bNN4IXEUKqV0MVEsc4VyXkgG",
       "Temperature": 0.2,
       "MaxOutputTokens": 4096,
-      "TimeoutSeconds": 40,
+      "TimeoutSeconds": 90,
       "MaxRounds": 4,
       "MaxToolCalls": 24,
       "MaxHistoryMessages": 15,
-      "LeaseSeconds": 75,
+      "LeaseSeconds": 150,
       "MemoryContextLimit": 12,
-      "TurnDeadlineSeconds": 45
+      "TurnDeadlineSeconds": 120
     },
     "RateLimits": {
       "UserPerMinute": 20,
