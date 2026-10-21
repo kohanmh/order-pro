@@ -57,4 +57,25 @@ public sealed class ExperimentDefinition
         Status = next;
         return Result.Success();
     }
+
+    public Result Update(
+        string name,
+        string? hypothesis,
+        Guid? campaignId = null,
+        string? primaryMetric = null,
+        string? guardrailMetric = null)
+    {
+        string normalized = (name ?? string.Empty).Trim();
+        if (normalized.Length is 0 or > 200)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        Name = normalized;
+        Hypothesis = CustomerEvent.Trim(hypothesis, 500);
+        CampaignId = CustomerEvent.EmptyToNull(campaignId);
+        PrimaryMetric = CustomerEvent.Trim(primaryMetric, 80);
+        GuardrailMetric = CustomerEvent.Trim(guardrailMetric, 80);
+        return Result.Success();
+    }
 }

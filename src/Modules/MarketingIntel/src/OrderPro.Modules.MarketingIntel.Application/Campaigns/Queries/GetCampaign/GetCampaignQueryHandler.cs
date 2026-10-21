@@ -22,6 +22,7 @@ internal sealed class GetCampaignQueryHandler(IDbConnectionFactory dbConnectionF
                 c.Channel,
                 c.Status,
                 c.SegmentId,
+                s.Name AS SegmentName,
                 c.ControlRate,
                 c.FrequencyCapCount,
                 c.FrequencyCapHours,
@@ -49,14 +50,87 @@ internal sealed class GetCampaignQueryHandler(IDbConnectionFactory dbConnectionF
                 c.ConversionWindowDays,
                 c.ScenarioType
             FROM [marketingintel].[Campaigns] AS c
+            LEFT JOIN [marketingintel].[Segments] AS s ON s.Id = c.SegmentId
             WHERE c.Id = @Id;
             """;
 
-        CampaignDetail? row = await connection.QuerySingleOrDefaultAsync<CampaignDetail>(
+        CampaignRow? row = await connection.QuerySingleOrDefaultAsync<CampaignRow>(
             new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<CampaignDetail>(MarketingIntelErrors.NotFound)
-            : row;
+            : new CampaignDetail(
+                row.Id,
+                row.Title,
+                row.Objective,
+                row.Channel,
+                row.Status,
+                NamedOrNull(row.SegmentId, row.SegmentName),
+                row.ControlRate,
+                row.FrequencyCapCount,
+                row.FrequencyCapHours,
+                row.MessageTitle,
+                row.MessageBody,
+                row.VariantBTitle,
+                row.VariantBBody,
+                row.VariantBRate,
+                row.CreatedBy,
+                row.ApprovedBy,
+                row.ApprovedAtUtc,
+                row.KillRequested,
+                row.CreatedAtUtc,
+                row.UpdatedAtUtc,
+                row.LandingPath,
+                row.BudgetLimit,
+                row.BudgetSpent,
+                row.CostPerMessage,
+                row.MinChurnScore,
+                row.MinPropensityScore,
+                row.RequireInStockProductId,
+                row.Hypothesis,
+                row.ScheduledAtUtc,
+                row.KpiName,
+                row.ConversionWindowDays,
+                row.ScenarioType);
     }
+
+    private static CampaignNamedRef? NamedOrNull(Guid? id, string? name) =>
+        id is Guid value && value != Guid.Empty
+            ? new CampaignNamedRef(value, name ?? string.Empty)
+            : null;
+
+    private sealed record CampaignRow(
+        Guid Id,
+        string Title,
+        string Objective,
+        string Channel,
+        string Status,
+        Guid? SegmentId,
+        string? SegmentName,
+        decimal ControlRate,
+        int FrequencyCapCount,
+        int FrequencyCapHours,
+        string MessageTitle,
+        string MessageBody,
+        string VariantBTitle,
+        string VariantBBody,
+        decimal VariantBRate,
+        Guid? CreatedBy,
+        Guid? ApprovedBy,
+        DateTime? ApprovedAtUtc,
+        bool KillRequested,
+        DateTime CreatedAtUtc,
+        DateTime UpdatedAtUtc,
+        string LandingPath,
+        decimal? BudgetLimit,
+        decimal BudgetSpent,
+        decimal CostPerMessage,
+        decimal? MinChurnScore,
+        decimal? MinPropensityScore,
+        Guid? RequireInStockProductId,
+        string Hypothesis,
+        DateTime? ScheduledAtUtc,
+        string KpiName,
+        int ConversionWindowDays,
+        string ScenarioType);
 }

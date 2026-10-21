@@ -106,6 +106,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public void AddExperiment(ExperimentDefinition experiment) => db.Experiments.Add(experiment);
 
+    public void RemoveExperiment(ExperimentDefinition experiment) => db.Experiments.Remove(experiment);
+
     public Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken) =>
         db.CustomerScores.FirstOrDefaultAsync(item => item.UserId == userId && item.ScoreName == scoreName, cancellationToken);
 
