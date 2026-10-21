@@ -154,6 +154,8 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public void AddContentDraft(ContentDraft draft) => db.ContentDrafts.Add(draft);
 
+    public void RemoveContentDraft(ContentDraft draft) => db.ContentDrafts.Remove(draft);
+
     public async Task<IReadOnlyList<ContentDraft>> ListDraftsAsync(Guid campaignId, CancellationToken cancellationToken) =>
         await db.ContentDrafts.Where(item => item.CampaignId == campaignId).OrderByDescending(item => item.CreatedAtUtc).ToListAsync(cancellationToken);
 

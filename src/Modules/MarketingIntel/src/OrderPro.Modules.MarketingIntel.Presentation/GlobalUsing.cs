@@ -33,8 +33,12 @@ global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Delet
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Update;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
-global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands;
-global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Queries;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands.Add;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands.Approve;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands.Delete;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Commands.Update;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Queries.ListAdminContentDrafts;
+global using OrderPro.Modules.MarketingIntel.Application.ContentDrafts.Queries.ListContentDrafts;
 global using OrderPro.Modules.MarketingIntel.Application.Customer360.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Dashboard.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Deliveries.Commands;

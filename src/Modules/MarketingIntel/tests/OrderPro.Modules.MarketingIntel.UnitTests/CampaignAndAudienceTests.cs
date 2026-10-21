@@ -156,6 +156,9 @@ public sealed class CampaignAndAudienceTests
         Assert.Equal(updatedAt, consent.GrantedAtUtc);
 
         ContentDraft draft = ContentDraft.Create(Guid.NewGuid(), "hello", "body", now).Value;
+        Assert.True(draft.Update(draft.CampaignId, "hello-2", "edited", """["flag"]""").IsSuccess);
+        Assert.Equal("hello-2", draft.Title);
+        Assert.Equal("edited", draft.Body);
         Assert.False(draft.Approved);
         Assert.True(draft.Approve(Guid.NewGuid(), now).IsSuccess);
         Assert.True(draft.Approved);
