@@ -7,7 +7,5 @@ internal sealed class ProposeOfferCommandValidator : AbstractValidator<ProposeOf
     public ProposeOfferCommandValidator()
     {
         RuleFor(x => x.CustomerId).NotEmpty();
-        RuleFor(x => x.StoreId).NotEmpty();
-        RuleFor(x => x.PolicyId).NotEmpty();
     }
 }

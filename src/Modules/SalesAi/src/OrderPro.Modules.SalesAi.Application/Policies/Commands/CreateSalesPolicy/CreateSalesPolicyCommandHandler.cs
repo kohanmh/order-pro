@@ -11,7 +11,11 @@ internal sealed class CreateSalesPolicyCommandHandler(ISalesAiRepository store, 
 {
     public async Task<Result<Guid>> Handle(CreateSalesPolicyCommand request, CancellationToken cancellationToken)
     {
-        Result<SalesPolicy> created = SalesPolicy.Create(request.Name, request.RuleJson, clock.UtcNow);
+        Result<SalesPolicy> created = SalesPolicy.Create(
+            request.Name,
+            request.RuleJson,
+            clock.UtcNow,
+            SalesPolicyFieldsMapper.ToMutation(request.Fields, request.RuleJson));
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

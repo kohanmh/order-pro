@@ -8,10 +8,17 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
 {
     public void AddPolicy(SalesPolicy policy) => db.Policies.Add(policy);
 
+    public Task<SalesPolicy?> GetPolicyAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Policies.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemovePolicy(SalesPolicy policy) => db.Policies.Remove(policy);
+
     public void AddOpportunity(SalesOpportunity opportunity) => db.Opportunities.Add(opportunity);
 
     public Task<SalesOpportunity?> GetOpportunityAsync(Guid id, CancellationToken cancellationToken) =>
         db.Opportunities.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveOpportunity(SalesOpportunity opportunity) => db.Opportunities.Remove(opportunity);
 
     public void AddOffer(PersonalizedOffer offer) => db.Offers.Add(offer);
 
@@ -46,6 +53,8 @@ internal sealed class SalesAiRepository(SalesAiDbContext db) : ISalesAiRepositor
 
     public Task<VisitSlot?> GetVisitAsync(Guid id, CancellationToken cancellationToken) =>
         db.Visits.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveVisit(VisitSlot visit) => db.Visits.Remove(visit);
 
     public async Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken) =>
         await db.Visits.OrderBy(item => item.StartsAtUtc).ToListAsync(cancellationToken);

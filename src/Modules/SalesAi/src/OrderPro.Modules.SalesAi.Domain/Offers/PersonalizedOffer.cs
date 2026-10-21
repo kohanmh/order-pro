@@ -82,6 +82,52 @@ public sealed class PersonalizedOffer
         };
     }
 
+    public Result Update(
+        Guid customerId,
+        Guid? productId,
+        decimal amount,
+        DateTime now,
+        Guid? storeId,
+        Guid? userId,
+        Guid? policyId,
+        Guid? opportunityId,
+        OfferKind kind,
+        decimal? listPrice,
+        decimal? discountPercent,
+        int suggestedQuantity,
+        string? pitch,
+        string? reason,
+        string? termsJson,
+        DateTime? expiresAtUtc,
+        OfferStatus status,
+        OfferApprovalStatus approvalStatus)
+    {
+        if (customerId == Guid.Empty || amount < 0)
+        {
+            return Result.Failure(SalesAiErrors.Invalid);
+        }
+
+        CustomerId = customerId;
+        StoreId = SalesAiText.EmptyToNull(storeId);
+        UserId = SalesAiText.EmptyToNull(userId);
+        PolicyId = SalesAiText.EmptyToNull(policyId);
+        OpportunityId = SalesAiText.EmptyToNull(opportunityId);
+        ProductId = SalesAiText.EmptyToNull(productId) ?? Guid.Empty;
+        OfferKind = kind;
+        TermsJson = string.IsNullOrWhiteSpace(termsJson) ? "{}" : SalesAiText.Trim(termsJson, 4000);
+        Amount = amount;
+        ListPrice = listPrice ?? 0m;
+        DiscountPercent = discountPercent ?? 0m;
+        SuggestedQuantity = suggestedQuantity <= 0 ? 1 : suggestedQuantity;
+        Pitch = SalesAiText.Trim(pitch, 400);
+        Reason = SalesAiText.Trim(reason, 4000);
+        Status = status;
+        ApprovalStatus = approvalStatus;
+        ExpiresAtUtc = expiresAtUtc;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result Accept()
     {
         if (ApprovalStatus is not (OfferApprovalStatus.AutoApproved or OfferApprovalStatus.Approved))

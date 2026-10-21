@@ -11,8 +11,11 @@ namespace OrderPro.Modules.SalesAi.Domain;
 public interface ISalesAiRepository
 {
     void AddPolicy(SalesPolicy policy);
+    Task<SalesPolicy?> GetPolicyAsync(Guid id, CancellationToken cancellationToken);
+    void RemovePolicy(SalesPolicy policy);
     void AddOpportunity(SalesOpportunity opportunity);
     Task<SalesOpportunity?> GetOpportunityAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveOpportunity(SalesOpportunity opportunity);
     void AddOffer(PersonalizedOffer offer);
     Task<PersonalizedOffer?> GetOfferAsync(Guid id, CancellationToken cancellationToken);
     void RemoveOffer(PersonalizedOffer offer);
@@ -21,6 +24,7 @@ public interface ISalesAiRepository
     void AddBriefing(DailySalesBriefing briefing);
     void AddVisit(VisitSlot visit);
     Task<VisitSlot?> GetVisitAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveVisit(VisitSlot visit);
     Task<IReadOnlyList<VisitSlot>> ListVisitsAsync(CancellationToken cancellationToken);
     Task<DailySalesBriefing?> GetBriefingByIdAsync(Guid id, CancellationToken cancellationToken);
     void RemoveBriefing(DailySalesBriefing briefing);

@@ -13,7 +13,7 @@ internal sealed class RecordCustomerScore : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new RecordCustomerScoreCommand(body.UserId, body.ScoreName, body.Value),
+                new RecordCustomerScoreCommand(body.UserId, body.ScoreName, body.Value, body.CustomerId),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -25,6 +25,7 @@ internal sealed class RecordCustomerScore : IEndpoint
     internal sealed class Request
     {
         public Guid UserId { get; init; }
+        public Guid? CustomerId { get; init; }
         public string ScoreName { get; init; } = string.Empty;
         public decimal Value { get; init; }
     }

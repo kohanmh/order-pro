@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.SalesAi.Application.Offers.Commands.ProposeOffer;
 using MediatR;
@@ -13,9 +14,7 @@ internal sealed class CreateAdminOffer : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            string? terms = string.IsNullOrWhiteSpace(request.TermsJson)
-                ? request.Snapshot
-                : request.TermsJson;
+            string? terms = ToJsonText(request.TermsJson) ?? ToJsonText(request.Snapshot);
 
             Result<Guid> result = await sender.Send(
                 new ProposeOfferCommand(
@@ -61,12 +60,22 @@ internal sealed class CreateAdminOffer : IEndpoint
         public string? ApprovalStatus { get; init; }
         public string? Pitch { get; init; }
         public string? Reason { get; init; }
-        public string? TermsJson { get; init; }
-        public string? Snapshot { get; init; }
+        public JsonElement TermsJson { get; init; }
+        public JsonElement Snapshot { get; init; }
         public DateTime? ExpiresAtUtc { get; init; }
         public string? IdempotencyKey { get; init; }
     }
 
     private static Guid? EmptyToNull(Guid? id) =>
         id is Guid value && value != Guid.Empty ? value : null;
+
+    private static string? ToJsonText(JsonElement value)
+    {
+        return value.ValueKind switch
+        {
+            JsonValueKind.Undefined or JsonValueKind.Null => null,
+            JsonValueKind.String => value.GetString(),
+            _ => value.GetRawText()
+        };
+    }
 }

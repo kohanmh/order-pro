@@ -1,0 +1,94 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Catalog;
+using OrderPro.Modules.SalesAi.Application.Abstractions.Data;
+using OrderPro.Modules.SalesAi.Application.Offers;
+using OrderPro.Modules.SalesAi.Application.Policies;
+using OrderPro.Modules.SalesAi.Domain;
+
+namespace OrderPro.Modules.SalesAi.Application.Offers.Commands.UpdateOffer;
+
+internal sealed class UpdateOfferCommandHandler(
+    ISalesAiRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock,
+    ICatalogProductClient catalog) : ICommandHandler<UpdateOfferCommand>
+{
+    public async Task<Result> Handle(UpdateOfferCommand request, CancellationToken cancellationToken)
+    {
+        PersonalizedOffer? offer = await store.GetOfferAsync(request.Id, cancellationToken);
+        if (offer is null)
+        {
+            return Result.Failure(SalesAiErrors.NotFound);
+        }
+
+        DateTime now = clock.UtcNow;
+        Guid? productId = request.ProductId is Guid id && id != Guid.Empty ? id : null;
+        if (productId is Guid catalogId)
+        {
+            IReadOnlySet<Guid> existing = await catalog.FindExistingProductIdsAsync([catalogId], cancellationToken);
+            if (!existing.Contains(catalogId))
+            {
+                return Result.Failure(SalesAiErrors.ProductNotOrderable);
+            }
+        }
+
+        Result<OfferKind> kind = OfferCommandSupport.ParseKind(request.OfferKind);
+        if (kind.IsFailure)
+        {
+            return Result.Failure(kind.Error);
+        }
+
+        Result<OfferStatus> status = OfferCommandSupport.ParseStatus(request.Status);
+        if (status.IsFailure)
+        {
+            return Result.Failure(status.Error);
+        }
+
+        Result<OfferApprovalStatus> approval = OfferCommandSupport.ParseApproval(request.ApprovalStatus);
+        if (approval.IsFailure)
+        {
+            return Result.Failure(approval.Error);
+        }
+
+        IReadOnlyList<SalesPolicy> policies = await store.ListPoliciesAsync(cancellationToken);
+        SalesPolicyRules rules = SalesPolicyEvaluator.Combine(policies, request.PolicyId);
+        decimal discount = SalesPolicyEvaluator.DiscountPercent(
+            request.ListPriceMinorUnits,
+            request.Amount,
+            request.DiscountPercent);
+        (decimal amount, decimal boundedDiscount) = SalesPolicyEvaluator.BoundOfferPrice(
+            rules,
+            request.ListPriceMinorUnits,
+            request.Amount,
+            discount);
+
+        Result updated = offer.Update(
+            request.CustomerId,
+            productId,
+            amount,
+            now,
+            request.StoreId,
+            request.UserId,
+            request.PolicyId,
+            request.OpportunityId,
+            kind.Value,
+            request.ListPriceMinorUnits,
+            boundedDiscount,
+            request.SuggestedQuantity,
+            request.Pitch,
+            request.Reason,
+            request.TermsJson,
+            request.ExpiresAtUtc,
+            status.Value,
+            approval.Value);
+        if (updated.IsFailure)
+        {
+            return updated;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}

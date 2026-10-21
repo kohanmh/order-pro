@@ -2,8 +2,9 @@ namespace OrderPro.Modules.SalesAi.Application.Visits.Queries.ListVisits;
 
 public sealed record ListedVisit(
     Guid Id,
-    Guid VisitorUserId,
-    Guid? CustomerId,
+    VisitNamedRef VisitorUser,
+    VisitNamedRef? Customer,
+    VisitNamedRef? Store,
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
     string Status,

@@ -74,6 +74,7 @@ global using OrderPro.Modules.MarketingIntel.Application.Operational.Queries.Lis
 global using OrderPro.Modules.MarketingIntel.Application.Operational.Queries.ListWebhooks;
 global using OrderPro.Modules.MarketingIntel.Application.Rfm.Commands;
 global using OrderPro.Modules.MarketingIntel.Application.Rfm.Queries.ListRfm;
+global using OrderPro.Modules.MarketingIntel.Application.Scores.Commands.Delete;
 global using OrderPro.Modules.MarketingIntel.Application.Scores.Commands.RecordCustomerScore;
 global using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.ListScoreModels;
 global using OrderPro.Modules.MarketingIntel.Application.Scores.Queries.GetScore;
