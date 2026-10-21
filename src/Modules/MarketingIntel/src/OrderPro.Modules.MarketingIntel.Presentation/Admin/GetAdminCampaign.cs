@@ -1,4 +1,5 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.MarketingIntel.Application.Campaigns.Queries.GetCampaign;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;
