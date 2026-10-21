@@ -12,7 +12,7 @@ internal sealed class ListAdminCampaignAssignments : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OperationalRecord>> result = await sender.Send(
-                new ListOperationalRecordsQuery("campaign-assignments"),
+                new ListOperationalCampaignAssignmentsQuery(),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

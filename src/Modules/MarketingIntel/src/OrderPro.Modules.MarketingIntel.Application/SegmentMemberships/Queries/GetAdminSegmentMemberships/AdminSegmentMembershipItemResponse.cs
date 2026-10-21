@@ -7,4 +7,5 @@ public sealed record AdminSegmentMembershipItemResponse(
     Guid? CustomerId,
     string Reason,
     DateTime AddedAtUtc,
+    DateTime ValidFromUtc,
     DateTime? ValidToUtc);

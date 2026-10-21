@@ -12,7 +12,7 @@ internal sealed class ListAdminDeliveries : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<OperationalRecord>> result = await sender.Send(
-                new ListOperationalRecordsQuery("deliveries"),
+                new ListOperationalDeliveriesQuery(),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -9,23 +9,36 @@ namespace OrderPro.Modules.MarketingIntel.Application.SegmentMemberships.Command
 internal sealed class AddSegmentMemberCommandHandler(
     IMarketingIntelRepository store,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider clock) : ICommandHandler<AddSegmentMemberCommand>
+    IDateTimeProvider clock) : ICommandHandler<AddSegmentMemberCommand, Guid>
 {
-    public async Task<Result> Handle(AddSegmentMemberCommand request, CancellationToken cancellationToken)
+    public async Task<Result<Guid>> Handle(AddSegmentMemberCommand request, CancellationToken cancellationToken)
     {
         SegmentDefinition? segment = await store.GetSegmentAsync(request.SegmentId, cancellationToken);
-        if (segment is null || request.UserId == Guid.Empty)
+        if (segment is null)
         {
-            return Result.Failure(MarketingIntelErrors.NotFound);
+            return Result.Failure<Guid>(MarketingIntelErrors.NotFound);
         }
 
         if (await store.MembershipExistsAsync(request.SegmentId, request.UserId, cancellationToken))
         {
-            return Result.Success();
+            return Result.Failure<Guid>(MarketingIntelErrors.Conflict);
         }
 
-        store.AddMembership(SegmentMembership.Add(request.SegmentId, request.UserId, clock.UtcNow));
+        Result<SegmentMembership> created = SegmentMembership.Add(
+            request.SegmentId,
+            request.UserId,
+            clock.UtcNow,
+            request.CustomerId,
+            request.Reason,
+            request.ValidFromUtc,
+            request.ValidToUtc);
+        if (created.IsFailure)
+        {
+            return Result.Failure<Guid>(created.Error);
+        }
+
+        store.AddMembership(created.Value);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return created.Value.Id;
     }
 }

@@ -84,6 +84,18 @@ public sealed class CampaignAndAudienceTests
         Assert.Equal(4, segment.Version);
         Assert.False(segment.IsActive);
         Assert.Equal(later, segment.UpdatedAtUtc);
+        Assert.True(SegmentMembership.Add(Guid.Empty, Guid.NewGuid(), now).IsFailure);
+        SegmentMembership membership = SegmentMembership.Add(
+            segment.Id,
+            ownerId,
+            now,
+            ownerId,
+            "manual",
+            later,
+            later.AddDays(1)).Value;
+        Assert.True(membership.Update(segment.Id, ownerId, null, "edited", now, null).IsSuccess);
+        Assert.Equal("edited", membership.Reason);
+        Assert.Null(membership.ValidToUtc);
         Assert.True(JourneyDefinition.Create("welcome", null, now).IsSuccess);
         ExperimentDefinition experiment = ExperimentDefinition.Create("ab", "lift", now).Value;
         Assert.True(experiment.Transition("start").IsSuccess);
