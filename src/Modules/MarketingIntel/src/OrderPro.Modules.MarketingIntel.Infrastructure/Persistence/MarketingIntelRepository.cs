@@ -15,6 +15,11 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
 
     public void AddConsent(ConsentRecord consent) => db.ConsentRecords.Add(consent);
 
+    public Task<ConsentRecord?> GetConsentAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ConsentRecords.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+    public void RemoveConsent(ConsentRecord consent) => db.ConsentRecords.Remove(consent);
+
     public async Task<ConsentRecord?> LatestConsentAsync(
         Guid? userId,
         string destination,

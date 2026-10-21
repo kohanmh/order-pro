@@ -56,6 +56,34 @@ public sealed class CampaignAndAudienceTests
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         Assert.True(SegmentDefinition.Create(" ", "{}", now).IsFailure);
+        var ownerId = Guid.Parse("3f1a2b4c-5d6e-7788-99aa-bbccddeeff00");
+        SegmentDefinition segment = SegmentDefinition.Create(
+            "vip",
+            """{"logic":"and"}""",
+            now,
+            ownerId,
+            3,
+            "top buyers").Value;
+        Assert.Equal(ownerId, segment.OwnerId);
+        Assert.Equal(3, segment.Version);
+        Assert.Equal("top buyers", segment.Description);
+        Assert.Equal("""{"logic":"and"}""", segment.RuleJson);
+        DateTime later = now.AddMinutes(1);
+        Assert.True(segment.Update(
+            "vip-2",
+            """{"logic":"or"}""",
+            later,
+            ownerId,
+            4,
+            "updated",
+            false).IsSuccess);
+        Assert.Equal("vip-2", segment.Name);
+        Assert.Equal("updated", segment.Description);
+        Assert.Equal(ownerId, segment.OwnerId);
+        Assert.Equal("""{"logic":"or"}""", segment.RuleJson);
+        Assert.Equal(4, segment.Version);
+        Assert.False(segment.IsActive);
+        Assert.Equal(later, segment.UpdatedAtUtc);
         Assert.True(JourneyDefinition.Create("welcome", null, now).IsSuccess);
         ExperimentDefinition experiment = ExperimentDefinition.Create("ab", "lift", now).Value;
         Assert.True(experiment.Transition("start").IsSuccess);
@@ -96,6 +124,20 @@ public sealed class CampaignAndAudienceTests
         Assert.Null(consent.RevokedAtUtc);
         consent.ApplyDecision(ConsentDecision.Denied, now.AddMinutes(1));
         Assert.Equal(now.AddMinutes(1), consent.RevokedAtUtc);
+        DateTime updatedAt = now.AddMinutes(2);
+        Assert.True(consent.Update(
+            consent.UserId,
+            Guid.NewGuid(),
+            "b@c.d",
+            IntelChannel.Email,
+            ConsentDecision.Granted,
+            ConsentPurpose.Analytics,
+            "admin",
+            "note",
+            updatedAt).IsSuccess);
+        Assert.Equal("admin", consent.Source);
+        Assert.Equal("note", consent.Notes);
+        Assert.Equal(updatedAt, consent.GrantedAtUtc);
 
         ContentDraft draft = ContentDraft.Create(Guid.NewGuid(), "hello", "body", now).Value;
         Assert.False(draft.Approved);

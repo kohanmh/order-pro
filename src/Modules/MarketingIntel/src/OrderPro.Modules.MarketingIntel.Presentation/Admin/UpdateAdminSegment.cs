@@ -14,7 +14,14 @@ internal sealed class UpdateAdminSegment : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result result = await sender.Send(
-                new EditSegmentCommand(id, body.Name, body.QueryDefinition),
+                new EditSegmentCommand(
+                    id,
+                    body.Name,
+                    body.RuleJson ?? body.QueryDefinition,
+                    body.OwnerId,
+                    body.Version,
+                    body.Description,
+                    body.IsActive),
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
@@ -26,6 +33,11 @@ internal sealed class UpdateAdminSegment : IEndpoint
     internal sealed class Request
     {
         public string Name { get; init; } = string.Empty;
+        public Guid? OwnerId { get; init; }
+        public int? Version { get; init; }
+        public string? Description { get; init; }
+        public string? RuleJson { get; init; }
         public string? QueryDefinition { get; init; }
+        public bool? IsActive { get; init; }
     }
 }

@@ -36,6 +36,21 @@ internal sealed class RecordConsentCommandHandler(IMarketingIntelRepository stor
         if (existing is not null)
         {
             existing.ApplyDecision(request.Decision, now);
+            if (request.CustomerId is Guid customerId && customerId != Guid.Empty)
+            {
+                existing.SetCustomer(customerId);
+            }
+
+            if (request.Source is not null)
+            {
+                existing.SetSource(request.Source);
+            }
+
+            if (request.Notes is not null)
+            {
+                existing.SetNotes(request.Notes);
+            }
+
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return existing.Id;
         }

@@ -21,7 +21,15 @@ internal sealed class RecordAdminConsent : IEndpoint
             }
 
             Result<Guid> result = await sender.Send(
-                new RecordConsentCommand(body.UserId, body.Destination, channel, decision, purpose),
+                new RecordConsentCommand(
+                    body.UserId,
+                    body.Destination,
+                    channel,
+                    decision,
+                    purpose,
+                    body.CustomerId,
+                    body.Source,
+                    body.Notes),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -33,9 +41,12 @@ internal sealed class RecordAdminConsent : IEndpoint
     internal sealed class Request
     {
         public Guid? UserId { get; init; }
+        public Guid? CustomerId { get; init; }
         public string? Destination { get; init; }
         public string? Channel { get; init; }
         public string? Decision { get; init; }
         public string? Purpose { get; init; }
+        public string? Source { get; init; }
+        public string? Notes { get; init; }
     }
 }

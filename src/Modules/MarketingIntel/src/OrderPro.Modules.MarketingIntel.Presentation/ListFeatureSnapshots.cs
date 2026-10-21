@@ -8,7 +8,7 @@ internal sealed class ListFeatureSnapshots : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("marketing-intel/feature-snapshots", async (
+        app.MapGet("admin/marketing-intel/feature-snapshots", async (
             ISender sender,
             CancellationToken cancellationToken) =>
         {

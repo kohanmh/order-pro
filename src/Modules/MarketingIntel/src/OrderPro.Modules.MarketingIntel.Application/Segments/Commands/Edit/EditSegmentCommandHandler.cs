@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Data;
@@ -5,8 +6,10 @@ using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Segments.Commands.Edit;
 
-internal sealed class EditSegmentCommandHandler(IMarketingIntelRepository store, IUnitOfWork unitOfWork)
-    : ICommandHandler<EditSegmentCommand>
+internal sealed class EditSegmentCommandHandler(
+    IMarketingIntelRepository store,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<EditSegmentCommand>
 {
     public async Task<Result> Handle(EditSegmentCommand request, CancellationToken cancellationToken)
     {
@@ -16,7 +19,14 @@ internal sealed class EditSegmentCommandHandler(IMarketingIntelRepository store,
             return Result.Failure(MarketingIntelErrors.NotFound);
         }
 
-        Result updated = segment.Update(request.Name, request.RuleJson);
+        Result updated = segment.Update(
+            request.Name,
+            request.RuleJson,
+            clock.UtcNow,
+            request.OwnerId,
+            request.Version,
+            request.Description,
+            request.IsActive);
         if (updated.IsFailure)
         {
             return updated;

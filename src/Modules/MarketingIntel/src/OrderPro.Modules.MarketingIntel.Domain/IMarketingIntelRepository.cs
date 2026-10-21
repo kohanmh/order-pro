@@ -20,6 +20,8 @@ public interface IMarketingIntelRepository
     void AddEvent(CustomerEvent customerEvent);
     Task<CustomerEvent?> FindEventByKeyAsync(string eventKey, CancellationToken cancellationToken);
     void AddConsent(ConsentRecord consent);
+    Task<ConsentRecord?> GetConsentAsync(Guid id, CancellationToken cancellationToken);
+    void RemoveConsent(ConsentRecord consent);
     Task<ConsentRecord?> LatestConsentAsync(
         Guid? userId,
         string destination,
