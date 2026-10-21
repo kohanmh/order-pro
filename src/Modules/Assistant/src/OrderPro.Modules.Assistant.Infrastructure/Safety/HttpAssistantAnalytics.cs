@@ -15,7 +15,7 @@ internal sealed class HttpAssistantAnalytics(IAssistantHttpGateway http) : IAssi
 
     private static readonly HashSet<string> ProductTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        "check_availability", "suggest_substitutes", "list_incoming_stock"
+        "check_availability", "suggest_substitutes", "list_incoming_stock", "get_product_prices"
     };
 
     public async Task RecordToolAsync(

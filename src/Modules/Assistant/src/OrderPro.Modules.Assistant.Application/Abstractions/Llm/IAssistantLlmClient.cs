@@ -2,7 +2,12 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 
-public sealed record LlmChatMessage(string Role, string Content, string? ToolCallId = null, string? Name = null);
+public sealed record LlmChatMessage(
+    string Role,
+    string Content,
+    string? ToolCallId = null,
+    string? Name = null,
+    IReadOnlyList<LlmToolCall>? ToolCalls = null);
 
 public sealed record LlmToolCall(string Id, string Name, string ArgumentsJson);
 

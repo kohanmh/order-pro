@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
@@ -296,7 +297,7 @@ internal sealed class AssistantTurnRunner(
                     break;
                 }
 
-                messages.Add(new LlmChatMessage("assistant", model.Content ?? string.Empty));
+                messages.Add(new LlmChatMessage("assistant", model.Content ?? string.Empty, ToolCalls: model.ToolCalls));
                 foreach (LlmToolCall call in model.ToolCalls)
                 {
                     if (++toolCalls > runtime.MaxToolCalls)
@@ -346,7 +347,12 @@ internal sealed class AssistantTurnRunner(
 
                     string resultJson = executed.IsSuccess
                         ? executed.Value.ResultJson
-                        : $$"""{"success":false,"error":"{{executed.Error.Code}}"}""";
+                        : JsonSerializer.Serialize(new
+                        {
+                            success = false,
+                            error = executed.Error.Code,
+                            detail = executed.Error.Description
+                        });
 
                     Result<ConversationMessage> toolMessage = ConversationMessage.WriteTool(
                         conversation.Id,
@@ -385,6 +391,25 @@ internal sealed class AssistantTurnRunner(
                     messages.Add(new LlmChatMessage("tool", resultJson, call.Id, call.Name));
                     conversation.RenewLease(token, clock.UtcNow);
                     await unitOfWork.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            if (turn.Status == TurnStatus.Running && string.IsNullOrWhiteSpace(reply))
+            {
+                TimeSpan remaining = deadline - clock.UtcNow;
+                if (remaining > TimeSpan.Zero)
+                {
+                    Result<LlmCompletion> closing = await llm.CompleteAsync(
+                        messages,
+                        [],
+                        remaining < TimeSpan.FromSeconds(llmTimeoutSeconds)
+                            ? remaining
+                            : TimeSpan.FromSeconds(llmTimeoutSeconds),
+                        cancellationToken);
+                    if (closing.IsSuccess)
+                    {
+                        reply = closing.Value.Content ?? string.Empty;
+                    }
                 }
             }
 
@@ -453,11 +478,12 @@ internal sealed class AssistantTurnRunner(
 
     private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)
     {
-        bool cart = current.CartMutated || CartTools.Contains(tool.Name);
+        bool cart = current.CartMutated || CartTools.Contains(tool.Name) && tool.Success;
         bool order = current.OrderPlaced || string.Equals(tool.Name, "place_order", StringComparison.OrdinalIgnoreCase);
         bool price = current.HasPriceEvidence
-            || tool.Name is "search_products" or "browse_catalog" or "get_cart" or "get_recent_orders"
-                or "get_order_items" or "check_availability" or "list_personalized_offers"
+            || tool.Name is "search_products" or "browse_catalog" or "get_product_prices"
+                or "get_cart" or "get_recent_orders" or "get_order_items" or "check_availability"
+                or "list_personalized_offers"
             || tool.ResultJson.Contains("price", StringComparison.OrdinalIgnoreCase);
         bool stock = current.HasStockEvidence
             || tool.Name is "search_products" or "browse_catalog" or "check_availability" or "list_incoming_stock"

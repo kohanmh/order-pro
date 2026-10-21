@@ -108,18 +108,37 @@ internal sealed class HttpAssistantLlmClient(
             }
         }
 
-        return new LlmCompletion(content, toolCalls);
+        return AssistantDsmlToolCalls.Merge(content, toolCalls);
     }
 
-    private static object MapMessage(LlmChatMessage message) => message.Role switch
+    private static object MapMessage(LlmChatMessage message)
     {
-        "tool" => new
+        if (string.Equals(message.Role, "tool", StringComparison.Ordinal))
         {
-            role = "tool",
-            content = message.Content,
-            tool_call_id = message.ToolCallId,
-            name = message.Name
-        },
-        _ => new { role = message.Role, content = message.Content }
-    };
+            return new
+            {
+                role = "tool",
+                content = message.Content,
+                tool_call_id = message.ToolCallId,
+                name = message.Name
+            };
+        }
+
+        if (message.ToolCalls is { Count: > 0 })
+        {
+            return new
+            {
+                role = message.Role,
+                content = message.Content,
+                tool_calls = message.ToolCalls.Select(call => new
+                {
+                    id = call.Id,
+                    type = "function",
+                    function = new { name = call.Name, arguments = call.ArgumentsJson }
+                }).ToArray()
+            };
+        }
+
+        return new { role = message.Role, content = message.Content };
+    }
 }

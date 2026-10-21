@@ -48,6 +48,7 @@ public static class RuntimeSettingCatalog
         Def("OTP_MAX_ATTEMPTS_PER_SOURCE", "int", "ورود و پیامک", "سقف تلاش از یک IP پیش از فعال شدن چالش.", 1),
         Def("OTP_DAILY_IP_LIMIT", "int", "ورود و پیامک", "سقف درخواست کد از یک IP در روز.", 1),
         Def("OTP_NO_CHALLENGE_ATTEMPTS_PER_SOURCE", "int", "ورود و پیامک", "تعداد تلاش بدون چالش برای هر منبع.", 1),
+        Def("DEVICE_MAX_ACTIVE", "int", "ورود و پیامک", "سقف دستگاههای تأییدشده همزمان برای هر کاربر. عدد بزرگ عملا محدودیت را برمیدارد.", 1),
         Def("SMS_ENABLED", "bool", "ورود و پیامک", "ارسال واقعی پیامک. خاموش یعنی فقط لاگ."),
         Def("SMS_PROVIDER", "str", "ورود و پیامک", "ارائه دهنده پیامک: kavenegar، farazsms، melipayamak، smsir، ghasedak یا console."),
         Def("GHASEDAK_VERIFY_URL", "str", "ورود و پیامک", "آدرس سرویس تأیید قاصدک."),

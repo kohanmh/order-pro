@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using FluentValidation;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveAdminDevice;
@@ -20,6 +21,7 @@ internal sealed class ApproveAdminDeviceCommandValidator : AbstractValidator<App
 internal sealed class ApproveAdminDeviceCommandHandler(
     IDeviceRepository devices,
     IDateTimeProvider clock,
+    IRuntimeSettingReader runtimeSettings,
     IUnitOfWork unitOfWork) : ICommandHandler<ApproveAdminDeviceCommand>
 {
     public async Task<Result> Handle(ApproveAdminDeviceCommand request, CancellationToken cancellationToken)
@@ -31,7 +33,8 @@ internal sealed class ApproveAdminDeviceCommandHandler(
         }
 
         int others = await devices.CountApprovedActiveAsync(device.UserId, device.Id, cancellationToken);
-        Result approved = device.Approve(others, DeviceTrustPolicy.DefaultMaxActiveDevices, clock.UtcNow);
+        int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
+        Result approved = device.Approve(others, maxActive, clock.UtcNow);
         if (approved.IsFailure)
         {
             return approved;

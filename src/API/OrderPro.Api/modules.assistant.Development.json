@@ -9,6 +9,9 @@
     "Catalog": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
+    "Pricing": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
     "Finance": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },
@@ -42,7 +45,7 @@
       "MaxOutputTokens": 4096,
       "TimeoutSeconds": 40,
       "MaxRounds": 4,
-      "MaxToolCalls": 8,
+      "MaxToolCalls": 24,
       "MaxHistoryMessages": 15,
       "LeaseSeconds": 75,
       "MemoryContextLimit": 12,
