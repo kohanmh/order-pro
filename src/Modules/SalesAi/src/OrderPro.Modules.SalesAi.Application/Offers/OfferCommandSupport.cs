@@ -26,9 +26,10 @@ internal static class OfferCommandSupport
         return compact.ToLowerInvariant() switch
         {
             "sku" or "singleitem" or "single" => OfferKind.Sku,
-            "volumeladder" or "volume" or "ladder" => OfferKind.VolumeLadder,
-            "basket" or "cart" => OfferKind.Basket,
+            "volumeladder" or "volume" or "ladder" or "tensionselling" => OfferKind.VolumeLadder,
+            "basket" or "cart" or "competitivebasket" => OfferKind.Basket,
             "credit" => OfferKind.Credit,
+            "completionbundle" or "stockcompletion" or "replenish" => OfferKind.CompletionBundle,
             _ => Result.Failure<OfferKind>(SalesAiErrors.Invalid)
         };
     }

@@ -1,4 +1,5 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Results;
+﻿using System.Text.Json;
+using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;
@@ -13,7 +14,7 @@ internal sealed class CaptureAdminFeatureSnapshot : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<Guid> result = await sender.Send(
-                new AddFeatureSnapshotCommand(body.CustomerId, body.Version, body.ValuesJson, body.CustomerId),
+                new AddFeatureSnapshotCommand(body.CustomerId, body.Version, ToJsonText(body.ValuesJson)),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -26,6 +27,16 @@ internal sealed class CaptureAdminFeatureSnapshot : IEndpoint
     {
         public Guid CustomerId { get; init; }
         public string? Version { get; init; }
-        public string? ValuesJson { get; init; }
+        public JsonElement ValuesJson { get; init; }
+    }
+
+    private static string? ToJsonText(JsonElement valuesJson)
+    {
+        return valuesJson.ValueKind switch
+        {
+            JsonValueKind.Undefined or JsonValueKind.Null => null,
+            JsonValueKind.String => valuesJson.GetString(),
+            _ => valuesJson.GetRawText()
+        };
     }
 }

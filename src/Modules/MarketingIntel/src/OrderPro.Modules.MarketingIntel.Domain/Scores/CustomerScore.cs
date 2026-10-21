@@ -38,9 +38,13 @@ public sealed class CustomerScore
         };
     }
 
-    public void Replace(decimal value, DateTime now)
+    public void Replace(decimal value, DateTime now, Guid? customerId = null)
     {
         Value = value;
         ComputedAtUtc = now;
+        if (customerId is not null)
+        {
+            CustomerId = CustomerEvent.EmptyToNull(customerId);
+        }
     }
 }

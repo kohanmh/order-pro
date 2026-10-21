@@ -11,15 +11,21 @@ internal sealed class WriteBriefingCommandHandler(ISalesAiRepository store, IUni
 {
     public async Task<Result<Guid>> Handle(WriteBriefingCommand request, CancellationToken cancellationToken)
     {
+        DailySalesBriefingDetails? details = ToDetails(request.Details);
         DailySalesBriefing? existing = await store.GetBriefingAsync(request.VisitorUserId, request.BriefingDate, cancellationToken);
         if (existing is not null)
         {
-            existing.Replace(request.Body);
+            existing.Replace(request.Body, clock.UtcNow, details);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return existing.Id;
         }
 
-        Result<DailySalesBriefing> created = DailySalesBriefing.Write(request.VisitorUserId, request.BriefingDate, request.Body, clock.UtcNow);
+        Result<DailySalesBriefing> created = DailySalesBriefing.Write(
+            request.VisitorUserId,
+            request.BriefingDate,
+            request.Body,
+            clock.UtcNow,
+            details);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);
@@ -29,4 +35,23 @@ internal sealed class WriteBriefingCommandHandler(ISalesAiRepository store, IUni
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return created.Value.Id;
     }
+
+    private static DailySalesBriefingDetails? ToDetails(WriteBriefingDetails? details) =>
+        details is null
+            ? null
+            : new DailySalesBriefingDetails
+            {
+                CreatedBy = details.CreatedBy,
+                Title = details.Title,
+                Notes = details.Notes,
+                RevenueTarget = details.RevenueTarget,
+                MaxDiscountPercent = details.MaxDiscountPercent,
+                PushBrandsJson = details.PushBrandsJson,
+                PushProductIdsJson = details.PushProductIdsJson,
+                MandatoryProductIdsJson = details.MandatoryProductIdsJson,
+                PromoOfWeek = details.PromoOfWeek,
+                PriorityCustomerIdsJson = details.PriorityCustomerIdsJson,
+                PriorityStoreIdsJson = details.PriorityStoreIdsJson,
+                IsPublished = details.IsPublished
+            };
 }

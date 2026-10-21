@@ -15,11 +15,10 @@ internal sealed class AddFeatureSnapshotCommandHandler(
     public async Task<Result<Guid>> Handle(AddFeatureSnapshotCommand request, CancellationToken cancellationToken)
     {
         Result<CustomerFeatureSnapshot> created = CustomerFeatureSnapshot.Capture(
-            request.UserId,
+            request.CustomerId,
             request.Version,
             request.ValuesJson,
-            clock.UtcNow,
-            request.CustomerId);
+            clock.UtcNow);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

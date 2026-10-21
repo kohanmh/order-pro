@@ -12,6 +12,8 @@ public sealed class OfferCommandSupportTests
     [InlineData("volume_ladder", OfferKind.VolumeLadder)]
     [InlineData("basket", OfferKind.Basket)]
     [InlineData("credit", OfferKind.Credit)]
+    [InlineData("CompletionBundle", OfferKind.CompletionBundle)]
+    [InlineData("stock_completion", OfferKind.CompletionBundle)]
     public void ParseKind_accepts_python_aliases(string value, OfferKind expected)
     {
         Assert.Equal(expected, OfferCommandSupport.ParseKind(value).Value);
@@ -41,6 +43,7 @@ public sealed class OfferCommandSupportTests
     [InlineData("volume_ladder", "پله حجمی")]
     [InlineData("basket", "معامله سبد")]
     [InlineData("credit", "آفر اعتباری")]
+    [InlineData("CompletionBundle", "بسته تکمیل موجودی")]
     public void KindToPersian_uses_python_display_labels(string value, string expected)
     {
         Assert.Equal(expected, OfferLabels.KindToPersian(value));

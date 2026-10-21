@@ -67,6 +67,63 @@ public sealed class VisitSlot
         };
     }
 
+    public Result Update(
+        Guid visitorUserId,
+        Guid? customerId,
+        DateTime startsAtUtc,
+        DateTime endsAtUtc,
+        DateTime now,
+        Guid? storeId = null,
+        Guid? briefingId = null,
+        Guid? opportunityId = null,
+        Guid? journeyRunId = null,
+        VisitChannel? channel = null,
+        string? metadataJson = null,
+        string? followupJson = null,
+        string? outcome = null)
+    {
+        if (Status is VisitSlotStatus.Completed or VisitSlotStatus.Cancelled)
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        if (visitorUserId == Guid.Empty || endsAtUtc <= startsAtUtc)
+        {
+            return Result.Failure(SalesAiErrors.Invalid);
+        }
+
+        VisitorUserId = visitorUserId;
+        CustomerId = SalesAiText.EmptyToNull(customerId);
+        StoreId = SalesAiText.EmptyToNull(storeId);
+        BriefingId = SalesAiText.EmptyToNull(briefingId);
+        OpportunityId = SalesAiText.EmptyToNull(opportunityId);
+        JourneyRunId = SalesAiText.EmptyToNull(journeyRunId);
+        StartsAtUtc = startsAtUtc;
+        EndsAtUtc = endsAtUtc;
+        if (channel is VisitChannel nextChannel)
+        {
+            Channel = nextChannel;
+        }
+
+        if (metadataJson is not null)
+        {
+            MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? "{}" : SalesAiText.Trim(metadataJson, 4000);
+        }
+
+        if (followupJson is not null)
+        {
+            FollowupJson = string.IsNullOrWhiteSpace(followupJson) ? "{}" : SalesAiText.Trim(followupJson, 4000);
+        }
+
+        if (outcome is not null)
+        {
+            Outcome = SalesAiText.Trim(outcome, 16);
+        }
+
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     public Result Complete() => Move(VisitSlotStatus.Completed);
 
     public Result Cancel() => Move(VisitSlotStatus.Cancelled);

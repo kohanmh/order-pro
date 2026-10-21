@@ -17,12 +17,17 @@ internal sealed class RecordCustomerScoreCommandHandler(
         CustomerScore? existing = await store.GetScoreAsync(request.UserId, request.ScoreName.Trim(), cancellationToken);
         if (existing is not null)
         {
-            existing.Replace(request.Value, now);
+            existing.Replace(request.Value, now, request.CustomerId);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return existing.Id;
         }
 
-        Result<CustomerScore> created = CustomerScore.Record(request.UserId, request.ScoreName, request.Value, now);
+        Result<CustomerScore> created = CustomerScore.Record(
+            request.UserId,
+            request.ScoreName,
+            request.Value,
+            now,
+            request.CustomerId);
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);

@@ -19,6 +19,7 @@ internal static class OfferLabels
             OfferKind.VolumeLadder => "پله حجمی",
             OfferKind.Basket => "معامله سبد",
             OfferKind.Credit => "آفر اعتباری",
+            OfferKind.CompletionBundle => "بسته تکمیل موجودی",
             _ => parsed.Value.ToString()
         };
     }

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.SalesAi.Application.Visits.Queries.ListVisits;
 using MediatR;
@@ -8,13 +9,25 @@ internal sealed class GetVisits : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("sales-ai/visits", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("sales-ai/visits", async (
+            [AsParameters] Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ListedVisit>> result = await sender.Send(new ListVisitsQuery(), cancellationToken);
+            Result<PaginatedResult<ListedVisit>> result = await sender.Send(
+                new ListVisitsQuery(request.Page, request.PageSize ?? 10),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.Read)
+        .Produces<Result<PaginatedResult<ListedVisit>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);
+    }
+
+    internal sealed class Request
+    {
+        public int Page { get; init; } = 1;
+        public int? PageSize { get; init; } = 10;
     }
 }

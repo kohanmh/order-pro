@@ -111,7 +111,12 @@ internal sealed class MarketingIntelRepository(MarketingIntelDbContext db) : IMa
     public Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken) =>
         db.CustomerScores.FirstOrDefaultAsync(item => item.UserId == userId && item.ScoreName == scoreName, cancellationToken);
 
+    public Task<CustomerScore?> GetScoreByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        db.CustomerScores.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
     public void AddScore(CustomerScore score) => db.CustomerScores.Add(score);
+
+    public void RemoveScore(CustomerScore score) => db.CustomerScores.Remove(score);
 
     public async Task<IReadOnlyList<CustomerEvent>> ListEventsAsync(int take, CancellationToken cancellationToken) =>
         await db.CustomerEvents.OrderByDescending(item => item.OccurredAtUtc).Take(Normalize(take)).ToListAsync(cancellationToken);

@@ -54,7 +54,9 @@ public interface IMarketingIntelRepository
     void AddExperiment(ExperimentDefinition experiment);
     void RemoveExperiment(ExperimentDefinition experiment);
     Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken);
+    Task<CustomerScore?> GetScoreByIdAsync(Guid id, CancellationToken cancellationToken);
     void AddScore(CustomerScore score);
+    void RemoveScore(CustomerScore score);
     Task<IReadOnlyList<CustomerEvent>> ListEventsAsync(int take, CancellationToken cancellationToken);
     Task<IReadOnlyList<ConsentRecord>> ListConsentsAsync(int take, CancellationToken cancellationToken);
     Task<IReadOnlyList<SegmentDefinition>> ListSegmentsAsync(CancellationToken cancellationToken);
