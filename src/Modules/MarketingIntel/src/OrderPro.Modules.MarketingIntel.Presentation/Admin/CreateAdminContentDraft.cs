@@ -1,4 +1,6 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Results;
+﻿using System.Security.Claims;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.MarketingIntel.Domain;
 using MediatR;
 
@@ -10,6 +12,7 @@ internal sealed class CreateAdminContentDraft : IEndpoint
     {
         app.MapPost("intelligence/admin/automation/content", async (
             Request body,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -19,7 +22,7 @@ internal sealed class CreateAdminContentDraft : IEndpoint
             }
 
             Result<Guid> result = await sender.Send(
-                new CreateContentDraftCommand(campaignId, body.Title, body.Body),
+                new CreateContentDraftCommand(campaignId, body.Title, body.Body, claims.GetUserId()),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })

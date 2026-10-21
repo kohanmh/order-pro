@@ -58,4 +58,19 @@ public sealed class ContentDraft
         ApprovedAtUtc = now;
         return Result.Success();
     }
+
+    public Result Update(Guid campaignId, string title, string? body, string? policyFlagsJson = null)
+    {
+        string normalized = (title ?? string.Empty).Trim();
+        if (campaignId == Guid.Empty || normalized.Length is 0 or > 200)
+        {
+            return Result.Failure(MarketingIntelErrors.Invalid);
+        }
+
+        CampaignId = campaignId;
+        Title = normalized;
+        Body = body ?? string.Empty;
+        PolicyFlagsJson = string.IsNullOrWhiteSpace(policyFlagsJson) ? PolicyFlagsJson : policyFlagsJson.Trim();
+        return Result.Success();
+    }
 }

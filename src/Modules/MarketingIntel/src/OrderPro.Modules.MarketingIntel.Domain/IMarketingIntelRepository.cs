@@ -69,6 +69,7 @@ public interface IMarketingIntelRepository
     Task<IReadOnlyList<CustomerScore>> ListAllScoresAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<string>> ListScoreNamesAsync(CancellationToken cancellationToken);
     void AddContentDraft(ContentDraft draft);
+    void RemoveContentDraft(ContentDraft draft);
     Task<IReadOnlyList<ContentDraft>> ListDraftsAsync(Guid campaignId, CancellationToken cancellationToken);
     void AddWebhook(OutboundWebhook webhook);
     Task<OutboundWebhook?> GetWebhookAsync(Guid id, CancellationToken cancellationToken);
