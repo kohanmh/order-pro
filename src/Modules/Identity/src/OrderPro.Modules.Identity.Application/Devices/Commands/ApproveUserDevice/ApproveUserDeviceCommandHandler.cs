@@ -2,6 +2,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveUserDevice;
@@ -9,6 +10,7 @@ namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveUserDevi
 internal sealed class ApproveUserDeviceCommandHandler(
     IDeviceRepository devices,
     IDateTimeProvider clock,
+    IRuntimeSettingReader runtimeSettings,
     IUnitOfWork unitOfWork) : ICommandHandler<ApproveUserDeviceCommand>
 {
     public async Task<Result> Handle(ApproveUserDeviceCommand request, CancellationToken cancellationToken)
@@ -20,7 +22,8 @@ internal sealed class ApproveUserDeviceCommandHandler(
         }
 
         int others = await devices.CountApprovedActiveAsync(request.UserId, device.Id, cancellationToken);
-        Result approved = device.Approve(others, DeviceTrustPolicy.DefaultMaxActiveDevices, clock.UtcNow);
+        int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
+        Result approved = device.Approve(others, maxActive, clock.UtcNow);
         if (approved.IsFailure)
         {
             return approved;

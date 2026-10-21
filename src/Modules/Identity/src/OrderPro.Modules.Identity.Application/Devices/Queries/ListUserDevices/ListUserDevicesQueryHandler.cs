@@ -1,10 +1,13 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListUserDevices;
 
-internal sealed class ListUserDevicesQueryHandler(IDeviceRepository devices) : IQueryHandler<ListUserDevicesQuery, UserDeviceList>
+internal sealed class ListUserDevicesQueryHandler(
+    IDeviceRepository devices,
+    IRuntimeSettingReader runtimeSettings) : IQueryHandler<ListUserDevicesQuery, UserDeviceList>
 {
     public async Task<Result<UserDeviceList>> Handle(ListUserDevicesQuery request, CancellationToken cancellationToken)
     {
@@ -35,6 +38,7 @@ internal sealed class ListUserDevicesQueryHandler(IDeviceRepository devices) : I
                 device.LastSeen));
         }
 
-        return new UserDeviceList(items, approved, DeviceTrustPolicy.DefaultMaxActiveDevices, pending);
+        int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
+        return new UserDeviceList(items, approved, maxActive, pending);
     }
 }

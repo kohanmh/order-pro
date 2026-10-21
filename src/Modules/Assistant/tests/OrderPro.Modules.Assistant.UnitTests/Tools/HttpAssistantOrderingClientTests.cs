@@ -1,0 +1,146 @@
+using System.Net;
+using System.Text;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Assistant.Infrastructure.Ordering;
+
+namespace OrderPro.Modules.Assistant.UnitTests.Tools;
+
+public sealed class HttpAssistantOrderingClientTests
+{
+    [Fact]
+    public async Task AddProductsAsync_posts_add_products_with_catalog_product_id()
+    {
+        using var inner = new CaptureHandler("""{"cartId":"dddddddd-dddd-dddd-dddd-dddddddddddd","added":[]}""");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var storeId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+
+        Result<string> result = await sut.AddProductsAsync(
+            "token",
+            customerId,
+            storeId,
+            [(productId, 2)],
+            "key-1",
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(HttpMethod.Post, inner.Method);
+        Assert.Equal("/v1/ordering/carts/add-products", inner.Path);
+        Assert.Contains($"\"productId\":\"{productId}\"", inner.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"quantity\":2", inner.Body, StringComparison.Ordinal);
+        Assert.Contains($"\"customerId\":\"{customerId}\"", inner.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"\"storeId\":\"{storeId}\"", inner.Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetCartAsync_uses_store_scoped_cart_list()
+    {
+        var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        using var inner = new CaptureHandler($$"""[{"id":"{{cartId}}","items":[]}]""");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+        var storeId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+
+        Result<string> result = await sut.GetCartAsync("token", storeId, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal($"/v1/ordering/carts?storeId={storeId}", inner.Path);
+        Assert.Contains($"\"id\":\"{cartId}\"", result.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith("{", result.Value);
+    }
+
+    [Fact]
+    public void TryFindCartItem_matches_product_line()
+    {
+        var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var itemId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        string json = $$"""[{"id":"{{cartId}}","items":[{"id":"{{itemId}}","productId":"{{productId}}"}]}]""";
+
+        Assert.True(HttpAssistantOrderingClient.TryFindCartItem(json, productId, out Guid foundCart, out Guid foundItem));
+        Assert.Equal(cartId, foundCart);
+        Assert.Equal(itemId, foundItem);
+    }
+
+    [Fact]
+    public void TryFindCartItem_matches_vendor_product_id()
+    {
+        var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var itemId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var vendorProductId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        string json = $$"""[{"id":"{{cartId}}","items":[{"id":"{{itemId}}","productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","vendorProductId":"{{vendorProductId}}"}]}]""";
+
+        Assert.True(HttpAssistantOrderingClient.TryFindCartItem(json, vendorProductId, out Guid foundCart, out Guid foundItem));
+        Assert.Equal(cartId, foundCart);
+        Assert.Equal(itemId, foundItem);
+    }
+
+    [Fact]
+    public void NormalizeAddJson_marks_skipped_only_as_failure()
+    {
+        string json = HttpAssistantOrderingClient.NormalizeAddJson(
+            """{"cartId":"dddddddd-dddd-dddd-dddd-dddddddddddd","added":[],"skipped":[{"productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","reason":"offer_unavailable"}]}""");
+
+        Assert.Contains("\"success\":false", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("offer_unavailable", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveFromCartAsync_deletes_item_with_idempotency_key()
+    {
+        var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var itemId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        using var inner = new CaptureHandler(
+            $$"""[{"id":"{{cartId}}","items":[{"id":"{{itemId}}","productId":"{{productId}}"}]}]""");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+
+        Result<string> result = await sut.RemoveFromCartAsync(
+            "token",
+            Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            productId,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(HttpMethod.Delete, inner.Method);
+        Assert.Contains($"/v1/ordering/carts/{cartId}/items/{itemId}?key=", inner.Path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class CaptureHandler(string payload) : HttpMessageHandler
+    {
+        public HttpMethod? Method { get; private set; }
+
+        public string? Path { get; private set; }
+
+        public string Body { get; private set; } = string.Empty;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Method = request.Method;
+            Path = request.RequestUri?.PathAndQuery;
+            if (request.Content is not null)
+            {
+                Body = await request.Content.ReadAsStringAsync(cancellationToken);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+}

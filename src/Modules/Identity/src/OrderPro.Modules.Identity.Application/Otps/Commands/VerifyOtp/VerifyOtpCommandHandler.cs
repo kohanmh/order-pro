@@ -9,6 +9,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Otps;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
+using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Domain.Users;
@@ -87,6 +88,7 @@ internal sealed class VerifyOtpCommandHandler(
 
         string deviceKey = request.DeviceId.ToString("D");
         Device? existing = await devices.GetByUserAndDeviceIdAsync(user.Id, deviceKey, cancellationToken);
+        int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
         bool pending;
         if (existing is null)
         {
@@ -98,7 +100,7 @@ internal sealed class VerifyOtpCommandHandler(
                 ip,
                 request.UserAgent,
                 approved,
-                DeviceTrustPolicy.DefaultMaxActiveDevices,
+                maxActive,
                 now);
             if (created.IsFailure)
             {

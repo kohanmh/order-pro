@@ -33,5 +33,9 @@ public sealed class RuntimeSettingCatalogTests
         Assert.False(RuntimeSettingCatalog.TryNormalize("NOT_A_KEY", "1", out _));
         Assert.False(RuntimeSettingCatalog.TryNormalize("OTP_EXPIRE_SECONDS", "0", out _));
         Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "ORDER_DECREMENT_STOCK");
+        Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "DEVICE_MAX_ACTIVE");
+        Assert.False(RuntimeSettingCatalog.TryNormalize("DEVICE_MAX_ACTIVE", "0", out _));
+        Assert.True(RuntimeSettingCatalog.TryNormalize("DEVICE_MAX_ACTIVE", "5", out string devices));
+        Assert.Equal("5", devices);
     }
 }

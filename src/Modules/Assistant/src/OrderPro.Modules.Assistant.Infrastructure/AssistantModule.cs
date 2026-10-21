@@ -11,6 +11,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
+using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
@@ -26,6 +27,7 @@ using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Infrastructure.Identity;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
+using OrderPro.Modules.Assistant.Infrastructure.Pricing;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
 using OrderPro.Modules.Assistant.Infrastructure.Tools;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +51,7 @@ public static class AssistantModule
         services.Configure<AssistantOrderingOptions>(configuration.GetSection(AssistantOrderingOptions.SectionName));
         services.Configure<AssistantCustomersOptions>(configuration.GetSection(AssistantCustomersOptions.SectionName));
         services.Configure<AssistantCatalogOptions>(configuration.GetSection(AssistantCatalogOptions.SectionName));
+        services.Configure<AssistantPricingOptions>(configuration.GetSection(AssistantPricingOptions.SectionName));
         services.Configure<AssistantFinanceOptions>(configuration.GetSection(AssistantFinanceOptions.SectionName));
         services.Configure<AssistantLlmOptions>(configuration.GetSection(AssistantLlmOptions.SectionName));
         services.Configure<AssistantRateLimitOptions>(configuration.GetSection(AssistantRateLimitOptions.SectionName));
@@ -110,6 +113,11 @@ public static class AssistantModule
             services,
             "Assistant.Catalog",
             AssistantCatalogOptions.SectionName,
+            options => options.BaseUrl);
+        RegisterHttpClient<IAssistantPricingClient, HttpAssistantPricingClient, AssistantPricingOptions>(
+            services,
+            "Assistant.Pricing",
+            AssistantPricingOptions.SectionName,
             options => options.BaseUrl);
         RegisterHttpClient<IAssistantFinanceClient, HttpAssistantFinanceClient, AssistantFinanceOptions>(
             services,

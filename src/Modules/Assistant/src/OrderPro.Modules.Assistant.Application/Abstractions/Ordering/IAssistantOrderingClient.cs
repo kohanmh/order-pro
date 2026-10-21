@@ -6,11 +6,12 @@ public interface IAssistantOrderingClient
 {
     Task<Result<string>> GetCartAsync(string bearer, Guid storeId, CancellationToken cancellationToken);
 
-    Task<Result<string>> AddToCartAsync(
+    Task<Result<string>> AddProductsAsync(
         string bearer,
+        Guid customerId,
         Guid storeId,
-        Guid productId,
-        decimal quantity,
+        IReadOnlyList<(Guid ProductId, int Quantity)> lines,
+        string idempotencyKey,
         CancellationToken cancellationToken);
 
     Task<Result<string>> RemoveFromCartAsync(

@@ -9,6 +9,9 @@
     "Catalog": {
       "BaseUrl": "http://localhost:5000/"
     },
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
+    },
     "Finance": {
       "BaseUrl": "http://localhost:5000/"
     },
@@ -42,7 +45,7 @@
       "MaxOutputTokens": 4096,
       "TimeoutSeconds": 40,
       "MaxRounds": 4,
-      "MaxToolCalls": 8,
+      "MaxToolCalls": 24,
       "MaxHistoryMessages": 15,
       "LeaseSeconds": 75,
       "MemoryContextLimit": 12,
