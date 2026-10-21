@@ -8,7 +8,7 @@ public sealed record CampaignDetail(
     string Objective,
     string Channel,
     string Status,
-    Guid? SegmentId,
+    CampaignNamedRef? Segment,
     decimal ControlRate,
     int FrequencyCapCount,
     int FrequencyCapHours,

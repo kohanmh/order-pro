@@ -52,6 +52,7 @@ public interface IMarketingIntelRepository
     Task<JourneyDefinition?> GetJourneyAsync(Guid id, CancellationToken cancellationToken);
     void RemoveJourney(JourneyDefinition journey);
     void AddExperiment(ExperimentDefinition experiment);
+    void RemoveExperiment(ExperimentDefinition experiment);
     Task<CustomerScore?> GetScoreAsync(Guid userId, string scoreName, CancellationToken cancellationToken);
     void AddScore(CustomerScore score);
     Task<IReadOnlyList<CustomerEvent>> ListEventsAsync(int take, CancellationToken cancellationToken);

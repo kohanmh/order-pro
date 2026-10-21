@@ -98,6 +98,10 @@ public sealed class CampaignAndAudienceTests
         Assert.Null(membership.ValidToUtc);
         Assert.True(JourneyDefinition.Create("welcome", null, now).IsSuccess);
         ExperimentDefinition experiment = ExperimentDefinition.Create("ab", "lift", now).Value;
+        Assert.True(experiment.Update("ab-2", "new hypothesis", ownerId, "conversion", "churn").IsSuccess);
+        Assert.Equal("ab-2", experiment.Name);
+        Assert.Equal("new hypothesis", experiment.Hypothesis);
+        Assert.Equal(ownerId, experiment.CampaignId);
         Assert.True(experiment.Transition("start").IsSuccess);
         Assert.Equal("running", experiment.Status);
         Assert.True(experiment.Transition("nope").IsFailure);
