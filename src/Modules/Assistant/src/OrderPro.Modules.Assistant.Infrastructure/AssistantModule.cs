@@ -75,6 +75,8 @@ public static class AssistantModule
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
         services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
         services.AddScoped<IAssistantOutbound, HttpAssistantOutbound>();
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
         services.ConfigureOptions<ConfigureAssistantRetentionJob>();
         RegisterPeerClient(services, configuration, "Assistant.Inventory", "Assistant:Inventory");
         RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
@@ -87,7 +89,8 @@ public static class AssistantModule
             services,
             "Assistant.Identity",
             AssistantOrderingOptions.SectionName,
-            options => options.BaseUrl);
+            options => options.BaseUrl)
+            .AddHttpMessageHandler<AuthTokenHandler>();
         RegisterHttpClient<IOrderCheckout, HttpOrderCheckout, AssistantOrderingOptions>(
             services,
             "Assistant.Ordering",
@@ -155,7 +158,7 @@ public static class AssistantModule
         return services;
     }
 
-    private static void RegisterHttpClient<TClient, TImplementation, TOptions>(
+    private static IHttpClientBuilder RegisterHttpClient<TClient, TImplementation, TOptions>(
         IServiceCollection services,
         string name,
         string sectionName,
@@ -164,7 +167,7 @@ public static class AssistantModule
         where TImplementation : class, TClient
         where TOptions : class
     {
-        services.AddHttpClient<TClient, TImplementation>(name, (serviceProvider, httpClient) =>
+        return services.AddHttpClient<TClient, TImplementation>(name, (serviceProvider, httpClient) =>
         {
             TOptions options = serviceProvider.GetRequiredService<IOptions<TOptions>>().Value;
             string? configured = baseUrl(options);
