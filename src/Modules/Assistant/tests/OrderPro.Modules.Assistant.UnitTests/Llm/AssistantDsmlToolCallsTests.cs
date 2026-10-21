@@ -55,4 +55,44 @@ public sealed class AssistantDsmlToolCallsTests
         Assert.Contains(merged.ToolCalls, call => call.Name == "search_products");
         Assert.Equal("قیمت روغن", merged.Content);
     }
+
+    [Fact]
+    public void TryParse_reads_fullwidth_dsml_pipes()
+    {
+        const string markup =
+            "<\uFF5CDSML\uFF5Ctool_calls>\n" +
+            "<\uFF5CDSML\uFF5Cinvoke name=\"search_products\">\n" +
+            "<\uFF5CDSML\uFF5Cparameter name=\"query\" string=\"true\">پاککننده چندمنظوره</\uFF5CDSML\uFF5Cparameter>\n" +
+            "</\uFF5CDSML\uFF5Cinvoke>\n" +
+            "<\uFF5CDSML\uFF5Cinvoke name=\"search_products\">\n" +
+            "<\uFF5CDSML\uFF5Cparameter name=\"query\" string=\"true\">HOME PLUS</\uFF5CDSML\uFF5Cparameter>\n" +
+            "</\uFF5CDSML\uFF5Cinvoke>\n" +
+            "</\uFF5CDSML\uFF5Ctool_calls>";
+
+        Assert.True(AssistantDsmlToolCalls.TryParse(markup, out IReadOnlyList<LlmToolCall> calls, out string visible));
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("search_products", calls[0].Name);
+        Assert.Equal("search_products", calls[1].Name);
+        using (var first = JsonDocument.Parse(calls[0].ArgumentsJson))
+        {
+            Assert.Equal("پاککننده چندمنظوره", first.RootElement.GetProperty("query").GetString());
+        }
+
+        using (var second = JsonDocument.Parse(calls[1].ArgumentsJson))
+        {
+            Assert.Equal("HOME PLUS", second.RootElement.GetProperty("query").GetString());
+        }
+
+        Assert.Equal(string.Empty, visible);
+    }
+
+    [Fact]
+    public void Merge_does_not_return_unparsed_dsml_as_content()
+    {
+        LlmCompletion merged = AssistantDsmlToolCalls.Merge(
+            "<\uFF5CDSML\uFF5Ctool_calls>broken</\uFF5CDSML\uFF5Ctool_calls>",
+            []);
+
+        Assert.Null(merged.Content);
+    }
 }

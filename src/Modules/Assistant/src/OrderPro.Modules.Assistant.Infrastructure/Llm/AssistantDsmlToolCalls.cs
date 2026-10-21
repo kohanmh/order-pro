@@ -31,7 +31,8 @@ internal static partial class AssistantDsmlToolCalls
     public static bool LooksLikeMarkup(string? text) =>
         !string.IsNullOrWhiteSpace(text)
         && text.Contains("DSML", StringComparison.OrdinalIgnoreCase)
-        && text.Contains("tool_calls", StringComparison.OrdinalIgnoreCase);
+        && (text.Contains("tool_calls", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("invoke", StringComparison.OrdinalIgnoreCase));
 
     public static LlmCompletion Merge(string? content, IReadOnlyList<LlmToolCall> structured)
     {
@@ -45,6 +46,11 @@ internal static partial class AssistantDsmlToolCalls
         else if (LooksLikeMarkup(content))
         {
             visible = Strip(content ?? string.Empty);
+        }
+
+        if (LooksLikeMarkup(visible))
+        {
+            visible = string.Empty;
         }
 
         return new LlmCompletion(string.IsNullOrWhiteSpace(visible) ? null : visible, calls);
@@ -62,8 +68,9 @@ internal static partial class AssistantDsmlToolCalls
             return false;
         }
 
+        string normalized = NormalizeDelimiters(content);
         var parsed = new List<LlmToolCall>();
-        foreach (Match invoke in InvokeRegex().Matches(content))
+        foreach (Match invoke in InvokeRegex().Matches(normalized))
         {
             string name = invoke.Groups["name"].Value.Trim();
             if (name.Length == 0)
@@ -77,7 +84,7 @@ internal static partial class AssistantDsmlToolCalls
                 ReadArguments(invoke.Groups["body"].Value)));
         }
 
-        visible = Strip(content);
+        visible = Strip(normalized);
         if (parsed.Count == 0)
         {
             return false;
@@ -89,9 +96,16 @@ internal static partial class AssistantDsmlToolCalls
 
     public static string Strip(string text)
     {
-        string withoutBlocks = ToolCallsBlockRegex().Replace(text, string.Empty);
+        string normalized = NormalizeDelimiters(text);
+        string withoutBlocks = ToolCallsBlockRegex().Replace(normalized, string.Empty);
         return LeftoverTagRegex().Replace(withoutBlocks, string.Empty).Trim();
     }
+
+    /// <summary>
+    /// DeepSeek/GapGPT emit U+FF5C fullwidth bars (<c>｜</c>) instead of ASCII <c>|</c>.
+    /// </summary>
+    private static string NormalizeDelimiters(string text) =>
+        text.Replace('\uFF5C', '|');
 
     private static string ReadArguments(string body)
     {
