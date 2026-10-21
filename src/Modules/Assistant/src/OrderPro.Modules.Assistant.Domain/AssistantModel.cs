@@ -11,6 +11,7 @@ public static class AssistantErrors
     public static readonly Error NotFound = Error.NotFound("Assistant.NotFound", "The assistant record was not found");
     public static readonly Error CheckoutFailed = Error.Problem("Assistant.CheckoutFailed", "Ordering checkout did not accept the request");
     public static readonly Error ProviderUnavailable = Error.Failure("Assistant.ProviderUnavailable", "LLM provider is not configured");
+    public static readonly Error ProviderTimeout = Error.Failure("Assistant.ProviderTimeout", "LLM provider timed out");
     public static readonly Error ConversationBusy = Error.Conflict("Assistant.ConversationBusy", "Conversation is busy processing another turn");
     public static readonly Error LeaseLost = Error.Conflict("Assistant.LeaseLost", "Conversation lease was lost");
     public static readonly Error IdempotencyConflict = Error.Conflict("Assistant.IdempotencyConflict", "Idempotency key was reused with a different message");

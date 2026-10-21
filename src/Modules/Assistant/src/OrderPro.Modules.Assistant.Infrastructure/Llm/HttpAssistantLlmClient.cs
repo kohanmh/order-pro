@@ -66,49 +66,60 @@ internal sealed class HttpAssistantLlmClient(
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.ApiKey);
         }
 
-        using HttpResponseMessage response = await httpClient.SendAsync(request, linked.Token);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            return Result.Failure<LlmCompletion>(AssistantErrors.ProviderUnavailable);
-        }
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(linked.Token));
-        if (!document.RootElement.TryGetProperty("choices", out JsonElement choices)
-            || choices.ValueKind != JsonValueKind.Array
-            || choices.GetArrayLength() == 0)
-        {
-            return Result.Failure<LlmCompletion>(AssistantErrors.ProviderUnavailable);
-        }
-
-        JsonElement message = choices[0].GetProperty("message");
-        string? content = message.TryGetProperty("content", out JsonElement contentNode)
-            ? contentNode.GetString()
-            : null;
-        var toolCalls = new List<LlmToolCall>();
-        if (message.TryGetProperty("tool_calls", out JsonElement toolNodes)
-            && toolNodes.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement tool in toolNodes.EnumerateArray())
+            using HttpResponseMessage response = await httpClient.SendAsync(request, linked.Token);
+            if (!response.IsSuccessStatusCode)
             {
-                string? id = tool.TryGetProperty("id", out JsonElement idNode) ? idNode.GetString() : null;
-                string? name = null;
-                string args = "{}";
-                if (tool.TryGetProperty("function", out JsonElement function))
-                {
-                    name = function.TryGetProperty("name", out JsonElement nameNode) ? nameNode.GetString() : null;
-                    args = function.TryGetProperty("arguments", out JsonElement argsNode)
-                        ? argsNode.GetString() ?? "{}"
-                        : "{}";
-                }
+                return Result.Failure<LlmCompletion>(AssistantErrors.ProviderUnavailable);
+            }
 
-                if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name))
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(linked.Token));
+            if (!document.RootElement.TryGetProperty("choices", out JsonElement choices)
+                || choices.ValueKind != JsonValueKind.Array
+                || choices.GetArrayLength() == 0)
+            {
+                return Result.Failure<LlmCompletion>(AssistantErrors.ProviderUnavailable);
+            }
+
+            JsonElement message = choices[0].GetProperty("message");
+            string? content = message.TryGetProperty("content", out JsonElement contentNode)
+                ? contentNode.GetString()
+                : null;
+            var toolCalls = new List<LlmToolCall>();
+            if (message.TryGetProperty("tool_calls", out JsonElement toolNodes)
+                && toolNodes.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement tool in toolNodes.EnumerateArray())
                 {
-                    toolCalls.Add(new LlmToolCall(id, name, args));
+                    string? id = tool.TryGetProperty("id", out JsonElement idNode) ? idNode.GetString() : null;
+                    string? name = null;
+                    string args = "{}";
+                    if (tool.TryGetProperty("function", out JsonElement function))
+                    {
+                        name = function.TryGetProperty("name", out JsonElement nameNode) ? nameNode.GetString() : null;
+                        args = function.TryGetProperty("arguments", out JsonElement argsNode)
+                            ? argsNode.GetString() ?? "{}"
+                            : "{}";
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name))
+                    {
+                        toolCalls.Add(new LlmToolCall(id, name, args));
+                    }
                 }
             }
-        }
 
-        return AssistantDsmlToolCalls.Merge(content, toolCalls);
+            return AssistantDsmlToolCalls.Merge(content, toolCalls);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return Result.Failure<LlmCompletion>(AssistantErrors.ProviderTimeout);
+        }
     }
 
     private static object MapMessage(LlmChatMessage message)

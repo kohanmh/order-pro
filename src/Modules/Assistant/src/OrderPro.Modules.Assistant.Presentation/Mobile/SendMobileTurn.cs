@@ -38,12 +38,29 @@ internal sealed class SendMobileTurn : IEndpoint
                     statusCode: StatusCodes.Status429TooManyRequests);
             }
 
+            if (result.IsFailure && IsProviderFailure(result.Error.Code))
+            {
+                return Results.Json(
+                    new
+                    {
+                        title = result.Error.Code,
+                        detail = result.Error.Description,
+                        status = StatusCodes.Status503ServiceUnavailable
+                    },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }
+
+    private static bool IsProviderFailure(string code) =>
+        code.Contains("Provider", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(code, "provider_error", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(code, "provider_timeout", StringComparison.OrdinalIgnoreCase);
 
     internal sealed class Request
     {
