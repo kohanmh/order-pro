@@ -26,6 +26,7 @@ global using OrderPro.Modules.MarketingIntel.Application.Blacklist.Commands.Togg
 global using OrderPro.Modules.MarketingIntel.Application.Blacklist.Queries;
 global using OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands;
 global using OrderPro.Modules.MarketingIntel.Application.Campaigns.Queries;
+global using OrderPro.Modules.MarketingIntel.Application.Campaigns.Queries.GetCampaign;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Delete;
 global using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.Update;

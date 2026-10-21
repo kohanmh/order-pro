@@ -48,40 +48,6 @@ internal sealed class GetCampaignLandingQueryHandler(IMarketingIntelRepository s
     }
 }
 
-public sealed record CampaignDetail(
-    Guid Id,
-    string Title,
-    string Objective,
-    string Channel,
-    string Status,
-    Guid? SegmentId,
-    string MessageTitle,
-    string MessageBody,
-    DateTime UpdatedAtUtc,
-    decimal? BudgetLimit,
-    decimal BudgetSpent,
-    decimal CostPerMessage,
-    decimal? MinChurnScore,
-    decimal? MinPropensityScore,
-    Guid? RequireInStockProductId,
-    string Hypothesis,
-    DateTime? ScheduledAtUtc,
-    string KpiName,
-    int ConversionWindowDays,
-    string ScenarioType);
-public sealed record GetCampaignQuery(Guid Id) : IQuery<CampaignDetail>;
-
-internal sealed class GetCampaignQueryHandler(IMarketingIntelRepository store) : IQueryHandler<GetCampaignQuery, CampaignDetail>
-{
-    public async Task<Result<CampaignDetail>> Handle(GetCampaignQuery request, CancellationToken cancellationToken)
-    {
-        IntelCampaign? campaign = await store.GetCampaignAsync(request.Id, cancellationToken);
-        return campaign is null
-            ? Result.Failure<CampaignDetail>(MarketingIntelErrors.NotFound)
-            : IntelReadMaps.MapCampaignDetail(campaign);
-    }
-}
-
 internal static class IntelReadMaps
 {
     public static ListedCampaign MapCampaign(IntelCampaign campaign) =>
@@ -90,29 +56,6 @@ internal static class IntelReadMaps
             campaign.Title,
             campaign.Channel.ToString(),
             campaign.Status.ToString(),
-            campaign.UpdatedAtUtc,
-            campaign.BudgetLimit,
-            campaign.BudgetSpent,
-            campaign.CostPerMessage,
-            campaign.MinChurnScore,
-            campaign.MinPropensityScore,
-            campaign.RequireInStockProductId,
-            campaign.Hypothesis,
-            campaign.ScheduledAtUtc,
-            campaign.KpiName,
-            campaign.ConversionWindowDays,
-            campaign.ScenarioType);
-
-    public static CampaignDetail MapCampaignDetail(IntelCampaign campaign) =>
-        new(
-            campaign.Id,
-            campaign.Title,
-            campaign.Objective,
-            campaign.Channel.ToString(),
-            campaign.Status.ToString(),
-            campaign.SegmentId,
-            campaign.MessageTitle,
-            campaign.MessageBody,
             campaign.UpdatedAtUtc,
             campaign.BudgetLimit,
             campaign.BudgetSpent,
