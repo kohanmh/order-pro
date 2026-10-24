@@ -56,7 +56,6 @@ public sealed class DiscountTests
             0,
             new DateTime(2026, 10, 17, 5, 56, 57, DateTimeKind.Utc),
             null,
-            "{}",
             new DateTime(2026, 10, 17, 6, 0, 0, DateTimeKind.Utc));
         Assert.True(created.IsSuccess);
         return created.Value;

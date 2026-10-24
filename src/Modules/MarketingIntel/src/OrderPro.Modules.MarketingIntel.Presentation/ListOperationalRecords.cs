@@ -20,8 +20,7 @@ internal sealed class ListOperationalRecords : IEndpoint
                     .Match(Results.Ok, ApiResults.Problem),
                 "audits" => (await sender.Send(new ListAuditQuery(50), cancellationToken))
                     .Match(Results.Ok, ApiResults.Problem),
-                _ => (await sender.Send(new ListOperationalRecordsQuery(kind), cancellationToken))
-                    .Match(Results.Ok, ApiResults.Problem)
+                _ =>Results.Ok()
             };
         })
         .RequireAuthorization(Permissions.View)

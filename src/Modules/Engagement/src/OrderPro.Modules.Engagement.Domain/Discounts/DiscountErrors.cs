@@ -56,7 +56,7 @@ public static class DiscountErrors
         Error.Problem("Discounts.InvalidQuoteSize", "Discount quote size is invalid");
 
     public static readonly Error InvalidTargeting =
-        Error.Problem("Discounts.InvalidTargeting", "Targeting must be a JSON object");
+        Error.Problem("Discounts.InvalidTargeting", "Discount target identifier is invalid");
 
     public static readonly Error InvalidAllocation =
         Error.Problem("Discounts.InvalidAllocation", "Discount allocation is invalid");

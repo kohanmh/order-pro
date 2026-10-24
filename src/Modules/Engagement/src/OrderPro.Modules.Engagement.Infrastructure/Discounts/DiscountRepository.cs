@@ -10,8 +10,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         await context.Discounts.FindAsync([id], cancellationToken);
 
     public async Task<Discount?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Discounts
-            .Include(x => x.Tiers)
+        await WithTargets(context.Discounts)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Discount>> GetManyForUpdateAsync(
@@ -23,8 +22,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             return [];
         }
 
-        return await context.Discounts
-            .Include(x => x.Tiers)
+        return await WithTargets(context.Discounts)
             .Where(x => ids.Contains(x.Id))
             .ToListAsync(cancellationToken);
     }
@@ -32,8 +30,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
     public async Task<IReadOnlyList<Discount>> GetRunningForUpdateAsync(
         DateTime now,
         CancellationToken cancellationToken = default) =>
-        await context.Discounts
-            .Include(x => x.Tiers)
+        await WithTargets(context.Discounts)
             .Where(DiscountWindowPolicy.RunningAt(now))
             .OrderByDescending(x => x.Priority)
             .ThenBy(x => x.Id)
@@ -53,4 +50,14 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Discounts.AnyAsync(x => x.Id == id, cancellationToken);
+
+    private static IQueryable<Discount> WithTargets(IQueryable<Discount> query) =>
+        query
+            .Include(x => x.Tiers)
+            .Include(x => x.Products)
+            .Include(x => x.CatalogCategories)
+            .Include(x => x.Customers)
+            .Include(x => x.CustomerCategories)
+            .Include(x => x.StoreCategories)
+            .Include(x => x.Vendors);
 }

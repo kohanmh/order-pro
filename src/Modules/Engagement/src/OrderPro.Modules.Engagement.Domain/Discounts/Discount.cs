@@ -5,6 +5,12 @@ namespace OrderPro.Modules.Engagement.Domain.Discounts;
 public sealed class Discount : Entity
 {
     private readonly List<DiscountTier> _tiers = [];
+    private readonly List<DiscountProduct> _products = [];
+    private readonly List<DiscountCatalogCategory> _catalogCategories = [];
+    private readonly List<DiscountCustomer> _customers = [];
+    private readonly List<DiscountCustomerCategory> _customerCategories = [];
+    private readonly List<DiscountStoreCategory> _storeCategories = [];
+    private readonly List<DiscountVendor> _vendors = [];
 
     private Discount()
     {
@@ -33,13 +39,19 @@ public sealed class Discount : Entity
     public int MaximumDiscountedQuantity { get; private set; }
     public int DiscountedQuantity { get; private set; }
     public int ReservedDiscountedQuantity { get; private set; }
-    public string TargetingJson { get; private set; } = "{}";
     public decimal? OutsourceId { get; private set; }
     public decimal? OutsourceProductDiscountGroupId { get; private set; }
+    public decimal? OutsourceProductId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<DiscountTier> Tiers => _tiers.AsReadOnly();
+    public IReadOnlyCollection<DiscountProduct> Products => _products.AsReadOnly();
+    public IReadOnlyCollection<DiscountCatalogCategory> CatalogCategories => _catalogCategories.AsReadOnly();
+    public IReadOnlyCollection<DiscountCustomer> Customers => _customers.AsReadOnly();
+    public IReadOnlyCollection<DiscountCustomerCategory> CustomerCategories => _customerCategories.AsReadOnly();
+    public IReadOnlyCollection<DiscountStoreCategory> StoreCategories => _storeCategories.AsReadOnly();
+    public IReadOnlyCollection<DiscountVendor> Vendors => _vendors.AsReadOnly();
 
     public static Result<Discount> Create(
         string name,
@@ -56,7 +68,6 @@ public sealed class Discount : Entity
         int usageLimit,
         DateTime? start,
         DateTime? end,
-        string targeting,
         DateTime now)
     {
         if (value <= 0
@@ -99,7 +110,6 @@ public sealed class Discount : Entity
             UsageLimit = usageLimit,
             StartsAtUtc = start,
             EndsAtUtc = end,
-            TargetingJson = string.IsNullOrWhiteSpace(targeting) ? "{}" : targeting,
             CreatedAtUtc = now
         };
     }
@@ -128,12 +138,18 @@ public sealed class Discount : Entity
         int maximumDiscountedQuantity,
         int discountedQuantity,
         int reservedDiscountedQuantity,
-        string targetingJson,
         DateTime createdAtUtc,
         byte[] rowVersion,
         decimal? outsourceId = null,
         decimal? outsourceProductDiscountGroupId = null,
-        IReadOnlyList<DiscountTier>? tiers = null)
+        decimal? outsourceProductId = null,
+        IReadOnlyList<DiscountTier>? tiers = null,
+        IReadOnlyList<DiscountProduct>? products = null,
+        IReadOnlyList<DiscountCatalogCategory>? catalogCategories = null,
+        IReadOnlyList<DiscountCustomer>? customers = null,
+        IReadOnlyList<DiscountCustomerCategory>? customerCategories = null,
+        IReadOnlyList<DiscountStoreCategory>? storeCategories = null,
+        IReadOnlyList<DiscountVendor>? vendors = null)
     {
         var discount = new Discount
         {
@@ -160,9 +176,9 @@ public sealed class Discount : Entity
             MaximumDiscountedQuantity = maximumDiscountedQuantity,
             DiscountedQuantity = discountedQuantity,
             ReservedDiscountedQuantity = reservedDiscountedQuantity,
-            TargetingJson = string.IsNullOrWhiteSpace(targetingJson) ? "{}" : targetingJson,
             OutsourceId = outsourceId,
             OutsourceProductDiscountGroupId = outsourceProductDiscountGroupId,
+            OutsourceProductId = outsourceProductId,
             CreatedAtUtc = createdAtUtc,
             RowVersion = rowVersion ?? []
         };
@@ -170,6 +186,36 @@ public sealed class Discount : Entity
         if (tiers is not null)
         {
             discount._tiers.AddRange(tiers);
+        }
+
+        if (products is not null)
+        {
+            discount._products.AddRange(products);
+        }
+
+        if (catalogCategories is not null)
+        {
+            discount._catalogCategories.AddRange(catalogCategories);
+        }
+
+        if (customers is not null)
+        {
+            discount._customers.AddRange(customers);
+        }
+
+        if (customerCategories is not null)
+        {
+            discount._customerCategories.AddRange(customerCategories);
+        }
+
+        if (storeCategories is not null)
+        {
+            discount._storeCategories.AddRange(storeCategories);
+        }
+
+        if (vendors is not null)
+        {
+            discount._vendors.AddRange(vendors);
         }
 
         return discount;
@@ -181,15 +227,16 @@ public sealed class Discount : Entity
         QuantityUnit = unit;
     }
 
-    public Result SetOutsourceKeys(decimal? outsourceId, decimal? productDiscountGroupId)
+    public Result SetOutsourceKeys(decimal? outsourceId, decimal? productDiscountGroupId, decimal? productId = null)
     {
-        if (outsourceId < 0 || productDiscountGroupId < 0)
+        if (outsourceId < 0 || productDiscountGroupId < 0 || productId < 0)
         {
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
 
         OutsourceId = outsourceId;
         OutsourceProductDiscountGroupId = productDiscountGroupId;
+        OutsourceProductId = productId;
         return Result.Success();
     }
 
@@ -223,7 +270,6 @@ public sealed class Discount : Entity
         int usageLimit,
         DateTime? start,
         DateTime? end,
-        string targeting,
         bool isActive)
     {
         if (value <= 0
@@ -263,8 +309,95 @@ public sealed class Discount : Entity
         UsageLimit = usageLimit;
         StartsAtUtc = start;
         EndsAtUtc = end;
-        TargetingJson = string.IsNullOrWhiteSpace(targeting) ? "{}" : targeting;
         IsActive = isActive;
+        return Result.Success();
+    }
+
+    public Result ReplaceTargets(
+        IReadOnlyList<Guid> productIds,
+        IReadOnlyList<Guid> catalogCategoryIds,
+        IReadOnlyList<Guid> customerIds,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<Guid> vendorIds)
+    {
+        Result products = Sync(_products, productIds, id => DiscountProduct.Create(Id, id), x => x.ProductId);
+        if (products.IsFailure)
+        {
+            return products;
+        }
+
+        Result categories = Sync(
+            _catalogCategories,
+            catalogCategoryIds,
+            id => DiscountCatalogCategory.Create(Id, id),
+            x => x.CategoryId);
+        if (categories.IsFailure)
+        {
+            return categories;
+        }
+
+        Result customers = Sync(_customers, customerIds, id => DiscountCustomer.Create(Id, id), x => x.CustomerId);
+        if (customers.IsFailure)
+        {
+            return customers;
+        }
+
+        Result customerCategories = Sync(
+            _customerCategories,
+            customerCategoryIds,
+            id => DiscountCustomerCategory.Create(Id, id),
+            x => x.CustomerCategoryId);
+        if (customerCategories.IsFailure)
+        {
+            return customerCategories;
+        }
+
+        Result storeCategories = Sync(
+            _storeCategories,
+            storeCategoryIds,
+            id => DiscountStoreCategory.Create(Id, id),
+            x => x.StoreCategoryId);
+        if (storeCategories.IsFailure)
+        {
+            return storeCategories;
+        }
+
+        return Sync(_vendors, vendorIds, id => DiscountVendor.Create(Id, id), x => x.VendorId);
+    }
+
+    private static Result Sync<T>(
+        List<T> current,
+        IReadOnlyList<Guid> ids,
+        Func<Guid, Result<T>> create,
+        Func<T, Guid> key)
+        where T : class
+    {
+        if (ids.Any(x => x == Guid.Empty))
+        {
+            return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
+        Guid[] desired = [.. ids.Distinct()];
+        HashSet<Guid> desiredSet = desired.ToHashSet();
+        current.RemoveAll(item => !desiredSet.Contains(key(item)));
+        var present = current.Select(key).ToHashSet();
+        foreach (Guid id in desired)
+        {
+            if (present.Contains(id))
+            {
+                continue;
+            }
+
+            Result<T> created = create(id);
+            if (created.IsFailure)
+            {
+                return Result.Failure(created.Error);
+            }
+
+            current.Add(created.Value);
+        }
+
         return Result.Success();
     }
 

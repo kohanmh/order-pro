@@ -1,4 +1,5 @@
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -8,7 +9,8 @@ internal static class DiscountAdminMapping
 {
     public static DiscountAdminResponse ToResponse(
         DiscountDataRow row,
-        IReadOnlyList<DiscountTierDataRow> tiers)
+        IReadOnlyList<DiscountTierDataRow> tiers,
+        DiscountTargetSets targets)
     {
         DiscountValuePresentation display = DiscountValuePresenter.Present(
             row.ValueKind,
@@ -42,7 +44,12 @@ internal static class DiscountAdminMapping
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
-            row.TargetingJson,
+            [.. targets.ProductIds],
+            [.. targets.CategoryIds],
+            [.. targets.CustomerIds],
+            [.. targets.CustomerCategoryIds],
+            [.. targets.StoreCategoryIds],
+            [.. targets.VendorIds],
             tiers.Select(x => new DiscountTierAdminResponse(
                 x.MinQuantity,
                 x.MaxQuantity,

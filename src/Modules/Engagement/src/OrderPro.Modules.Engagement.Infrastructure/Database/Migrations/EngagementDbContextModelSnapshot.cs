@@ -413,6 +413,10 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal?>("OutsourceProductId")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<Guid?>("PaymentMethodId")
                         .HasColumnType("uniqueidentifier");
 
@@ -442,11 +446,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Property<DateTime?>("StartsAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("TargetingJson")
-                        .IsRequired()
-                        .HasMaxLength(32000)
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<int>("UsageCount")
                         .HasColumnType("int");
 
@@ -470,6 +469,86 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasIndex("IsActive", "StartsAtUtc", "EndsAtUtc", "Priority");
 
                     b.ToTable("Discounts", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "CategoryId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountCatalogCategories", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountCustomers", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "CustomerCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountCustomerCategories", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountProduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountProducts", "engagement");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountReservation", b =>
@@ -503,7 +582,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.Property<string>("QuoteJson")
                         .IsRequired()
-                        .HasMaxLength(64000)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("RequestFingerprint")
@@ -571,6 +649,26 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("DiscountReservationEntries", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountStoreCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "StoreCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountStoreCategories", "engagement");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTier", b =>
@@ -655,6 +753,26 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasIndex("PromotionId", "CreatedAtUtc");
 
                     b.ToTable("DiscountUsages", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscountId", "VendorId")
+                        .IsUnique();
+
+                    b.ToTable("DiscountVendors", "engagement");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.OrderItemDiscount", b =>
@@ -841,6 +959,50 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Navigation("Campaign");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategory", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("CatalogCategories")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomer", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("Customers")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategory", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("CustomerCategories")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountProduct", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("Products")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountReservationEntry", b =>
                 {
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
@@ -858,6 +1020,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Navigation("Discount");
 
                     b.Navigation("Reservation");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountStoreCategory", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("StoreCategories")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountTier", b =>
@@ -886,6 +1059,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Navigation("Discount");
 
                     b.Navigation("Promotion");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendor", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Discounts.Discount", "Discount")
+                        .WithMany("Vendors")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discount");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.OrderItemDiscount", b =>
@@ -924,7 +1108,19 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.Discount", b =>
                 {
+                    b.Navigation("CatalogCategories");
+
+                    b.Navigation("CustomerCategories");
+
+                    b.Navigation("Customers");
+
+                    b.Navigation("Products");
+
+                    b.Navigation("StoreCategories");
+
                     b.Navigation("Tiers");
+
+                    b.Navigation("Vendors");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Discounts.DiscountReservation", b =>

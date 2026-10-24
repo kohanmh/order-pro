@@ -18,6 +18,12 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 {
     internal DbSet<Discount> Discounts { get; set; }
     internal DbSet<DiscountTier> DiscountTiers { get; set; }
+    internal DbSet<DiscountProduct> DiscountProducts { get; set; }
+    internal DbSet<DiscountCatalogCategory> DiscountCatalogCategories { get; set; }
+    internal DbSet<DiscountCustomer> DiscountCustomers { get; set; }
+    internal DbSet<DiscountCustomerCategory> DiscountCustomerCategories { get; set; }
+    internal DbSet<DiscountStoreCategory> DiscountStoreCategories { get; set; }
+    internal DbSet<DiscountVendor> DiscountVendors { get; set; }
     internal DbSet<DiscountReservation> DiscountReservations { get; set; }
     internal DbSet<DiscountReservationEntry> DiscountReservationEntries { get; set; }
     internal DbSet<DiscountUsage> DiscountUsages { get; set; }

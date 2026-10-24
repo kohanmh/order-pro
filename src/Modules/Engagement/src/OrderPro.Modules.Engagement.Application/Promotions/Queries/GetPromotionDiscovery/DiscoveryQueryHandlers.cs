@@ -27,7 +27,7 @@ internal sealed class GetPromotionsQueryHandler(
         IReadOnlyList<DiscountCandidate> candidates =
             await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
         PromotionDiscoveryResponse[] items = candidates
-            .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
+            .Where(CanonicalTargeting.HasUniversalAudience)
             .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))
             .ToArray();
         return items;
@@ -51,7 +51,7 @@ internal sealed class GetDiscountHintsQueryHandler(
         int quantity = Math.Max(0, request.Quantity);
         decimal subtotal = subtotalMinor / 100m;
         DiscountHintResponse[] items = candidates
-            .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
+            .Where(CanonicalTargeting.HasUniversalAudience)
             .Select(x =>
             {
                 DiscountTier[] ladder = x.Tiers.ToArray();

@@ -5,7 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
-using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
@@ -43,7 +43,7 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-                   d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity,
                    d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
             FROM [engagement].Discounts AS d
             WHERE
@@ -79,9 +79,13 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
             return [];
         }
 
-        List<DiscountTierDataRow> tiers =
-            await DiscountSchemeLoader.LoadTiersAsync(connection, rows.Select(x => x.Id).ToArray());
+        Guid[] discountIds = [.. rows.Select(x => x.Id)];
+        List<DiscountTierDataRow> tiers = await DiscountSchemeLoader.LoadTiersAsync(connection, discountIds);
         ILookup<Guid, DiscountTierDataRow> byDiscount = tiers.ToLookup(x => x.DiscountId);
-        return rows.Select(row => DiscountAdminMapping.ToResponse(row, byDiscount[row.Id].ToArray())).ToArray();
+        IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
+            await DiscountSchemeLoader.LoadTargetSetsAsync(connection, discountIds);
+        return rows
+            .Select(row => DiscountAdminMapping.ToResponse(row, byDiscount[row.Id].ToArray(), targets[row.Id]))
+            .ToArray();
     }
 }

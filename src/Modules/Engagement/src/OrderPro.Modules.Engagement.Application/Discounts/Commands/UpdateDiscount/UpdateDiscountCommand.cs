@@ -22,7 +22,6 @@ public sealed record UpdateDiscountCommand(
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
-    string TargetingJson,
     bool IsActive,
     string IdempotencyKey,
     string RowVersion,
