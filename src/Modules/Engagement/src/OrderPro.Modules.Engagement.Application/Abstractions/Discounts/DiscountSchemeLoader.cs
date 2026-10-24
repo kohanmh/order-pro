@@ -30,7 +30,6 @@ internal sealed class DiscountDataRow
     public int MaximumDiscountedQuantity { get; init; }
     public int DiscountedQuantity { get; init; }
     public int ReservedDiscountedQuantity { get; init; }
-    public string TargetingJson { get; init; } = "{}";
     public decimal? OutsourceId { get; init; }
     public decimal? OutsourceProductDiscountGroupId { get; init; }
     public DateTime CreatedAtUtc { get; init; }
@@ -48,6 +47,13 @@ internal sealed class DiscountTierDataRow
     public decimal Value { get; init; }
 }
 
+internal sealed class DiscountTargetDataRow
+{
+    public Guid Id { get; init; }
+    public Guid DiscountId { get; init; }
+    public Guid TargetId { get; init; }
+}
+
 internal static class DiscountSchemeLoader
 {
     private const int InClauseBatchSize = 2000;
@@ -58,7 +64,7 @@ internal static class DiscountSchemeLoader
         d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
         d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
         d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-        d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+        d.DiscountedQuantity, d.ReservedDiscountedQuantity,
         d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
         """;
 
@@ -87,11 +93,11 @@ internal static class DiscountSchemeLoader
             row.MaximumDiscountedQuantity,
             row.DiscountedQuantity,
             row.ReservedDiscountedQuantity,
-            row.TargetingJson,
             row.CreatedAtUtc,
             row.RowVersion ?? [],
             row.OutsourceId,
             row.OutsourceProductDiscountGroupId,
+            null,
             tiers);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
@@ -115,7 +121,7 @@ internal static class DiscountSchemeLoader
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-                   d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity,
                    d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
@@ -140,16 +146,25 @@ internal static class DiscountSchemeLoader
             return [];
         }
 
-        List<DiscountTierDataRow> tierRows = await LoadTiersAsync(connection, rows.Select(x => x.Id).ToArray());
-        ILookup<Guid, DiscountTier> tiers = tierRows
-            .ToLookup(x => x.DiscountId, RehydrateTier);
+        Guid[] discountIds = [.. rows.Select(x => x.Id)];
+        List<DiscountTierDataRow> tierRows = await LoadTiersAsync(connection, discountIds);
+        ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(x => x.DiscountId, RehydrateTier);
+        IReadOnlyDictionary<Guid, DiscountTargetSets> targets = await LoadTargetSetsAsync(connection, discountIds);
 
         return rows
             .Select(row =>
             {
-                DiscountTier[] rowTiers = tiers[row.Id].ToArray();
-                Discount discount = Rehydrate(row, rowTiers);
-                return CanonicalTargeting.ToCandidate(discount, rowTiers);
+                DiscountTier[] rowTiers = [.. tiers[row.Id]];
+                DiscountTargetSets set = targets[row.Id];
+                return new DiscountCandidate(
+                    Rehydrate(row, rowTiers),
+                    set.ProductIds,
+                    set.CategoryIds,
+                    set.CustomerIds,
+                    set.CustomerCategoryIds,
+                    set.StoreCategoryIds,
+                    set.VendorIds,
+                    rowTiers);
             })
             .ToArray();
     }
@@ -158,12 +173,7 @@ internal static class DiscountSchemeLoader
         DbConnection connection,
         IReadOnlyList<Guid> discountIds)
     {
-        if (discountIds.Count == 0)
-        {
-            return [];
-        }
-
-        const string tierSql =
+        const string sql =
             """
             SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
             FROM [engagement].DiscountTiers AS t
@@ -171,15 +181,86 @@ internal static class DiscountSchemeLoader
             ORDER BY t.MinQuantity, t.MinAmount, t.Id;
             """;
 
-        var tierRows = new List<DiscountTierDataRow>();
-        for (int offset = 0; offset < discountIds.Count; offset += InClauseBatchSize)
+        return await QueryBatchesAsync<DiscountTierDataRow>(connection, sql, discountIds);
+    }
+
+    internal static async Task<IReadOnlyDictionary<Guid, DiscountTargetSets>> LoadTargetSetsAsync(
+        DbConnection connection,
+        IReadOnlyList<Guid> discountIds)
+    {
+        var sets = discountIds.ToDictionary(
+            id => id,
+            _ => new DiscountTargetSets([], [], [], [], [], []));
+        if (discountIds.Count == 0)
         {
-            Guid[] batch = discountIds.Skip(offset).Take(InClauseBatchSize).ToArray();
-            List<DiscountTierDataRow> page =
-                (await connection.QueryAsync<DiscountTierDataRow>(tierSql, new { Ids = batch })).AsList();
-            tierRows.AddRange(page);
+            return sets;
         }
 
-        return tierRows;
+        await FillAsync(connection, sets, discountIds, "DiscountProducts", "ProductId", (set, id) => set.ProductIds.Add(id));
+        await FillAsync(
+            connection,
+            sets,
+            discountIds,
+            "DiscountCatalogCategories",
+            "CategoryId",
+            (set, id) => set.CategoryIds.Add(id));
+        await FillAsync(connection, sets, discountIds, "DiscountCustomers", "CustomerId", (set, id) => set.CustomerIds.Add(id));
+        await FillAsync(
+            connection,
+            sets,
+            discountIds,
+            "DiscountCustomerCategories",
+            "CustomerCategoryId",
+            (set, id) => set.CustomerCategoryIds.Add(id));
+        await FillAsync(
+            connection,
+            sets,
+            discountIds,
+            "DiscountStoreCategories",
+            "StoreCategoryId",
+            (set, id) => set.StoreCategoryIds.Add(id));
+        await FillAsync(connection, sets, discountIds, "DiscountVendors", "VendorId", (set, id) => set.VendorIds.Add(id));
+        return sets;
+    }
+
+    private static async Task FillAsync(
+        DbConnection connection,
+        Dictionary<Guid, DiscountTargetSets> sets,
+        IReadOnlyList<Guid> discountIds,
+        string table,
+        string column,
+        Action<DiscountTargetSets, Guid> add)
+    {
+        string sql =
+            $"""
+            SELECT t.Id, t.DiscountId, t.[{column}] AS TargetId
+            FROM [engagement].[{table}] AS t
+            WHERE t.DiscountId IN @Ids
+            """;
+
+        foreach (DiscountTargetDataRow row in await QueryBatchesAsync<DiscountTargetDataRow>(connection, sql, discountIds))
+        {
+            add(sets[row.DiscountId], row.TargetId);
+        }
+    }
+
+    private static async Task<List<T>> QueryBatchesAsync<T>(
+        DbConnection connection,
+        string sql,
+        IReadOnlyList<Guid> discountIds)
+    {
+        var rows = new List<T>();
+        if (discountIds.Count == 0)
+        {
+            return rows;
+        }
+
+        for (int offset = 0; offset < discountIds.Count; offset += InClauseBatchSize)
+        {
+            Guid[] batch = [.. discountIds.Skip(offset).Take(InClauseBatchSize)];
+            rows.AddRange((await connection.QueryAsync<T>(sql, new { Ids = batch })).AsList());
+        }
+
+        return rows;
     }
 }

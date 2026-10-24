@@ -23,7 +23,7 @@ internal sealed class GetAdminDiscountQueryHandler(IDbConnectionFactory dbConnec
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
-                   d.DiscountedQuantity, d.ReservedDiscountedQuantity, d.TargetingJson,
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity,
                    d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
             FROM [engagement].Discounts AS d
             WHERE d.Id = @Id

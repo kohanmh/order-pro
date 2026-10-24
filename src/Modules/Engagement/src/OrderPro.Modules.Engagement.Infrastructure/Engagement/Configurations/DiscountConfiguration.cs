@@ -18,9 +18,9 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.Property(x => x.Value).HasPrecision(18, 2);
         builder.Property(x => x.MinimumCartAmount).HasPrecision(18, 2);
         builder.Property(x => x.MaximumDiscountAmount).HasPrecision(18, 2);
-        builder.Property(x => x.TargetingJson).HasMaxLength(32000).IsRequired();
         builder.Property(x => x.OutsourceId).HasPrecision(18, 3);
         builder.Property(x => x.OutsourceProductDiscountGroupId).HasPrecision(18, 3);
+        builder.Property(x => x.OutsourceProductId).HasPrecision(18, 3);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.IsActive, x.StartsAtUtc, x.EndsAtUtc, x.Priority });
@@ -28,6 +28,25 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.HasMany(x => x.Tiers)
             .WithOne(x => x.Discount)
             .HasForeignKey(x => x.DiscountId)
+            .OnDelete(DeleteBehavior.Cascade);
+        MapTargets(builder, x => x.Products, "_products");
+        MapTargets(builder, x => x.CatalogCategories, "_catalogCategories");
+        MapTargets(builder, x => x.Customers, "_customers");
+        MapTargets(builder, x => x.CustomerCategories, "_customerCategories");
+        MapTargets(builder, x => x.StoreCategories, "_storeCategories");
+        MapTargets(builder, x => x.Vendors, "_vendors");
+    }
+
+    private static void MapTargets<TTarget>(
+        EntityTypeBuilder<Discount> builder,
+        System.Linq.Expressions.Expression<Func<Discount, IEnumerable<TTarget>?>> navigation,
+        string fieldName)
+        where TTarget : class
+    {
+        builder.Navigation(navigation).HasField(fieldName);
+        builder.HasMany(navigation)
+            .WithOne(nameof(DiscountTier.Discount))
+            .HasForeignKey(nameof(DiscountTier.DiscountId))
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -45,6 +64,66 @@ internal sealed class DiscountTierConfiguration : IEntityTypeConfiguration<Disco
     }
 }
 
+internal sealed class DiscountProductConfiguration : IEntityTypeConfiguration<DiscountProduct>
+{
+    public void Configure(EntityTypeBuilder<DiscountProduct> builder)
+    {
+        builder.ToTable("DiscountProducts");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.ProductId }).IsUnique();
+    }
+}
+
+internal sealed class DiscountCatalogCategoryConfiguration : IEntityTypeConfiguration<DiscountCatalogCategory>
+{
+    public void Configure(EntityTypeBuilder<DiscountCatalogCategory> builder)
+    {
+        builder.ToTable("DiscountCatalogCategories");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.CategoryId }).IsUnique();
+    }
+}
+
+internal sealed class DiscountCustomerConfiguration : IEntityTypeConfiguration<DiscountCustomer>
+{
+    public void Configure(EntityTypeBuilder<DiscountCustomer> builder)
+    {
+        builder.ToTable("DiscountCustomers");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.CustomerId }).IsUnique();
+    }
+}
+
+internal sealed class DiscountCustomerCategoryConfiguration : IEntityTypeConfiguration<DiscountCustomerCategory>
+{
+    public void Configure(EntityTypeBuilder<DiscountCustomerCategory> builder)
+    {
+        builder.ToTable("DiscountCustomerCategories");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.CustomerCategoryId }).IsUnique();
+    }
+}
+
+internal sealed class DiscountStoreCategoryConfiguration : IEntityTypeConfiguration<DiscountStoreCategory>
+{
+    public void Configure(EntityTypeBuilder<DiscountStoreCategory> builder)
+    {
+        builder.ToTable("DiscountStoreCategories");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.StoreCategoryId }).IsUnique();
+    }
+}
+
+internal sealed class DiscountVendorConfiguration : IEntityTypeConfiguration<DiscountVendor>
+{
+    public void Configure(EntityTypeBuilder<DiscountVendor> builder)
+    {
+        builder.ToTable("DiscountVendors");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.DiscountId, x.VendorId }).IsUnique();
+    }
+}
+
 internal sealed class DiscountReservationConfiguration : IEntityTypeConfiguration<DiscountReservation>
 {
     public void Configure(EntityTypeBuilder<DiscountReservation> builder)
@@ -53,7 +132,7 @@ internal sealed class DiscountReservationConfiguration : IEntityTypeConfiguratio
         builder.HasKey(x => x.Id);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
         builder.Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
-        builder.Property(x => x.QuoteJson).HasMaxLength(64000).IsRequired();
+        builder.Property(x => x.QuoteJson).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.TransitionIdempotencyKey).HasMaxLength(160);
         builder.Property(x => x.RowVersion).IsRowVersion();

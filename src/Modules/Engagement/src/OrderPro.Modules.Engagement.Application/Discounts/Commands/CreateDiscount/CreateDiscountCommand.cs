@@ -21,7 +21,6 @@ public sealed record CreateDiscountCommand(
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
-    string TargetingJson,
     bool IsActive,
     string IdempotencyKey,
     IReadOnlyList<Guid>? CategoryIds,

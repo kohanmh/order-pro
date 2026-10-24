@@ -27,19 +27,6 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
 
-        string targeting = CanonicalTargeting.Serialize(
-            request.CategoryIds,
-            request.ProductIds,
-            request.CustomerIds,
-            request.CustomerCategoryIds,
-            request.StoreCategoryIds,
-            request.VendorIds,
-            request.TargetingJson);
-        if (!CanonicalTargeting.TryParseObject(targeting, out _))
-        {
-            return Result.Failure(DiscountErrors.InvalidTargeting);
-        }
-
         Result configuration = DiscountConfigurationPolicy.Validate(
             category,
             request.PaymentMethodId,
@@ -68,7 +55,13 @@ internal sealed class UpdateDiscountCommandHandler(
             request.PaymentMethodId,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            targeting,
+            CanonicalTargeting.Fingerprint(
+                request.ProductIds,
+                request.CategoryIds,
+                request.CustomerIds,
+                request.CustomerCategoryIds,
+                request.StoreCategoryIds,
+                request.VendorIds),
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.RowVersion,
@@ -119,7 +112,6 @@ internal sealed class UpdateDiscountCommandHandler(
             request.UsageLimit,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            targeting,
             request.IsActive);
         if (configured.IsFailure)
         {
@@ -137,6 +129,19 @@ internal sealed class UpdateDiscountCommandHandler(
         if (capacity.IsFailure)
         {
             return capacity;
+        }
+
+        Result targets = CanonicalTargeting.Apply(
+            discount,
+            request.ProductIds,
+            request.CategoryIds,
+            request.CustomerIds,
+            request.CustomerCategoryIds,
+            request.StoreCategoryIds,
+            request.VendorIds);
+        if (targets.IsFailure)
+        {
+            return targets;
         }
 
         Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);

@@ -28,6 +28,12 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(mobile.Error);
         }
 
+        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
+        if (user is null)
+        {
+            return Result.Failure<RequestOtpResponse>(UserErrors.NotFoundByMobile(mobile.Value));
+        }
+
         OtpOptions settings = await EffectiveOtp.MergeAsync(otpSettings.Current, runtimeSettings, cancellationToken);
         DateTime now = clock.UtcNow;
         DateTime windowStart = now.AddSeconds(-Math.Max(1, settings.RateLimitSeconds));
@@ -63,16 +69,11 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
         }
 
-        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
         await otps.InvalidateOpenAsync(mobile.Value, cancellationToken);
         RequestOtpResponse accepted = new(
-            "اگر شماره مجاز باشد، کد تأیید ارسال می\u200Cشود",
+            "کد تأیید ارسال شد",
             settings.ExpireSeconds,
             settings.Length);
-        if (user is null)
-        {
-            return accepted;
-        }
 
         string code = OtpCodeGenerator.Create(settings.Length);
         var issued = OtpCode.Issue(

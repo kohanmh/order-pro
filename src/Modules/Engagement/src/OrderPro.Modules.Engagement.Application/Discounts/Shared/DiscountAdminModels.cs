@@ -41,7 +41,12 @@ public sealed record DiscountAdminResponse(
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
-    string TargetingJson,
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<Guid> CustomerIds,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds,
+    IReadOnlyList<Guid> VendorIds,
     IReadOnlyList<DiscountTierAdminResponse> Tiers,
     decimal? OutsourceId,
     decimal? OutsourceProductDiscountGroupId);

@@ -35,7 +35,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
             await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
 
         var items = candidates
-            .Where(x => CanonicalTargeting.HasUniversalAudience(x.Scheme.TargetingJson))
+            .Where(CanonicalTargeting.HasUniversalAudience)
             .OrderBy(x => x.Scheme.Name)
             .ThenBy(x => x.Scheme.Id)
             .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))

@@ -26,19 +26,6 @@ internal sealed class CreateDiscountCommandHandler(
             return Result.Failure<Guid>(DiscountErrors.InvalidScheme);
         }
 
-        string targeting = CanonicalTargeting.Serialize(
-            request.CategoryIds,
-            request.ProductIds,
-            request.CustomerIds,
-            request.CustomerCategoryIds,
-            request.StoreCategoryIds,
-            request.VendorIds,
-            request.TargetingJson);
-        if (!CanonicalTargeting.TryParseObject(targeting, out _))
-        {
-            return Result.Failure<Guid>(DiscountErrors.InvalidTargeting);
-        }
-
         Result configuration = DiscountConfigurationPolicy.Validate(
             category,
             request.PaymentMethodId,
@@ -66,7 +53,13 @@ internal sealed class CreateDiscountCommandHandler(
             request.PaymentMethodId,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            targeting,
+            CanonicalTargeting.Fingerprint(
+                request.ProductIds,
+                request.CategoryIds,
+                request.CustomerIds,
+                request.CustomerCategoryIds,
+                request.StoreCategoryIds,
+                request.VendorIds),
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.OutsourceId,
@@ -102,7 +95,6 @@ internal sealed class CreateDiscountCommandHandler(
             request.UsageLimit,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            targeting,
             dateTimeProvider.UtcNow);
         if (created.IsFailure)
         {
@@ -125,7 +117,20 @@ internal sealed class CreateDiscountCommandHandler(
 
         discount.SetActive(request.IsActive);
 
-        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);
+        Result targets = CanonicalTargeting.Apply(
+            discount,
+            request.ProductIds,
+            request.CategoryIds,
+            request.CustomerIds,
+            request.CustomerCategoryIds,
+            request.StoreCategoryIds,
+            request.VendorIds);
+        if (targets.IsFailure)
+        {
+            return Result.Failure<Guid>(targets.Error);
+        }
+
+        Result tiers = ReplaceTiers(discount, request.Tiers);
         if (tiers.IsFailure)
         {
             return Result.Failure<Guid>(tiers.Error);

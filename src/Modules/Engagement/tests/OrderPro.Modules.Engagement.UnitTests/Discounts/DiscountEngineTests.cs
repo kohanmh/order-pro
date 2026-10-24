@@ -256,7 +256,6 @@ public sealed class DiscountEngineTests
             0,
             start,
             end,
-            "{}",
             At);
         Assert.True(created.IsSuccess);
         created.Value.ConfigureMethodAndUnit(null, unit);

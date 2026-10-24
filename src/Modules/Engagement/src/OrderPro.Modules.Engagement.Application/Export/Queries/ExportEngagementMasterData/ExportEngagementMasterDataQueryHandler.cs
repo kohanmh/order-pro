@@ -46,7 +46,7 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
     {
         const string sql =
             """
-            SELECT d.Code, d.Name, d.Category, d.ValueKind, d.Value, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.TargetingJson
+            SELECT d.Code, d.Name, d.Category, d.ValueKind, d.Value, d.IsActive, d.StartsAtUtc, d.EndsAtUtc
             FROM [engagement].Discounts AS d
             WHERE (@ActiveOnly = 0 OR d.IsActive = 1)
             ORDER BY d.Code;
@@ -54,9 +54,9 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         List<DiscountRow> rows = (await connection.QueryAsync<DiscountRow>(sql, new { ActiveOnly = activeOnly ? 1 : 0 })).AsList();
         List<string> lines =
         [
-            "code,name,category,valueKind,value,isActive,startsAtUtc,endsAtUtc,targetingJson",
+            "code,name,category,valueKind,value,isActive,startsAtUtc,endsAtUtc",
             .. rows.Select(x =>
-                $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.Category)},{Csv(x.ValueKind)},{Convert.ToString(x.Value, CultureInfo.InvariantCulture)},{x.IsActive},{Csv(x.StartsAtUtc)},{Csv(x.EndsAtUtc)},{Csv(x.TargetingJson)}")
+                $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.Category)},{Csv(x.ValueKind)},{Convert.ToString(x.Value, CultureInfo.InvariantCulture)},{x.IsActive},{Csv(x.StartsAtUtc)},{Csv(x.EndsAtUtc)}")
         ];
         return ("discounts", lines);
     }
@@ -106,8 +106,7 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         decimal Value,
         bool IsActive,
         DateTime? StartsAtUtc,
-        DateTime? EndsAtUtc,
-        string TargetingJson);
+        DateTime? EndsAtUtc);
 
     private sealed record BannerRow(
         string Title,

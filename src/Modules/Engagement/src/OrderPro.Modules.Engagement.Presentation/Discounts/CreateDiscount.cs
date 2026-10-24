@@ -37,7 +37,6 @@ internal sealed class CreateDiscount : IEndpoint
                 request.PaymentMethodId,
                 request.StartsAtUtc,
                 request.EndsAtUtc,
-                request.TargetingJson ?? string.Empty,
                 request.IsActive,
                 request.IdempotencyKey,
                 request.CategoryIds,
@@ -78,7 +77,6 @@ internal sealed class CreateDiscount : IEndpoint
         public Guid? PaymentMethodId { get; init; }
         public DateTime? StartsAtUtc { get; init; }
         public DateTime? EndsAtUtc { get; init; }
-        public string? TargetingJson { get; init; }
         public bool IsActive { get; init; } = true;
         public string IdempotencyKey { get; init; } = string.Empty;
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
