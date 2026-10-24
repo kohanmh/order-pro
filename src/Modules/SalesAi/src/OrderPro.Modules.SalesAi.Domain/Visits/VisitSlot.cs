@@ -39,7 +39,8 @@ public sealed class VisitSlot
         Guid? storeId = null,
         VisitChannel channel = VisitChannel.Both,
         Guid? briefingId = null,
-        Guid? opportunityId = null)
+        Guid? opportunityId = null,
+        Guid? journeyRunId = null)
     {
         if (visitorUserId == Guid.Empty || endsAtUtc <= startsAtUtc)
         {
@@ -54,6 +55,7 @@ public sealed class VisitSlot
             StoreId = SalesAiText.EmptyToNull(storeId),
             BriefingId = SalesAiText.EmptyToNull(briefingId),
             OpportunityId = SalesAiText.EmptyToNull(opportunityId),
+            JourneyRunId = SalesAiText.EmptyToNull(journeyRunId),
             StartsAtUtc = startsAtUtc,
             EndsAtUtc = endsAtUtc,
             Status = VisitSlotStatus.Open,
