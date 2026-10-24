@@ -60,7 +60,7 @@ public static class InventoryModule
         services.AddDbContext<InventoryDbContext>((sp, options) =>
             options
                 .UseSqlServer(
-                    configuration.GetConnectionString("Database")!,
+                    configuration.GetConnectionString("WriteDatabase")!,
                     sqlServerOptions => sqlServerOptions
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Inventory))
                         .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>())

@@ -159,7 +159,7 @@ public static class AssistantModule
 
         services.AddDbContext<AssistantDbContext>(options =>
             options.UseSqlServer(
-                configuration.GetConnectionString("Database")!,
+                configuration.GetConnectionString("WriteDatabase")!,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Assistant)));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AssistantDbContext>());
         services.AddScoped<IAssistantRepository, AssistantRepository>();

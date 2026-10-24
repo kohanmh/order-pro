@@ -80,7 +80,7 @@ public static class NotificationModule
 
         services.AddDbContext<NotificationDbContext>(options =>
             options.UseSqlServer(
-                configuration.GetConnectionString("Database")!,
+                configuration.GetConnectionString("WriteDatabase")!,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Notification)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<NotificationDbContext>());
