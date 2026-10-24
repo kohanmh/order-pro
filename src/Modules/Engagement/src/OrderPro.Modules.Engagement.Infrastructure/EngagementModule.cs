@@ -45,7 +45,7 @@ public static class EngagementModule
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        string databaseConnectionString = configuration.GetConnectionString("Database")!;
+        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
         services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
         services.Configure<EngagementInternalOptions>(configuration.GetSection(EngagementInternalOptions.SectionName));

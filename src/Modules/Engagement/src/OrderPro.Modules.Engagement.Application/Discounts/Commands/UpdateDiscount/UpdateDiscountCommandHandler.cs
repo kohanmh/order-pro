@@ -6,7 +6,6 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
-using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -83,19 +82,11 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Success();
         }
 
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, EngagementErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
-        }
-
         Discount? discount = await discountRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (discount is null)
         {
             return Result.Failure(DiscountErrors.NotFound(request.Id));
         }
-
-        discountRepository.SetOriginalRowVersion(discount, rowVersion.Value);
 
         Result configured = discount.Configure(
             request.Name,

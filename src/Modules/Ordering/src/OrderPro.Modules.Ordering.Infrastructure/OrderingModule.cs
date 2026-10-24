@@ -75,7 +75,7 @@ public static class OrderingModule
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        string databaseConnectionString = configuration.GetConnectionString("Database")!;
+        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
         services.AddDbContext<OrderingDbContext>((sp, options) =>
             options

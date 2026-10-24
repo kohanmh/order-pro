@@ -119,7 +119,7 @@ public static class IdentityModule
         services.AddDbContext<IdentityDbContext>((sp, options) =>
             options
                 .UseSqlServer(
-                    configuration.GetConnectionString("Database")!,
+                    configuration.GetConnectionString("WriteDatabase")!,
                     sqlServerOptions => sqlServerOptions
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Identity))
                         .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));

@@ -26,7 +26,7 @@ public static class SalesAiModule
         services.AddApiVersioningConfiguration();
         services.AddDbContext<SalesAiDbContext>(options =>
             options.UseSqlServer(
-                configuration.GetConnectionString("Database")!,
+                configuration.GetConnectionString("WriteDatabase")!,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.SalesAi)));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SalesAiDbContext>());
         services.AddScoped<ISalesAiRepository, SalesAiRepository>();

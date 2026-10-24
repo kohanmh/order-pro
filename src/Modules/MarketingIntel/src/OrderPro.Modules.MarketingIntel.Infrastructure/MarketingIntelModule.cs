@@ -54,7 +54,7 @@ public static class MarketingIntelModule
             "MarketingIntel:Host:BaseUrl");
         services.AddDbContext<MarketingIntelDbContext>(options =>
             options.UseSqlServer(
-                configuration.GetConnectionString("Database")!,
+                configuration.GetConnectionString("WriteDatabase")!,
                 sql => sql.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.MarketingIntel)));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<MarketingIntelDbContext>());
         services.AddHttpClient("MarketingIntel.Webhooks", httpClient =>

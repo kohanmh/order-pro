@@ -53,7 +53,7 @@ public static class FinanceModule
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        string databaseConnectionString = configuration.GetConnectionString("Database")!;
+        string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
         services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
         services

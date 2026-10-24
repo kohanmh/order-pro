@@ -56,7 +56,7 @@ builder.Services.AddApplication([
     OrderPro.Modules.SalesAi.Application.AssemblyReference.Assembly
 ]);
 
-string databaseConnectionString = builder.Configuration.GetConnectionString("Database")!;
+string databaseConnectionString = builder.Configuration.GetConnectionString("ReadDatabase")!;
 string redisConnectionString = builder.Configuration.GetConnectionString("Cache")!;
 string rabbitMqConnectionString = builder.Configuration.GetConnectionString("Queue")!;
 var rabbitMqSettings = new RabbitMqSettings(rabbitMqConnectionString);
