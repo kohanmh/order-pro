@@ -13,9 +13,20 @@ internal sealed class CreateAdminVisit : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            DateTime start = request.ScheduledAtUtc;
+            DateTime start = request.ScheduledAtUtc.Year > 1 ? request.ScheduledAtUtc : request.StartsAtUtc;
+            DateTime end = request.EndsAtUtc.Year > 1 ? request.EndsAtUtc : start.AddHours(1);
+            Guid visitorId = request.UserId != Guid.Empty ? request.UserId : request.VisitorUserId;
             Result<Guid> result = await sender.Send(
-                new ScheduleVisitCommand(request.UserId, request.CustomerId, start, start.AddHours(1)),
+                new ScheduleVisitCommand(
+                    visitorId,
+                    request.CustomerId,
+                    start,
+                    end,
+                    request.StoreId,
+                    request.BriefingId,
+                    request.OpportunityId,
+                    request.JourneyRunId,
+                    request.Channel),
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
@@ -27,7 +38,15 @@ internal sealed class CreateAdminVisit : IEndpoint
     internal sealed class Request
     {
         public Guid UserId { get; init; }
+        public Guid VisitorUserId { get; init; }
         public Guid? CustomerId { get; init; }
+        public Guid? StoreId { get; init; }
+        public Guid? BriefingId { get; init; }
+        public Guid? OpportunityId { get; init; }
+        public Guid? JourneyRunId { get; init; }
         public DateTime ScheduledAtUtc { get; init; }
+        public DateTime StartsAtUtc { get; init; }
+        public DateTime EndsAtUtc { get; init; }
+        public string? Channel { get; init; }
     }
 }
