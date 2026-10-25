@@ -7,6 +7,8 @@ services:
       - ASPNETCORE_HTTP_PORTS=8080
     ports:
       - 5000:8080
+    volumes:
+      - /mnt/images:/mnt/images
   orderPro.keycloak:
     image: harbor.pakhshmart.com/base-images/keycloak:26.7.3
     container_name: OrderPro.KeyCloak
