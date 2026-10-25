@@ -13,7 +13,6 @@ internal sealed class UpdateDiscountCommandValidator : AbstractValidator<UpdateD
         RuleFor(x => x.ValueKind).NotEmpty().MaximumLength(20);
         RuleFor(x => x.QuantityUnit).NotEmpty().MaximumLength(10);
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
-        RuleFor(x => x.RowVersion).NotEmpty();
         RuleForEach(x => x.CategoryIds).NotEmpty();
         RuleForEach(x => x.ProductIds).NotEmpty();
         RuleForEach(x => x.CustomerIds).NotEmpty();

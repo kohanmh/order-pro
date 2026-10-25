@@ -16,6 +16,7 @@ internal sealed class BrandConfiguration : IEntityTypeConfiguration<Brand>
         builder.Property(x => x.LatinName).HasMaxLength(300);
         builder.Property(x => x.ImagePath).HasMaxLength(1000);
         builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x=>x.OutSourceID).HasMaxLength(50).IsRequired(false);
 
         builder.HasIndex(x => x.Slug).IsUnique();
         builder.HasIndex(x => x.SearchName);

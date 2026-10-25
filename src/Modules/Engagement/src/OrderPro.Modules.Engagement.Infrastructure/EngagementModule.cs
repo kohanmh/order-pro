@@ -6,6 +6,7 @@ using OrderPro.Modules.Engagement.Infrastructure.MarketingIntel;
 using OrderPro.Modules.Engagement.Infrastructure.Ordering;
 using OrderPro.Modules.Engagement.Application.Abstractions.Security;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
 using OrderPro.Modules.Engagement.Application.Abstractions.Notifications;
 using OrderPro.Modules.Engagement.Infrastructure.Notifications;
@@ -150,7 +151,9 @@ public static class EngagementModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Engagement)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<EngagementDbContext>());
-        services.AddScoped<IDiscountRepository, DiscountRepository>();
+        services.AddScoped<DiscountRepository>();
+        services.AddScoped<IDiscountRepository>(static sp => sp.GetRequiredService<DiscountRepository>());
+        services.AddScoped<IDiscountAdminPersistence>(static sp => sp.GetRequiredService<DiscountRepository>());
         services.AddScoped<IDiscountReservationRepository, DiscountReservationRepository>();
         services.AddScoped<IDiscountUsageRepository, DiscountUsageRepository>();
         services.AddScoped<IBannerRepository, BannerRepository>();

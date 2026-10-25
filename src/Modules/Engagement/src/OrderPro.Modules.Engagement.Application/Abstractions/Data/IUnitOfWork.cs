@@ -11,6 +11,8 @@ public interface IUnitOfWork
         Error conflictError,
         CancellationToken cancellationToken = default);
 
+    Task<IEngagementTransaction?> BeginTransactionAsync(CancellationToken cancellationToken = default);
+
     Task<IEngagementTransaction?> BeginSerializableTransactionAsync(
         CancellationToken cancellationToken = default);
 

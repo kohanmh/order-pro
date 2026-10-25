@@ -1,10 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Discounts;
 
-internal sealed class DiscountRepository(EngagementDbContext context) : IDiscountRepository
+internal sealed class DiscountRepository(EngagementDbContext context) : IDiscountRepository, IDiscountAdminPersistence
 {
     public async Task<Discount?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Discounts.FindAsync([id], cancellationToken);
@@ -40,19 +44,255 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
     public void Delete(Discount discount) => context.Discounts.Remove(discount);
 
-    public Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default) =>
-        context.Discounts.AnyAsync(
-            x => x.Code == code && (excludeId == null || x.Id != excludeId),
-            cancellationToken);
+    public async Task<bool> IsCodeTakenAsync(
+        string code,
+        Guid? excludeId,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Discount> query = context.Discounts.AsNoTracking().Where(x => x.Code == code);
+        if (excludeId is Guid id)
+        {
+            query = query.Where(x => x.Id != id);
+        }
+
+        return await query.AnyAsync(cancellationToken);
+    }
 
     public void SetOriginalRowVersion(Discount discount, byte[] rowVersion) =>
         context.Entry(discount).Property(x => x.RowVersion).OriginalValue = rowVersion;
 
+    public async Task<Result> ApplyAdminUpdateAsync(Discount discount, CancellationToken cancellationToken = default)
+    {
+        CampaignMutationReceipt[] receipts =
+        [
+            .. context.ChangeTracker.Entries<CampaignMutationReceipt>()
+                .Where(entry => entry.State == EntityState.Added)
+                .Select(entry => entry.Entity)
+        ];
+
+        Guid[] productIds = [.. discount.Products.Select(x => x.ProductId)];
+        Guid[] categoryIds = [.. discount.CatalogCategories.Select(x => x.CategoryId)];
+        Guid[] customerIds = [.. discount.Customers.Select(x => x.CustomerId)];
+        Guid[] customerCategoryIds = [.. discount.CustomerCategories.Select(x => x.CustomerCategoryId)];
+        Guid[] storeCategoryIds = [.. discount.StoreCategories.Select(x => x.StoreCategoryId)];
+        Guid[] vendorIds = [.. discount.Vendors.Select(x => x.VendorId)];
+        DiscountTier[] tiers = [.. discount.Tiers];
+
+        context.ChangeTracker.Clear();
+
+        int updated = await UpdateEditableFieldsAsync(discount, cancellationToken);
+        if (updated == 0)
+        {
+            return Result.Failure(DiscountErrors.NotFound(discount.Id));
+        }
+
+        await SyncProductsAsync(discount.Id, productIds, cancellationToken);
+        await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
+        await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
+        await SyncCustomerCategoriesAsync(discount.Id, customerCategoryIds, cancellationToken);
+        await SyncStoreCategoriesAsync(discount.Id, storeCategoryIds, cancellationToken);
+        await SyncVendorsAsync(discount.Id, vendorIds, cancellationToken);
+        await SyncTiersAsync(discount.Id, tiers, cancellationToken);
+
+        foreach (CampaignMutationReceipt receipt in receipts)
+        {
+            context.CampaignMutationReceipts.Add(receipt);
+        }
+
+        return Result.Success();
+    }
+
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Discounts.AnyAsync(x => x.Id == id, cancellationToken);
 
+    public void TrackCollectionChangesOnly(Discount discount)
+    {
+        EntityEntry<Discount> entry = context.Entry(discount);
+        context.ChangeTracker.DetectChanges();
+        foreach (PropertyEntry property in entry.Properties)
+        {
+            property.IsModified = false;
+        }
+
+        if (entry.State == EntityState.Modified)
+        {
+            entry.State = EntityState.Unchanged;
+        }
+    }
+
+    public Task<int> UpdateEditableFieldsAsync(Discount discount, CancellationToken cancellationToken = default) =>
+        context.Discounts
+            .Where(x => x.Id == discount.Id)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Name, discount.Name)
+                    .SetProperty(x => x.Code, discount.Code)
+                    .SetProperty(x => x.RequiresCode, discount.RequiresCode)
+                    .SetProperty(x => x.Category, discount.Category)
+                    .SetProperty(x => x.ValueKind, discount.ValueKind)
+                    .SetProperty(x => x.Value, discount.Value)
+                    .SetProperty(x => x.MinimumCartAmount, discount.MinimumCartAmount)
+                    .SetProperty(x => x.MaximumDiscountAmount, discount.MaximumDiscountAmount)
+                    .SetProperty(x => x.PaymentMethodId, discount.PaymentMethodId)
+                    .SetProperty(x => x.QuantityUnit, discount.QuantityUnit)
+                    .SetProperty(x => x.MinimumQuantity, discount.MinimumQuantity)
+                    .SetProperty(x => x.IsExclusive, discount.IsExclusive)
+                    .SetProperty(x => x.IsActive, discount.IsActive)
+                    .SetProperty(x => x.StartsAtUtc, discount.StartsAtUtc)
+                    .SetProperty(x => x.EndsAtUtc, discount.EndsAtUtc)
+                    .SetProperty(x => x.Priority, discount.Priority)
+                    .SetProperty(x => x.UsageLimit, discount.UsageLimit)
+                    .SetProperty(x => x.MaximumDiscountedQuantity, discount.MaximumDiscountedQuantity)
+                    .SetProperty(x => x.OutsourceId, discount.OutsourceId)
+                    .SetProperty(x => x.OutsourceProductDiscountGroupId, discount.OutsourceProductDiscountGroupId)
+                    .SetProperty(x => x.OutsourceProductId, discount.OutsourceProductId),
+                cancellationToken);
+
+    private async Task SyncProductsAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountProducts
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.ProductId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountProducts.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.ProductId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid productId in keepIds)
+        {
+            if (!existing.Contains(productId))
+            {
+                context.DiscountProducts.Add(DiscountProduct.Rehydrate(Guid.NewGuid(), discountId, productId));
+            }
+        }
+    }
+
+    private async Task SyncCatalogCategoriesAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountCatalogCategories
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CategoryId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountCatalogCategories.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.CategoryId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid categoryId in keepIds)
+        {
+            if (!existing.Contains(categoryId))
+            {
+                context.DiscountCatalogCategories.Add(
+                    DiscountCatalogCategory.Rehydrate(Guid.NewGuid(), discountId, categoryId));
+            }
+        }
+    }
+
+    private async Task SyncCustomersAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountCustomers
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountCustomers.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.CustomerId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid customerId in keepIds)
+        {
+            if (!existing.Contains(customerId))
+            {
+                context.DiscountCustomers.Add(DiscountCustomer.Rehydrate(Guid.NewGuid(), discountId, customerId));
+            }
+        }
+    }
+
+    private async Task SyncCustomerCategoriesAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountCustomerCategories
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.CustomerCategoryId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountCustomerCategories.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.CustomerCategoryId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid customerCategoryId in keepIds)
+        {
+            if (!existing.Contains(customerCategoryId))
+            {
+                context.DiscountCustomerCategories.Add(
+                    DiscountCustomerCategory.Rehydrate(Guid.NewGuid(), discountId, customerCategoryId));
+            }
+        }
+    }
+
+    private async Task SyncStoreCategoriesAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountStoreCategories
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.StoreCategoryId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountStoreCategories.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.StoreCategoryId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid storeCategoryId in keepIds)
+        {
+            if (!existing.Contains(storeCategoryId))
+            {
+                context.DiscountStoreCategories.Add(
+                    DiscountStoreCategory.Rehydrate(Guid.NewGuid(), discountId, storeCategoryId));
+            }
+        }
+    }
+
+    private async Task SyncVendorsAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    {
+        await context.DiscountVendors
+            .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.VendorId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        HashSet<Guid> existing = [.. await context.DiscountVendors.AsNoTracking()
+            .Where(x => x.DiscountId == discountId)
+            .Select(x => x.VendorId)
+            .ToListAsync(cancellationToken)];
+
+        foreach (Guid vendorId in keepIds)
+        {
+            if (!existing.Contains(vendorId))
+            {
+                context.DiscountVendors.Add(DiscountVendor.Rehydrate(Guid.NewGuid(), discountId, vendorId));
+            }
+        }
+    }
+
+    private async Task SyncTiersAsync(Guid discountId, DiscountTier[] tiers, CancellationToken cancellationToken)
+    {
+        await context.DiscountTiers
+            .Where(x => x.DiscountId == discountId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        foreach (DiscountTier tier in tiers)
+        {
+            context.DiscountTiers.Add(DiscountTier.Rehydrate(
+                tier.Id,
+                discountId,
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinAmount,
+                tier.MaxAmount,
+                tier.Value));
+        }
+    }
+
     private static IQueryable<Discount> WithTargets(IQueryable<Discount> query) =>
         query
+            .AsSplitQuery()
             .Include(x => x.Tiers)
             .Include(x => x.Products)
             .Include(x => x.CatalogCategories)

@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
@@ -13,6 +14,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.UpdateDisco
 
 internal sealed class UpdateDiscountCommandHandler(
     IDiscountRepository discountRepository,
+    IDiscountAdminPersistence discountAdminPersistence,
     ICampaignMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateDiscountCommand>
@@ -63,7 +65,6 @@ internal sealed class UpdateDiscountCommandHandler(
                 request.VendorIds),
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
-            request.RowVersion,
             request.OutsourceId,
             request.OutsourceProductDiscountGroupId);
 
@@ -158,9 +159,29 @@ internal sealed class UpdateDiscountCommandHandler(
             return receipt;
         }
 
-        return await unitOfWork.SaveAsync(
+        await using IEngagementTransaction? transaction =
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        Result applied = await discountAdminPersistence.ApplyAdminUpdateAsync(discount, cancellationToken);
+        if (applied.IsFailure)
+        {
+            return applied;
+        }
+
+        Result saved = await unitOfWork.SaveAsync(
             DiscountErrors.ConcurrencyConflict,
             DiscountErrors.CodeAlreadyExists,
             cancellationToken);
+        if (saved.IsFailure)
+        {
+            return saved;
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return Result.Success();
     }
 }

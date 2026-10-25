@@ -99,6 +99,17 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
         return code is int result && result >= 0;
     }
 
+    public async Task<IEngagementTransaction?> BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        if (!Database.IsRelational())
+        {
+            return null;
+        }
+
+        IDbContextTransaction transaction = await Database.BeginTransactionAsync(cancellationToken);
+        return new EngagementTransaction(transaction);
+    }
+
     public async Task<IEngagementTransaction?> BeginSerializableTransactionAsync(
         CancellationToken cancellationToken = default)
     {

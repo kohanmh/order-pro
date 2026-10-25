@@ -22,5 +22,9 @@ public interface IDiscountRepository
 
     void SetOriginalRowVersion(Discount discount, byte[] rowVersion);
 
+    Task<int> UpdateEditableFieldsAsync(Discount discount, CancellationToken cancellationToken = default);
+
+    void TrackCollectionChangesOnly(Discount discount);
+
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 }
