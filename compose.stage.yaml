@@ -43,7 +43,7 @@ services:
     ports:
       - 6379:6379
   orderpro.queue:
-    image: rabbitmq:management
+    image: harbor.pakhshmart.com/base-images/rabbitmq:management
     container_name: OrderPro.Queue
     hostname: orderpro-queue
     volumes:
@@ -57,7 +57,7 @@ services:
       - 5672:5672
       - 15672:15672
   orderpro.jaeger:
-    image: docker.arvancloud.ir/jaegertracing/all-in-one:latest
+    image: harbor.pakhshmart.com/base-images/all-in-one:1.76.0
     container_name: OrderPro.Jaeger
     ports:
       - 4317:4317

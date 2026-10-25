@@ -380,7 +380,6 @@ FodyWeavers.xsd
 
 # VS Code files for those working on multiple tools
 .vscode/
-.files/
 .container/*
 bin/
 obj/
