@@ -12,12 +12,12 @@ internal sealed class DiscountDataRow
     public string Code { get; init; } = string.Empty;
     public bool RequiresCode { get; init; }
     public DiscountCategory Category { get; init; }
-    public PromotionValueKind ValueKind { get; init; }
+    public string ValueKind { get; init; } = string.Empty;
     public decimal Value { get; init; }
     public decimal MinimumCartAmount { get; init; }
     public decimal MaximumDiscountAmount { get; init; }
     public Guid? PaymentMethodId { get; init; }
-    public DiscountQuantityUnit QuantityUnit { get; init; }
+    public string QuantityUnit { get; init; } = string.Empty;
     public int MinimumQuantity { get; init; }
     public bool IsExclusive { get; init; }
     public bool IsActive { get; init; }
@@ -34,6 +34,14 @@ internal sealed class DiscountDataRow
     public decimal? OutsourceProductDiscountGroupId { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public byte[] RowVersion { get; init; } = [];
+
+    public PromotionValueKind ReadValueKind() =>
+        Enum.TryParse((ValueKind ?? string.Empty).Trim(), true, out PromotionValueKind kind)
+        && Enum.IsDefined(kind)
+            ? kind
+            : PromotionValueKind.Fixed;
+
+    public DiscountQuantityUnit ReadQuantityUnit() => DiscountQuantityUnits.Parse(QuantityUnit);
 }
 
 internal sealed class DiscountTierDataRow
@@ -75,12 +83,12 @@ internal static class DiscountSchemeLoader
             row.Code,
             row.RequiresCode,
             row.Category,
-            row.ValueKind,
+            row.ReadValueKind(),
             row.Value,
             row.MinimumCartAmount,
             row.MaximumDiscountAmount,
             row.PaymentMethodId,
-            row.QuantityUnit,
+            row.ReadQuantityUnit(),
             row.MinimumQuantity,
             row.IsExclusive,
             row.IsActive,

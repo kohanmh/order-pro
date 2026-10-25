@@ -149,7 +149,7 @@ public static class DiscountDiscoveryPolicy
 
     private static int AddedPieces(Discount discount, DiscountLine seed, int missing)
     {
-        if (discount.QuantityUnit != DiscountQuantityUnit.Carton)
+        if (discount.QuantityUnit != DiscountQuantityUnit.Box)
         {
             return missing;
         }

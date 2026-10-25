@@ -21,7 +21,7 @@ internal sealed class CreateDiscountCommandHandler(
     {
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
-            || !Enum.TryParse(request.QuantityUnit, true, out DiscountQuantityUnit unit))
+            || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
         {
             return Result.Failure<Guid>(DiscountErrors.InvalidScheme);
         }

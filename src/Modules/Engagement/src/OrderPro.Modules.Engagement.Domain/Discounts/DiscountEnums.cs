@@ -25,7 +25,31 @@ public enum DiscountCategory
 public enum DiscountQuantityUnit
 {
     Piece,
-    Carton
+    Box
+}
+
+public static class DiscountQuantityUnits
+{
+    public static bool TryParse(string? value, out DiscountQuantityUnit unit)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Equals("Carton", StringComparison.OrdinalIgnoreCase))
+        {
+            unit = DiscountQuantityUnit.Box;
+            return true;
+        }
+
+        if (Enum.TryParse(text, true, out unit) && Enum.IsDefined(unit))
+        {
+            return true;
+        }
+
+        unit = default;
+        return false;
+    }
+
+    public static DiscountQuantityUnit Parse(string? value) =>
+        TryParse(value, out DiscountQuantityUnit unit) ? unit : DiscountQuantityUnit.Piece;
 }
 
 public enum DiscountReservationState
