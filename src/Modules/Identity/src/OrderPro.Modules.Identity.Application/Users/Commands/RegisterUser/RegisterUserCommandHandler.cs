@@ -27,7 +27,7 @@ internal sealed class RegisterUserCommandHandler(
         {
             return Result.Failure<Guid>(UserErrors.MobileAlreadyExists(request.Mobile));
         }
-        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
+        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
 
         if (result.IsFailure)
         {
@@ -35,6 +35,7 @@ internal sealed class RegisterUserCommandHandler(
         }
 
         string passwordHash = encryptionService.Encrypt(request.Password);
+
         var user = User.Create(
             request.FirstName,
             request.LastName,

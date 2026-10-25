@@ -1,6 +1,7 @@
 namespace OrderPro.Modules.Identity.Application.Abstractions.Identity;
 
 public sealed record UserModel(
+    string Mobile,
     string Email,
     string Password,
     string FirstName,
