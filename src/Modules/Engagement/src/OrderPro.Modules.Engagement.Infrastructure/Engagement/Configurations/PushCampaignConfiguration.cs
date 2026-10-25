@@ -29,32 +29,3 @@ internal sealed class PushCampaignConfiguration : IEntityTypeConfiguration<PushC
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-internal sealed class PushCampaignRecipientConfiguration : IEntityTypeConfiguration<PushCampaignRecipient>
-{
-    public void Configure(EntityTypeBuilder<PushCampaignRecipient> builder)
-    {
-        builder.ToTable("PushCampaignRecipients");
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.SubscriptionReference).HasMaxLength(200).IsRequired();
-        builder.Property(x => x.LeaseOwner).HasMaxLength(100);
-        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
-        builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => new { x.CampaignId, x.SubscriptionReference }).IsUnique();
-        builder.HasIndex(x => new { x.CampaignId, x.Status, x.NextAttemptAtUtc });
-        builder.HasIndex(x => new { x.Status, x.LeaseExpiresAtUtc });
-    }
-}
-
-internal sealed class CampaignMutationReceiptConfiguration : IEntityTypeConfiguration<CampaignMutationReceipt>
-{
-    public void Configure(EntityTypeBuilder<CampaignMutationReceipt> builder)
-    {
-        builder.ToTable("CampaignMutationReceipts");
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
-        builder.Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
-        builder.Property(x => x.Operation).HasMaxLength(40).IsRequired();
-        builder.HasIndex(x => x.IdempotencyKey).IsUnique();
-    }
-}
