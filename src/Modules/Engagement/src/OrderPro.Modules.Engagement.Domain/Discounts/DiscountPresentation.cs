@@ -26,12 +26,12 @@ public static class LadderProgressPolicy
             return null;
         }
 
-        if (discount.QuantityUnit == DiscountQuantityUnit.Carton && piecesPerCarton <= 0)
+        if (discount.QuantityUnit == DiscountQuantityUnit.Box && piecesPerCarton <= 0)
         {
-            return new LadderProgress(false, false, 0, "کارتن", null, string.Empty, 0, 0, string.Empty);
+            return new LadderProgress(false, false, 0, "باکس", null, string.Empty, 0, 0, string.Empty);
         }
 
-        int counted = discount.QuantityUnit == DiscountQuantityUnit.Carton
+        int counted = discount.QuantityUnit == DiscountQuantityUnit.Box
             ? cartPieces / piecesPerCarton
             : cartPieces;
         string unit = VolumeQuantityPolicy.PersianUnit(discount);

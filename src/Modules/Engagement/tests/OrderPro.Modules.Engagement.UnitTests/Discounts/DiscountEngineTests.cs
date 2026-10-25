@@ -68,19 +68,19 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
-    public void Carton_quantity_uses_floor_division()
+    public void Box_quantity_uses_floor_division()
     {
         Discount scheme = Scheme(
             "vol",
             DiscountCategory.Volume,
             10m,
             minQuantity: 1,
-            unit: DiscountQuantityUnit.Carton);
-        DiscountLine shortOfCarton = Line(quantity: 10, piecesPerCarton: 12);
-        DiscountLine twoCartons = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+            unit: DiscountQuantityUnit.Box);
+        DiscountLine shortOfBox = Line(quantity: 10, piecesPerCarton: 12);
+        DiscountLine twoBoxes = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
 
-        Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfCarton]).DiscountMinorUnits);
-        Assert.Equal(2_400, Evaluate(scheme, Audience(), [twoCartons]).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfBox]).DiscountMinorUnits);
+        Assert.Equal(2_400, Evaluate(scheme, Audience(), [twoBoxes]).DiscountMinorUnits);
     }
 
     [Fact]

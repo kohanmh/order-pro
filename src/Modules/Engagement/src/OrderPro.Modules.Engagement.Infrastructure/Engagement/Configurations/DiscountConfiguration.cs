@@ -14,7 +14,9 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.ValueKind).HasConversion<string>().HasMaxLength(20);
-        builder.Property(x => x.QuantityUnit).HasConversion<string>().HasMaxLength(10);
+        builder.Property(x => x.QuantityUnit)
+            .HasConversion(unit => unit.ToString(), value => DiscountQuantityUnits.Parse(value))
+            .HasMaxLength(10);
         builder.Property(x => x.Value).HasPrecision(18, 2);
         builder.Property(x => x.MinimumCartAmount).HasPrecision(18, 2);
         builder.Property(x => x.MaximumDiscountAmount).HasPrecision(18, 2);

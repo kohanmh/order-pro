@@ -12,8 +12,10 @@ internal static class DiscountAdminMapping
         IReadOnlyList<DiscountTierDataRow> tiers,
         DiscountTargetSets targets)
     {
+        PromotionValueKind valueKind = row.ReadValueKind();
+        DiscountQuantityUnit quantityUnit = row.ReadQuantityUnit();
         DiscountValuePresentation display = DiscountValuePresenter.Present(
-            row.ValueKind,
+            valueKind,
             row.Value,
             tiers.Select(x => x.Value).ToArray());
 
@@ -25,7 +27,7 @@ internal static class DiscountAdminMapping
             row.CreatedAtUtc,
             row.Code,
             ToPersian(row.Category),
-            row.ValueKind.ToString(),
+            valueKind.ToString(),
             row.Value,
             display.Text,
             display.Tooltip,
@@ -40,7 +42,7 @@ internal static class DiscountAdminMapping
             row.ReservedUsageCount,
             row.MaximumDiscountedQuantity,
             row.DiscountedQuantity,
-            row.QuantityUnit.ToString(),
+            quantityUnit.ToString(),
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
