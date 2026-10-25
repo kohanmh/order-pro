@@ -23,6 +23,7 @@ public sealed class Brand : Entity
     public bool IsFavourite { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+    public string? OutSourceID { get;private set; }
 
     public IReadOnlyCollection<Product> Products => _products.AsReadOnly();
 

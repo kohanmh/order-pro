@@ -28,7 +28,7 @@ public sealed class Product : Entity
     public string Barcode { get; private set; } = null!;
     public Guid? BrandId { get; private set; }
     public Guid? TaxRateId { get; private set; }
-    public string Description { get; private set; } = null!;
+    public string? Description { get; private set; } = null!;
     public ProductUnit Unit { get; private set; }
     public int MinOrderQuantity { get; private set; }
     public int MaxOrderQuantity { get; private set; }
