@@ -17,6 +17,7 @@ internal sealed class GetProductsQueryHandler(
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
     IVendorProductCatalogClient vendorProductCatalog,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
 {
@@ -237,7 +238,8 @@ internal sealed class GetProductsQueryHandler(
             Result<PaginatedResult<ProductCardResponse>> ranked = await RankStorefrontPageAsync(
                 connection,
                 request.UserId,
-                storefront.Value!.StoreId,
+                storefront.Value!,
+                request.CustomerId,
                 parameters,
                 page,
                 pageSize,
@@ -265,6 +267,12 @@ internal sealed class GetProductsQueryHandler(
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        items = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            items,
+            storefront.Value,
+            request.CustomerId,
+            cancellationToken);
 
         return new PaginatedResult<ProductCardResponse>(items.ToList(), page, pageSize, totalCount);
     }
@@ -272,7 +280,8 @@ internal sealed class GetProductsQueryHandler(
     private async Task<Result<PaginatedResult<ProductCardResponse>>> RankStorefrontPageAsync(
         DbConnection connection,
         Guid userId,
-        Guid storeId,
+        CatalogStorefrontContext storefront,
+        Guid customerId,
         DynamicParameters parameters,
         int page,
         int pageSize,
@@ -291,7 +300,7 @@ internal sealed class GetProductsQueryHandler(
         }
 
         Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
-            storeId,
+            storefront.StoreId,
             candidates.Select(row => row.Id).ToArray(),
             cancellationToken);
         IReadOnlyDictionary<Guid, bool> map = stock.IsSuccess
@@ -335,6 +344,12 @@ internal sealed class GetProductsQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, userId, orderedRows, storage);
+        composed = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            composed,
+            storefront,
+            customerId,
+            cancellationToken);
 
         var items = new List<ProductCardResponse>(composed.Count);
         foreach (ProductCardResponse card in composed)

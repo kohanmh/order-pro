@@ -82,6 +82,32 @@ public sealed record ProductPricePreviewResponse(
     DateTime? ExpiresAtUtc,
     IReadOnlyList<string> AppliedDiscountNames);
 
+public sealed record PreviewProductPriceItem(
+    Guid ProductId,
+    long UnitPriceMinorUnits,
+    int Quantity,
+    int PiecesPerCarton,
+    IReadOnlyList<Guid> CategoryIds);
+
+public sealed record PreviewProductPricesQuery(
+    IReadOnlyList<PreviewProductPriceItem> Items,
+    Guid? CustomerId,
+    IReadOnlyList<Guid> CustomerCategoryIds,
+    IReadOnlyList<Guid> StoreCategoryIds)
+    : IQuery<IReadOnlyList<ProductPricePreviewItemResponse>>;
+
+public sealed record ProductPricePreviewItemResponse(
+    Guid ProductId,
+    bool HasDiscount,
+    long OriginalPriceMinorUnits,
+    long FinalPriceMinorUnits,
+    long DiscountAmountMinorUnits,
+    decimal DiscountPercent,
+    int Quantity,
+    bool HasTimedDiscount,
+    DateTime? ExpiresAtUtc,
+    IReadOnlyList<string> AppliedDiscountNames);
+
 public sealed record GetAmazingProductCandidatesQuery(
     Guid CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,

@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -13,6 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -47,6 +49,12 @@ internal sealed class GetProductsByIdsQueryHandler(
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        composed = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            composed,
+            storefront.Value,
+            request.CustomerId,
+            cancellationToken);
 
         var allowed = new List<ProductCardResponse>(composed.Count);
         foreach (ProductCardResponse card in composed)

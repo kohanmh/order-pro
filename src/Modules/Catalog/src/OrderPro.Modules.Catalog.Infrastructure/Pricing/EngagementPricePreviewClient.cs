@@ -12,48 +12,66 @@ internal sealed class EngagementPricePreviewClient(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<Result<CatalogPricePreview>> PreviewAsync(
-        Guid productId,
-        decimal unitPrice,
-        int quantity,
-        int piecesPerCarton,
-        IReadOnlyList<Guid> categoryIds,
+    public async Task<Result<IReadOnlyList<CatalogPricePreviewResult>>> PreviewManyAsync(
+        IReadOnlyList<CatalogPricePreviewItem> items,
         Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.Value.InternalApiKey) || httpClient.BaseAddress is null)
+        if (items.Count == 0)
         {
-            return new CatalogPricePreview(false, unitPrice);
+            return Array.Empty<CatalogPricePreviewResult>();
         }
 
-        long minor = (long)Math.Round(unitPrice * 100m, MidpointRounding.AwayFromZero);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/engagement/internal/promotions/price-preview");
+        if (string.IsNullOrWhiteSpace(options.Value.InternalApiKey) || httpClient.BaseAddress is null)
+        {
+            return items
+                .Select(item => new CatalogPricePreviewResult(item.ProductId, false, item.UnitPrice))
+                .ToArray();
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            "v1/engagement/internal/promotions/price-previews");
         request.Content = JsonContent.Create(
             new
             {
-                productId,
-                unitPriceMinorUnits = minor,
-                quantity,
-                piecesPerCarton,
-                categoryIds,
-                customerId
+                items = items.Select(item => new
+                {
+                    item.ProductId,
+                    unitPriceMinorUnits = (long)Math.Round(item.UnitPrice * 100m, MidpointRounding.AwayFromZero),
+                    item.Quantity,
+                    item.PiecesPerCarton,
+                    item.CategoryIds
+                }),
+                customerId,
+                customerCategoryIds,
+                storeCategoryIds
             },
             options: Json);
+
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return new CatalogPricePreview(false, unitPrice);
+            return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
+                Error.Failure("Catalog.PricePreviewUnavailable", "Discount price preview is unavailable."));
         }
 
-        PreviewBody? body = await response.Content.ReadFromJsonAsync<PreviewBody>(Json, cancellationToken);
+        PreviewManyBody[]? body = await response.Content.ReadFromJsonAsync<PreviewManyBody[]>(Json, cancellationToken);
         if (body is null)
         {
-            return new CatalogPricePreview(false, unitPrice);
+            return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
+                Error.Failure("Catalog.PricePreviewInvalid", "Discount price preview returned an invalid response."));
         }
 
-        decimal final = body.FinalPriceMinorUnits / 100m;
-        return new CatalogPricePreview(body.HasDiscount, final);
+        return body
+            .Select(item => new CatalogPricePreviewResult(
+                item.ProductId,
+                item.HasDiscount,
+                item.FinalPriceMinorUnits / 100m))
+            .ToArray();
     }
 
-    private sealed record PreviewBody(bool HasDiscount, long FinalPriceMinorUnits);
+    private sealed record PreviewManyBody(Guid ProductId, bool HasDiscount, long FinalPriceMinorUnits);
 }

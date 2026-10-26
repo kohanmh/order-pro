@@ -2,17 +2,25 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
-public sealed record CatalogPricePreview(bool HasDiscount, decimal FinalUnitPrice);
+public sealed record CatalogPricePreviewItem(
+    Guid ProductId,
+    decimal UnitPrice,
+    int Quantity,
+    int PiecesPerCarton,
+    IReadOnlyList<Guid> CategoryIds);
+
+public sealed record CatalogPricePreviewResult(
+    Guid ProductId,
+    bool HasDiscount,
+    decimal FinalUnitPrice);
 
 public interface IProductPricePreview
 {
-    Task<Result<CatalogPricePreview>> PreviewAsync(
-        Guid productId,
-        decimal unitPrice,
-        int quantity,
-        int piecesPerCarton,
-        IReadOnlyList<Guid> categoryIds,
+    Task<Result<IReadOnlyList<CatalogPricePreviewResult>>> PreviewManyAsync(
+        IReadOnlyList<CatalogPricePreviewItem> items,
         Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
         CancellationToken cancellationToken);
 }
 

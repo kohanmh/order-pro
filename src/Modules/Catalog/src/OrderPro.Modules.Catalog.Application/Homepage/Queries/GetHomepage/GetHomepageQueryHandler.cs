@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 
@@ -17,6 +18,7 @@ internal sealed class GetHomepageQueryHandler(
     IDateTimeProvider dateTimeProvider,
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {
@@ -166,6 +168,16 @@ internal sealed class GetHomepageQueryHandler(
                 await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
             IReadOnlyList<ProductCardResponse> composed =
                 await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            composed = await ProductCardDiscounts.ApplyAsync(
+                pricePreview,
+                composed,
+                new CatalogStorefrontContext(
+                    request.CustomerId,
+                    request.StoreId,
+                    customerCategories.Value,
+                    storeCategories.Value),
+                request.CustomerId,
+                cancellationToken);
             Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
                 productAccess,
                 connection,

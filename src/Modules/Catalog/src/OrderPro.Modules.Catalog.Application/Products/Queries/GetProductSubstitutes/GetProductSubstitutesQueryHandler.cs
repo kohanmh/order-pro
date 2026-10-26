@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -13,6 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubsti
 internal sealed class GetProductSubstitutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -121,6 +123,14 @@ internal sealed class GetProductSubstitutesQueryHandler(
         parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
 
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
-        return (await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage)).ToArray();
+        IReadOnlyList<ProductCardResponse> composed =
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        composed = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            composed,
+            storefront.Value,
+            request.CustomerId,
+            cancellationToken);
+        return composed.ToArray();
     }
 }
