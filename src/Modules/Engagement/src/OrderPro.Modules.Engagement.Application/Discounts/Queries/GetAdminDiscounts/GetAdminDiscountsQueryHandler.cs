@@ -4,13 +4,16 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 
-internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminDiscountsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalogClient)
     : IQueryHandler<GetAdminDiscountsQuery, PaginatedResult<DiscountAdminResponse>>
 {
     public async Task<Result<PaginatedResult<DiscountAdminResponse>>> Handle(
@@ -66,13 +69,19 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
                 PageSize = pageSize
             })).AsList();
 
-        IReadOnlyList<DiscountAdminResponse> items = await MapAsync(connection, rows);
+        IReadOnlyList<DiscountAdminResponse> items = await MapAsync(
+            connection,
+            rows,
+            catalogClient,
+            cancellationToken);
         return new PaginatedResult<DiscountAdminResponse>(items.ToList(), page, pageSize, totalCount);
     }
 
     internal static async Task<IReadOnlyList<DiscountAdminResponse>> MapAsync(
         DbConnection connection,
-        IReadOnlyList<DiscountDataRow> rows)
+        IReadOnlyList<DiscountDataRow> rows,
+        ICatalogClient catalog,
+        CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
         {
@@ -84,8 +93,21 @@ internal sealed class GetAdminDiscountsQueryHandler(IDbConnectionFactory dbConne
         ILookup<Guid, DiscountTierDataRow> byDiscount = tiers.ToLookup(x => x.DiscountId);
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await DiscountSchemeLoader.LoadTargetSetsAsync(connection, discountIds);
+
+        Guid[] productIds = [.. targets.Values.SelectMany(set => set.ProductIds).Distinct()];
+        IReadOnlyList<ProductLookupDto> catalogProducts =
+            await catalog.GetProductsAsync(productIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> productNames = catalogProducts
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+
         return rows
-            .Select(row => DiscountAdminMapping.ToResponse(row, byDiscount[row.Id].ToArray(), targets[row.Id]))
+            .Select(row => DiscountAdminMapping.ToResponse(
+                row,
+                byDiscount[row.Id].ToArray(),
+                targets[row.Id],
+                productNames))
             .ToArray();
     }
 }

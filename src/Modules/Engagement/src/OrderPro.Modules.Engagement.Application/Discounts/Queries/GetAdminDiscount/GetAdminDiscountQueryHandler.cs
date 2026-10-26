@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
@@ -10,7 +11,9 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 
-internal sealed class GetAdminDiscountQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminDiscountQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalogClient)
     : IQueryHandler<GetAdminDiscountQuery, DiscountAdminResponse>
 {
     public async Task<Result<DiscountAdminResponse>> Handle(
@@ -40,7 +43,7 @@ internal sealed class GetAdminDiscountQueryHandler(IDbConnectionFactory dbConnec
         }
 
         IReadOnlyList<DiscountAdminResponse> mapped =
-            await GetAdminDiscountsQueryHandler.MapAsync(connection, [row]);
+            await GetAdminDiscountsQueryHandler.MapAsync(connection, [row], catalogClient, cancellationToken);
         return mapped[0];
     }
 }

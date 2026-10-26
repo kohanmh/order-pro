@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
 using OrderPro.Modules.Engagement.Application.Abstractions.Ordering;
@@ -16,7 +17,9 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Promotions;
 using OrderPro.Modules.Engagement.Infrastructure.Banners;
 using OrderPro.Modules.Engagement.Infrastructure.Campaigns;
+using OrderPro.Modules.Engagement.Infrastructure.Catalog;
 using OrderPro.Modules.Engagement.Infrastructure.Customers;
+using OrderPro.Modules.Engagement.Infrastructure.Http;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Engagement.Infrastructure.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Media;
@@ -47,6 +50,30 @@ public static class EngagementModule
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
+
+        services.AddHttpContextAccessor();
+        services.AddTransient<AuthTokenHandler>();
+
+        services.Configure<CatalogClientOptions>(configuration.GetSection(CatalogClientOptions.SectionName));
+        services
+            .AddHttpClient<ICatalogClient, CatalogHttpClient>("Engagement.Catalog", (serviceProvider, httpClient) =>
+            {
+                CatalogClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<CatalogClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("Engagement:Catalog:BaseUrl is required.");
+                }
+
+                string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
 
         services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
         services.Configure<EngagementInternalOptions>(configuration.GetSection(EngagementInternalOptions.SectionName));

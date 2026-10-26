@@ -10,7 +10,8 @@ internal static class DiscountAdminMapping
     public static DiscountAdminResponse ToResponse(
         DiscountDataRow row,
         IReadOnlyList<DiscountTierDataRow> tiers,
-        DiscountTargetSets targets)
+        DiscountTargetSets targets,
+        IReadOnlyDictionary<Guid, string> productNames)
     {
         PromotionValueKind valueKind = row.ReadValueKind();
         DiscountQuantityUnit quantityUnit = row.ReadQuantityUnit();
@@ -46,7 +47,10 @@ internal static class DiscountAdminMapping
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
-            [.. targets.ProductIds],
+            [
+                .. targets.ProductIds.Select(id =>
+                    new DiscountProductAdminResponse(id, productNames.GetValueOrDefault(id) ?? string.Empty))
+            ],
             [.. targets.CategoryIds],
             [.. targets.CustomerIds],
             [.. targets.CustomerCategoryIds],
