@@ -118,7 +118,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                     continue;
                 }
 
-                if (!basePrices.TryGetValue(offer.ProductId, out decimal basePrice))
+                if (!basePrices.TryGetValue(offer.ProductId, out decimal basePrice) || basePrice <= 0)
                 {
                     continue;
                 }

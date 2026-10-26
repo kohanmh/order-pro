@@ -9,6 +9,7 @@ internal sealed class UpdateProductCommandValidator : AbstractValidator<UpdatePr
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Name).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Slug).NotEmpty().MaximumLength(350);
+        RuleFor(x => x.Sku).NotEmpty().MaximumLength(100);
         RuleFor(x => x.Unit).NotEmpty().MaximumLength(20);
         RuleFor(x => x.RowVersion).NotEmpty();
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);

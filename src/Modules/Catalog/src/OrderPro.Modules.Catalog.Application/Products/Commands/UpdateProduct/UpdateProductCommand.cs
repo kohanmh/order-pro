@@ -5,6 +5,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Commands.UpdateProduct;
 public sealed record UpdateProductCommand(
     Guid Id,
     string Name,
+    string Sku,
     string Slug,
     string Unit,
     int MinOrderQuantity,

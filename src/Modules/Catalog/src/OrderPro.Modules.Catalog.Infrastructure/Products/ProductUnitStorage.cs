@@ -1,6 +1,6 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 
-namespace OrderPro.Modules.Catalog.Infrastructure.Catalog;
+namespace OrderPro.Modules.Catalog.Infrastructure.Products;
 
 internal static class ProductUnitStorage
 {

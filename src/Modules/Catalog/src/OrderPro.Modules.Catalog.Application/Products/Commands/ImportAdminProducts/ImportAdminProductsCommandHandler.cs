@@ -126,6 +126,7 @@ internal sealed class ImportAdminProductsCommandHandler(
             Result configured = product.Configure(
                 row.Name,
                 row.Slug,
+                row.Sku,
                 row.Barcode,
                 brandId,
                 product.TaxRateId,

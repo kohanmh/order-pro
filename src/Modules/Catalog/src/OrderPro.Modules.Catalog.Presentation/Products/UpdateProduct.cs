@@ -18,6 +18,7 @@ internal sealed class UpdateProduct : IEndpoint
                 Id: id,
                 Name: request.Name,
                 Slug: request.Slug,
+                Sku:request.Sku,
                 Unit: request.Unit,
                 MinOrderQuantity: request.MinOrderQuantity,
                 MaxOrderQuantity: request.MaxOrderQuantity,
@@ -53,6 +54,7 @@ internal sealed class UpdateProduct : IEndpoint
     {
         public string Name { get; init; } = string.Empty;
         public string Slug { get; init; } = string.Empty;
+        public string Sku { get; init; } = string.Empty;
         public string Unit { get; init; } = string.Empty;
         public string? Barcode { get; init; }
         public Guid? BrandId { get; init; }
