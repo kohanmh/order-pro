@@ -68,9 +68,9 @@ public sealed class Store : Entity
     public decimal? Longitude { get; private set; }
     public int? CityId { get; private set; }
     public string TagCode { get; private set; } = null!;
-    public string NfcTagGuid { get; private set; } = null!;
-    public string VisitQrCode { get; private set; } = null!;
-    public string Description { get; private set; } = null!;
+    public string? NfcTagGuid { get; private set; }
+    public string? VisitQrCode { get; private set; }
+    public string? Description { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAt { get; private set; }

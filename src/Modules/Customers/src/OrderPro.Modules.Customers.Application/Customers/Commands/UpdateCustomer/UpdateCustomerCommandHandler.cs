@@ -83,6 +83,9 @@ internal sealed class UpdateCustomerCommandHandler(
             request.Phone,
             request.Address,
             request.PostalCode,
+            request.OutSourceID,
+            request.OutSourceStatusID,
+            request.OutSourceCompanyID,
             request.IsActive,
             dateTimeProvider.UtcNow);
 

@@ -20,8 +20,10 @@ internal sealed class UserRegisteredIntegrationEventHandler(ISender sender)
             Convert.ToString(number, CultureInfo.InvariantCulture),
             integrationEvent.FirstName,
             Guid.NewGuid().ToString(),
+            Convert.ToString(number, CultureInfo.InvariantCulture),
+            Convert.ToString(number, CultureInfo.InvariantCulture),
             integrationEvent.FirstName,
-            integrationEvent.LastName, "", "", "", "", "", "", 0, null, true);
+            integrationEvent.LastName, "", "", "", "", "", "", 0, null,null, true);
 
         Result result = await sender.Send(command, cancellationToken);
 

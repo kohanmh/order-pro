@@ -293,6 +293,19 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<int?>("OutSourceCompanyID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OutSourceID")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OutSourceStatusID")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -673,7 +686,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Description")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("DiscountPercent")
@@ -698,7 +710,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("NfcTagGuid")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -727,7 +738,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("VisitQrCode")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 

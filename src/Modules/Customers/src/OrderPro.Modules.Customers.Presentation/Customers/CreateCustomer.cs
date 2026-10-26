@@ -30,6 +30,8 @@ internal sealed class CreateCustomer : IEndpoint
                 Code: request.Code,
                 Name: request.Name,
                 IdempotencyKey: request.IdempotencyKey,
+                request.OutSourceID,
+                request.OutSourceStatusID,
                 FirstName: request.FirstName,
                 LastName: request.LastName,
                 NationalCode: request.NationalCode,
@@ -40,6 +42,7 @@ internal sealed class CreateCustomer : IEndpoint
                 PostalCode: request.PostalCode,
                 CreditLimit: request.CreditLimit,
                 CategoryIds: request.CategoryIds,
+                request.OutSourceCompanyID,
                 IsActive: request.IsActive);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
@@ -67,5 +70,8 @@ internal sealed class CreateCustomer : IEndpoint
         public decimal CreditLimit { get; init; }
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public bool IsActive { get; init; } = true;
+         public string OutSourceID { get; init; }
+        public string OutSourceStatusID { get; init; }
+        public int? OutSourceCompanyID { get; init; }
     }
 }
