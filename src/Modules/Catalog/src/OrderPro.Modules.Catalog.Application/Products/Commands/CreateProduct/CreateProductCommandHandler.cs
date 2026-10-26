@@ -93,6 +93,7 @@ internal sealed class CreateProductCommandHandler(
         Result configureResult = product.Configure(
             request.Name,
             request.Slug,
+            request.Sku,
             request.Barcode,
             NormalizeOptionalId(request.BrandId),
             NormalizeOptionalId(request.TaxRateId),

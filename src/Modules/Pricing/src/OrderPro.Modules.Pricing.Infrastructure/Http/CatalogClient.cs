@@ -114,12 +114,16 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
 
         return products?
             .Where(x => x.Id != Guid.Empty)
-            .Select(x => new ProductLookupDto(x.Id, x.Name ?? string.Empty, x.Sku ?? string.Empty))
+            .Select(x => new ProductLookupDto(
+                x.Id,
+                x.Name ?? string.Empty,
+                x.Sku ?? string.Empty,
+                BasePrice: x.BasePrice))
             .ToList()
             ?? [];
     }
 
-    private sealed record CatalogLookupDto(Guid Id, string? Name, string? Sku);
+    private sealed record CatalogLookupDto(Guid Id, string? Name, string? Sku, decimal BasePrice);
 
     private sealed record CatalogProductCardDto(
         Guid Id,

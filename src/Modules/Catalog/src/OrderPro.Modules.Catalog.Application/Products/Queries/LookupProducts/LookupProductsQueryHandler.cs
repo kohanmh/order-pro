@@ -26,10 +26,11 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
         const string sql =
             """
             SELECT
-                p.[Id]      AS Id,
-                p.[Name]    AS Name,
-                p.[Sku]     AS Sku,
-                p.[Barcode] AS Barcode
+                p.[Id]        AS Id,
+                p.[Name]      AS Name,
+                p.[Sku]       AS Sku,
+                p.[Barcode]   AS Barcode,
+                p.[BasePrice] AS BasePrice
             FROM [catalog].[Products] AS p
             WHERE p.[Id] IN @Ids;
             """;

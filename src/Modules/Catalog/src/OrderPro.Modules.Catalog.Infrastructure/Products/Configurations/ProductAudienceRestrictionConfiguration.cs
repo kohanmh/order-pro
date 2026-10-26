@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Catalog.Domain.Products;
 
-namespace OrderPro.Modules.Catalog.Infrastructure.Catalog.Configurations;
+namespace OrderPro.Modules.Catalog.Infrastructure.Products.Configurations;
 
 internal sealed class ProductAudienceRestrictionConfiguration : IEntityTypeConfiguration<ProductAudienceRestriction>
 {
