@@ -7,6 +7,8 @@ public sealed record CreateCustomerCommand(
     string? Code,
     string Name,
     string IdempotencyKey,
+    string OutSourceID,
+    string OutSourceStatusID,
     string? FirstName = null,
     string? LastName = null,
     string? NationalCode = null,
@@ -17,4 +19,5 @@ public sealed record CreateCustomerCommand(
     string? PostalCode = null,
     decimal CreditLimit = 0,
     IReadOnlyList<Guid>? CategoryIds = null,
+    int? OutSourceCompanyID=null,
     bool IsActive = true) : ICommand<Guid>;

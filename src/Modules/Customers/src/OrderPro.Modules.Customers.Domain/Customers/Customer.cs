@@ -34,6 +34,9 @@ public sealed class Customer : Entity
     public DateTime? DeletedAt { get; private set; }
     public Guid? DeletedByUserId { get; private set; }
     public string? DeleteReason { get; private set; }
+    public string OutSourceID { get;private set; }
+    public string OutSourceStatusID { get;private set; }
+    public int? OutSourceCompanyID { get;private set; }
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = null!;
     public DateTime CreatedAt { get; private set; }
@@ -57,6 +60,9 @@ public sealed class Customer : Entity
         string address,
         string postalCode,
         decimal creditLimit,
+        string outSourceID,
+        string outSourceStatusID,
+        int? outSourceCompanyID,
         DateTime now)
     {
         if (creditLimit < 0)
@@ -83,6 +89,9 @@ public sealed class Customer : Entity
             PostalCode = postalCode.Trim(),
             CreditLimit = NormalizeCredit(creditLimit),
             CurrentCredit = 0,
+            OutSourceID=outSourceID,
+            OutSourceStatusID=outSourceStatusID,
+            OutSourceCompanyID=outSourceCompanyID,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
@@ -103,6 +112,9 @@ public sealed class Customer : Entity
         string? phone,
         string? address,
         string? postalCode,
+        string outSourceID,
+        string outSourceStatusID,
+        int? outSourceCompanyID,
         bool isActive,
         DateTime updatedAt)
     {
@@ -113,8 +125,11 @@ public sealed class Customer : Entity
         EconomicCode = (economicCode ?? string.Empty).Trim();
         RegistrationNumber = (registrationNumber ?? string.Empty).Trim();
         Phone = (phone ?? string.Empty).Trim();
-        Address = (address ?? string.Empty).Trim();
-        PostalCode = (postalCode ?? string.Empty).Trim();
+        if(Address!=address){Address = (address ?? string.Empty).Trim();}
+        if(PostalCode!=postalCode){PostalCode = (postalCode ?? string.Empty).Trim();}
+        if(OutSourceID!=outSourceID){OutSourceID=outSourceID;}
+        if(OutSourceStatusID!=outSourceStatusID){OutSourceStatusID=outSourceStatusID;}
+        if(OutSourceCompanyID!=outSourceCompanyID){OutSourceCompanyID=outSourceCompanyID;}
         IsActive = isActive;
         UpdatedAt = updatedAt;
 

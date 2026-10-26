@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Customers.Domain.Stores;
 
-namespace OrderPro.Modules.Customers.Infrastructure.Customers.Configurations;
+namespace OrderPro.Modules.Customers.Infrastructure.Stores.Configurations;
 
 internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
 {
@@ -18,9 +18,9 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.Property(x => x.Latitude).HasColumnType("decimal(18,10)");
         builder.Property(x => x.Longitude).HasColumnType("decimal(18,10)");
         builder.Property(x => x.TagCode).HasMaxLength(100).IsRequired();
-        builder.Property(x => x.NfcTagGuid).HasMaxLength(64).IsRequired();
-        builder.Property(x => x.VisitQrCode).HasMaxLength(64).IsRequired();
-        builder.Property(x => x.Description).HasColumnType("nvarchar(max)").IsRequired();
+        builder.Property(x => x.NfcTagGuid).HasMaxLength(64).IsRequired(false);
+        builder.Property(x => x.VisitQrCode).HasMaxLength(64).IsRequired(false);
+        builder.Property(x => x.Description).HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.DiscountPercent).HasColumnType("decimal(5,2)").IsRequired();
         builder.Property(x => x.IsActive).IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();

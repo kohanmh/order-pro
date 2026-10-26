@@ -25,6 +25,7 @@ internal sealed class UpdateCustomer : IEndpoint
                 IsActive: request.IsActive,
                 RowVersion: request.RowVersion,
                 IdempotencyKey: request.IdempotencyKey,
+                request.OutSourceID,request.OutSourceStatusID,
                 FirstName: request.FirstName,
                 LastName: request.LastName,
                 NationalCode: request.NationalCode,
@@ -33,7 +34,8 @@ internal sealed class UpdateCustomer : IEndpoint
                 Phone: request.Phone,
                 Address: request.Address,
                 PostalCode: request.PostalCode,
-                Code: request.Code);
+                Code: request.Code,
+                request.OutSourceCompanyID);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -59,5 +61,8 @@ internal sealed class UpdateCustomer : IEndpoint
         public string? Address { get; init; }
         public string? PostalCode { get; init; }
         public string? Code { get; init; }
+        public string OutSourceID { get; init; }
+        public string OutSourceStatusID { get; init; }
+        public int? OutSourceCompanyID { get; init; }
     }
 }

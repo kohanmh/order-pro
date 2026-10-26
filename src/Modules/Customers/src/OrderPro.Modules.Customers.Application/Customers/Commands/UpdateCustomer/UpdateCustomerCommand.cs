@@ -8,6 +8,8 @@ public sealed record UpdateCustomerCommand(
     bool IsActive,
     string RowVersion,
     string IdempotencyKey,
+    string OutSourceID,
+    string OutSourceStatusID,
     string? FirstName = null,
     string? LastName = null,
     string? NationalCode = null,
@@ -16,4 +18,5 @@ public sealed record UpdateCustomerCommand(
     string? Phone = null,
     string? Address = null,
     string? PostalCode = null,
-    string? Code = null) : ICommand;
+    string? Code = null,
+    int? OutSourceCompanyID=null) : ICommand;

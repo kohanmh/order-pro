@@ -66,7 +66,7 @@ internal sealed class CreateCustomerCommandHandler(
             request.Phone ?? string.Empty,
             request.Address ?? string.Empty,
             request.PostalCode ?? string.Empty,
-            request.CreditLimit,
+            request.CreditLimit,request.OutSourceID,request.OutSourceStatusID,request.OutSourceCompanyID,
             dateTimeProvider.UtcNow);
 
         if (createResult.IsFailure)
@@ -85,6 +85,9 @@ internal sealed class CreateCustomerCommandHandler(
             request.Phone,
             request.Address,
             request.PostalCode,
+            request.OutSourceID,
+            request.OutSourceStatusID,
+            request.OutSourceCompanyID,
             request.IsActive,
             dateTimeProvider.UtcNow);
 
