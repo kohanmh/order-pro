@@ -14,6 +14,8 @@ public sealed record DiscountTierAdminResponse(
     decimal MaxAmount,
     decimal Value);
 
+public sealed record DiscountProductAdminResponse(Guid Id, string Name);
+
 public sealed record DiscountAdminResponse(
     Guid Id,
     string Name,
@@ -41,7 +43,7 @@ public sealed record DiscountAdminResponse(
     Guid? PaymentMethodId,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
-    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<DiscountProductAdminResponse> Products,
     IReadOnlyList<Guid> CategoryIds,
     IReadOnlyList<Guid> CustomerIds,
     IReadOnlyList<Guid> CustomerCategoryIds,

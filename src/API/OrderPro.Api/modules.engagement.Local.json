@@ -1,6 +1,9 @@
 ﻿{
     "Engagement":  {
                        "InternalApiKey":  "dev-notification-internal-key",
+                       "Catalog":  {
+                                         "BaseUrl":  "http://localhost:5000/"
+                                     },
                        "Customers":  {
                                          "BaseUrl":  "http://localhost:5000/"
                                      },
