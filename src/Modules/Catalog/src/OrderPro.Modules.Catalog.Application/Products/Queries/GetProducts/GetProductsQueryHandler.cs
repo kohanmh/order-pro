@@ -17,6 +17,7 @@ internal sealed class GetProductsQueryHandler(
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
     IVendorProductCatalogClient vendorProductCatalog,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
 {
@@ -237,6 +238,7 @@ internal sealed class GetProductsQueryHandler(
             Result<PaginatedResult<ProductCardResponse>> ranked = await RankStorefrontPageAsync(
                 connection,
                 request.UserId,
+                request.CustomerId,
                 storefront.Value!.StoreId,
                 parameters,
                 page,
@@ -265,6 +267,11 @@ internal sealed class GetProductsQueryHandler(
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        items = await GetProductsDiscounts.ApplyCatalogBasePriceAsync(
+            items,
+            pricePreview,
+            request.CustomerId,
+            cancellationToken);
 
         return new PaginatedResult<ProductCardResponse>(items.ToList(), page, pageSize, totalCount);
     }
@@ -272,6 +279,7 @@ internal sealed class GetProductsQueryHandler(
     private async Task<Result<PaginatedResult<ProductCardResponse>>> RankStorefrontPageAsync(
         DbConnection connection,
         Guid userId,
+        Guid customerId,
         Guid storeId,
         DynamicParameters parameters,
         int page,
@@ -335,6 +343,11 @@ internal sealed class GetProductsQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, userId, orderedRows, storage);
+        composed = await GetProductsDiscounts.ApplyCatalogBasePriceAsync(
+            composed,
+            pricePreview,
+            customerId,
+            cancellationToken);
 
         var items = new List<ProductCardResponse>(composed.Count);
         foreach (ProductCardResponse card in composed)

@@ -155,6 +155,36 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Volume_discount_applies_only_to_selected_products()
+    {
+        var selected = Guid.NewGuid();
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        DiscountLine selectedLine = Line(productId: selected, quantity: 5, unitPrice: 1_000);
+        DiscountLine other = Line(quantity: 5, unitPrice: 1_000);
+
+        Assert.Equal(500, Evaluate(scheme, Audience(), [selectedLine], new HashSet<Guid> { selected }).DiscountMinorUnits);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [other], new HashSet<Guid> { selected }).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Volume_uses_tier_value_and_bounds_not_header_value_or_cart_minimum()
+    {
+        Discount scheme = VolumeWithTier(
+            headerValue: 50m,
+            minCart: 1_000_000m,
+            minQty: 2,
+            maxQty: 10,
+            minAmount: 4_000m,
+            maxAmount: 20_000m,
+            tierValue: 10m);
+        DiscountLine belowTier = Line(quantity: 1, unitPrice: 1_000);
+        DiscountLine inTier = Line(quantity: 5, unitPrice: 1_000);
+
+        Assert.Equal(0, Evaluate(scheme, Audience(), [belowTier]).DiscountMinorUnits);
+        Assert.Equal(500, Evaluate(scheme, Audience(), [inTier]).DiscountMinorUnits);
+    }
+
+    [Fact]
     public void Quantity_capacity_is_allowed_only_on_product_discounts()
     {
         Assert.True(DiscountConfigurationPolicy.Validate(DiscountCategory.Product, null, 5).IsSuccess);
@@ -194,7 +224,7 @@ public sealed class DiscountEngineTests
             new HashSet<Guid>(),
             new HashSet<Guid>(),
             new HashSet<Guid>(),
-            []);
+            [.. scheme.Tiers]);
     }
 
     private static DiscountAudience Audience(
@@ -259,6 +289,44 @@ public sealed class DiscountEngineTests
             At);
         Assert.True(created.IsSuccess);
         created.Value.ConfigureMethodAndUnit(null, unit);
+        return created.Value;
+    }
+
+    private static Discount VolumeWithTier(
+        decimal headerValue,
+        decimal minCart,
+        int minQty,
+        int maxQty,
+        decimal minAmount,
+        decimal maxAmount,
+        decimal tierValue)
+    {
+        Result<Discount> created = Discount.Create(
+            "volume",
+            "VOL",
+            DiscountCategory.Volume,
+            PromotionValueKind.Percent,
+            headerValue,
+            minCart,
+            0,
+            100,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        Result<DiscountTier> tier = DiscountTier.Create(
+            created.Value.Id,
+            minQty,
+            maxQty,
+            minAmount,
+            maxAmount,
+            tierValue);
+        Assert.True(tier.IsSuccess);
+        Assert.True(created.Value.ReplaceTiers([tier.Value]).IsSuccess);
         return created.Value;
     }
 }
