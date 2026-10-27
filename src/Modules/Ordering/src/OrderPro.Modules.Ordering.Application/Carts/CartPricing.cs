@@ -81,7 +81,6 @@ internal static class CartPricing
             return Result.Failure(minor.Error);
         }
 
-        bool catalogFallback = item.PriceId == Guid.Empty && quote.PriceId == Guid.Empty;
         if (item.ProductId != quote.ProductId
             || item.VendorProductId != quote.VendorProductId
             || item.VendorId != quote.VendorId
@@ -89,8 +88,13 @@ internal static class CartPricing
             || item.PriceId != quote.PriceId
             || item.UnitPriceMinorUnits != minor.Value
             || !string.Equals(item.Currency, quote.Currency, StringComparison.Ordinal)
-            || item.PriceValidUntilUtc != quote.ValidUntilUtc
-            || (!catalogFallback && item.PriceValidFromUtc != quote.ValidFromUtc))
+            || item.PriceValidUntilUtc != quote.ValidUntilUtc)
+        {
+            return Result.Failure(CartErrors.PriceChanged);
+        }
+
+        bool catalogFallback = item.PriceId == Guid.Empty && quote.PriceId == Guid.Empty;
+        if (!catalogFallback && item.PriceValidFromUtc != quote.ValidFromUtc)
         {
             return Result.Failure(CartErrors.PriceChanged);
         }
