@@ -73,6 +73,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             SELECT
                 p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
                 p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
+                b.Name AS VendorBranchName,
                 v.Name AS VendorName
             {baseSql}
             ORDER BY p.VendorBranchId, p.VendorSku
@@ -121,6 +122,7 @@ internal sealed record VendorProductRow(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
     byte[] RowVersion,
+    string? VendorBranchName,
     string? VendorName);
 
 internal static class VendorProductAdminMapping
@@ -128,14 +130,13 @@ internal static class VendorProductAdminMapping
     public static VendorProductAdminResponse ToResponse(VendorProductRow row, string? productName) =>
         new(
             row.Id,
-            row.VendorBranchId,
-            row.ProductId,
+            new VendorProductNamedRef(row.VendorBranchId, row.VendorBranchName ?? string.Empty),
+            new VendorProductNamedRef(row.ProductId, productName ?? string.Empty),
             string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku,
             row.MinimumQuantity,
             row.IsActive,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
             Convert.ToBase64String(row.RowVersion),
-            productName,
             string.IsNullOrWhiteSpace(row.VendorName) ? null : row.VendorName);
 }
