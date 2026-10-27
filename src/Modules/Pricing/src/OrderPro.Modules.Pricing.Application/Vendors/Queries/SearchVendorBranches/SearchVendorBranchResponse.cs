@@ -1,0 +1,11 @@
+namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendorBranches;
+
+public sealed record SearchVendorBranchesResponse(
+    IReadOnlyList<SearchVendorBranchResponse> Items,
+    string? NextCursor,
+    bool HasNextPage);
+
+public sealed record SearchVendorBranchResponse(
+    Guid Id,
+    string Name,
+    string Code);

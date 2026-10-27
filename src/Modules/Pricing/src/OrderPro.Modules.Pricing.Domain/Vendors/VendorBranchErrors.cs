@@ -18,4 +18,7 @@ public static class VendorBranchErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("VendorBranches.ConcurrencyConflict", "Vendor branch changed since it was loaded");
+
+    public static readonly Error InvalidCursor =
+        Error.Problem("VendorBranches.InvalidCursor", "Cursor value is invalid.");
 }
