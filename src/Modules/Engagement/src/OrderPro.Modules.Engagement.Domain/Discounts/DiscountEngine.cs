@@ -178,7 +178,7 @@ public static class DiscountEngine
                 : lines.Where(x => x.VendorId.HasValue && candidate.VendorIds.Contains(x.VendorId.Value)).ToArray();
             long scopeSubtotal = scope.Sum(x => x.TotalMinorUnits);
             if (scope.Length == 0
-                || discount.MinimumCartAmount > scopeSubtotal
+                || discount.Category != DiscountCategory.Volume && discount.MinimumCartAmount > scopeSubtotal
                 || !AudienceMatches(candidate, audience)
                 || discount.Category == DiscountCategory.Payment && audience.PaymentMethodId != discount.PaymentMethodId)
             {
@@ -289,22 +289,32 @@ public static class DiscountEngine
     {
         if (discount.Category == DiscountCategory.Volume)
         {
-            DiscountTier? tier = VolumeQuantityPolicy.SelectTier(tiers, quantity, eligibleTotal);
-            if (tiers.Count > 0 && tier is null
-                || tiers.Count == 0 && discount.MinimumQuantity > 0 && quantity < discount.MinimumQuantity)
+            if (tiers.Count > 0)
+            {
+                DiscountTier? tier = VolumeQuantityPolicy.SelectTier(tiers, quantity, eligibleTotal);
+                if (tier is null)
+                {
+                    return 0;
+                }
+
+                return discount.ValueKind == PromotionValueKind.Percent
+                    ? eligibleTotal * Math.Min(100, tier.Value) / 100m
+                    : tier.Value;
+            }
+
+            if (discount.MinimumQuantity > 0 && quantity < discount.MinimumQuantity)
             {
                 return 0;
             }
 
-            decimal value = tier?.Value ?? discount.Value;
             if (discount.ValueKind == PromotionValueKind.Percent)
             {
-                return eligibleTotal * Math.Min(100, value) / 100m;
+                return eligibleTotal * Math.Min(100, discount.Value) / 100m;
             }
 
-            return tiers.Count > 0 || discount.MinimumQuantity <= 0
-                ? value
-                : value * (quantity / discount.MinimumQuantity);
+            return discount.MinimumQuantity <= 0
+                ? discount.Value
+                : discount.Value * (quantity / discount.MinimumQuantity);
         }
 
         if (discount.Category is DiscountCategory.Product or DiscountCategory.Combo)

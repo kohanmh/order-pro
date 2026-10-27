@@ -128,7 +128,33 @@ public static class ProductPricePreviewPolicy
             return Result.Failure<ProductPricePreview>(result.Error);
         }
 
-        long final = decimal.ToInt64(decimal.Round((decimal)result.Value.TotalMinorUnits / quantity, 0, MidpointRounding.AwayFromZero));
+        long final = UnitPrice(result.Value.TotalMinorUnits, quantity);
+        DiscountCandidate[] volumeCandidates = [.. candidates.Where(x => MatchesVolumeProduct(x, productId, categoryIds))];
+        int volumeQuantity = VolumePreviewQuantity(
+            quantity,
+            unitPriceMinorUnits,
+            piecesPerCarton,
+            volumeCandidates);
+        if (volumeQuantity > quantity && volumeCandidates.Length > 0)
+        {
+            Result<DiscountEvaluation> volume = DiscountEngine.Evaluate(
+                [line with { Quantity = volumeQuantity }],
+                audience,
+                volumeCandidates,
+                atUtc);
+            if (volume.IsFailure)
+            {
+                return Result.Failure<ProductPricePreview>(volume.Error);
+            }
+
+            long volumeUnit = UnitPrice(volume.Value.TotalMinorUnits, volumeQuantity);
+            if (volume.Value.DiscountMinorUnits > 0 && volumeUnit < final)
+            {
+                result = volume;
+                final = volumeUnit;
+            }
+        }
+
         long discount = unitPriceMinorUnits - final;
         decimal percent = unitPriceMinorUnits == 0
             ? 0
@@ -147,6 +173,103 @@ public static class ProductPricePreviewPolicy
             expiries.Length == 0 ? null : expiries.Min(),
             applied.Select(x => x.Name).ToArray());
     }
+
+    private static bool MatchesVolumeProduct(
+        DiscountCandidate candidate,
+        Guid productId,
+        IReadOnlySet<Guid> categoryIds) =>
+        candidate.Scheme.Category == DiscountCategory.Volume
+        && (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(productId))
+        && (candidate.CategoryIds.Count == 0 || candidate.CategoryIds.Overlaps(categoryIds));
+
+    private static int VolumePreviewQuantity(
+        int quantity,
+        long unitPriceMinorUnits,
+        int piecesPerCarton,
+        IReadOnlyList<DiscountCandidate> volumeCandidates)
+    {
+        int needed = quantity;
+        foreach (DiscountCandidate candidate in volumeCandidates)
+        {
+            Discount discount = candidate.Scheme;
+            if (candidate.Tiers.Count == 0)
+            {
+                needed = Math.Max(needed, PiecesForCounted(discount, discount.MinimumQuantity, piecesPerCarton));
+                continue;
+            }
+
+            foreach (DiscountTier tier in candidate.Tiers
+                .OrderBy(x => x.MinQuantity)
+                .ThenBy(x => x.MinAmount)
+                .ThenBy(x => x.Id))
+            {
+                int? pieces = PiecesToQualify(discount, tier, quantity, unitPriceMinorUnits, piecesPerCarton);
+                if (pieces is > 0)
+                {
+                    needed = Math.Max(needed, pieces.Value);
+                    break;
+                }
+            }
+        }
+
+        return Math.Max(1, needed);
+    }
+
+    private static int? PiecesToQualify(
+        Discount discount,
+        DiscountTier tier,
+        int currentPieces,
+        long unitPriceMinorUnits,
+        int piecesPerCarton)
+    {
+        int minCounted = Math.Max(1, tier.MinQuantity);
+        int pieces = Math.Max(currentPieces, PiecesForCounted(discount, minCounted, piecesPerCarton));
+        if (pieces <= 0)
+        {
+            return null;
+        }
+
+        if (tier.MinAmount > 0)
+        {
+            if (unitPriceMinorUnits <= 0)
+            {
+                return null;
+            }
+
+            int amountPieces = (int)decimal.Ceiling(tier.MinAmount / unitPriceMinorUnits);
+            pieces = Math.Max(pieces, amountPieces);
+        }
+
+        var line = new DiscountLine(
+            Guid.Empty,
+            Guid.Empty,
+            null,
+            pieces,
+            unitPriceMinorUnits,
+            piecesPerCarton,
+            new HashSet<Guid>());
+        int counted = VolumeQuantityPolicy.Count(discount, [line]);
+        decimal amount = checked((decimal)pieces * unitPriceMinorUnits);
+        return tier.Qualifies(counted, amount) ? pieces : null;
+    }
+
+    private static int PiecesForCounted(Discount discount, int counted, int piecesPerCarton)
+    {
+        if (counted <= 0)
+        {
+            return 1;
+        }
+
+        if (discount.QuantityUnit != DiscountQuantityUnit.Box)
+        {
+            return counted;
+        }
+
+        return piecesPerCarton > 0 ? checked(counted * piecesPerCarton) : 0;
+    }
+
+    private static long UnitPrice(long totalMinorUnits, int quantity) =>
+        decimal.ToInt64(decimal.Round((decimal)totalMinorUnits / quantity, 0, MidpointRounding.AwayFromZero));
 }
 
 public sealed record UpsellLine(Guid ProductId, string ProductName, int Quantity, long UnitPriceMinorUnits);
