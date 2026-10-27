@@ -7,6 +7,8 @@ public sealed record CheckoutPreviewResponse(
     long DiscountMinorUnits,
     long TaxMinorUnits,
     long PayableMinorUnits,
+    int SavingsPercent,
     string Currency,
+    IReadOnlyList<CheckoutPreviewAppliedDiscountResponse> AppliedDiscounts,
     IReadOnlyList<CheckoutPreviewVendorGroupResponse> VendorGroups,
     IReadOnlyList<CheckoutPreviewLineResponse> Lines);
