@@ -18,6 +18,7 @@ public sealed record ProductAdminDetailResponse(
     int PackSize,
     int PiecesPerCarton,
     decimal Price,
+    decimal ConsumerPrice,
     bool IsActive,
     bool IsFeatured,
     int SortOrder,

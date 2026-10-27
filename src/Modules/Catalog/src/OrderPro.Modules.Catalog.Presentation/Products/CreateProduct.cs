@@ -23,6 +23,7 @@ internal sealed class CreateProduct : IEndpoint
                 PackSize: request.PackSize,
                 PiecesPerCarton: request.PiecesPerCarton,
                 Price: request.Price,
+                request.ConsumerPrice,
                 IdempotencyKey: request.IdempotencyKey,
                 Barcode: request.Barcode,
                 BrandId: request.BrandId,
@@ -62,6 +63,7 @@ internal sealed class CreateProduct : IEndpoint
         public int PackSize { get; init; }
         public int PiecesPerCarton { get; init; }
         public decimal Price { get; init; }
+        public decimal ConsumerPrice { get; init; }
         public bool IsActive { get; init; } = true;
         public bool IsFeatured { get; init; }
         public int SortOrder { get; init; }

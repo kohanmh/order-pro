@@ -97,6 +97,7 @@ internal sealed class GetAdminProductsQueryHandler(
                 p.[PackSize],
                 p.[PiecesPerCarton],
                 p.[BasePrice],
+                p.[ConsumerPrice],
                 p.[IsActive],
                 p.[IsFeatured],
                 p.[RowVersion],
