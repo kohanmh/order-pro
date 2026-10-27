@@ -94,6 +94,7 @@ internal sealed class ImportAdminProductsCommandHandler(
                     row.PackSize,
                     row.PiecesPerCarton,
                     row.Price,
+                    0,
                     now);
                 if (created.IsFailure)
                 {
@@ -136,7 +137,7 @@ internal sealed class ImportAdminProductsCommandHandler(
                 row.MaxOrderQuantity,
                 row.PackSize,
                 row.PiecesPerCarton,
-                row.Price,
+                row.Price,0,
                 isActive,
                 row.IsFeatured,
                 row.SortOrder,
