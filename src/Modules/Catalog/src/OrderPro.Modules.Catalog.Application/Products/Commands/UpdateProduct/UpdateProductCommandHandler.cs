@@ -98,7 +98,6 @@ internal sealed class UpdateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            request.ConsumerPrice,
             request.IsActive,
             request.IsFeatured,
             request.SortOrder,

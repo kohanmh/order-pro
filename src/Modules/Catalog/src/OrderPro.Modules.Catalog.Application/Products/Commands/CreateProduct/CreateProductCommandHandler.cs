@@ -79,7 +79,6 @@ internal sealed class CreateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            request.ConsumerPrice,
             dateTimeProvider.UtcNow);
 
         if (createResult.IsFailure)
@@ -105,7 +104,6 @@ internal sealed class CreateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            request.ConsumerPrice,
             request.IsActive,
             request.IsFeatured,
             request.SortOrder,

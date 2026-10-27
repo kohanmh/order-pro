@@ -12,7 +12,6 @@ public sealed record CreateProductCommand(
     int PackSize,
     int PiecesPerCarton,
     decimal Price,
-    decimal ConsumerPrice,
     string IdempotencyKey,
     string? Barcode = null,
     Guid? BrandId = null,

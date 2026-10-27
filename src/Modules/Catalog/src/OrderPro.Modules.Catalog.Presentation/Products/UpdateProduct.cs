@@ -25,7 +25,6 @@ internal sealed class UpdateProduct : IEndpoint
                 PackSize: request.PackSize,
                 PiecesPerCarton: request.PiecesPerCarton,
                 Price: request.Price,
-                ConsumerPrice:request.ConsumerPrice,
                 IsActive: request.IsActive,
                 IsFeatured: request.IsFeatured,
                 SortOrder: request.SortOrder,

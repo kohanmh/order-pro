@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 

@@ -238,8 +238,8 @@ internal sealed class GetProductsQueryHandler(
             Result<PaginatedResult<ProductCardResponse>> ranked = await RankStorefrontPageAsync(
                 connection,
                 request.UserId,
+                storefront.Value!,
                 request.CustomerId,
-                storefront.Value!.StoreId,
                 parameters,
                 page,
                 pageSize,
@@ -267,9 +267,10 @@ internal sealed class GetProductsQueryHandler(
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
-        items = await GetProductsDiscounts.ApplyCatalogBasePriceAsync(
-            items,
+        items = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
+            items,
+            storefront.Value,
             request.CustomerId,
             cancellationToken);
 
@@ -279,8 +280,8 @@ internal sealed class GetProductsQueryHandler(
     private async Task<Result<PaginatedResult<ProductCardResponse>>> RankStorefrontPageAsync(
         DbConnection connection,
         Guid userId,
+        CatalogStorefrontContext storefront,
         Guid customerId,
-        Guid storeId,
         DynamicParameters parameters,
         int page,
         int pageSize,
@@ -299,7 +300,7 @@ internal sealed class GetProductsQueryHandler(
         }
 
         Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
-            storeId,
+            storefront.StoreId,
             candidates.Select(row => row.Id).ToArray(),
             cancellationToken);
         IReadOnlyDictionary<Guid, bool> map = stock.IsSuccess
@@ -343,9 +344,10 @@ internal sealed class GetProductsQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, userId, orderedRows, storage);
-        composed = await GetProductsDiscounts.ApplyCatalogBasePriceAsync(
-            composed,
+        composed = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
+            composed,
+            storefront,
             customerId,
             cancellationToken);
 

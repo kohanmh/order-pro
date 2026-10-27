@@ -5,5 +5,4 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ActivationD
 public sealed record ActivationDiscountCommand(
     Guid Id,
     bool IsActive,
-    string RowVersion,
     string IdempotencyKey) : ICommand;
