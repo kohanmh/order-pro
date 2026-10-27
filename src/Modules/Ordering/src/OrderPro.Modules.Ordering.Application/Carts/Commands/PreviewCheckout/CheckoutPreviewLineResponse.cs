@@ -5,7 +5,11 @@ public sealed record CheckoutPreviewLineResponse(
     Guid ProductId,
     Guid VendorId,
     Guid VendorBranchId,
+    int Quantity,
+    long UnitPriceMinorUnits,
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TaxMinorUnits,
-    long TotalMinorUnits);
+    long TotalMinorUnits,
+    int SavingsPercent,
+    IReadOnlyList<string> AppliedDiscountNames);

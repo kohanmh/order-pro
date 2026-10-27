@@ -118,15 +118,28 @@ internal sealed class PreviewCheckoutCommandHandler(
                 return Result.Failure<CheckoutPreviewResponse>(tax.Error);
             }
 
+            string[] names =
+            [
+                .. quote.Value.Applied
+                    .Where(applied => applied.Allocations.Any(allocation =>
+                        allocation.ItemId == item.Id && allocation.AmountMinorUnits > 0))
+                    .Select(applied => applied.Name)
+                    .Distinct(StringComparer.Ordinal)
+            ];
+
             lines.Add(new CheckoutPreviewLineResponse(
                 item.Id,
                 item.ProductId,
                 item.VendorId,
                 item.VendorBranchId.Value,
+                item.Quantity,
+                item.UnitPriceMinorUnits,
                 subtotal,
                 discount,
                 tax.Value,
-                checked(subtotal - discount + tax.Value)));
+                checked(subtotal - discount + tax.Value),
+                CartSavings.Percent(discount, subtotal),
+                names));
         }
 
         long lineSubtotal = lines.Sum(x => x.SubtotalMinorUnits);
@@ -141,14 +154,35 @@ internal sealed class PreviewCheckoutCommandHandler(
 
         CheckoutPreviewVendorGroupResponse[] groups = lines
             .GroupBy(x => new { x.VendorId, x.VendorBranchId })
-            .Select(x => new CheckoutPreviewVendorGroupResponse(
-                x.Key.VendorId,
-                x.Key.VendorBranchId,
-                x.Sum(v => v.SubtotalMinorUnits),
-                x.Sum(v => v.DiscountMinorUnits),
-                x.Sum(v => v.TaxMinorUnits),
-                x.Sum(v => v.TotalMinorUnits)))
+            .Select(x =>
+            {
+                long groupSubtotal = x.Sum(v => v.SubtotalMinorUnits);
+                long groupDiscount = x.Sum(v => v.DiscountMinorUnits);
+                return new CheckoutPreviewVendorGroupResponse(
+                    x.Key.VendorId,
+                    x.Key.VendorBranchId,
+                    groupSubtotal,
+                    groupDiscount,
+                    x.Sum(v => v.TaxMinorUnits),
+                    x.Sum(v => v.TotalMinorUnits),
+                    CartSavings.Percent(groupDiscount, groupSubtotal),
+                    [
+                        .. x.SelectMany(v => v.AppliedDiscountNames)
+                            .Distinct(StringComparer.Ordinal)
+                    ]);
+            })
             .ToArray();
+
+        CheckoutPreviewAppliedDiscountResponse[] applied =
+        [
+            .. quote.Value.Applied
+                .Where(x => x.AmountMinorUnits > 0)
+                .Select(x => new CheckoutPreviewAppliedDiscountResponse(
+                    x.DiscountId,
+                    x.Name,
+                    x.Code,
+                    x.AmountMinorUnits))
+        ];
 
         return new CheckoutPreviewResponse(
             cart.Id,
@@ -157,7 +191,9 @@ internal sealed class PreviewCheckoutCommandHandler(
             lineDiscount,
             lineTax,
             checked(lineSubtotal - lineDiscount + lineTax),
+            CartSavings.Percent(lineDiscount, lineSubtotal),
             scoped.Value[0].Currency,
+            applied,
             groups,
             lines);
     }

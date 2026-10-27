@@ -6,4 +6,6 @@ public sealed record CheckoutPreviewVendorGroupResponse(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TaxMinorUnits,
-    long TotalMinorUnits);
+    long TotalMinorUnits,
+    int SavingsPercent,
+    IReadOnlyList<string> AppliedDiscountNames);
