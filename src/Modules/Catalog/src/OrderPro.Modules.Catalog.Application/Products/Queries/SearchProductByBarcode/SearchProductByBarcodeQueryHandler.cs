@@ -95,24 +95,12 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
         ProductCardResponse card = composed[0];
-        Result<CatalogPricePreview> preview = await pricePreview.PreviewAsync(
-            card.Id,
-            card.BasePrice,
-            Math.Max(1, card.FirstValidOrderQuantity),
-            card.PiecesPerCarton,
-            card.Categories.Select(category => category.Id).ToArray(),
-            request.CustomerId == Guid.Empty ? null : request.CustomerId,
+        IReadOnlyList<ProductCardResponse> discounted = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            [card],
+            storefront.Value,
+            request.CustomerId,
             cancellationToken);
-        if (preview.IsFailure || !preview.Value.HasDiscount)
-        {
-            return card;
-        }
-
-        decimal unit = preview.Value.FinalUnitPrice;
-        return card with
-        {
-            DiscountedPrice = unit,
-            DiscountedPackPrice = unit * card.PackSize
-        };
+        return discounted[0];
     }
 }

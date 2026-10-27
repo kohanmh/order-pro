@@ -35,7 +35,6 @@ public sealed class Product : Entity
     public int PackSize { get; private set; }
     public int PiecesPerCarton { get; private set; }
     public decimal BasePrice { get; private set; }
-    public decimal ConsumerPrice { get; private set; }
     public bool IsActive { get; private set; }
     public bool IsFeatured { get; private set; }
     public int SortOrder { get; private set; }
@@ -66,7 +65,6 @@ public sealed class Product : Entity
         int packSize,
         int piecesPerCarton,
         decimal basePrice,
-        decimal consumerPrice,
         DateTime now)
     {
         Result rules = ValidateOrderRules(minimum, maximum, packSize, piecesPerCarton, basePrice);
@@ -89,7 +87,6 @@ public sealed class Product : Entity
             PackSize = packSize,
             PiecesPerCarton = piecesPerCarton,
             BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven),
-            ConsumerPrice = decimal.Round(consumerPrice, 2, MidpointRounding.ToEven),
             SearchName = PersianSearchNormalizer.NormalizeCollapsed(name),
             IsActive = true,
             CreatedAtUtc = now,
@@ -111,7 +108,6 @@ public sealed class Product : Entity
         int packSize,
         int piecesPerCarton,
         decimal basePrice,
-        decimal consumerPrice,
         bool isActive,
         bool isFeatured,
         int sortOrder,
@@ -143,7 +139,6 @@ public sealed class Product : Entity
         PackSize = packSize;
         PiecesPerCarton = piecesPerCarton;
         BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven);
-        ConsumerPrice = decimal.Round(consumerPrice, 2, MidpointRounding.ToEven);
         IsActive = isActive;
         IsFeatured = isFeatured;
         SortOrder = sortOrder;

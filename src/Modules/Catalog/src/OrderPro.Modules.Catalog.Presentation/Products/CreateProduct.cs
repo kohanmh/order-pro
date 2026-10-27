@@ -23,7 +23,6 @@ internal sealed class CreateProduct : IEndpoint
                 PackSize: request.PackSize,
                 PiecesPerCarton: request.PiecesPerCarton,
                 Price: request.Price,
-                request.ConsumerPrice,
                 IdempotencyKey: request.IdempotencyKey,
                 Barcode: request.Barcode,
                 BrandId: request.BrandId,

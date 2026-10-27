@@ -21,7 +21,6 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(x => x.Description).HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.Unit).HasConversion(unit => unit.ToString(),value => ProductUnitStorage.Parse(value)).HasMaxLength(20);
         builder.Property(x => x.BasePrice).HasPrecision(15, 2);
-        builder.Property(x => x.ConsumerPrice).HasPrecision(15, 2);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
         builder.HasIndex(x => x.Slug).IsUnique();

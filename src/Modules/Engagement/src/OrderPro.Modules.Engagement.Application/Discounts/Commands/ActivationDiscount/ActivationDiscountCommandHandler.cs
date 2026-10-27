@@ -3,7 +3,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Engagement.Domain;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -17,10 +16,7 @@ internal sealed class ActivationDiscountCommandHandler(
 {
     public async Task<Result> Handle(ActivationDiscountCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute(
-            "discounts-activation",
-            request.Id,
-            request.IsActive);
+        string fingerprint = IdempotencyFingerprint.Compute("discounts-activation", request.Id, request.IsActive);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
             request.IdempotencyKey,
@@ -36,19 +32,12 @@ internal sealed class ActivationDiscountCommandHandler(
             return Result.Success();
         }
 
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, EngagementErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
-        }
-
         Discount? discount = await discountRepository.GetAsync(request.Id, cancellationToken);
         if (discount is null)
         {
             return Result.Failure(DiscountErrors.NotFound(request.Id));
         }
 
-        discountRepository.SetOriginalRowVersion(discount, rowVersion.Value);
         discount.SetActive(request.IsActive);
         Result receipt = MutationReceiptWriter.Insert(
             receiptRepository,

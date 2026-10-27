@@ -23,7 +23,6 @@ internal sealed class ActivationDiscount : IEndpoint
                 new ActivationDiscountCommand(
                     id,
                     request.IsActive,
-                    request.RowVersion ?? string.Empty,
                     request.IdempotencyKey ?? string.Empty),
                 cancellationToken);
 
@@ -39,7 +38,5 @@ internal sealed class ActivationDiscount : IEndpoint
         public bool IsActive { get; init; }
 
         public string IdempotencyKey { get; init; } = string.Empty;
-
-        public string RowVersion { get; init; } = string.Empty;
     }
 }
