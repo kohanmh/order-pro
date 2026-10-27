@@ -16,6 +16,8 @@ public sealed record DiscountTierAdminResponse(
 
 public sealed record DiscountProductAdminResponse(Guid Id, string Name);
 
+public sealed record DiscountVendorAdminResponse(Guid Id, string Name);
+
 public sealed record DiscountAdminResponse(
     Guid Id,
     string Name,
@@ -48,7 +50,7 @@ public sealed record DiscountAdminResponse(
     IReadOnlyList<Guid> CustomerIds,
     IReadOnlyList<Guid> CustomerCategoryIds,
     IReadOnlyList<Guid> StoreCategoryIds,
-    IReadOnlyList<Guid> VendorIds,
+    IReadOnlyList<DiscountVendorAdminResponse> Vendors,
     IReadOnlyList<DiscountTierAdminResponse> Tiers,
     decimal? OutsourceId,
     decimal? OutsourceProductDiscountGroupId);

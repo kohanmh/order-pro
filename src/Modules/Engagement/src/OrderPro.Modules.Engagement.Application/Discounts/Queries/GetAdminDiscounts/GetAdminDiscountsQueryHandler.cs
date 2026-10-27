@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -13,7 +14,8 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 
 internal sealed class GetAdminDiscountsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalogClient)
+    ICatalogClient catalogClient,
+    IPricingClient pricingClient)
     : IQueryHandler<GetAdminDiscountsQuery, PaginatedResult<DiscountAdminResponse>>
 {
     public async Task<Result<PaginatedResult<DiscountAdminResponse>>> Handle(
@@ -73,6 +75,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
             connection,
             rows,
             catalogClient,
+            pricingClient,
             cancellationToken);
         return new PaginatedResult<DiscountAdminResponse>(items.ToList(), page, pageSize, totalCount);
     }
@@ -81,6 +84,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
         DbConnection connection,
         IReadOnlyList<DiscountDataRow> rows,
         ICatalogClient catalog,
+        IPricingClient pricing,
         CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
@@ -102,12 +106,21 @@ internal sealed class GetAdminDiscountsQueryHandler(
             .GroupBy(item => item.Id)
             .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
 
+        Guid[] vendorIds = [.. targets.Values.SelectMany(set => set.VendorIds).Distinct()];
+        IReadOnlyList<VendorLookupDto> pricingVendors =
+            await pricing.GetVendorsAsync(vendorIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> vendorNames = pricingVendors
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+
         return rows
             .Select(row => DiscountAdminMapping.ToResponse(
                 row,
                 byDiscount[row.Id].ToArray(),
                 targets[row.Id],
-                productNames))
+                productNames,
+                vendorNames))
             .ToArray();
     }
 }

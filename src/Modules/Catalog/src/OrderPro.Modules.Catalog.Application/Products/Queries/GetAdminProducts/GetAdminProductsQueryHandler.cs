@@ -109,9 +109,8 @@ internal sealed class GetAdminProductsQueryHandler(
                 SELECT TOP (1) i.[ImagePath]
                 FROM [catalog].ProductImages AS i
                 WHERE i.ProductId = p.Id
-                  AND i.IsPrimary = 1
                   AND i.IsArchived = 0
-                ORDER BY i.SortOrder, i.Id
+                ORDER BY i.IsPrimary DESC, i.SortOrder ASC, i.Id ASC
             ) AS img
             {whereSql}
             ORDER BY

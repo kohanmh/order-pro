@@ -4,6 +4,9 @@
         "Catalog": {
             "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
         },
+        "Pricing": {
+            "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+        },
         "Customers": {
             "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
         },
