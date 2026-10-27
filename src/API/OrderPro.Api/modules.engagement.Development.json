@@ -4,6 +4,9 @@
                        "Catalog":  {
                                          "BaseUrl":  "https://orderproapi.pakhshmart.com/"
                                      },
+                       "Pricing":  {
+                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                     },
                        "Customers":  {
                                          "BaseUrl":  "https://orderproapi.pakhshmart.com/"
                                      },

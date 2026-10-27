@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
+using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
 using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
 using OrderPro.Modules.Engagement.Application.Abstractions.Ordering;
 using OrderPro.Modules.Engagement.Infrastructure.MarketingIntel;
@@ -19,6 +20,7 @@ using OrderPro.Modules.Engagement.Infrastructure.Banners;
 using OrderPro.Modules.Engagement.Infrastructure.Campaigns;
 using OrderPro.Modules.Engagement.Infrastructure.Catalog;
 using OrderPro.Modules.Engagement.Infrastructure.Customers;
+using OrderPro.Modules.Engagement.Infrastructure.Pricing;
 using OrderPro.Modules.Engagement.Infrastructure.Http;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Engagement.Infrastructure.Discounts;
@@ -66,6 +68,27 @@ public static class EngagementModule
                 }
 
                 string absolute = baseAddress.AbsoluteUri;
+                if (!absolute.EndsWith('/'))
+                {
+                    absolute += "/";
+                }
+
+                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
+                httpClient.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.Configure<PricingClientOptions>(configuration.GetSection(PricingClientOptions.SectionName));
+        services
+            .AddHttpClient<IPricingClient, PricingHttpClient>("Engagement.Pricing", (serviceProvider, httpClient) =>
+            {
+                PricingClientOptions options = serviceProvider
+                    .GetRequiredService<IOptions<PricingClientOptions>>().Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? pricingBase))
+                {
+                    throw new InvalidOperationException("Engagement:Pricing:BaseUrl is required.");
+                }
+
+                string absolute = pricingBase.AbsoluteUri;
                 if (!absolute.EndsWith('/'))
                 {
                     absolute += "/";
