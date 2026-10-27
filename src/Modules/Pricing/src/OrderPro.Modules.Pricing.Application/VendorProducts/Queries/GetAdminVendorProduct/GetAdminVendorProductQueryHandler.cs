@@ -3,12 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProduct;
 
-internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminVendorProductQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalogClient)
     : IQueryHandler<GetAdminVendorProductQuery, VendorProductAdminResponse>
 {
     public async Task<Result<VendorProductAdminResponse>> Handle(
@@ -21,6 +24,7 @@ internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbC
             SELECT
                 p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
                 p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
+                b.Name AS VendorBranchName,
                 v.Name AS VendorName
             FROM [pricing].VendorProducts AS p
             LEFT JOIN [pricing].VendorBranches AS b ON b.Id = p.VendorBranchId
@@ -29,8 +33,15 @@ internal sealed class GetAdminVendorProductQueryHandler(IDbConnectionFactory dbC
             """;
 
         VendorProductRow? row = await connection.QuerySingleOrDefaultAsync<VendorProductRow>(sql, new { request.Id });
-        return row is null
-            ? Result.Failure<VendorProductAdminResponse>(VendorProductErrors.NotFound(request.Id))
-            : VendorProductAdminMapping.ToResponse(row, "");
+        if (row is null)
+        {
+            return Result.Failure<VendorProductAdminResponse>(VendorProductErrors.NotFound(request.Id));
+        }
+
+        IReadOnlyList<ProductLookupDto> products =
+            await catalogClient.GetProductsAsync([row.ProductId], cancellationToken);
+        string? productName = products.FirstOrDefault(p => p.Id == row.ProductId)?.Name;
+
+        return VendorProductAdminMapping.ToResponse(row, productName);
     }
 }
