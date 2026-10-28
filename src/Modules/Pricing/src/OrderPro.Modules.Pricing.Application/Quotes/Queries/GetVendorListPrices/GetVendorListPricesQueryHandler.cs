@@ -1,0 +1,90 @@
+using System.Data.Common;
+using Dapper;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
+using OrderPro.Modules.Pricing.Domain;
+
+namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
+
+internal sealed class GetVendorListPricesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<GetVendorListPricesQuery, IReadOnlyList<VendorListPriceResponse>>
+{
+    public async Task<Result<IReadOnlyList<VendorListPriceResponse>>> Handle(
+        GetVendorListPricesQuery request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<VendorListPriceItem> items = request.Items ?? [];
+        if (items.Count is 0 or > 100
+            || items.Any(item => item.ProductId == Guid.Empty || item.Quantity <= 0))
+        {
+            return items.Count == 0
+                ? Array.Empty<VendorListPriceResponse>()
+                : Result.Failure<IReadOnlyList<VendorListPriceResponse>>(PricingErrors.BulkSizeInvalid);
+        }
+
+        Guid[] productIds = [.. items.Select(item => item.ProductId).Distinct()];
+        DateTime atUtc = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        List<OfferRow> offers = (await connection.QueryAsync<OfferRow>(
+            """
+            SELECT
+                vp.Id,
+                vp.ProductId,
+                vp.MinimumQuantity
+            FROM [pricing].VendorProducts AS vp
+            INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
+            INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
+            WHERE vp.IsActive = 1
+              AND vb.IsActive = 1
+              AND v.IsActive = 1
+              AND vp.ProductId IN @ProductIds
+              AND (@HasVendor = 0 OR v.Id = @VendorId)
+            """,
+            new
+            {
+                ProductIds = productIds,
+                HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
+                VendorId = request.VendorId ?? Guid.Empty
+            })).AsList();
+
+        Guid? customerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
+        Guid? storeId = request.StoreId is { } store && store != Guid.Empty ? store : null;
+        var prices = new Dictionary<Guid, decimal>();
+        foreach (VendorListPriceItem item in items)
+        {
+            decimal? best = null;
+            foreach (OfferRow offer in offers.Where(offer => offer.ProductId == item.ProductId))
+            {
+                EffectivePriceRow? row = await EffectivePriceSql.ResolveAsync(
+                    connection,
+                    offer.Id,
+                    Math.Max(item.Quantity, offer.MinimumQuantity),
+                    customerId,
+                    storeId,
+                    atUtc);
+                if (row is null)
+                {
+                    continue;
+                }
+
+                best = best is null ? row.Price : Math.Min(best.Value, row.Price);
+            }
+
+            if (best is decimal price)
+            {
+                prices[item.ProductId] = price;
+            }
+        }
+
+        return prices
+            .Select(pair => new VendorListPriceResponse(pair.Key, pair.Value))
+            .ToArray();
+    }
+
+    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity);
+}

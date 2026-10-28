@@ -149,6 +149,14 @@ public static class CatalogModule
                 client.BaseAddress = pricingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(10);
             }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.AddHttpClient<IVendorListPriceClient, VendorListPriceClient>(
+            "Catalog.Pricing.VendorListPrices",
+            client =>
+            {
+                client.BaseAddress = pricingBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(10);
+            }).AddHttpMessageHandler<AuthTokenHandler>();
     }
 
     private static void ConfigureIdentityClient(IServiceProvider serviceProvider, HttpClient client)
