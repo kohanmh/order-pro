@@ -27,67 +27,50 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
             return Result.Failure<StoreProductAvailabilityResponse>(StockErrors.StoreRequired);
         }
 
-        Result<IReadOnlyList<Guid>> branches;
-        if (request.VendorBranchId is Guid explicitBranch && explicitBranch != Guid.Empty)
+        Result<IReadOnlyList<Guid>> branches = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
+            storeVendorBranches,
+            request.StoreId,
+            request.VendorBranchId,
+            cancellationToken);
+        if (branches.IsFailure)
         {
-            branches = new[] { explicitBranch };
-        }
-        else
-        {
-            branches = await storeVendorBranches.GetVendorBranchIdsAsync(
-                request.StoreId,
-                cancellationToken);
-            if (branches.IsFailure)
-            {
-                return Result.Failure<StoreProductAvailabilityResponse>(branches.Error);
-            }
+            return Result.Failure<StoreProductAvailabilityResponse>(branches.Error);
         }
 
-        Guid vendorBranchId = branches.Value.FirstOrDefault(id => id != Guid.Empty);
-        if (vendorBranchId == Guid.Empty)
+        if (branches.Value.Count == 0)
         {
             return Zero(request);
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string warehouseSql =
-            """
-            SELECT w.Id
-            FROM [inventory].Warehouses AS w
-            WHERE w.IsActive = 1
-              AND w.VendorBranchId = @VendorBranchId
-            ORDER BY w.Code, w.Id;
-            """;
-
-        List<Guid> warehouseIds = (await connection.QueryAsync<Guid>(
-            new CommandDefinition(
-                warehouseSql,
-                new { VendorBranchId = vendorBranchId },
-                cancellationToken: cancellationToken))).AsList();
+        IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
+            connection,
+            branches.Value,
+            cancellationToken);
         if (warehouseIds.Count == 0)
         {
             return Zero(request);
         }
 
-        Guid warehouseId = warehouseIds[0];
         const string stockSql =
             """
             SELECT
-                CASE
-                    WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                END
+                SUM(
+                    CASE
+                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
+                        THEN CAST(0 AS decimal(12,2))
+                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
+                    END)
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
               AND s.ProductId = @ProductId
-              AND s.WarehouseId = @WarehouseId;
+              AND s.WarehouseId IN @WarehouseIds;
             """;
 
         decimal? available = await connection.QuerySingleOrDefaultAsync<decimal?>(
             new CommandDefinition(
                 stockSql,
-                new { request.ProductId, WarehouseId = warehouseId },
+                new { request.ProductId, WarehouseIds = warehouseIds },
                 cancellationToken: cancellationToken));
 
         return new StoreProductAvailabilityResponse(
