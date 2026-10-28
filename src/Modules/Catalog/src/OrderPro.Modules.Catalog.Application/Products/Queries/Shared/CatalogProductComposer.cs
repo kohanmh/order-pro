@@ -17,9 +17,10 @@ public sealed record ProductCardResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     BrandCardResponse? Brand,
     IReadOnlyList<CategoryCardResponse> Categories,
-    IReadOnlyList<ProductImageCardResponse> Images,
+    IReadOnlyList<ProductCardImageResponse> Images,
     string Description,
     string Unit,
+    string DisplayUnit,
     int MinOrderQuantity,
     int MaxOrderQuantity,
     int PackSize,
@@ -30,9 +31,7 @@ public sealed record ProductCardResponse(
     decimal TaxPercent,
     bool IsActive,
     bool IsFeatured,
-    int SortOrder,
     bool IsWishlisted,
-    DateTime UpdatedAtUtc,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     decimal? DiscountedPrice,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
@@ -47,6 +46,7 @@ public sealed record BrandCardResponse(
     string LatinName,
     string ImagePath,
     int Priority,
+    [property: JsonIgnore]
     bool IsActive,
     bool IsFavourite);
 
@@ -54,11 +54,14 @@ public sealed record CategoryCardResponse(
     Guid Id,
     string Name,
     string Slug,
-    Guid? ParentId,
     string ImagePath,
-    int SortOrder,
-    Guid? TaxRateId,
-    bool IsActive);
+    Guid? TaxRateId);
+
+public sealed record ProductCardImageResponse(
+    Guid Id,
+    string ImagePath,
+    string AltText,
+    bool IsPrimary);
 
 public sealed record ProductImageCardResponse(
     Guid Id,
@@ -223,11 +226,12 @@ internal static class CatalogProductComposer
                 row.Barcode,
                 brand,
                 assigned.Select(x => new CategoryCardResponse(
-                    x.Id, x.Name, x.Slug, x.ParentId, storage.ToPublicPath(x.ImagePath), x.SortOrder, x.TaxRateId, x.IsActive)).ToArray(),
-                images.Where(x => x.ProductId == row.Id).Select(x => new ProductImageCardResponse(
-                    x.Id, storage.ToPublicPath(x.ImagePath), x.AltText, x.IsPrimary, x.SortOrder)).ToArray(),
+                    x.Id, x.Name, x.Slug, storage.ToPublicPath(x.ImagePath), x.TaxRateId)).ToArray(),
+                images.Where(x => x.ProductId == row.Id).Select(x => new ProductCardImageResponse(
+                    x.Id, storage.ToPublicPath(x.ImagePath), x.AltText, x.IsPrimary)).ToArray(),
                 row.Description,
                 row.Unit,
+                ProductUnitDisplay.ToFa(row.Unit),
                 row.MinOrderQuantity,
                 row.MaxOrderQuantity,
                 row.PackSize,
@@ -238,9 +242,7 @@ internal static class CatalogProductComposer
                 taxPercent,
                 row.IsActive,
                 row.IsFeatured,
-                row.SortOrder,
                 wished.Contains(row.Id),
-                row.UpdatedAtUtc,
                 null,
                 null);
         }).ToArray();
