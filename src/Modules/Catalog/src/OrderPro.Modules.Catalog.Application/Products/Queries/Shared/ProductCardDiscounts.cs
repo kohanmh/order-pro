@@ -1,6 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -21,12 +20,12 @@ internal static class ProductCardDiscounts
         CatalogPricePreviewItem[] inputs = cards
             .Select(card => new CatalogPricePreviewItem(
                 card.Id,
-                card.BasePrice,
+                card.Price,
                 Math.Max(1, card.FirstValidOrderQuantity),
                 Math.Max(1, card.PiecesPerCarton),
                 card.Categories.Select(category => category.Id).ToArray()))
             .ToArray();
-        var prices = new Dictionary<Guid, CatalogPricePreviewResult>();
+        var percents = new Dictionary<Guid, decimal>();
         foreach (CatalogPricePreviewItem[] batch in inputs.Chunk(100))
         {
             Result<IReadOnlyList<CatalogPricePreviewResult>> preview = await pricePreview.PreviewManyAsync(
@@ -37,34 +36,19 @@ internal static class ProductCardDiscounts
                 cancellationToken);
             if (preview.IsFailure)
             {
-                return cards;
+                return cards.Select(card => ProductCardPricing.WithListedPrice(card, card.Price)).ToArray();
             }
 
             foreach (CatalogPricePreviewResult item in preview.Value)
             {
-                prices[item.ProductId] = item;
+                percents[item.ProductId] = item.HasDiscount ? item.DiscountPercent : 0m;
             }
         }
 
         return cards.Select(card =>
         {
-            if (!prices.TryGetValue(card.Id, out CatalogPricePreviewResult? price) || !price.HasDiscount)
-            {
-                return card;
-            }
-
-            decimal discountedUnit = price.FinalUnitPrice;
-            decimal discountedPack = discountedUnit * card.PackSize;
-            decimal unitWithTax = WithTax(discountedUnit, card.TaxPercent);
-            decimal packWithTax = WithTax(discountedPack, card.TaxPercent);
-            return card with
-            {
-                DiscountedPrice = unitWithTax,
-                DiscountedPackPrice = packWithTax
-            };
+            decimal percent = percents.TryGetValue(card.Id, out decimal value) ? value : 0m;
+            return ProductCardPricing.WithListedPrice(card, card.Price, percent);
         }).ToArray();
     }
-
-    private static decimal WithTax(decimal amount, decimal taxPercent) =>
-        amount + TaxPolicy.CalculateLineTax(amount, taxPercent);
 }

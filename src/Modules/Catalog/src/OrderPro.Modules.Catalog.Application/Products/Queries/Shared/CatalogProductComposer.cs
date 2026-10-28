@@ -8,36 +8,47 @@ using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
-public sealed record ProductCardResponse(
-    Guid Id,
-    string Name,
-    string Slug,
-    string Sku,
-    string Barcode,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    BrandCardResponse? Brand,
-    IReadOnlyList<CategoryCardResponse> Categories,
-    IReadOnlyList<ProductCardImageResponse> Images,
-    string Description,
-    string Unit,
-    string DisplayUnit,
-    int MinOrderQuantity,
-    int MaxOrderQuantity,
-    int PackSize,
-    int PiecesPerCarton,
-    int FirstValidOrderQuantity,
-    decimal BasePrice,
-    decimal PackPrice,
-    decimal TaxPercent,
-    bool IsActive,
-    bool IsFeatured,
-    bool IsWishlisted,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    decimal? DiscountedPrice,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    decimal? DiscountedPackPrice,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    bool? InStock = null);
+public sealed record ProductCardResponse
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string Slug { get; init; } = string.Empty;
+    public string Sku { get; init; } = string.Empty;
+    public string Barcode { get; init; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public BrandCardResponse? Brand { get; init; }
+    public IReadOnlyList<CategoryCardResponse> Categories { get; init; } = [];
+    public IReadOnlyList<ProductCardImageResponse> Images { get; init; } = [];
+    public string Description { get; init; } = string.Empty;
+    public string Unit { get; init; } = string.Empty;
+    public string DisplayUnit { get; init; } = string.Empty;
+    public int MinOrderQuantity { get; init; }
+    public int MaxOrderQuantity { get; init; }
+    public int PackSize { get; init; }
+    public int PiecesPerCarton { get; init; }
+    public int FirstValidOrderQuantity { get; init; }
+    [JsonPropertyName("price")]
+    public decimal Price { get; init; }
+    [JsonPropertyName("basePrice")]
+    public decimal BasePrice { get; init; }
+    [JsonPropertyName("discountPrice")]
+    public decimal DiscountPrice { get; init; }
+    [JsonPropertyName("finalPrice")]
+    public decimal FinalPrice { get; init; }
+    public decimal PackPrice { get; init; }
+    public decimal TaxPercent { get; init; }
+    [JsonPropertyName("discountPercent")]
+    public decimal DiscountPercent { get; init; }
+    public bool IsActive { get; init; }
+    public bool IsFeatured { get; init; }
+    public bool IsWishlisted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public decimal? DiscountedPrice { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public decimal? DiscountedPackPrice { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public bool? InStock { get; init; }
+}
 
 public sealed record BrandCardResponse(
     Guid Id,
@@ -203,6 +214,7 @@ internal static class CatalogProductComposer
                 taxCategories,
                 taxMap)?.Rate.Percent ?? 0m;
             int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, row.PackSize);
+            ProductDisplayPrices prices = ProductDisplayPricing.Compute(row.BasePrice, taxPercent, 0m);
 
             BrandCardResponse? brand = null;
             if (row.BrandId.HasValue && brands.TryGetValue(row.BrandId.Value, out BrandCardRow? brandRow))
@@ -218,33 +230,39 @@ internal static class CatalogProductComposer
                     brandRow.IsFavourite);
             }
 
-            return new ProductCardResponse(
-                row.Id,
-                row.Name,
-                row.Slug,
-                row.Sku,
-                row.Barcode,
-                brand,
-                assigned.Select(x => new CategoryCardResponse(
+            return new ProductCardResponse
+            {
+                Id = row.Id,
+                Name = row.Name,
+                Slug = row.Slug,
+                Sku = row.Sku,
+                Barcode = row.Barcode,
+                Brand = brand,
+                Categories = assigned.Select(x => new CategoryCardResponse(
                     x.Id, x.Name, x.Slug, storage.ToPublicPath(x.ImagePath), x.TaxRateId)).ToArray(),
-                images.Where(x => x.ProductId == row.Id).Select(x => new ProductCardImageResponse(
+                Images = images.Where(x => x.ProductId == row.Id).Select(x => new ProductCardImageResponse(
                     x.Id, storage.ToPublicPath(x.ImagePath), x.AltText, x.IsPrimary)).ToArray(),
-                row.Description,
-                row.Unit,
-                ProductUnitDisplay.ToFa(row.Unit),
-                row.MinOrderQuantity,
-                row.MaxOrderQuantity,
-                row.PackSize,
-                row.PiecesPerCarton,
-                firstValid,
-                row.BasePrice,
-                row.BasePrice * row.PackSize,
-                taxPercent,
-                row.IsActive,
-                row.IsFeatured,
-                wished.Contains(row.Id),
-                null,
-                null);
+                Description = row.Description,
+                Unit = row.Unit,
+                DisplayUnit = ProductUnitDisplay.ToFa(row.Unit),
+                MinOrderQuantity = row.MinOrderQuantity,
+                MaxOrderQuantity = row.MaxOrderQuantity,
+                PackSize = row.PackSize,
+                PiecesPerCarton = row.PiecesPerCarton,
+                FirstValidOrderQuantity = firstValid,
+                Price = prices.Price,
+                BasePrice = prices.BasePrice,
+                DiscountPrice = prices.DiscountPrice,
+                FinalPrice = prices.FinalPrice,
+                PackPrice = prices.BasePrice * row.PackSize,
+                TaxPercent = taxPercent,
+                DiscountPercent = 0m,
+                IsActive = row.IsActive,
+                IsFeatured = row.IsFeatured,
+                IsWishlisted = wished.Contains(row.Id),
+                DiscountedPrice = prices.FinalPrice,
+                DiscountedPackPrice = prices.FinalPrice * row.PackSize
+            };
         }).ToArray();
     }
 
