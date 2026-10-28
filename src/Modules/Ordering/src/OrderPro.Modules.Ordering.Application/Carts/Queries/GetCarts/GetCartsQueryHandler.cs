@@ -3,11 +3,16 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 
-internal sealed class GetCartsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCartsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogProductLookupClient catalog,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetCartsQuery, IReadOnlyList<CartResponse>>
 {
     public async Task<Result<IReadOnlyList<CartResponse>>> Handle(
@@ -65,11 +70,21 @@ internal sealed class GetCartsQueryHandler(IDbConnectionFactory dbConnectionFact
 
         List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
+        (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
+            IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
+            catalog,
+            vendorBranches,
+            items.Select(item => item.ProductId),
+            items.Select(item => item.VendorBranchId ?? Guid.Empty),
+            request.BearerToken,
+            cancellationToken);
         ILookup<Guid, CartItemReadRow> grouped = items.ToLookup(x => x.CartId);
 
         return carts.Select(cart => CartReadMapper.Map(
             cart,
-            grouped[cart.Id].Select(CartReadMapper.MapItem),
-            false)).ToArray();
+            grouped[cart.Id],
+            false,
+            products,
+            branches)).ToArray();
     }
 }

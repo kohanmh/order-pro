@@ -38,13 +38,12 @@ public sealed class ApiContractTests
     public void CreateOrderLineCarriesPricingSnapshotWithoutInventoryDatabaseFields()
     {
         var pricedAt = new DateTime(2026, 8, 18, 10, 0, 0, DateTimeKind.Utc);
+        var priceId = Guid.NewGuid();
         var line = new CartItemResponse(
             Guid.NewGuid(),
+            new CartProductRef(Guid.NewGuid(), "آبمیوه"),
             Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
+            new CartPriceRef(priceId, 125_000),
             4,
             1,
             0,
@@ -61,7 +60,10 @@ public sealed class ApiContractTests
         string json = JsonSerializer.Serialize(line, SerializerOptions);
 
         Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
-        Assert.Contains("\"priceId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"product\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"price\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"productId\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"priceId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"pricedAtUtc\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("stockId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("reservationId", json, StringComparison.OrdinalIgnoreCase);
@@ -215,11 +217,9 @@ public sealed class ApiContractTests
     {
         var dto = new CartItemResponse(
             Guid.NewGuid(),
+            new CartProductRef(Guid.NewGuid(), "آبمیوه"),
             Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            Guid.NewGuid(),
+            new CartPriceRef(Guid.NewGuid(), 100),
             12,
             6,
             48,
@@ -311,5 +311,67 @@ public sealed class ApiContractTests
         Assert.DoesNotContain("discount", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("category", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CartResponseGroupsLinesByVendorBranch()
+    {
+        var productId = Guid.NewGuid();
+        var priceId = Guid.NewGuid();
+        var vendorId = Guid.NewGuid();
+        var vendorBranchId = Guid.NewGuid();
+        var line = new CartItemResponse(
+            Guid.NewGuid(),
+            new CartProductRef(productId, "آبمیوه"),
+            Guid.NewGuid(),
+            new CartPriceRef(priceId, 125_000),
+            2,
+            1,
+            0,
+            1,
+            1,
+            125_000,
+            250_000,
+            "IRR",
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            null,
+            "AQID");
+        var cart = new CartResponse(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [],
+            250_000,
+            0,
+            250_000,
+            "IRR",
+            "AQID",
+            false,
+            [
+                new CartVendorBranchResponse(
+                    vendorId,
+                    "شرکت گلپخش",
+                    vendorBranchId,
+                    "شعبه تهران",
+                    [line],
+                    250_000,
+                    0,
+                    0,
+                    250_000)
+            ]);
+
+        string json = JsonSerializer.Serialize(cart, SerializerOptions);
+
+        Assert.Contains("\"vendorBranches\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"vendorName\":\"شرکت گلپخش\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"vendorBranchName\":\"شعبه تهران\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"آبمیوه\"", json, StringComparison.Ordinal);
+        int vendorBranchesAt = json.IndexOf("\"vendorBranches\":", StringComparison.Ordinal);
+        Assert.True(vendorBranchesAt > 0);
+        Assert.DoesNotContain("\"items\":[", json[..vendorBranchesAt], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"productId\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"priceId\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"groups\":", json, StringComparison.Ordinal);
     }
 }

@@ -1,8 +1,11 @@
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
-public sealed record CartBranchGroupResponse(
+public sealed record CartVendorBranchResponse(
     Guid VendorId,
+    string VendorName,
     Guid VendorBranchId,
+    string VendorBranchName,
+    IReadOnlyList<CartItemResponse> Items,
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TaxMinorUnits,
@@ -19,8 +22,7 @@ public sealed record CartResponse(
     string Currency,
     string RowVersion,
     bool Replayed,
-    IReadOnlyList<CartItemResponse> Items,
+    IReadOnlyList<CartVendorBranchResponse> VendorBranches,
     long TaxMinorUnits = 0,
     long SavingsMinorUnits = 0,
-    string NextDiscountHint = "",
-    IReadOnlyList<CartBranchGroupResponse>? Groups = null);
+    string NextDiscountHint = "");
