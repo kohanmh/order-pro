@@ -3,12 +3,17 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
-internal sealed class GetCartQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCartQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogProductLookupClient catalog,
+    IVendorBranchLookupClient vendorBranches)
     : IQueryHandler<GetCartQuery, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(GetCartQuery request, CancellationToken cancellationToken)
@@ -66,6 +71,14 @@ internal sealed class GetCartQueryHandler(IDbConnectionFactory dbConnectionFacto
         }
 
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
-        return CartReadMapper.Map(cart, items.Select(CartReadMapper.MapItem), false);
+        (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
+            IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
+            catalog,
+            vendorBranches,
+            items.Select(item => item.ProductId),
+            items.Select(item => item.VendorBranchId ?? Guid.Empty),
+            request.BearerToken,
+            cancellationToken);
+        return CartReadMapper.Map(cart, items, false, products, branches);
     }
 }

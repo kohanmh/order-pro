@@ -1,15 +1,22 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
 internal static class CartResponseFactory
 {
-    public static CartResponse Create(Cart cart, IReadOnlyList<CartItem> items, bool replayed)
+    public static CartResponse Create(
+        Cart cart,
+        IReadOnlyList<CartItem> items,
+        bool replayed,
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem>? products = null,
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem>? branches = null)
     {
         CartItem[] ordered = items.OrderBy(x => x.Id).ToArray();
-        IReadOnlyList<CartItemResponse> mapped = ordered.Select(MapItem).ToArray();
+        IReadOnlyList<CartLineDraft> mapped = ordered.Select(item => MapDraft(item, products, branches)).ToArray();
         return Assemble(
             cart.Id,
             cart.CustomerId,
@@ -47,23 +54,27 @@ internal static class CartResponseFactory
         string couponCodes,
         string rowVersion,
         bool replayed,
-        IReadOnlyList<CartItemResponse> items,
+        IReadOnlyList<CartLineDraft> items,
         long discountMinorUnits = 0,
         long taxMinorUnits = 0,
         string nextDiscountHint = "")
     {
-        CartItemResponse[] ordered = items.OrderBy(x => x.Id).ToArray();
-        string[] currencies = ordered.Select(x => x.Currency).Distinct(StringComparer.Ordinal).ToArray();
-        long subtotal = ordered.Sum(x => x.TotalMinorUnits);
+        CartLineDraft[] ordered = items.OrderBy(x => x.Item.Id).ToArray();
+        string[] currencies = ordered.Select(x => x.Item.Currency).Distinct(StringComparer.Ordinal).ToArray();
+        long subtotal = ordered.Sum(x => x.Item.TotalMinorUnits);
         long payable = checked(subtotal - discountMinorUnits + taxMinorUnits);
-        CartBranchGroupResponse[] groups = ordered
-            .GroupBy(x => (x.VendorId, Branch: x.VendorBranchId ?? Guid.Empty))
+        CartVendorBranchResponse[] vendorBranches = ordered
+            .GroupBy(x => (x.VendorId, x.VendorBranchId))
             .Select(group =>
             {
-                long groupSubtotal = group.Sum(x => x.TotalMinorUnits);
-                return new CartBranchGroupResponse(
+                long groupSubtotal = group.Sum(x => x.Item.TotalMinorUnits);
+                CartLineDraft first = group.First();
+                return new CartVendorBranchResponse(
                     group.Key.VendorId,
-                    group.Key.Branch,
+                    first.VendorName,
+                    group.Key.VendorBranchId,
+                    first.VendorBranchName,
+                    group.Select(x => x.Item).ToArray(),
                     groupSubtotal,
                     0,
                     0,
@@ -82,21 +93,49 @@ internal static class CartResponseFactory
             currencies.Length == 1 ? currencies[0] : string.Empty,
             rowVersion,
             replayed,
-            ordered,
+            vendorBranches,
             taxMinorUnits,
             discountMinorUnits,
-            nextDiscountHint,
-            groups);
+            nextDiscountHint);
     }
 
-    public static CartItemResponse MapItem(CartItem item) =>
+    public static CartLineDraft MapDraft(
+        CartItem item,
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem>? products = null,
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem>? branches = null)
+    {
+        string productName = products is not null
+            && products.TryGetValue(item.ProductId, out CatalogProductLookupItem? product)
+            ? product.Name
+            : string.Empty;
+        Guid branchId = item.VendorBranchId ?? Guid.Empty;
+        string vendorName = string.Empty;
+        string vendorBranchName = string.Empty;
+        Guid vendorId = item.VendorId;
+        if (branches is not null && branches.TryGetValue(branchId, out VendorBranchLookupItem? branch))
+        {
+            vendorName = branch.VendorName;
+            vendorBranchName = branch.Name;
+            if (vendorId == Guid.Empty)
+            {
+                vendorId = branch.VendorId;
+            }
+        }
+
+        return new CartLineDraft(
+            MapItem(item, productName),
+            vendorId,
+            vendorName,
+            branchId,
+            vendorBranchName);
+    }
+
+    public static CartItemResponse MapItem(CartItem item, string productName = "") =>
         new(
             item.Id,
-            item.ProductId,
+            new CartProductRef(item.ProductId, productName),
             item.VendorProductId,
-            item.VendorId,
-            item.VendorBranchId,
-            item.PriceId,
+            new CartPriceRef(item.PriceId, item.UnitPriceMinorUnits),
             item.Quantity,
             item.ProductMinimumQuantity,
             item.ProductMaximumQuantity,
@@ -110,3 +149,10 @@ internal static class CartResponseFactory
             item.PriceValidUntilUtc,
             RowVersionParser.ToBase64(item.RowVersion));
 }
+
+internal sealed record CartLineDraft(
+    CartItemResponse Item,
+    Guid VendorId,
+    string VendorName,
+    Guid VendorBranchId,
+    string VendorBranchName);

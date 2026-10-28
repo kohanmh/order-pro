@@ -18,16 +18,18 @@ internal sealed class GetCarts : IEndpoint
         app.MapGet("ordering/carts/", async (
             Guid storeId,
             ClaimsPrincipal claims,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
 
             Result<IReadOnlyList<CartResponse>> result =
-                await sender.Send(new GetCartsQuery(userId, storeId), cancellationToken);
+                await sender.Send(new GetCartsQuery(userId, storeId, bearer), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

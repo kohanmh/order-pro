@@ -1,12 +1,14 @@
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
+public sealed record CartProductRef(Guid Id, string Name);
+
+public sealed record CartPriceRef(Guid Id, long Price);
+
 public sealed record CartItemResponse(
     Guid Id,
-    Guid ProductId,
+    CartProductRef Product,
     Guid VendorProductId,
-    Guid VendorId,
-    Guid? VendorBranchId,
-    Guid PriceId,
+    CartPriceRef Price,
     int Quantity,
     int ProductMinimumQuantity,
     int ProductMaximumQuantity,
