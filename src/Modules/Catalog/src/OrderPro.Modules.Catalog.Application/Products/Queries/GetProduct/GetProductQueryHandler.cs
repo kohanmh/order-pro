@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -12,6 +13,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorListPriceClient vendorListPrices,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductQuery, ProductCardResponse>
 {
@@ -49,6 +52,20 @@ internal sealed class GetProductQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        composed = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            composed,
+            vendorId: null,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        composed = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            composed,
+            storefront.Value,
+            request.CustomerId,
+            cancellationToken);
+
         return composed[0];
     }
 }

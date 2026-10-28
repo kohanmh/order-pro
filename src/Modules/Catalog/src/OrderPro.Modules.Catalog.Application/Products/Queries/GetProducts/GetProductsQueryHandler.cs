@@ -17,6 +17,7 @@ internal sealed class GetProductsQueryHandler(
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
     IVendorProductCatalogClient vendorProductCatalog,
+    IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<ProductCardResponse>>
@@ -240,6 +241,7 @@ internal sealed class GetProductsQueryHandler(
                 request.UserId,
                 storefront.Value!,
                 request.CustomerId,
+                request.VendorId,
                 parameters,
                 page,
                 pageSize,
@@ -267,6 +269,13 @@ internal sealed class GetProductsQueryHandler(
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> items =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        items = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            items,
+            request.VendorId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
         items = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
             items,
@@ -282,6 +291,7 @@ internal sealed class GetProductsQueryHandler(
         Guid userId,
         CatalogStorefrontContext storefront,
         Guid customerId,
+        Guid? vendorId,
         DynamicParameters parameters,
         int page,
         int pageSize,
@@ -344,6 +354,13 @@ internal sealed class GetProductsQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, userId, orderedRows, storage);
+        composed = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            composed,
+            vendorId,
+            customerId,
+            storefront.StoreId,
+            cancellationToken);
         composed = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
             composed,

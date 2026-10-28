@@ -20,8 +20,7 @@ internal sealed class ProductActivationCommandHandler(
         string fingerprint = IdempotencyFingerprint.Compute(
             "product-activation",
             request.Id,
-            request.IsActive,
-            request.RowVersion);
+            request.IsActive);
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -37,12 +36,6 @@ internal sealed class ProductActivationCommandHandler(
         if (replay.ShouldReplay)
         {
             return Result.Success();
-        }
-
-        Result<byte[]> rowVersion = RowVersionParser.Parse(request.RowVersion, ProductErrors.InvalidRowVersion);
-        if (rowVersion.IsFailure)
-        {
-            return Result.Failure(rowVersion.Error);
         }
 
         Product? product = await productRepository.GetForUpdateAsync(request.Id, cancellationToken);
@@ -62,10 +55,6 @@ internal sealed class ProductActivationCommandHandler(
             fingerprint,
             product.Id,
             dateTimeProvider.UtcNow));
-
-        productRepository.SetOriginalRowVersion(
-            product,
-            RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
 
         return await unitOfWork.SaveAsync(
             ProductErrors.ConcurrencyConflict,

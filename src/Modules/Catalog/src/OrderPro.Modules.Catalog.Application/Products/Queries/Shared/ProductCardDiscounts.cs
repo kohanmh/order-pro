@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -52,11 +53,18 @@ internal static class ProductCardDiscounts
                 return card;
             }
 
+            decimal discountedUnit = price.FinalUnitPrice;
+            decimal discountedPack = discountedUnit * card.PackSize;
+            decimal unitWithTax = WithTax(discountedUnit, card.TaxPercent);
+            decimal packWithTax = WithTax(discountedPack, card.TaxPercent);
             return card with
             {
-                DiscountedPrice = price.FinalUnitPrice,
-                DiscountedPackPrice = price.FinalUnitPrice * card.PackSize
+                DiscountedPrice = unitWithTax,
+                DiscountedPackPrice = packWithTax
             };
         }).ToArray();
     }
+
+    private static decimal WithTax(decimal amount, decimal taxPercent) =>
+        amount + TaxPolicy.CalculateLineTax(amount, taxPercent);
 }

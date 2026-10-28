@@ -1,0 +1,43 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
+
+namespace OrderPro.Modules.Pricing.Presentation.Quotes;
+
+internal sealed class GetVendorListPrices : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("pricing/vendor-list-prices", async (
+            Request request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
+                new GetVendorListPricesQuery(
+                    request.Items ?? [],
+                    request.VendorId,
+                    request.CustomerId,
+                    request.StoreId),
+                cancellationToken);
+
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Quotes);
+    }
+
+    internal sealed class Request
+    {
+        public IReadOnlyList<VendorListPriceItem>? Items { get; init; }
+        public Guid? VendorId { get; init; }
+        public Guid? CustomerId { get; init; }
+        public Guid? StoreId { get; init; }
+    }
+}

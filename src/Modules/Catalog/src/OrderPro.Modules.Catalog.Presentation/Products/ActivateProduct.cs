@@ -17,7 +17,6 @@ internal sealed class ActivateProduct : IEndpoint
             var command = new ProductActivationCommand(
                 Id: id,
                 IsActive: request.IsActive,
-                RowVersion: request.RowVersion,
                 IdempotencyKey: request.IdempotencyKey);
 
             Result result = await sender.Send(command, cancellationToken);
@@ -34,6 +33,5 @@ internal sealed class ActivateProduct : IEndpoint
     {
         public bool IsActive { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
-        public string RowVersion { get; init; } = string.Empty;
     }
 }
