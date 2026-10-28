@@ -179,8 +179,7 @@ public static class ProductPricePreviewPolicy
         Guid productId,
         IReadOnlySet<Guid> categoryIds) =>
         candidate.Scheme.Category == DiscountCategory.Volume
-        && (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(productId))
-        && (candidate.CategoryIds.Count == 0 || candidate.CategoryIds.Overlaps(categoryIds));
+        && DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categoryIds);
 
     private static int VolumePreviewQuantity(
         int quantity,
@@ -310,7 +309,9 @@ public static class UpsellPitchCalculator
         DateTime now = evaluatedAtUtc ?? DateTime.UtcNow;
         foreach (UpsellLine line in lines)
         {
-            foreach (UpsellScheme scheme in schemes.Where(x => x.Category == DiscountCategory.Volume && x.ProductIds.Contains(line.ProductId)))
+            foreach (UpsellScheme scheme in schemes.Where(x =>
+                x.Category == DiscountCategory.Volume
+                && (x.ProductIds.Count == 0 || x.ProductIds.Contains(line.ProductId))))
             {
                 UpsellTier[] steps = VolumeSteps(scheme);
                 UpsellTier? target = steps.FirstOrDefault(x => x.MinimumQuantity > line.Quantity);

@@ -39,11 +39,7 @@ internal static class ProductCardVendorPrices
                 return card;
             }
 
-            return card with
-            {
-                BasePrice = price,
-                PackPrice = price * card.PackSize
-            };
+            return ProductCardPricing.WithListedPrice(card, price);
         }).ToArray();
     }
 }

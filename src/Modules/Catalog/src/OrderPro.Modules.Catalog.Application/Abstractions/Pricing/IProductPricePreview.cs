@@ -12,7 +12,8 @@ public sealed record CatalogPricePreviewItem(
 public sealed record CatalogPricePreviewResult(
     Guid ProductId,
     bool HasDiscount,
-    decimal FinalUnitPrice);
+    decimal FinalUnitPrice,
+    decimal DiscountPercent);
 
 public interface IProductPricePreview
 {

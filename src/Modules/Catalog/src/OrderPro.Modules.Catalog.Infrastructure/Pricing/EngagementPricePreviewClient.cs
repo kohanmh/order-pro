@@ -27,7 +27,7 @@ internal sealed class EngagementPricePreviewClient(
         if (string.IsNullOrWhiteSpace(options.Value.InternalApiKey) || httpClient.BaseAddress is null)
         {
             return items
-                .Select(item => new CatalogPricePreviewResult(item.ProductId, false, item.UnitPrice))
+                .Select(item => new CatalogPricePreviewResult(item.ProductId, false, item.UnitPrice, 0m))
                 .ToArray();
         }
 
@@ -69,9 +69,14 @@ internal sealed class EngagementPricePreviewClient(
             .Select(item => new CatalogPricePreviewResult(
                 item.ProductId,
                 item.HasDiscount,
-                item.FinalPriceMinorUnits / 100m))
+                item.FinalPriceMinorUnits / 100m,
+                item.DiscountPercent))
             .ToArray();
     }
 
-    private sealed record PreviewManyBody(Guid ProductId, bool HasDiscount, long FinalPriceMinorUnits);
+    private sealed record PreviewManyBody(
+        Guid ProductId,
+        bool HasDiscount,
+        long FinalPriceMinorUnits,
+        decimal DiscountPercent);
 }

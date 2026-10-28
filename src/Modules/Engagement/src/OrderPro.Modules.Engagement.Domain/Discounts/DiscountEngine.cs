@@ -185,11 +185,7 @@ public static class DiscountEngine
                 continue;
             }
 
-            DiscountLine[] eligible = discount.Category is DiscountCategory.Product or DiscountCategory.Combo or DiscountCategory.Volume
-                ? scope.Where(x =>
-                    (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(x.ProductId))
-                    && (candidate.CategoryIds.Count == 0 || x.CategoryIds.Overlaps(candidate.CategoryIds))).ToArray()
-                : scope;
+            DiscountLine[] eligible = EligibleLines(discount.Category, candidate, scope);
 
             if (eligible.Length == 0)
             {
@@ -246,6 +242,35 @@ public static class DiscountEngine
         }
 
         return new DiscountEvaluation(subtotal, granted, subtotal - granted, applied);
+    }
+
+    private static DiscountLine[] EligibleLines(
+        DiscountCategory category,
+        DiscountCandidate candidate,
+        DiscountLine[] scope) =>
+        category switch
+        {
+            DiscountCategory.Product or DiscountCategory.Volume =>
+                scope.Where(x => MatchesProductOrVolumeTarget(candidate, x.ProductId, x.CategoryIds)).ToArray(),
+            DiscountCategory.Combo =>
+                scope.Where(x =>
+                    (candidate.ProductIds.Count == 0 || candidate.ProductIds.Contains(x.ProductId))
+                    && (candidate.CategoryIds.Count == 0 || x.CategoryIds.Overlaps(candidate.CategoryIds))).ToArray(),
+            _ => scope
+        };
+
+    public static bool MatchesProductOrVolumeTarget(
+        DiscountCandidate candidate,
+        Guid productId,
+        IReadOnlySet<Guid> categoryIds)
+    {
+        if (candidate.ProductIds.Count == 0)
+        {
+            return true;
+        }
+
+        return candidate.ProductIds.Contains(productId)
+            && (candidate.CategoryIds.Count == 0 || categoryIds.Overlaps(candidate.CategoryIds));
     }
 
     public static bool AudienceMatches(DiscountCandidate candidate, DiscountAudience audience) =>

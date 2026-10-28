@@ -167,6 +167,46 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Product_discount_without_products_applies_to_every_line()
+    {
+        Discount scheme = Scheme("sku", DiscountCategory.Product, 10m);
+        DiscountLine first = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+        DiscountLine second = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+
+        Assert.Equal(100, Evaluate(scheme, Audience(), [first]).DiscountMinorUnits);
+        Assert.Equal(100, Evaluate(scheme, Audience(), [second]).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Volume_discount_without_products_applies_to_every_line()
+    {
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        DiscountLine first = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+        DiscountLine second = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+
+        Assert.Equal(100, Evaluate(scheme, Audience(), [first]).DiscountMinorUnits);
+        Assert.Equal(100, Evaluate(scheme, Audience(), [second]).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Volume_discount_without_products_ignores_category_lists()
+    {
+        Discount scheme = VolumeWithTier(headerValue: 50m, minCart: 0, minQty: 1, maxQty: 0, minAmount: 0, maxAmount: 0, tierValue: 10m);
+        var candidate = new DiscountCandidate(
+            scheme,
+            new HashSet<Guid>(),
+            new HashSet<Guid> { Guid.NewGuid() },
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            [.. scheme.Tiers]);
+        DiscountLine line = Line(productId: Guid.NewGuid(), quantity: 1, unitPrice: 1_000);
+
+        Assert.Equal(100, EvaluateMany([candidate], Audience(), [line]).DiscountMinorUnits);
+    }
+
+    [Fact]
     public void Volume_uses_tier_value_and_bounds_not_header_value_or_cart_minimum()
     {
         Discount scheme = VolumeWithTier(

@@ -51,6 +51,64 @@ public sealed class ProductPricePreviewTests
         Assert.Equal(1_000, preview.Value.FinalPriceMinorUnits);
     }
 
+    [Fact]
+    public void Preview_applies_volume_without_products_to_any_catalog_item()
+    {
+        Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
+        DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid>());
+
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            Guid.NewGuid(),
+            1_000,
+            1,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [candidate],
+            At);
+
+        Assert.True(preview.IsSuccess);
+        Assert.True(preview.Value.HasDiscount);
+        Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
+    }
+
+    [Fact]
+    public void Preview_applies_product_discount_without_products_to_any_catalog_item()
+    {
+        Result<Discount> created = Discount.Create(
+            "sku",
+            "SKU",
+            DiscountCategory.Product,
+            PromotionValueKind.Percent,
+            10m,
+            0,
+            0,
+            0,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        DiscountCandidate candidate = Candidate(created.Value, new HashSet<Guid>());
+
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            Guid.NewGuid(),
+            1_000,
+            1,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [candidate],
+            At);
+
+        Assert.True(preview.IsSuccess);
+        Assert.True(preview.Value.HasDiscount);
+        Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
+    }
+
     private static DiscountAudience Audience() =>
         new(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
 

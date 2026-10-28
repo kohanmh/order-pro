@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 
@@ -13,6 +14,8 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorListPriceClient vendorListPrices,
+    IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -48,16 +51,30 @@ internal sealed class GetProductsByIdsQueryHandler(
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        var allowed = new List<ProductCardResponse>(composed.Count);
+        var visible = new List<ProductCardResponse>(composed.Count);
         foreach (ProductCardResponse card in composed)
         {
             if (await CatalogStorefrontScope.AllowsProductAsync(connection, card.Id, storefront.Value))
             {
-                allowed.Add(card);
+                visible.Add(card);
             }
         }
 
-        var map = allowed.ToDictionary(x => x.Id);
+        IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            visible,
+            vendorId: null,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        priced = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            priced,
+            storefront.Value,
+            request.CustomerId,
+            cancellationToken);
+
+        var map = priced.ToDictionary(x => x.Id);
         return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
     }
 }
