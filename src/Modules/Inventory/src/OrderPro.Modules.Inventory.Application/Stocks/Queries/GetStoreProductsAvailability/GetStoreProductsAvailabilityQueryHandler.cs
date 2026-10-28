@@ -33,44 +33,27 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             return (StoreProductAvailabilityResponse[])[];
         }
 
-        Result<IReadOnlyList<Guid>> branches;
-        if (request.VendorBranchId is Guid explicitBranch && explicitBranch != Guid.Empty)
+        Result<IReadOnlyList<Guid>> branches = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
+            storeVendorBranches,
+            request.StoreId,
+            request.VendorBranchId,
+            cancellationToken);
+        if (branches.IsFailure)
         {
-            branches = new[] { explicitBranch };
-        }
-        else
-        {
-            branches = await storeVendorBranches.GetVendorBranchIdsAsync(
-                request.StoreId,
-                cancellationToken);
-            if (branches.IsFailure)
-            {
-                return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(branches.Error);
-            }
+            return Result.Failure<IReadOnlyList<StoreProductAvailabilityResponse>>(branches.Error);
         }
 
-        Guid vendorBranchId = branches.Value.FirstOrDefault(id => id != Guid.Empty);
-        if (vendorBranchId == Guid.Empty)
+        if (branches.Value.Count == 0)
         {
             return Zero(request.StoreId, productIds);
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string warehouseSql =
-            """
-            SELECT TOP (1) w.Id
-            FROM [inventory].Warehouses AS w
-            WHERE w.IsActive = 1
-              AND w.VendorBranchId = @VendorBranchId
-            ORDER BY w.Code, w.Id;
-            """;
-
-        Guid? warehouseId = await connection.QuerySingleOrDefaultAsync<Guid?>(
-            new CommandDefinition(
-                warehouseSql,
-                new { VendorBranchId = vendorBranchId },
-                cancellationToken: cancellationToken));
-        if (warehouseId is null || warehouseId == Guid.Empty)
+        IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
+            connection,
+            branches.Value,
+            cancellationToken);
+        if (warehouseIds.Count == 0)
         {
             return Zero(request.StoreId, productIds);
         }
@@ -79,21 +62,23 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             """
             SELECT
                 s.ProductId,
-                CASE
-                    WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
-                    THEN CAST(0 AS decimal(12,2))
-                    ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
-                END AS Available
+                SUM(
+                    CASE
+                        WHEN s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity < 0
+                        THEN CAST(0 AS decimal(12,2))
+                        ELSE s.OnHandQuantity - s.ReservedQuantity - s.QuarantinedQuantity
+                    END) AS Available
             FROM [inventory].Stocks AS s
             WHERE s.IsActive = 1
-              AND s.WarehouseId = @WarehouseId
-              AND s.ProductId IN @ProductIds;
+              AND s.WarehouseId IN @WarehouseIds
+              AND s.ProductId IN @ProductIds
+            GROUP BY s.ProductId;
             """;
 
         var available = (await connection.QueryAsync<StockRow>(
             new CommandDefinition(
                 stockSql,
-                new { WarehouseId = warehouseId.Value, ProductIds = productIds },
+                new { WarehouseIds = warehouseIds, ProductIds = productIds },
                 cancellationToken: cancellationToken)))
             .ToDictionary(row => row.ProductId, row => row.Available);
 
@@ -102,7 +87,7 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
                 id,
                 request.StoreId,
                 available.GetValueOrDefault(id),
-                1))
+                warehouseIds.Count))
             .ToArray();
     }
 

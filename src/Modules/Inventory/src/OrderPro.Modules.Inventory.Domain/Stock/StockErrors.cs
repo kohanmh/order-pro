@@ -55,6 +55,9 @@ public static class StockErrors
     public static readonly Error StockNotFound =
         Error.NotFound("Stocks.NotFound", "Stock was not found.");
 
+    public static readonly Error InvalidCursor =
+        Error.Problem("Stocks.InvalidCursor", "Cursor value is invalid.");
+
     public static readonly Error StoreRequired =
         Error.Problem("Stocks.StoreRequired", "Store identifier is required");
 
