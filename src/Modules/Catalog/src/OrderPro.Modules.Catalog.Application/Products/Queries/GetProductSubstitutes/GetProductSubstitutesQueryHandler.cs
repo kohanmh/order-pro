@@ -14,6 +14,7 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubsti
 internal sealed class GetProductSubstitutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
@@ -125,11 +126,19 @@ internal sealed class GetProductSubstitutesQueryHandler(
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        composed = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            composed,
+            vendorId: null,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
         composed = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
             composed,
             storefront.Value,
             request.CustomerId,
+            vendorId: null,
             cancellationToken);
         return composed.ToArray();
     }

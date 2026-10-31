@@ -18,6 +18,7 @@ internal sealed class GetHomepageQueryHandler(
     IDateTimeProvider dateTimeProvider,
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
@@ -168,15 +169,24 @@ internal sealed class GetHomepageQueryHandler(
                 await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
             IReadOnlyList<ProductCardResponse> composed =
                 await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            CatalogStorefrontContext homepageStorefront = new(
+                request.CustomerId,
+                request.StoreId,
+                customerCategories.Value,
+                storeCategories.Value);
+            composed = await ProductCardVendorPrices.ApplyAsync(
+                vendorListPrices,
+                composed,
+                vendorId: null,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken);
             composed = await ProductCardDiscounts.ApplyAsync(
                 pricePreview,
                 composed,
-                new CatalogStorefrontContext(
-                    request.CustomerId,
-                    request.StoreId,
-                    customerCategories.Value,
-                    storeCategories.Value),
+                homepageStorefront,
                 request.CustomerId,
+                vendorId: null,
                 cancellationToken);
             Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
                 productAccess,
