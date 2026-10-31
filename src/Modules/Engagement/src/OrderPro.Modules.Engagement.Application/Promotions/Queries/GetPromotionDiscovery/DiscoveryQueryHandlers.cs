@@ -214,7 +214,8 @@ internal sealed class PreviewProductPriceQueryHandler(
             (request.CategoryIds ?? []).ToHashSet(),
             audience,
             candidates,
-            now);
+            now,
+            request.VendorId);
         if (preview.IsFailure)
         {
             return Result.Failure<ProductPricePreviewResponse>(preview.Error);
@@ -280,7 +281,8 @@ internal sealed class PreviewProductPricesQueryHandler(
                 (item.CategoryIds ?? []).ToHashSet(),
                 audience,
                 candidates,
-                now);
+                now,
+                item.VendorId ?? request.VendorId);
             if (preview.IsFailure)
             {
                 return Result.Failure<IReadOnlyList<ProductPricePreviewItemResponse>>(preview.Error);

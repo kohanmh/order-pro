@@ -10,6 +10,7 @@ internal static class ProductCardDiscounts
         IReadOnlyList<ProductCardResponse> cards,
         CatalogStorefrontContext? storefront,
         Guid customerId,
+        Guid? vendorId,
         CancellationToken cancellationToken)
     {
         if (cards.Count == 0)
@@ -17,13 +18,15 @@ internal static class ProductCardDiscounts
             return cards;
         }
 
+        Guid? pageVendor = vendorId is { } id && id != Guid.Empty ? id : null;
         CatalogPricePreviewItem[] inputs = cards
             .Select(card => new CatalogPricePreviewItem(
                 card.Id,
                 card.Price,
                 Math.Max(1, card.FirstValidOrderQuantity),
                 Math.Max(1, card.PiecesPerCarton),
-                card.Categories.Select(category => category.Id).ToArray()))
+                card.Categories.Select(category => category.Id).ToArray(),
+                pageVendor ?? card.ListedVendorId))
             .ToArray();
         var percents = new Dictionary<Guid, decimal>();
         foreach (CatalogPricePreviewItem[] batch in inputs.Chunk(100))
@@ -33,6 +36,7 @@ internal static class ProductCardDiscounts
                 customerId == Guid.Empty ? null : customerId,
                 storefront?.CustomerCategoryIds ?? [],
                 storefront?.StoreCategoryIds ?? [],
+                pageVendor,
                 cancellationToken);
             if (preview.IsFailure)
             {

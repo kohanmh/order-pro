@@ -53,7 +53,8 @@ internal sealed class InternalPreviewProductPrice : IEndpoint
                     request.CategoryIds ?? [],
                     request.CustomerId,
                     request.CustomerCategoryIds ?? [],
-                    request.StoreCategoryIds ?? []),
+                    request.StoreCategoryIds ?? [],
+                    request.VendorId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevices;
 
@@ -52,6 +53,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
         List<DeviceAdminItemResponse> items = (await connection.QueryAsync<DeviceAdminItemResponse>(
             dataSql,
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+        items = [.. items.Select(item => item with { DeviceName = DeviceDisplayName.ForList(item.DeviceName) })];
         return new PaginatedResult<DeviceAdminItemResponse>(items, page, pageSize, totalCount);
     }
 }

@@ -27,7 +27,8 @@ internal sealed class PreviewProductPrice : IEndpoint
                     request.CategoryIds ?? [],
                     request.CustomerId,
                     request.CustomerCategoryIds ?? [],
-                    request.StoreCategoryIds ?? []),
+                    request.StoreCategoryIds ?? [],
+                    request.VendorId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -47,5 +48,6 @@ internal sealed class PreviewProductPrice : IEndpoint
         public Guid? CustomerId { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+        public Guid? VendorId { get; init; }
     }
 }

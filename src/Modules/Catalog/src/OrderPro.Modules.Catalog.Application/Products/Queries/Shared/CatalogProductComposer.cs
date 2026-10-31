@@ -48,6 +48,8 @@ public sealed record ProductCardResponse
     public decimal? DiscountedPackPrice { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
+    [JsonIgnore]
+    public Guid? ListedVendorId { get; init; }
 }
 
 public sealed record BrandCardResponse(

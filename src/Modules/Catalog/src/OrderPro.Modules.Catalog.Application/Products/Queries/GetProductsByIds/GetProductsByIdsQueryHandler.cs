@@ -72,6 +72,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             priced,
             storefront.Value,
             request.CustomerId,
+            vendorId: null,
             cancellationToken);
 
         var map = priced.ToDictionary(x => x.Id);

@@ -35,7 +35,8 @@ internal sealed class GetVendorListPricesQueryHandler(
             SELECT
                 vp.Id,
                 vp.ProductId,
-                vp.MinimumQuantity
+                vp.MinimumQuantity,
+                v.Id AS VendorId
             FROM [pricing].VendorProducts AS vp
             INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
             INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
@@ -54,10 +55,11 @@ internal sealed class GetVendorListPricesQueryHandler(
 
         Guid? customerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
         Guid? storeId = request.StoreId is { } store && store != Guid.Empty ? store : null;
-        var prices = new Dictionary<Guid, decimal>();
+        var prices = new Dictionary<Guid, VendorListPriceResponse>();
         foreach (VendorListPriceItem item in items)
         {
             decimal? best = null;
+            Guid bestVendor = Guid.Empty;
             foreach (OfferRow offer in offers.Where(offer => offer.ProductId == item.ProductId))
             {
                 EffectivePriceRow? row = await EffectivePriceSql.ResolveAsync(
@@ -72,19 +74,24 @@ internal sealed class GetVendorListPricesQueryHandler(
                     continue;
                 }
 
-                best = best is null ? row.Price : Math.Min(best.Value, row.Price);
+                bool better = best is null
+                    || row.Price < best.Value
+                    || row.Price == best.Value && offer.VendorId.CompareTo(bestVendor) < 0;
+                if (better)
+                {
+                    best = row.Price;
+                    bestVendor = offer.VendorId;
+                }
             }
 
-            if (best is decimal price)
+            if (best is decimal price && bestVendor != Guid.Empty)
             {
-                prices[item.ProductId] = price;
+                prices[item.ProductId] = new VendorListPriceResponse(item.ProductId, price, bestVendor);
             }
         }
 
-        return prices
-            .Select(pair => new VendorListPriceResponse(pair.Key, pair.Value))
-            .ToArray();
+        return prices.Values.ToArray();
     }
 
-    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity);
+    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity, Guid VendorId);
 }

@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
-public sealed record CatalogVendorListPrice(Guid ProductId, decimal Price);
+public sealed record CatalogVendorListPrice(Guid ProductId, decimal Price, Guid VendorId);
 
 public sealed record CatalogVendorListPriceItem(Guid ProductId, int Quantity);
 

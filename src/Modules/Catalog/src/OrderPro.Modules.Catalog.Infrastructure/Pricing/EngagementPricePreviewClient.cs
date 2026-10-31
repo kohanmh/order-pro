@@ -17,6 +17,7 @@ internal sealed class EngagementPricePreviewClient(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategoryIds,
         IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId,
         CancellationToken cancellationToken)
     {
         if (items.Count == 0)
@@ -43,11 +44,13 @@ internal sealed class EngagementPricePreviewClient(
                     unitPriceMinorUnits = (long)Math.Round(item.UnitPrice * 100m, MidpointRounding.AwayFromZero),
                     item.Quantity,
                     item.PiecesPerCarton,
-                    item.CategoryIds
+                    item.CategoryIds,
+                    item.VendorId
                 }),
                 customerId,
                 customerCategoryIds,
-                storeCategoryIds
+                storeCategoryIds,
+                vendorId
             },
             options: Json);
 
