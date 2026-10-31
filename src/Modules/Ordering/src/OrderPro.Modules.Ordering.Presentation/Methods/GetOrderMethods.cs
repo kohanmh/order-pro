@@ -16,11 +16,20 @@ internal sealed class GetOrderMethods : IEndpoint
     {
         app.MapGet("ordering/methods/{kind}", async (
             string kind,
+            Guid? vendorBranchId,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<IReadOnlyList<OrderMethodResponse>> result =
-                await sender.Send(new GetOrderMethodsQuery(kind, true), cancellationToken);
+                await sender.Send(
+                    new GetOrderMethodsQuery(kind, true, vendorBranchId, bearer),
+                    cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()

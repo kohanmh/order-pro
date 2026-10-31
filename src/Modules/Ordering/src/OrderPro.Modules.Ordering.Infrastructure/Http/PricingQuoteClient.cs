@@ -72,6 +72,33 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         return Map(envelope);
     }
 
+    public async Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
+        Guid vendorBranchId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = Authorized(
+            HttpMethod.Get,
+            $"v1/pricing/vendor-branches/{vendorBranchId:D}/method-restrictions",
+            bearer);
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        RestrictionsEnvelope? envelope = await ReadAsync<RestrictionsEnvelope>(response, cancellationToken);
+        if (!response.IsSuccessStatusCode || envelope is null)
+        {
+            return Result.Failure<VendorBranchMethodRestrictions>(OrderingErrors.PricingQuoteFailed);
+        }
+
+        return new VendorBranchMethodRestrictions(
+            envelope.VendorBranchId,
+            envelope.PaymentMethodIds,
+            envelope.DeliveryMethodIds);
+    }
+
     private static HttpRequestMessage Authorized(HttpMethod method, string path, string bearer)
     {
         var request = new HttpRequestMessage(method, path);
@@ -141,4 +168,9 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         int OfferMinimumQuantity,
         IReadOnlyList<Guid>? SupportedPaymentMethodIds,
         IReadOnlyList<Guid>? SupportedDeliveryMethodIds);
+
+    private sealed record RestrictionsEnvelope(
+        Guid VendorBranchId,
+        IReadOnlyList<Guid>? PaymentMethodIds,
+        IReadOnlyList<Guid>? DeliveryMethodIds);
 }

@@ -3,6 +3,8 @@ using OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapab
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
+using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Presentation.Carts;
@@ -380,5 +382,41 @@ public sealed class ApiContractTests
         Assert.DoesNotContain("\"productId\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"priceId\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"groups\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckoutPreviewExposesVendorScopedMethods()
+    {
+        var method = new OrderMethodResponse(
+            Guid.NewGuid(),
+            "delivery",
+            "vendor-van",
+            "Van",
+            "",
+            0,
+            true,
+            true,
+            false,
+            false,
+            "AQID",
+            false);
+        var preview = new CheckoutPreviewResponse(
+            Guid.NewGuid(),
+            "AQID",
+            0,
+            0,
+            0,
+            0,
+            0,
+            "IRR",
+            [],
+            [],
+            [],
+            [],
+            [method]);
+        string json = JsonSerializer.Serialize(preview, SerializerOptions);
+        Assert.Contains("\"paymentMethods\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"deliveryMethods\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"code\":\"vendor-van\"", json, StringComparison.Ordinal);
     }
 }

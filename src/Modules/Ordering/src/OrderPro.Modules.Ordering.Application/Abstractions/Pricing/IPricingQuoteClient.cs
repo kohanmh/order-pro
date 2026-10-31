@@ -29,6 +29,11 @@ public sealed record ResolvedProductOffer(
     VerifiedQuote? Offer,
     string? SkipReason);
 
+public sealed record VendorBranchMethodRestrictions(
+    Guid VendorBranchId,
+    IReadOnlyList<Guid>? PaymentMethodIds,
+    IReadOnlyList<Guid>? DeliveryMethodIds);
+
 public interface IPricingQuoteClient
 {
     Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
@@ -43,6 +48,11 @@ public interface IPricingQuoteClient
         int quantity,
         Guid customerId,
         Guid? storeId,
+        string bearer,
+        CancellationToken cancellationToken);
+
+    Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
+        Guid vendorBranchId,
         string bearer,
         CancellationToken cancellationToken);
 }
