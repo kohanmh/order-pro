@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImages;
 
 namespace OrderPro.Modules.Catalog.Application.ProductImages.Queries.Shared;
@@ -15,11 +16,11 @@ internal sealed record ProductImageAdminRow(
 
 internal static class ProductImageAdminMapping
 {
-    public static ProductImageAdminResponse Map(ProductImageAdminRow row) =>
+    public static ProductImageAdminResponse Map(ProductImageAdminRow row, IStorageProvider storage) =>
         new(
             row.Id,
             row.ProductId,
-            row.ImagePath,
+            storage.ToPublicPath(row.ImagePath),
             row.AltText ?? string.Empty,
             row.IsPrimary,
             row.SortOrder,

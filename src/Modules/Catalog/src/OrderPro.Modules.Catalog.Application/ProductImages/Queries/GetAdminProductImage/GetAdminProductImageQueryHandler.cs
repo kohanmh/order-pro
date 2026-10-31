@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImages;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.Shared;
@@ -9,7 +10,9 @@ using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImage;
 
-internal sealed class GetAdminProductImageQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminProductImageQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminProductImageQuery, ProductImageAdminResponse>
 {
     public async Task<Result<ProductImageAdminResponse>> Handle(
@@ -42,6 +45,6 @@ internal sealed class GetAdminProductImageQueryHandler(IDbConnectionFactory dbCo
             return Result.Failure<ProductImageAdminResponse>(ProductImageErrors.NotFound(request.Id));
         }
 
-        return ProductImageAdminMapping.Map(row);
+        return ProductImageAdminMapping.Map(row, storage);
     }
 }

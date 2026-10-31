@@ -3,13 +3,16 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImages;
 
-internal sealed class GetAdminProductImagesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetAdminProductImagesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage)
     : IQueryHandler<GetAdminProductImagesQuery, PaginatedResult<ProductImageAdminResponse>>
 {
     public async Task<Result<PaginatedResult<ProductImageAdminResponse>>> Handle(
@@ -67,7 +70,7 @@ internal sealed class GetAdminProductImagesQueryHandler(IDbConnectionFactory dbC
 
         List<ProductImageAdminRow> rows =
             (await connection.QueryAsync<ProductImageAdminRow>(dataSql, parameters)).AsList();
-        var items = rows.Select(ProductImageAdminMapping.Map).ToList();
+        var items = rows.Select(row => ProductImageAdminMapping.Map(row, storage)).ToList();
 
         return new PaginatedResult<ProductImageAdminResponse>(items, page, pageSize, totalCount);
     }
