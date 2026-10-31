@@ -26,10 +26,11 @@ internal sealed class GetAllOrderMethodsQueryHandler(IDbConnectionFactory dbConn
             const string sql =
                 """
                 SELECT
-                    m.Id,
-                    m.Name
+                    m.[Id],
+                    m.[Name]
                 FROM [ordering].PaymentMethods AS m
-                ORDER BY m.IsDefault DESC, m.SortOrder, m.Id;
+                WHERE m.[IsActive]=1
+                ORDER BY m.[IsDefault] DESC, m.[SortOrder];
                 """;
 
             return (await connection.QueryAsync<OrderMethodLookupResponse>(
@@ -39,10 +40,11 @@ internal sealed class GetAllOrderMethodsQueryHandler(IDbConnectionFactory dbConn
         const string deliverySql =
             """
             SELECT
-                m.Id,
-                m.Name
+                m.[Id],
+                m.[Name]
             FROM [ordering].DeliveryMethods AS m
-            ORDER BY m.IsDefault DESC, m.SortOrder, m.Id;
+            WHERE m.[IsActive]=1
+            ORDER BY m.[IsDefault] DESC, m.[SortOrder];
             """;
 
         return (await connection.QueryAsync<OrderMethodLookupResponse>(

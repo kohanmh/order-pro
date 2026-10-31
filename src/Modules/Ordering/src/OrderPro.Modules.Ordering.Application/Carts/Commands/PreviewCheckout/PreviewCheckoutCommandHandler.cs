@@ -6,6 +6,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Checkout;
@@ -58,14 +59,28 @@ internal sealed class PreviewCheckoutCommandHandler(
             return Result.Failure<CheckoutPreviewResponse>(context.Error);
         }
 
-        IReadOnlyList<PaymentMethod> paymentMethods = await payments.ListAsync(cancellationToken);
-        IReadOnlyList<DeliveryMethod> deliveryMethods = await deliveries.ListAsync(cancellationToken);
+        IReadOnlyList<PaymentMethod> paymentMethods = CheckoutAvailableMethods.Payments(
+            await payments.ListAsync(cancellationToken),
+            context.Value.Audience,
+            context.Value.Facts.Values,
+            context.Value.LiveQuotes);
+        IReadOnlyList<DeliveryMethod> deliveryMethods = CheckoutAvailableMethods.Deliveries(
+            await deliveries.ListAsync(cancellationToken),
+            context.Value.Audience,
+            context.Value.Facts.Values,
+            context.Value.LiveQuotes);
+        Guid? paymentMethodId = CheckoutAvailableMethods.Coerce(
+            request.PaymentMethodId,
+            paymentMethods.Select(x => x.Id).ToArray());
+        Guid? deliveryMethodId = CheckoutAvailableMethods.Coerce(
+            request.DeliveryMethodId,
+            deliveryMethods.Select(x => x.Id).ToArray());
         Result methods = CheckoutWorkflow.ValidateOptionalMethods(
             context.Value,
             paymentMethods,
             deliveryMethods,
-            request.PaymentMethodId,
-            request.DeliveryMethodId);
+            paymentMethodId,
+            deliveryMethodId);
 
         if (methods.IsFailure)
         {
@@ -80,7 +95,7 @@ internal sealed class PreviewCheckoutCommandHandler(
             context.Value.QuoteLines,
             request.BearerToken,
             cancellationToken,
-            request.PaymentMethodId);
+            paymentMethodId);
 
         if (quote.IsFailure)
         {
@@ -195,6 +210,8 @@ internal sealed class PreviewCheckoutCommandHandler(
             scoped.Value[0].Currency,
             applied,
             groups,
-            lines);
+            lines,
+            paymentMethods.Select(method => OrderMethodMaps.Payment(method, false)).ToArray(),
+            deliveryMethods.Select(method => OrderMethodMaps.Delivery(method, false)).ToArray());
     }
 }
