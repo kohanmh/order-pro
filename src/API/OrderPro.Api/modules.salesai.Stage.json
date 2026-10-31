@@ -1,22 +1,22 @@
 {
   "SalesAi": {
     "Catalog": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Customers": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Identity": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Ordering": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "MarketingIntel": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Notification": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     }
   }
 }

@@ -9,22 +9,22 @@
       "BatchSize": 20
     },
     "Pricing": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Catalog": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Customers": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Identity": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Engagement": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Inventory": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Proofs": {
       "StorageRoot": "proofs"

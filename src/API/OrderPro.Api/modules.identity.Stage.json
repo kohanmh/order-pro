@@ -10,7 +10,7 @@
     },
     "InternalApiKey": "dev-notification-internal-key",
     "Catalog": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Otp": {
       "ExpireSeconds": 120,
@@ -23,7 +23,7 @@
       "Length": 6,
       "SmsEnabled": true,
       "Pepper": "orderpro-local-otp-pepper",
-      "NotificationBaseUrl": "https://stageorderproapi.pakhshmart.com/",
+      "NotificationBaseUrl": "http://127.0.0.1:8080/",
       "NotificationInternalApiKey": "dev-notification-internal-key"
     },
     "KeyCloak": {
@@ -35,6 +35,9 @@
       "CustomerClientId": "orderpro-customer-client",
       "SalesClientId": "orderpro-sales-client",
       "DriverClientId": "orderpro-driver-client"
+    },
+    "Encryption": {
+      "Key": "jqKA8Ux64W/weq+y43ehnwHGOU+HDyDnoOQF6CiQoeg="
     }
   }
 }
