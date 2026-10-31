@@ -9,7 +9,11 @@ public sealed record CartVendorBranchResponse(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TaxMinorUnits,
-    long PayableMinorUnits);
+    long PayableMinorUnits,
+    decimal Price = 0,
+    decimal BasePrice = 0,
+    decimal DiscountPrice = 0,
+    decimal FinalPrice = 0);
 
 public sealed record CartResponse(
     Guid Id,
@@ -25,4 +29,8 @@ public sealed record CartResponse(
     IReadOnlyList<CartVendorBranchResponse> VendorBranches,
     long TaxMinorUnits = 0,
     long SavingsMinorUnits = 0,
-    string NextDiscountHint = "");
+    string NextDiscountHint = "",
+    decimal Price = 0,
+    decimal BasePrice = 0,
+    decimal DiscountPrice = 0,
+    decimal FinalPrice = 0);

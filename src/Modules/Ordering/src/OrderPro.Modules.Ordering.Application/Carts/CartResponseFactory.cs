@@ -67,21 +67,28 @@ internal static class CartResponseFactory
             .GroupBy(x => (x.VendorId, x.VendorBranchId))
             .Select(group =>
             {
-                long groupSubtotal = group.Sum(x => x.Item.TotalMinorUnits);
+                CartItemResponse[] groupItems = [.. group.Select(x => x.Item)];
+                long groupSubtotal = groupItems.Sum(x => x.TotalMinorUnits);
                 CartLineDraft first = group.First();
+                CartDisplayPrices groupPrices = CartDisplayTotals.Sum(groupItems);
                 return new CartVendorBranchResponse(
                     group.Key.VendorId,
                     first.VendorName,
                     group.Key.VendorBranchId,
                     first.VendorBranchName,
-                    group.Select(x => x.Item).ToArray(),
+                    groupItems,
                     groupSubtotal,
                     0,
                     0,
-                    groupSubtotal);
+                    groupSubtotal,
+                    groupPrices.Price,
+                    groupPrices.BasePrice,
+                    groupPrices.DiscountPrice,
+                    groupPrices.FinalPrice);
             })
             .ToArray();
 
+        CartDisplayPrices cartPrices = CartDisplayTotals.Sum(ordered.Select(x => x.Item));
         return new CartResponse(
             id,
             customerId,
@@ -96,7 +103,11 @@ internal static class CartResponseFactory
             vendorBranches,
             taxMinorUnits,
             discountMinorUnits,
-            nextDiscountHint);
+            nextDiscountHint,
+            cartPrices.Price,
+            cartPrices.BasePrice,
+            cartPrices.DiscountPrice,
+            cartPrices.FinalPrice);
     }
 
     public static CartLineDraft MapDraft(
@@ -135,7 +146,7 @@ internal static class CartResponseFactory
             item.Id,
             new CartProductRef(item.ProductId, productName),
             item.VendorProductId,
-            new CartPriceRef(item.PriceId, item.UnitPriceMinorUnits),
+            CartPriceRefs.FromListed(item.PriceId, item.UnitPriceMinorUnits),
             item.Quantity,
             item.ProductMinimumQuantity,
             item.ProductMaximumQuantity,

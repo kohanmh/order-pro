@@ -62,7 +62,7 @@ internal static class CartReadMapper
             item.Id,
             new CartProductRef(item.ProductId, productName),
             item.VendorProductId,
-            new CartPriceRef(item.PriceId, item.UnitPriceMinorUnits),
+            CartPriceRefs.FromListed(item.PriceId, item.UnitPriceMinorUnits),
             item.Quantity,
             item.ProductMinimumQuantity,
             item.ProductMaximumQuantity,

@@ -4,6 +4,8 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain;
 
@@ -12,7 +14,10 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 internal sealed class GetCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogProductLookupClient catalog,
-    IVendorBranchLookupClient vendorBranches)
+    IVendorBranchLookupClient vendorBranches,
+    ICatalogRuleClient catalogRules,
+    ICustomerRuleClient customerRules,
+    IEngagementDiscountClient discounts)
     : IQueryHandler<GetCartsQuery, IReadOnlyList<CartResponse>>
 {
     public async Task<Result<IReadOnlyList<CartResponse>>> Handle(
@@ -80,11 +85,18 @@ internal sealed class GetCartsQueryHandler(
             cancellationToken);
         ILookup<Guid, CartItemReadRow> grouped = items.ToLookup(x => x.CartId);
 
-        return carts.Select(cart => CartReadMapper.Map(
+        CartResponse[] mapped = [.. carts.Select(cart => CartReadMapper.Map(
             cart,
             grouped[cart.Id],
             false,
             products,
-            branches)).ToArray();
+            branches))];
+        return (await CartDisplayPriceApplier.ApplyAsync(
+            mapped,
+            catalogRules,
+            customerRules,
+            discounts,
+            request.BearerToken,
+            cancellationToken)).ToArray();
     }
 }

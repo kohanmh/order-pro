@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Domain;
@@ -8,6 +9,62 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Http;
 
 internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDiscountClient
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<CartPricePreviewLine> lines,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
+        {
+            return Array.Empty<CartPricePreviewResult>();
+        }
+
+        var results = new List<CartPricePreviewResult>(lines.Count);
+        foreach (CartPricePreviewLine[] chunk in lines.Chunk(100))
+        {
+            using HttpRequestMessage request = Authorized(
+                HttpMethod.Post,
+                "v1/engagement/promotions/price-previews",
+                bearer);
+            request.Content = JsonContent.Create(
+                new
+                {
+                    items = chunk.Select(line => new
+                    {
+                        line.ProductId,
+                        line.UnitPriceMinorUnits,
+                        line.Quantity,
+                        line.PiecesPerCarton,
+                        line.CategoryIds,
+                        line.VendorId
+                    }),
+                    customerId,
+                    customerCategoryIds = customerCategories,
+                    storeCategoryIds = storeCategories
+                },
+                options: Json);
+
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+            PreviewBody[]? body = await response.Content.ReadFromJsonAsync<PreviewBody[]>(Json, cancellationToken);
+            if (!response.IsSuccessStatusCode || body is null)
+            {
+                return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            results.AddRange(body.Select(item => new CartPricePreviewResult(item.ProductId, item.DiscountPercent)));
+        }
+
+        return results;
+    }
+
     public async Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
@@ -124,4 +181,6 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         return request;
     }
+
+    private sealed record PreviewBody(Guid ProductId, decimal DiscountPercent);
 }

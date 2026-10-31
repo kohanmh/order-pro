@@ -13,6 +13,7 @@ namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 internal sealed class GetWishlistQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>
@@ -50,12 +51,6 @@ internal sealed class GetWishlistQueryHandler(
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
-        composed = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
-            composed,
-            storefront.Value,
-            request.CustomerId,
-            cancellationToken);
 
         var visible = new List<ProductCardResponse>();
         foreach (Guid id in ids)
@@ -74,6 +69,22 @@ internal sealed class GetWishlistQueryHandler(
             visible.Add(card);
         }
 
-        return visible.ToArray();
+        IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
+            vendorListPrices,
+            visible,
+            vendorId: null,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        priced = await ProductCardDiscounts.ApplyAsync(
+            pricePreview,
+            priced,
+            storefront.Value,
+            request.CustomerId,
+            vendorId: null,
+            cancellationToken);
+
+        var map = priced.ToDictionary(x => x.Id);
+        return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
     }
 }

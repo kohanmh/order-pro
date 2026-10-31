@@ -36,8 +36,26 @@ public sealed record CheckoutDiscountReservation(
     bool Replayed,
     CheckoutDiscountQuote Quote);
 
+public sealed record CartPricePreviewLine(
+    Guid ProductId,
+    long UnitPriceMinorUnits,
+    int Quantity,
+    int PiecesPerCarton,
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorId);
+
+public sealed record CartPricePreviewResult(Guid ProductId, decimal DiscountPercent);
+
 public interface IEngagementDiscountClient
 {
+    Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<CartPricePreviewLine> lines,
+        string bearer,
+        CancellationToken cancellationToken);
+
     Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
