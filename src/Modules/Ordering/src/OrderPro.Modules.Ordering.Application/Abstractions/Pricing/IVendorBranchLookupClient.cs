@@ -4,7 +4,8 @@ public sealed record VendorBranchLookupItem(
     Guid Id,
     string Name,
     Guid VendorId,
-    string VendorName);
+    string VendorName,
+    bool IsActive);
 
 public interface IVendorBranchLookupClient
 {

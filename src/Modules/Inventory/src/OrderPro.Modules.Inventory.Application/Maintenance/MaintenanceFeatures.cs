@@ -159,7 +159,8 @@ internal sealed class ExpireReservationsMaintenanceCommandHandler(
 
                 IReadOnlyList<StockReservationLotAllocation> allocationRows =
                     await allocations.GetByReservationAsync(reservation.Id, ct);
-                if (allocationRows.Count == 0 || allocationRows.Sum(x => x.Quantity) != reservation.Quantity)
+                if (allocationRows.Count > 0
+                    && allocationRows.Sum(x => x.Quantity) != reservation.Quantity)
                 {
                     return Result.Failure<MaintenanceCountResponse>(StockErrors.ReservationLotAllocationIncomplete);
                 }

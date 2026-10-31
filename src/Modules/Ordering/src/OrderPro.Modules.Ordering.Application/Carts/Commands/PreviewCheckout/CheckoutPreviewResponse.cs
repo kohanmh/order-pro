@@ -1,5 +1,3 @@
-using OrderPro.Modules.Ordering.Application.Methods;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 
 public sealed record CheckoutPreviewResponse(
@@ -14,5 +12,5 @@ public sealed record CheckoutPreviewResponse(
     IReadOnlyList<CheckoutPreviewAppliedDiscountResponse> AppliedDiscounts,
     IReadOnlyList<CheckoutPreviewVendorGroupResponse> VendorGroups,
     IReadOnlyList<CheckoutPreviewLineResponse> Lines,
-    IReadOnlyList<OrderMethodResponse> PaymentMethods,
-    IReadOnlyList<OrderMethodResponse> DeliveryMethods);
+    IReadOnlyList<CheckoutMethodRef> PaymentMethods,
+    IReadOnlyList<CheckoutMethodRef> DeliveryMethods);

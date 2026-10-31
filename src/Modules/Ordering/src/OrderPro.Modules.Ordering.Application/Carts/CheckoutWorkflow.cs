@@ -39,6 +39,40 @@ internal static class CheckoutWorkflow
         return Result.Success<IReadOnlyList<CartItem>>(ordered);
     }
 
+    public static async Task<Result> EnsureVendorBranchesActiveAsync(
+        IReadOnlyList<CartItem> items,
+        IVendorBranchLookupClient vendorBranches,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids =
+        [
+            .. items
+                .Select(item => item.VendorBranchId)
+                .Where(id => id is Guid value && value != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+        ];
+
+        if (ids.Length == 0)
+        {
+            return Result.Success();
+        }
+
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches =
+            await vendorBranches.GetByIdsAsync(ids, bearer, cancellationToken);
+
+        foreach (Guid id in ids)
+        {
+            if (!branches.TryGetValue(id, out VendorBranchLookupItem? branch) || !branch.IsActive)
+            {
+                return Result.Failure(CartErrors.VendorBranchInactive);
+            }
+        }
+
+        return Result.Success();
+    }
+
     public static async Task<Result<CheckoutContext>> PrepareAsync(
         Cart cart,
         IReadOnlyList<CartItem> items,

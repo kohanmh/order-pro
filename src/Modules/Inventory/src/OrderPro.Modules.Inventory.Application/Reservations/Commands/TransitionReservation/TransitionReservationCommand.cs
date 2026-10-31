@@ -155,7 +155,8 @@ internal static class ReservationTransition
 
             IReadOnlyList<StockReservationLotAllocation> allocationRows =
                 await allocations.GetByReservationAsync(reservationId, ct);
-            if (allocationRows.Count == 0 || allocationRows.Sum(x => x.Quantity) != reservation.Quantity)
+            if (allocationRows.Count > 0
+                && allocationRows.Sum(x => x.Quantity) != reservation.Quantity)
             {
                 return Result.Failure<InventoryOperationResponse>(StockErrors.ReservationLotAllocationIncomplete);
             }

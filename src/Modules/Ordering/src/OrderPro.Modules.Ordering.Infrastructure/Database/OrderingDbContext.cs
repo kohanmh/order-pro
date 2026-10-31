@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -46,6 +47,20 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     internal DbSet<DriverLiability> DriverLiabilities { get; set; }
     internal DbSet<RouteSettlementLine> RouteSettlementLines { get; set; }
     internal DbSet<ProofOfDeliveryDeletionJob> ProofOfDeliveryDeletionJobs { get; set; }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        MarkNewStatusHistoryAsAdded();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        MarkNewStatusHistoryAsAdded();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     public async Task<Result> SaveAsync(
         Error concurrencyError,
@@ -121,6 +136,17 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
         catch (DbUpdateException)
         {
             return Result.Failure<T>(conflictError);
+        }
+    }
+
+    private void MarkNewStatusHistoryAsAdded()
+    {
+        foreach (EntityEntry<OrderStatusHistory> entry in ChangeTracker.Entries<OrderStatusHistory>())
+        {
+            if (entry.State == EntityState.Modified)
+            {
+                entry.State = EntityState.Added;
+            }
         }
     }
 

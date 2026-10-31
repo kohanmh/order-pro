@@ -7,4 +7,6 @@ public sealed record SearchPaymentMethodsQuery(
     bool? Active,
     bool All,
     int Limit,
-    string? Cursor) : IQuery<SearchPaymentMethodsResponse>;
+    string? Cursor,
+    Guid? VendorBranchId = null,
+    string BearerToken = "") : IQuery<SearchPaymentMethodsResponse>;

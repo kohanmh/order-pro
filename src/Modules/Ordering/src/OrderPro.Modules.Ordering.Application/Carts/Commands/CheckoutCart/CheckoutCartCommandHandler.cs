@@ -27,6 +27,7 @@ internal sealed class CheckoutCartCommandHandler(
     ICustomerRuleClient customerRules,
     ICatalogRuleClient catalogRules,
     IPricingQuoteClient pricing,
+    IVendorBranchLookupClient vendorBranches,
     IEngagementDiscountClient discounts,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
@@ -90,6 +91,16 @@ internal sealed class CheckoutCartCommandHandler(
         if (scoped.IsFailure)
         {
             return Result.Failure<CheckoutResponse>(scoped.Error);
+        }
+
+        Result branchesActive = await CheckoutWorkflow.EnsureVendorBranchesActiveAsync(
+            scoped.Value,
+            vendorBranches,
+            request.BearerToken,
+            cancellationToken);
+        if (branchesActive.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(branchesActive.Error);
         }
 
         DateTime now = dateTimeProvider.UtcNow;

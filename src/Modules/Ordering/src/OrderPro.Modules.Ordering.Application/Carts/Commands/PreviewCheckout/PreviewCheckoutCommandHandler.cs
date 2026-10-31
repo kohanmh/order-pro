@@ -6,7 +6,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Checkout;
@@ -21,6 +20,7 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICustomerRuleClient customerRules,
     ICatalogRuleClient catalogRules,
     IPricingQuoteClient pricing,
+    IVendorBranchLookupClient vendorBranches,
     IEngagementDiscountClient discounts,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {
@@ -41,6 +41,16 @@ internal sealed class PreviewCheckoutCommandHandler(
         if (scoped.IsFailure)
         {
             return Result.Failure<CheckoutPreviewResponse>(scoped.Error);
+        }
+
+        Result branchesActive = await CheckoutWorkflow.EnsureVendorBranchesActiveAsync(
+            scoped.Value,
+            vendorBranches,
+            request.BearerToken,
+            cancellationToken);
+        if (branchesActive.IsFailure)
+        {
+            return Result.Failure<CheckoutPreviewResponse>(branchesActive.Error);
         }
 
         DateTime now = dateTimeProvider.UtcNow;
@@ -211,7 +221,7 @@ internal sealed class PreviewCheckoutCommandHandler(
             applied,
             groups,
             lines,
-            paymentMethods.Select(method => OrderMethodMaps.Payment(method, false)).ToArray(),
-            deliveryMethods.Select(method => OrderMethodMaps.Delivery(method, false)).ToArray());
+            paymentMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray(),
+            deliveryMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray());
     }
 }

@@ -3,11 +3,15 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchDeliveryMethods;
 
-internal sealed class SearchDeliveryMethodsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class SearchDeliveryMethodsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IPricingQuoteClient pricing)
     : IQueryHandler<SearchDeliveryMethodsQuery, SearchDeliveryMethodsResponse>
 {
     private const int DefaultLimit = 20;
@@ -33,6 +37,22 @@ internal sealed class SearchDeliveryMethodsQueryHandler(IDbConnectionFactory dbC
             search = search[..100];
         }
 
+        Result<Guid[]?> allowed = await OrderMethodBranchFilter.AllowedIdsAsync(
+            pricing,
+            request.VendorBranchId,
+            request.BearerToken,
+            payment: false,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<SearchDeliveryMethodsResponse>(allowed.Error);
+        }
+
+        if (allowed.Value is { Length: 0 })
+        {
+            return new SearchDeliveryMethodsResponse([], null, false);
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
@@ -42,6 +62,7 @@ internal sealed class SearchDeliveryMethodsQueryHandler(IDbConnectionFactory dbC
             FROM [ordering].DeliveryMethods AS m
             WHERE (@Active IS NULL OR m.IsActive = @Active)
               AND (@Search IS NULL OR m.Name LIKE N'%' + @Search + N'%')
+              AND (@Restrict = 0 OR m.Id IN @AllowedIds)
               AND (
                     @Name IS NULL
                     OR m.Name > @Name
@@ -59,6 +80,8 @@ internal sealed class SearchDeliveryMethodsQueryHandler(IDbConnectionFactory dbC
                 {
                     Search = search,
                     request.Active,
+                    Restrict = allowed.Value is null ? 0 : 1,
+                    AllowedIds = allowed.Value ?? [Guid.Empty],
                     Name = request.All ? null : cursor?.Name,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1

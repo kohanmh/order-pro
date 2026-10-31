@@ -6,7 +6,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Domain;
-using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
@@ -36,9 +35,7 @@ internal sealed class ReserveOrderStockCommandValidator : AbstractValidator<Rese
 internal sealed class ReserveOrderStockCommandHandler(
     IStockRepository stocks,
     IWarehouseRepository warehouses,
-    IInventoryLotRepository lots,
     IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork,
@@ -71,14 +68,13 @@ internal sealed class ReserveOrderStockCommandHandler(
                 Stock stock = resolved.Value;
                 outcomeStock = stock;
 
-                Result itemReserved = await ReserveItemAsync(
+                Result itemReserved = ReserveItem(
                     stock,
                     item,
                     key,
                     request.OrderId,
                     expiresAt,
-                    now,
-                    ct);
+                    now);
 
                 if (itemReserved.IsFailure)
                 {
@@ -175,34 +171,14 @@ internal sealed class ReserveOrderStockCommandHandler(
             : stock;
     }
 
-    private async Task<Result> ReserveItemAsync(
+    private Result ReserveItem(
         Stock stock,
         ReserveOrderStockItem item,
         string key,
         Guid orderId,
         DateTime expiresAt,
-        DateTime now,
-        CancellationToken cancellationToken)
+        DateTime now)
     {
-        var today = DateOnly.FromDateTime(now);
-        IReadOnlyList<InventoryLot> sellable = await lots.GetSellableAsync(
-            item.ProductId,
-            stock.WarehouseId,
-            today,
-            cancellationToken);
-
-        Result<IReadOnlyList<FefoLotAllocation>> plan = FefoAllocationPolicy.Plan(
-            sellable,
-            item.ProductId,
-            stock.WarehouseId,
-            item.Quantity,
-            today);
-
-        if (plan.IsFailure)
-        {
-            return plan;
-        }
-
         Result reserveStock = stock.Reserve(item.Quantity, now);
         if (reserveStock.IsFailure)
         {
@@ -219,7 +195,7 @@ internal sealed class ReserveOrderStockCommandHandler(
 
         if (reservation.IsFailure)
         {
-            return reservation;
+            return Result.Failure(reservation.Error);
         }
 
         Result<StockMovement> movement = StockMovement.Reservation(
@@ -231,31 +207,10 @@ internal sealed class ReserveOrderStockCommandHandler(
 
         if (movement.IsFailure)
         {
-            return movement;
+            return Result.Failure(movement.Error);
         }
 
         reservations.Insert(reservation.Value);
-        foreach (FefoLotAllocation allocationItem in plan.Value)
-        {
-            Result reserveLot = allocationItem.Lot.Reserve(allocationItem.Quantity, today, now);
-            if (reserveLot.IsFailure)
-            {
-                return reserveLot;
-            }
-
-            Result<StockReservationLotAllocation> allocation = StockReservationLotAllocation.Create(
-                reservation.Value.Id,
-                allocationItem.Lot.Id,
-                allocationItem.Quantity);
-
-            if (allocation.IsFailure)
-            {
-                return allocation;
-            }
-
-            allocations.Insert(allocation.Value);
-        }
-
         movements.Insert(movement.Value);
         return Result.Success();
     }

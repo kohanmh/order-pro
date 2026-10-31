@@ -4,4 +4,5 @@ public sealed record VendorBranchLookupResponse(
     Guid Id,
     string Name,
     Guid VendorId,
-    string VendorName);
+    string VendorName,
+    bool IsActive);
