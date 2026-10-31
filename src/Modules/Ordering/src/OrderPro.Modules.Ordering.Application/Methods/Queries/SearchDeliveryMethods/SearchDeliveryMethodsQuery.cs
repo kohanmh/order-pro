@@ -7,4 +7,6 @@ public sealed record SearchDeliveryMethodsQuery(
     bool? Active,
     bool All,
     int Limit,
-    string? Cursor) : IQuery<SearchDeliveryMethodsResponse>;
+    string? Cursor,
+    Guid? VendorBranchId = null,
+    string BearerToken = "") : IQuery<SearchDeliveryMethodsResponse>;

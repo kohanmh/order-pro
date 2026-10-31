@@ -7,7 +7,6 @@ using OrderPro.Modules.Inventory.Application.Abstractions.Identity;
 using OrderPro.Modules.Inventory.Application.Abstractions.Ordering;
 using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
 using OrderPro.Modules.Inventory.Domain;
-using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveStock;
@@ -36,9 +35,7 @@ internal sealed class ReserveStockCommandValidator : AbstractValidator<ReserveSt
 
 internal sealed class ReserveStockCommandHandler(
     IStockRepository stocks,
-    IInventoryLotRepository lots,
     IStockReservationRepository reservations,
-    IStockReservationLotAllocationRepository allocations,
     IStockMovementRepository movements,
     IOrderingClient ordering,
     IRuntimeSettingsClient runtimeSettings,
@@ -106,27 +103,6 @@ internal sealed class ReserveStockCommandHandler(
             }
 
             DateTime now = clock.UtcNow;
-            var today = DateOnly.FromDateTime(now);
-            IReadOnlyList<InventoryLot> sellable = await lots.GetSellableAsync(
-                request.ProductId,
-                request.WarehouseId,
-                today,
-                ct);
-
-            Result<IReadOnlyList<FefoLotAllocation>> plan = FefoAllocationPolicy.Plan(
-                sellable,
-                request.ProductId,
-                request.WarehouseId,
-                request.Quantity,
-                today);
-
-            if (plan.IsFailure)
-            {
-                return enforce
-                    ? Result.Failure<StockReservationResponse>(plan.Error)
-                    : new StockReservationResponse(request.OrderItemId, request.Quantity, request.ExpiresAtUtc, true);
-            }
-
             Result reserveStock = stock.Reserve(request.Quantity, now);
             if (reserveStock.IsFailure)
             {
@@ -161,27 +137,6 @@ internal sealed class ReserveStockCommandHandler(
             }
 
             reservations.Insert(reservation.Value);
-            foreach (FefoLotAllocation item in plan.Value)
-            {
-                Result reserveLot = item.Lot.Reserve(item.Quantity, today, now);
-                if (reserveLot.IsFailure)
-                {
-                    return Result.Failure<StockReservationResponse>(reserveLot.Error);
-                }
-
-                Result<StockReservationLotAllocation> allocation = StockReservationLotAllocation.Create(
-                    reservation.Value.Id,
-                    item.Lot.Id,
-                    item.Quantity);
-
-                if (allocation.IsFailure)
-                {
-                    return Result.Failure<StockReservationResponse>(allocation.Error);
-                }
-
-                allocations.Insert(allocation.Value);
-            }
-
             movements.Insert(movement.Value);
             return new StockReservationResponse(
                 reservation.Value.Id,

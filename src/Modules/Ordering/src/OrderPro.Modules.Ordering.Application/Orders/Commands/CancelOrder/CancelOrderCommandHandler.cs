@@ -22,8 +22,18 @@ internal sealed class CancelOrderCommandHandler(
 
         if (order.Status == OrderStatus.Cancelled)
         {
-            order.RecordCanceled(request.Reason);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+
+        if (order.Status != OrderStatus.Pending)
+        {
+            return Result.Success();
+        }
+
+        string historyKey = HistoryKey(order.Id);
+        if (order.StatusHistory.Any(history =>
+                string.Equals(history.IdempotencyKey, historyKey, StringComparison.Ordinal)))
+        {
             return Result.Success();
         }
 
@@ -39,17 +49,15 @@ internal sealed class CancelOrderCommandHandler(
             from.ToString(),
             OrderStatus.Cancelled.ToString(),
             Guid.Empty,
-            HistoryKey(request.Reason),
+            historyKey,
             dateTimeProvider.UtcNow));
         order.RecordCanceled(request.Reason);
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return await unitOfWork.SaveAsync(
+            OrderErrors.ConcurrencyConflict,
+            OrderErrors.Conflict,
+            cancellationToken);
     }
 
-    private static string HistoryKey(string reason)
-    {
-        string value = string.IsNullOrWhiteSpace(reason) ? "cancel-order" : reason.Trim();
-        return value.Length <= 160 ? value : value[..160];
-    }
+    private static string HistoryKey(Guid orderId) => $"cancel-order:{orderId:D}";
 }

@@ -4,14 +4,11 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
 
-internal sealed class GetOrderMethodsQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IPricingQuoteClient pricing)
+internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnectionFactory)
     : IQueryHandler<GetOrderMethodsQuery, IReadOnlyList<OrderMethodResponse>>
 {
     public async Task<Result<IReadOnlyList<OrderMethodResponse>>> Handle(
@@ -49,20 +46,6 @@ internal sealed class GetOrderMethodsQueryHandler(
             List<PaymentRow> rows = (await connection.QueryAsync<PaymentRow>(
                 sql,
                 new { request.ActiveOnly })).AsList();
-            Result<IReadOnlySet<Guid>?> paymentFilter = await VendorMethodFilterAsync(
-                request,
-                payment: true,
-                cancellationToken);
-            if (paymentFilter.IsFailure)
-            {
-                return Result.Failure<IReadOnlyList<OrderMethodResponse>>(paymentFilter.Error);
-            }
-
-            if (paymentFilter.Value is IReadOnlySet<Guid> allowedPayments)
-            {
-                rows = rows.Where(row => allowedPayments.Contains(row.Id)).ToList();
-            }
-
             return rows.Select(row => new OrderMethodResponse(
                 row.Id,
                 "payment",
@@ -97,20 +80,6 @@ internal sealed class GetOrderMethodsQueryHandler(
         List<DeliveryRow> deliveries = (await connection.QueryAsync<DeliveryRow>(
             deliverySql,
             new { request.ActiveOnly })).AsList();
-        Result<IReadOnlySet<Guid>?> deliveryFilter = await VendorMethodFilterAsync(
-            request,
-            payment: false,
-            cancellationToken);
-        if (deliveryFilter.IsFailure)
-        {
-            return Result.Failure<IReadOnlyList<OrderMethodResponse>>(deliveryFilter.Error);
-        }
-
-        if (deliveryFilter.Value is IReadOnlySet<Guid> allowedDeliveries)
-        {
-            deliveries = deliveries.Where(row => allowedDeliveries.Contains(row.Id)).ToList();
-        }
-
         return deliveries.Select(row => new OrderMethodResponse(
             row.Id,
             "delivery",
@@ -124,31 +93,6 @@ internal sealed class GetOrderMethodsQueryHandler(
             false,
             RowVersionParser.ToBase64(row.RowVersion),
             false)).ToArray();
-    }
-
-    private async Task<Result<IReadOnlySet<Guid>?>> VendorMethodFilterAsync(
-        GetOrderMethodsQuery request,
-        bool payment,
-        CancellationToken cancellationToken)
-    {
-        if (request.VendorBranchId is not Guid vendorBranchId || vendorBranchId == Guid.Empty)
-        {
-            return Result.Success<IReadOnlySet<Guid>?>(null);
-        }
-
-        Result<VendorBranchMethodRestrictions> restrictions = await pricing.GetMethodRestrictionsAsync(
-            vendorBranchId,
-            request.BearerToken,
-            cancellationToken);
-        if (restrictions.IsFailure)
-        {
-            return Result.Failure<IReadOnlySet<Guid>?>(restrictions.Error);
-        }
-
-        IReadOnlyList<Guid>? ids = payment
-            ? restrictions.Value.PaymentMethodIds
-            : restrictions.Value.DeliveryMethodIds;
-        return Result.Success<IReadOnlySet<Guid>?>(ids?.ToHashSet());
     }
 
     private sealed record PaymentRow(

@@ -10,23 +10,15 @@ internal sealed class UpsertMobileConsent : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapPut("mobile/portal/consents", async (
-            ConsentBody body,
+            ConsentBody request,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<Guid> result = await sender.Send(
-                new UpsertMobileConsentCommand(
-                    claims.GetUserId(),
-                    body.CustomerId,
-                    body.Purpose,
-                    body.Channel,
-                    body.Status),
-                cancellationToken);
+            var command = new UpsertMobileConsentCommand(claims.GetUserId(),request.CustomerId,request.Purpose,request.Channel,request.Status);
+            Result<Guid> result = await sender.Send(command,cancellationToken);
 
-            return result.Match(
-                id => Results.Ok(new { id }),
-                ApiResults.Problem);
+            return result.Match(id => Results.Ok(new { id }),ApiResults.Problem);
         })
         .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)

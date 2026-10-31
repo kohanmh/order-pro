@@ -31,6 +31,7 @@ internal sealed class OrderStatusHistoryConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("OrderStatusHistory");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.FromStatus).HasMaxLength(32).IsRequired();
         builder.Property(x => x.ToStatus).HasMaxLength(32).IsRequired();
         builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();

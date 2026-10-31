@@ -15,16 +15,27 @@ internal sealed class SearchDeliveryMethods : IEndpoint
     {
         app.MapGet("ordering/admin/methods/delivery/search", async (
             [AsParameters] Request request,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            string bearer = "";
+            if (request.VendorBranchId is Guid branchId
+                && branchId != Guid.Empty
+                && !CurrentUser.TryGetBearer(httpRequest, out bearer))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<SearchDeliveryMethodsResponse> result = await sender.Send(
                 new SearchDeliveryMethodsQuery(
                     request.Q ?? "",
                     request.Active,
                     request.All,
                     request.Limit ?? 20,
-                    request.Cursor),
+                    request.Cursor,
+                    request.VendorBranchId,
+                    bearer),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -40,5 +51,6 @@ internal sealed class SearchDeliveryMethods : IEndpoint
         bool? Active = null,
         bool All = false,
         int? Limit = null,
-        string? Cursor = null);
+        string? Cursor = null,
+        Guid? VendorBranchId = null);
 }

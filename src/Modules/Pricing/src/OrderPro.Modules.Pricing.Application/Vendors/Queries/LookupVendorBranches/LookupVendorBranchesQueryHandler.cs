@@ -29,7 +29,8 @@ internal sealed class LookupVendorBranchesQueryHandler(IDbConnectionFactory dbCo
                 b.[Id],
                 b.[Name],
                 v.[Id]   AS VendorId,
-                v.[Name] AS VendorName
+                v.[Name] AS VendorName,
+                b.[IsActive]
             FROM [pricing].[VendorBranches] AS b
             INNER JOIN [pricing].[Vendors] AS v
                 ON v.[Id] = b.[VendorId]

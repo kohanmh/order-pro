@@ -22,6 +22,11 @@ internal sealed class CompleteOrderCommandHandler(
             return Result.Failure(OrderErrors.NotFound(request.OrderId));
         }
 
+        if (order.Status == OrderStatus.Cancelled)
+        {
+            return Result.Success();
+        }
+
         await ConsumeMatchingCartAsync(order, cancellationToken);
 
         if (order.Status is OrderStatus.Approved
@@ -31,8 +36,16 @@ internal sealed class CompleteOrderCommandHandler(
             or OrderStatus.PartiallyDelivered
             or OrderStatus.Delivered)
         {
-            order.RecordCompleted();
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return await unitOfWork.SaveAsync(
+                OrderErrors.ConcurrencyConflict,
+                OrderErrors.Conflict,
+                cancellationToken);
+        }
+
+        string historyKey = $"complete-order:{order.Id:D}";
+        if (order.StatusHistory.Any(history =>
+                string.Equals(history.IdempotencyKey, historyKey, StringComparison.Ordinal)))
+        {
             return Result.Success();
         }
 
@@ -48,12 +61,14 @@ internal sealed class CompleteOrderCommandHandler(
             from.ToString(),
             OrderStatus.Approved.ToString(),
             Guid.Empty,
-            "complete-order",
+            historyKey,
             dateTimeProvider.UtcNow));
         order.RecordCompleted();
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return await unitOfWork.SaveAsync(
+            OrderErrors.ConcurrencyConflict,
+            OrderErrors.Conflict,
+            cancellationToken);
     }
 
     private async Task ConsumeMatchingCartAsync(Order order, CancellationToken cancellationToken)

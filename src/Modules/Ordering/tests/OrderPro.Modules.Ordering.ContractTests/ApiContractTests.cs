@@ -1,10 +1,10 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapabilities;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
-using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Presentation.Carts;
@@ -18,7 +18,10 @@ namespace OrderPro.Modules.Ordering.ContractTests;
 
 public sealed class ApiContractTests
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     [Fact]
     public void UnifiedEnvelopeUsesCamelCaseContract()
@@ -387,19 +390,7 @@ public sealed class ApiContractTests
     [Fact]
     public void CheckoutPreviewExposesVendorScopedMethods()
     {
-        var method = new OrderMethodResponse(
-            Guid.NewGuid(),
-            "delivery",
-            "vendor-van",
-            "Van",
-            "",
-            0,
-            true,
-            true,
-            false,
-            false,
-            "AQID",
-            false);
+        var method = new CheckoutMethodRef(Guid.NewGuid(), "Van");
         var preview = new CheckoutPreviewResponse(
             Guid.NewGuid(),
             "AQID",
@@ -417,6 +408,7 @@ public sealed class ApiContractTests
         string json = JsonSerializer.Serialize(preview, SerializerOptions);
         Assert.Contains("\"paymentMethods\":", json, StringComparison.Ordinal);
         Assert.Contains("\"deliveryMethods\":", json, StringComparison.Ordinal);
-        Assert.Contains("\"code\":\"vendor-van\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"Van\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"code\":", json, StringComparison.Ordinal);
     }
 }
