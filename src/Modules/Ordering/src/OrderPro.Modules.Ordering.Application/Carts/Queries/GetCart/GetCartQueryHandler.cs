@@ -4,6 +4,8 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
@@ -13,7 +15,10 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 internal sealed class GetCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogProductLookupClient catalog,
-    IVendorBranchLookupClient vendorBranches)
+    IVendorBranchLookupClient vendorBranches,
+    ICatalogRuleClient catalogRules,
+    ICustomerRuleClient customerRules,
+    IEngagementDiscountClient discounts)
     : IQueryHandler<GetCartQuery, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(GetCartQuery request, CancellationToken cancellationToken)
@@ -79,6 +84,12 @@ internal sealed class GetCartQueryHandler(
             items.Select(item => item.VendorBranchId ?? Guid.Empty),
             request.BearerToken,
             cancellationToken);
-        return CartReadMapper.Map(cart, items, false, products, branches);
+        return await CartDisplayPriceApplier.ApplyCartAsync(
+            CartReadMapper.Map(cart, items, false, products, branches),
+            catalogRules,
+            customerRules,
+            discounts,
+            request.BearerToken,
+            cancellationToken);
     }
 }

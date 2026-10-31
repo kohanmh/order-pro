@@ -62,6 +62,9 @@ public sealed class ApiContractTests
         Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"product\":", json, StringComparison.Ordinal);
         Assert.Contains("\"price\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"basePrice\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountPrice\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"finalPrice\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"productId\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"priceId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"pricedAtUtc\":", json, StringComparison.Ordinal);
@@ -364,6 +367,10 @@ public sealed class ApiContractTests
         string json = JsonSerializer.Serialize(cart, SerializerOptions);
 
         Assert.Contains("\"vendorBranches\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"price\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"basePrice\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountPrice\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"finalPrice\":", json, StringComparison.Ordinal);
         Assert.Contains("\"vendorName\":\"شرکت گلپخش\"", json, StringComparison.Ordinal);
         Assert.Contains("\"vendorBranchName\":\"شعبه تهران\"", json, StringComparison.Ordinal);
         Assert.Contains("\"name\":\"آبمیوه\"", json, StringComparison.Ordinal);

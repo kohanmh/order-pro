@@ -2,7 +2,12 @@ namespace OrderPro.Modules.Ordering.Application.Carts;
 
 public sealed record CartProductRef(Guid Id, string Name);
 
-public sealed record CartPriceRef(Guid Id, long Price);
+public sealed record CartPriceRef(
+    Guid Id,
+    long Price,
+    decimal BasePrice = 0,
+    decimal DiscountPrice = 0,
+    decimal FinalPrice = 0);
 
 public sealed record CartItemResponse(
     Guid Id,
