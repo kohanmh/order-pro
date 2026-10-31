@@ -31,15 +31,18 @@ internal static class ProductCardVendorPrices
             return cards;
         }
 
-        var byProduct = prices.Value.ToDictionary(item => item.ProductId, item => item.Price);
+        var byProduct = prices.Value
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => group.First());
         return cards.Select(card =>
         {
-            if (!byProduct.TryGetValue(card.Id, out decimal price))
+            if (!byProduct.TryGetValue(card.Id, out CatalogVendorListPrice? listed))
             {
                 return card;
             }
 
-            return ProductCardPricing.WithListedPrice(card, price);
+            Guid? listedVendor = listed.VendorId == Guid.Empty ? null : listed.VendorId;
+            return ProductCardPricing.WithListedPrice(card, listed.Price, listedVendorId: listedVendor);
         }).ToArray();
     }
 }

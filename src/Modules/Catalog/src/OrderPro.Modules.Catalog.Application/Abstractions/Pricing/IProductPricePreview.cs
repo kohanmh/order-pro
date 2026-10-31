@@ -7,7 +7,8 @@ public sealed record CatalogPricePreviewItem(
     decimal UnitPrice,
     int Quantity,
     int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorId = null);
 
 public sealed record CatalogPricePreviewResult(
     Guid ProductId,
@@ -22,6 +23,7 @@ public interface IProductPricePreview
         Guid? customerId,
         IReadOnlyList<Guid> customerCategoryIds,
         IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId,
         CancellationToken cancellationToken);
 }
 

@@ -33,14 +33,16 @@ internal sealed class InternalPreviewProductPrices : IEndpoint
                     item.UnitPriceMinorUnits,
                     item.Quantity,
                     item.PiecesPerCarton,
-                    item.CategoryIds ?? []))
+                    item.CategoryIds ?? [],
+                    item.VendorId))
                 .ToArray();
             Result<IReadOnlyList<ProductPricePreviewItemResponse>> result = await sender.Send(
                 new PreviewProductPricesQuery(
                     items,
                     request.CustomerId,
                     request.CustomerCategoryIds ?? [],
-                    request.StoreCategoryIds ?? []),
+                    request.StoreCategoryIds ?? [],
+                    request.VendorId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -55,6 +57,7 @@ internal sealed class InternalPreviewProductPrices : IEndpoint
         public Guid? CustomerId { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+        public Guid? VendorId { get; init; }
     }
 
     internal sealed class Item
@@ -64,5 +67,6 @@ internal sealed class InternalPreviewProductPrices : IEndpoint
         public int Quantity { get; init; }
         public int PiecesPerCarton { get; init; }
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
+        public Guid? VendorId { get; init; }
     }
 }

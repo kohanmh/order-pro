@@ -114,14 +114,16 @@ public static class ProductPricePreviewPolicy
         IReadOnlySet<Guid> categoryIds,
         DiscountAudience audience,
         IReadOnlyList<DiscountCandidate> candidates,
-        DateTime atUtc)
+        DateTime atUtc,
+        Guid? vendorId = null)
     {
         if (productId == Guid.Empty || unitPriceMinorUnits < 0 || quantity <= 0)
         {
             return Result.Failure<ProductPricePreview>(DiscountErrors.InvalidPreview);
         }
 
-        var line = new DiscountLine(productId, productId, null, quantity, unitPriceMinorUnits, piecesPerCarton, categoryIds);
+        Guid? vendor = vendorId is { } id && id != Guid.Empty ? id : null;
+        var line = new DiscountLine(productId, productId, vendor, quantity, unitPriceMinorUnits, piecesPerCarton, categoryIds);
         Result<DiscountEvaluation> result = DiscountEngine.Evaluate([line], audience, candidates, atUtc);
         if (result.IsFailure)
         {
@@ -129,7 +131,8 @@ public static class ProductPricePreviewPolicy
         }
 
         long final = UnitPrice(result.Value.TotalMinorUnits, quantity);
-        DiscountCandidate[] volumeCandidates = [.. candidates.Where(x => MatchesVolumeProduct(x, productId, categoryIds))];
+        DiscountCandidate[] volumeCandidates =
+            [.. candidates.Where(x => MatchesVolumeProduct(x, productId, categoryIds, vendor))];
         int volumeQuantity = VolumePreviewQuantity(
             quantity,
             unitPriceMinorUnits,
@@ -177,9 +180,12 @@ public static class ProductPricePreviewPolicy
     private static bool MatchesVolumeProduct(
         DiscountCandidate candidate,
         Guid productId,
-        IReadOnlySet<Guid> categoryIds) =>
+        IReadOnlySet<Guid> categoryIds,
+        Guid? vendorId) =>
         candidate.Scheme.Category == DiscountCategory.Volume
-        && DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categoryIds);
+        && DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categoryIds)
+        && (candidate.VendorIds.Count == 0
+            || vendorId.HasValue && candidate.VendorIds.Contains(vendorId.Value));
 
     private static int VolumePreviewQuantity(
         int quantity,

@@ -16,9 +16,8 @@ internal sealed class GetAdminDevices : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedResult<DeviceAdminItemResponse>> result = await sender.Send(
-                new GetAdminDevicesQuery(page, pageSize, searchTerm ?? ""),
-                cancellationToken);
+            var query = new GetAdminDevicesQuery(page, pageSize, searchTerm ?? "");
+            Result<PaginatedResult<DeviceAdminItemResponse>> result = await sender.Send(query,cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .Produces<Result<PaginatedResult<DeviceAdminItemResponse>>>(StatusCodes.Status200OK, "application/json");

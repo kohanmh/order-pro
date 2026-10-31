@@ -4,7 +4,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrice
 
 public sealed record VendorListPriceItem(Guid ProductId, int Quantity);
 
-public sealed record VendorListPriceResponse(Guid ProductId, decimal Price);
+public sealed record VendorListPriceResponse(Guid ProductId, decimal Price, Guid VendorId);
 
 public sealed record GetVendorListPricesQuery(
     IReadOnlyList<VendorListPriceItem> Items,

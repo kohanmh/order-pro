@@ -69,7 +69,8 @@ public sealed record PreviewProductPriceQuery(
     IReadOnlyList<Guid> CategoryIds,
     Guid? CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<ProductPricePreviewResponse>;
+    IReadOnlyList<Guid> StoreCategoryIds,
+    Guid? VendorId = null) : IQuery<ProductPricePreviewResponse>;
 
 public sealed record ProductPricePreviewResponse(
     bool HasDiscount,
@@ -87,13 +88,15 @@ public sealed record PreviewProductPriceItem(
     long UnitPriceMinorUnits,
     int Quantity,
     int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorId = null);
 
 public sealed record PreviewProductPricesQuery(
     IReadOnlyList<PreviewProductPriceItem> Items,
     Guid? CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds)
+    IReadOnlyList<Guid> StoreCategoryIds,
+    Guid? VendorId = null)
     : IQuery<IReadOnlyList<ProductPricePreviewItemResponse>>;
 
 public sealed record ProductPricePreviewItemResponse(

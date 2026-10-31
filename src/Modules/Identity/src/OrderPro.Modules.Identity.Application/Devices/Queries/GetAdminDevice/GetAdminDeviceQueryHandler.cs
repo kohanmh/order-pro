@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevice;
@@ -38,8 +39,11 @@ internal sealed class GetAdminDeviceQueryHandler(IDbConnectionFactory dbConnecti
             """;
 
         DeviceAdminResponse? row = await connection.QuerySingleOrDefaultAsync<DeviceAdminResponse>(sql, new { request.Id });
-        return row is null
-            ? Result.Failure<DeviceAdminResponse>(DeviceErrors.NotFound)
-            : row;
+        if (row is null)
+        {
+            return Result.Failure<DeviceAdminResponse>(DeviceErrors.NotFound);
+        }
+
+        return row with { DeviceName = DeviceDisplayName.ForList(row.DeviceName) };
     }
 }

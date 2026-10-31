@@ -281,6 +281,7 @@ internal sealed class GetProductsQueryHandler(
             items,
             storefront.Value,
             request.CustomerId,
+            request.VendorId,
             cancellationToken);
 
         return new PaginatedResult<ProductCardResponse>(items.ToList(), page, pageSize, totalCount);
@@ -366,6 +367,7 @@ internal sealed class GetProductsQueryHandler(
             composed,
             storefront,
             customerId,
+            vendorId,
             cancellationToken);
 
         var items = new List<ProductCardResponse>(composed.Count);

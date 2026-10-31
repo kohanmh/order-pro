@@ -7,7 +7,8 @@ internal static class ProductCardPricing
     public static ProductCardResponse WithListedPrice(
         ProductCardResponse card,
         decimal listedPrice,
-        decimal discountPercent = 0m)
+        decimal discountPercent = 0m,
+        Guid? listedVendorId = null)
     {
         ProductDisplayPrices prices = ProductDisplayPricing.Compute(listedPrice, card.TaxPercent, discountPercent);
         return card with
@@ -19,7 +20,8 @@ internal static class ProductCardPricing
             PackPrice = prices.BasePrice * card.PackSize,
             DiscountPercent = discountPercent,
             DiscountedPrice = prices.FinalPrice,
-            DiscountedPackPrice = prices.FinalPrice * card.PackSize
+            DiscountedPackPrice = prices.FinalPrice * card.PackSize,
+            ListedVendorId = listedVendorId ?? card.ListedVendorId
         };
     }
 }

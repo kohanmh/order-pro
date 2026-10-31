@@ -55,7 +55,7 @@ internal sealed class GetProductQueryHandler(
         composed = await ProductCardVendorPrices.ApplyAsync(
             vendorListPrices,
             composed,
-            vendorId: null,
+            request.VendorId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -64,6 +64,7 @@ internal sealed class GetProductQueryHandler(
             composed,
             storefront.Value,
             request.CustomerId,
+            request.VendorId,
             cancellationToken);
 
         return composed[0];

@@ -14,6 +14,7 @@ internal sealed class GetProduct : IEndpoint
             Guid id,
             Guid? customerId,
             Guid? storeId,
+            Guid? vendorId,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -27,7 +28,8 @@ internal sealed class GetProduct : IEndpoint
                 Id: id,
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
-                UserId: userId);
+                UserId: userId,
+                VendorId: vendorId);
 
             Result<ProductCardResponse> result = await sender.Send(query, cancellationToken);
 

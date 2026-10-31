@@ -100,6 +100,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             [card],
             storefront.Value,
             request.CustomerId,
+            vendorId: null,
             cancellationToken);
         return discounted[0];
     }
