@@ -2,11 +2,11 @@
   "Notification": {
     "InternalApiKey": "dev-notification-internal-key",
     "Identity": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/",
+      "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "MarketingIntel": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/",
+      "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Sms": {

@@ -1,13 +1,13 @@
 {
   "FieldSales": {
     "Identity": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Customers": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Catalog": {
-      "BaseUrl": "https://stageorderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     }
   }
 }
