@@ -44,6 +44,19 @@ internal static class CurrentUser
         return token.Length > 0;
     }
 
+    public static (Guid? CustomerId, Guid? StoreId, bool FilterByCreator) GetOrderScope(
+        ClaimsPrincipal claims,
+        Guid? customerId,
+        Guid? storeId)
+    {
+        if (!VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session))
+        {
+            return (customerId, storeId, false);
+        }
+
+        return (session.CustomerId, session.StoreId, true);
+    }
+
     public static bool IsOrderingAdmin(ClaimsPrincipal claims) =>
         claims.HasClaim("permission", Permissions.GetOrders)
         || claims.HasClaim("permission", Permissions.ManageRoutes)

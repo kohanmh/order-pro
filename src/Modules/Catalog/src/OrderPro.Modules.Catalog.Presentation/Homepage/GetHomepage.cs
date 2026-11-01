@@ -2,6 +2,10 @@ using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Homepage.Queries.GetHomepage;
+using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Catalog.Presentation.Products;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Catalog.Presentation.Homepage;
 
@@ -13,6 +17,8 @@ internal sealed class GetHomepage : IEndpoint
             Guid? customerId,
             Guid? storeId,
             ClaimsPrincipal claims,
+            IVisitorSalesScopeClient visitorScopeClient,
+            IVendorProductCatalogClient vendorProducts,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -21,10 +27,29 @@ internal sealed class GetHomepage : IEndpoint
                 return Results.Unauthorized();
             }
 
+            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
+                && (customerId != session.CustomerId || storeId != session.StoreId))
+            {
+                return Results.Forbid();
+            }
+
+            Result<VisitorSalesScope?> visitorScope = await VisitorCatalogScope.ResolveAsync(
+                claims,
+                visitorScopeClient,
+                vendorProducts,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             var query = new GetHomepageQuery(
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
-                UserId: userId);
+                UserId: userId,
+                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
+                    ? restricted.ProductIds
+                    : null);
 
             Result<IReadOnlyList<HomepageSectionResponse>> result =
                 await sender.Send(query, cancellationToken);

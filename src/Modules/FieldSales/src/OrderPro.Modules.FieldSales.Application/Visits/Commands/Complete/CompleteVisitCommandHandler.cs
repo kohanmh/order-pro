@@ -8,6 +8,7 @@ using OrderPro.Modules.FieldSales.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
 using Visitor = OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile;
+using System.Text.Json;
 
 namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Complete;
 
@@ -15,6 +16,7 @@ internal sealed class CompleteVisitCommandHandler(
     IVisitorProfileRepository visitorProfiles,
     IRouteVisitRepository visits,
     IAssistedOrderRepository orders,
+    IVisitActivityRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CompleteVisitCommand, FieldSalesResourceResponse>
 {
@@ -64,11 +66,29 @@ internal sealed class CompleteVisitCommandHandler(
             }
         }
 
-        Result completed = visit.Complete(request.Outcome, request.Note, request.AssistedOrderId, clock.UtcNow);
+        DateTime now = clock.UtcNow;
+        Result completed = visit.Complete(request.Outcome, request.Note, request.AssistedOrderId, now);
         if (completed.IsFailure)
         {
             return Result.Failure<FieldSalesResourceResponse>(completed.Error);
         }
+
+        Result<VisitActivity> activity = VisitActivity.Create(
+            visit.Id,
+            visitor.Value.UserId,
+            VisitActivityActions.VisitCompleted,
+            JsonSerializer.Serialize(new
+            {
+                outcome = visit.Outcome,
+                note = visit.OutcomeNote
+            }),
+            now);
+        if (activity.IsFailure)
+        {
+            return Result.Failure<FieldSalesResourceResponse>(activity.Error);
+        }
+
+        activities.Insert(activity.Value);
 
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,

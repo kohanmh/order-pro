@@ -25,6 +25,14 @@ public static class VisitorErrors
 
     public static readonly Error InvalidLocation =
         Error.Problem("Visitors.InvalidLocation", "Visitor location payload is invalid.");
+
+    public static readonly Error InvalidLocationHistoryRange =
+        Error.Problem(
+            "Visitors.InvalidLocationHistoryRange",
+            "Location history range must be valid and cannot exceed 31 days.");
+
+    public static readonly Error NotificationUnavailable =
+        Error.Problem("Visitors.NotificationUnavailable", "Visitor notification service is unavailable.");
 }
 
 public sealed class VisitorProfile : Entity

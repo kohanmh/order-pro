@@ -28,10 +28,14 @@ internal sealed class GetOrders : IEndpoint
             CancellationToken cancellationToken) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid userId)
-                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId))
+                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
+
+            (customerId, storeId, bool filterByCreator) =
+                CurrentUser.GetOrderScope(claims, customerId, storeId);
 
             string? search = string.IsNullOrWhiteSpace(q) ? searchTerm : q;
             int pageSize = limit ?? 0;
@@ -53,6 +57,8 @@ internal sealed class GetOrders : IEndpoint
                     trustedUserId == userId ? null : trustedUserId,
                     customerId,
                     storeId,
+                    filterByCreator,
+                    bearer,
                     search,
                     pageSize,
                     cursor,

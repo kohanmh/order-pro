@@ -20,14 +20,19 @@ internal sealed class GetOrder : IEndpoint
             Guid? customerId,
             Guid? storeId,
             ClaimsPrincipal claims,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid userId)
-                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId))
+                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
+
+            (customerId, storeId, bool filterByCreator) =
+                CurrentUser.GetOrderScope(claims, customerId, storeId);
 
             Result<OrderResponse> result = await sender.Send(
                 new GetOrderQuery(
@@ -35,7 +40,9 @@ internal sealed class GetOrder : IEndpoint
                     trustedUserId == userId ? null : trustedUserId,
                     orderId,
                     customerId,
-                    storeId),
+                    storeId,
+                    filterByCreator,
+                    bearer),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

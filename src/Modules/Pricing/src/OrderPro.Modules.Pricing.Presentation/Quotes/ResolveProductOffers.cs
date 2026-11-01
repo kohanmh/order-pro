@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -17,6 +18,7 @@ internal sealed class ResolveProductOffers : IEndpoint
         app.MapPost("pricing/product-offers/resolve", async (
             Request request,
             HttpContext httpContext,
+            IVisitorSalesScopeClient visitorScopeClient,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -26,11 +28,24 @@ internal sealed class ResolveProductOffers : IEndpoint
                 return Results.Forbid();
             }
 
+            Result<VisitorSalesScope?> visitorScope = await VisitorPricingScope.ResolveAsync(
+                httpContext,
+                visitorScopeClient,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             var query = new ResolveProductOffersQuery(
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 Lines: request.Lines ?? [],
-                AccessToken: AccessToken.From(httpContext));
+                AccessToken: AccessToken.From(httpContext),
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
+                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
+                    ? restricted.ProductIds
+                    : null);
 
             Result<ResolvedProductOffersResponse> result = await sender.Send(query, cancellationToken);
 

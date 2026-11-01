@@ -20,16 +20,27 @@ internal sealed class GetSalesLineScopeQueryHandler(
         CancellationToken cancellationToken)
     {
         VisitorProfile? profile = await visitorProfiles.GetBySubjectAsync(request.SubjectId, cancellationToken);
-        if (profile is null || !profile.IsActive || !profile.SalesLineId.HasValue)
+        if (profile is null || !profile.IsActive)
         {
             return new SalesLineScopeResponse(false, null, []);
+        }
+
+        if (!profile.SalesLineId.HasValue)
+        {
+            return new SalesLineScopeResponse(false, null, [])
+            {
+                VendorBranchId = profile.VendorBranchId
+            };
         }
 
         SalesLine? line = await salesLines.GetAsync(profile.SalesLineId.Value, cancellationToken);
         Guid? resolved = SalesLineAccessPolicy.ResolveLineId(true, true, profile.SalesLineId, line?.IsActive == true);
         if (!resolved.HasValue)
         {
-            return new SalesLineScopeResponse(false, null, []);
+            return new SalesLineScopeResponse(false, null, [])
+            {
+                VendorBranchId = profile.VendorBranchId
+            };
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -42,7 +53,13 @@ internal sealed class GetSalesLineScopeQueryHandler(
 
         Guid[] products = (await connection.QueryAsync<Guid>(sql, new { SalesLineId = resolved.Value })).ToArray();
         return products.Length == 0
-            ? new SalesLineScopeResponse(false, null, [])
-            : new SalesLineScopeResponse(true, resolved, products);
+            ? new SalesLineScopeResponse(false, resolved, [])
+            {
+                VendorBranchId = line!.VendorBranchId
+            }
+            : new SalesLineScopeResponse(true, resolved, products)
+            {
+                VendorBranchId = line!.VendorBranchId
+            };
     }
 }

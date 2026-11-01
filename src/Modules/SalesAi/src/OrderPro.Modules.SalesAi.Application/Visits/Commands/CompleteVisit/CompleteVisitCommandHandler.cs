@@ -16,6 +16,13 @@ internal sealed class CompleteVisitCommandHandler(ISalesAiRepository store, IUni
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
+        if (request.VisitorUserId is Guid visitorUserId && visit.VisitorUserId != visitorUserId
+            || request.CustomerId is Guid customerId && visit.CustomerId != customerId
+            || request.StoreId is Guid storeId && visit.StoreId != storeId)
+        {
+            return Result.Failure(SalesAiErrors.NotFound);
+        }
+
         Result changed = visit.Complete();
         if (changed.IsFailure)
         {

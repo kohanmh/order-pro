@@ -21,6 +21,17 @@ internal sealed class ApplyOfferToCartCommandHandler(
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
+        if (request.ExpectedCustomerId is Guid customerId && offer.CustomerId != customerId
+            || request.StoreId is Guid expectedStoreId
+                && offer.StoreId is Guid offerStoreId
+                && offerStoreId != expectedStoreId
+            || request.ExpectedUserId is Guid expectedUserId
+                && offer.UserId is Guid offerUserId
+                && offerUserId != expectedUserId)
+        {
+            return Result.Failure(SalesAiErrors.NotFound);
+        }
+
         Result accepted = offer.Accept();
         if (accepted.IsFailure)
         {

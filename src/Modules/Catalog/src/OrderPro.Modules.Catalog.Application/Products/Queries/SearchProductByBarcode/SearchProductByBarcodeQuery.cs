@@ -7,4 +7,5 @@ public sealed record SearchProductByBarcodeQuery(
     string Barcode,
     Guid CustomerId,
     Guid StoreId,
-    Guid UserId) : IQuery<ProductCardResponse>;
+    Guid UserId,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<ProductCardResponse>;

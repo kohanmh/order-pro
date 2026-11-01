@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -17,6 +18,7 @@ internal sealed class ResolveVerifiedOfferQuote : IEndpoint
         app.MapPost("pricing/verified-offer-quote", async (
             Request request,
             HttpContext httpContext,
+            IVisitorSalesScopeClient visitorScopeClient,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -26,13 +28,26 @@ internal sealed class ResolveVerifiedOfferQuote : IEndpoint
                 return Results.Forbid();
             }
 
+            Result<VisitorSalesScope?> visitorScope = await VisitorPricingScope.ResolveAsync(
+                httpContext,
+                visitorScopeClient,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             var query = new ResolveVerifiedOfferQuoteQuery(
                 VendorProductId: request.VendorProductId,
                 Quantity: request.Quantity,
                 AccessToken: AccessToken.From(httpContext),
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
-                AtUtc: request.AtUtc);
+                AtUtc: request.AtUtc,
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
+                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
+                    ? restricted.ProductIds
+                    : null);
 
             Result<VerifiedOfferQuoteResponse> result = await sender.Send(query, cancellationToken);
 

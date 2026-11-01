@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -17,6 +18,7 @@ internal sealed class GetVendorListPrices : IEndpoint
         app.MapPost("pricing/vendor-list-prices", async (
             Request request,
             HttpContext httpContext,
+            IVisitorSalesScopeClient visitorScopeClient,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -26,12 +28,25 @@ internal sealed class GetVendorListPrices : IEndpoint
                 return Results.Forbid();
             }
 
+            Result<VisitorSalesScope?> visitorScope = await VisitorPricingScope.ResolveAsync(
+                httpContext,
+                visitorScopeClient,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
                 new GetVendorListPricesQuery(
                     request.Items ?? [],
                     request.VendorId,
                     request.CustomerId,
-                    request.StoreId),
+                    request.StoreId,
+                    visitorScope.Value?.VendorBranchId,
+                    visitorScope.Value is { Restricted: true } restricted
+                        ? restricted.ProductIds
+                        : null),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

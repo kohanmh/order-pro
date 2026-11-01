@@ -10,4 +10,6 @@ public sealed record GetVendorListPricesQuery(
     IReadOnlyList<VendorListPriceItem> Items,
     Guid? VendorId,
     Guid? CustomerId,
-    Guid? StoreId) : IQuery<IReadOnlyList<VendorListPriceResponse>>;
+    Guid? StoreId,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<VendorListPriceResponse>>;

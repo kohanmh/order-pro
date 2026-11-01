@@ -13,8 +13,22 @@ internal sealed class VendorProductCatalogClient(HttpClient httpClient) : IVendo
     public async Task<Result<IReadOnlyList<Guid>>> GetProductIdsAsync(
         Guid vendorId,
         CancellationToken cancellationToken = default)
+        => await GetAsync($"v1/pricing/vendors/{vendorId:D}/products", vendorId, cancellationToken);
+
+    public async Task<Result<IReadOnlyList<Guid>>> GetBranchProductIdsAsync(
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default)
+        => await GetAsync(
+            $"v1/pricing/vendor-branches/{vendorBranchId:D}/products",
+            vendorBranchId,
+            cancellationToken);
+
+    private async Task<Result<IReadOnlyList<Guid>>> GetAsync(
+        string relativeUrl,
+        Guid scopeId,
+        CancellationToken cancellationToken)
     {
-        if (vendorId == Guid.Empty)
+        if (scopeId == Guid.Empty)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
@@ -27,7 +41,7 @@ internal sealed class VendorProductCatalogClient(HttpClient httpClient) : IVendo
         try
         {
             using HttpResponseMessage response = await httpClient.GetAsync(
-                $"v1/pricing/vendors/{vendorId:D}/products",
+                relativeUrl,
                 cancellationToken);
 
             if (!response.IsSuccessStatusCode)

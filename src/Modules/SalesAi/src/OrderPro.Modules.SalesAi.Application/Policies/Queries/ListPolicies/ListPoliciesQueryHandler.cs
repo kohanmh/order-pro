@@ -9,6 +9,9 @@ internal sealed class ListPoliciesQueryHandler(ISalesAiRepository store) : IQuer
     public async Task<Result<IReadOnlyList<ListedPolicy>>> Handle(ListPoliciesQuery request, CancellationToken cancellationToken)
     {
         IReadOnlyList<SalesPolicy> rows = await store.ListPoliciesAsync(cancellationToken);
-        return rows.Select(item => new ListedPolicy(item.Id, item.Name, item.RuleJson, item.IsActive)).ToArray();
+        return rows
+            .Where(item => !request.ActiveOnly || item.IsActive)
+            .Select(item => new ListedPolicy(item.Id, item.Name, item.RuleJson, item.IsActive))
+            .ToArray();
     }
 }

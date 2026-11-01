@@ -6,7 +6,8 @@ namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetHomepage;
 public sealed record GetHomepageQuery(
     Guid CustomerId,
     Guid StoreId,
-    Guid UserId) : IQuery<IReadOnlyList<HomepageSectionResponse>>;
+    Guid UserId,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<HomepageSectionResponse>>;
 
 public sealed record HomepageSectionResponse(
     Guid Id,

@@ -112,7 +112,7 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         CancellationToken cancellationToken) =>
         SendAsync(
             HttpMethod.Get,
-            $"v1/ordering/orders?customerId={customerId}&storeId={storeId}&pageSize={Math.Clamp(limit, 1, 20)}",
+            $"v1/orders?customerId={customerId}&storeId={storeId}&pageSize={Math.Clamp(limit, 1, 20)}",
             bearer,
             null,
             cancellationToken);

@@ -3,6 +3,9 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
@@ -16,6 +19,8 @@ internal sealed class GetProduct : IEndpoint
             Guid? storeId,
             Guid? vendorId,
             ClaimsPrincipal claims,
+            IVisitorSalesScopeClient visitorScopeClient,
+            IVendorProductCatalogClient vendorProducts,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -24,12 +29,31 @@ internal sealed class GetProduct : IEndpoint
                 return Results.Unauthorized();
             }
 
+            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
+                && (customerId != session.CustomerId || storeId != session.StoreId))
+            {
+                return Results.Forbid();
+            }
+
+            Result<VisitorSalesScope?> visitorScope = await VisitorCatalogScope.ResolveAsync(
+                claims,
+                visitorScopeClient,
+                vendorProducts,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             var query = new GetProductQuery(
                 Id: id,
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
                 UserId: userId,
-                VendorId: vendorId);
+                VendorId: vendorId,
+                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
+                    ? restricted.ProductIds
+                    : null);
 
             Result<ProductCardResponse> result = await sender.Send(query, cancellationToken);
 

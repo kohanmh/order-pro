@@ -3,4 +3,9 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Queries.ListOffers;
 
-public sealed record ListOffersQuery(int Page, int PageSize) : IQuery<PaginatedResult<ListedOffer>>;
+public sealed record ListOffersQuery(
+    int Page,
+    int PageSize,
+    Guid? CustomerId = null,
+    Guid? StoreId = null,
+    Guid? UserId = null) : IQuery<PaginatedResult<ListedOffer>>;

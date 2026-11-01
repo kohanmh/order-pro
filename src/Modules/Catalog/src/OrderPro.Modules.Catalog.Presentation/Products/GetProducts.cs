@@ -5,6 +5,8 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
@@ -24,6 +26,8 @@ internal sealed class GetProducts : IEndpoint
             Guid? customerId,
             Guid? storeId,
             ClaimsPrincipal claims,
+            IVisitorSalesScopeClient visitorScopeClient,
+            IVendorProductCatalogClient vendorProducts,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -38,6 +42,16 @@ internal sealed class GetProducts : IEndpoint
                 return Results.Forbid();
             }
 
+            Result<VisitorSalesScope?> visitorScope = await VisitorCatalogScope.ResolveAsync(
+                claims,
+                visitorScopeClient,
+                vendorProducts,
+                cancellationToken);
+            if (visitorScope.IsFailure)
+            {
+                return ApiResults.Problem(visitorScope);
+            }
+
             var query = new GetProductsQuery(
                 Page: page,
                 PageSize: pageSize,
@@ -49,7 +63,10 @@ internal sealed class GetProducts : IEndpoint
                 SortDirection: sortDirection,
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
-                UserId: userId);
+                UserId: userId,
+                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
+                    ? restricted.ProductIds
+                    : null);
 
             Result<PaginatedResult<ProductCardResponse>> result =
                 await sender.Send(query, cancellationToken);

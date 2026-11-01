@@ -7,6 +7,8 @@ public sealed record GetOrdersQuery(
     Guid? SessionActorUserId,
     Guid? CustomerId,
     Guid? StoreId,
+    bool FilterByCreator,
+    string BearerToken,
     string? Search,
     int Limit,
     string? Cursor,

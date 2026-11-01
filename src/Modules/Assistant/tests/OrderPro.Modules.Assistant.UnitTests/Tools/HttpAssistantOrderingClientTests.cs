@@ -58,6 +58,31 @@ public sealed class HttpAssistantOrderingClientTests
     }
 
     [Fact]
+    public async Task GetRecentOrdersAsync_uses_public_orders_route_with_customer_and_store_scope()
+    {
+        using var inner = new CaptureHandler("[]");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var storeId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+
+        Result<string> result = await sut.GetRecentOrdersAsync(
+            "token",
+            customerId,
+            storeId,
+            5,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            $"/v1/orders?customerId={customerId}&storeId={storeId}&pageSize=5",
+            inner.Path);
+    }
+
+    [Fact]
     public void TryFindCartItem_matches_product_line()
     {
         var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");

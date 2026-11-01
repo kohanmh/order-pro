@@ -28,10 +28,24 @@ internal sealed class ListOffersQueryHandler(
         };
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string fromSql = "FROM [salesai].Offers AS o";
+        const string fromSql =
+            """
+            FROM [salesai].Offers AS o
+            WHERE (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
+              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+              AND (@UserId IS NULL OR o.UserId IS NULL OR o.UserId = @UserId)
+            """;
+        var parameters = new
+        {
+            request.CustomerId,
+            request.StoreId,
+            request.UserId,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -55,7 +69,7 @@ internal sealed class ListOffersQueryHandler(
         List<OfferRow> rows = (await connection.QueryAsync<OfferRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Where(id => id != Guid.Empty).Distinct()];

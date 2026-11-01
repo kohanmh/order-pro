@@ -165,6 +165,15 @@ internal sealed class GetHomepageQueryHandler(
                 continue;
             }
 
+            if (request.VisitorProductIds is not null)
+            {
+                ids = [.. ids.Where(request.VisitorProductIds.Contains)];
+                if (ids.Length == 0)
+                {
+                    continue;
+                }
+            }
+
             IReadOnlyList<ProductCardRow> rows =
                 await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
             IReadOnlyList<ProductCardResponse> composed =

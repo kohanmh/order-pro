@@ -33,11 +33,14 @@ public sealed record VisitorAccessScopeResponse(
 public sealed record SalesLineScopeResponse(
     bool Restricted,
     Guid? SalesLineId,
-    IReadOnlyCollection<Guid> ProductIds);
+    IReadOnlyCollection<Guid> ProductIds)
+{
+    public Guid? VendorBranchId { get; init; }
+}
 
 /// <summary>
-/// Visitor catalog must call GET fieldsales/sales-line-scope and filter products client-side.
-/// Empty ProductIds means unrestricted (Python parity). Use validate to check a candidate set.
+/// Storefront services use this scope to enforce the visitor's sales-line and vendor-branch access.
+/// Empty ProductIds means unrestricted by sales line (Python parity). Use validate to check a candidate set.
 /// </summary>
 public sealed record ValidateSalesLineScopeResponse(
     bool Restricted,

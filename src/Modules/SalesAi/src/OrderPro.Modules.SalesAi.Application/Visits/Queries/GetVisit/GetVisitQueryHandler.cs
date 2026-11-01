@@ -49,11 +49,14 @@ internal sealed class GetVisitQueryHandler(
             FROM [salesai].VisitSlots AS v
             LEFT JOIN [salesai].Briefings AS b ON b.Id = v.BriefingId
             LEFT JOIN [salesai].Opportunities AS o ON o.Id = v.OpportunityId
-            WHERE v.Id = @Id;
+            WHERE v.Id = @Id
+              AND (@VisitorUserId IS NULL OR v.VisitorUserId = @VisitorUserId)
+              AND (@CustomerId IS NULL OR v.CustomerId = @CustomerId)
+              AND (@StoreId IS NULL OR v.StoreId = @StoreId);
             """;
 
         VisitRow? row = await connection.QuerySingleOrDefaultAsync<VisitRow>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+            new CommandDefinition(sql, request, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<VisitResponse>(SalesAiErrors.NotFound);
