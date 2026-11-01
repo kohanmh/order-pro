@@ -30,6 +30,9 @@ internal sealed class CreateCustomerCommandHandler(
             request.Phone,
             request.Address,
             request.PostalCode,
+            request.OutSourceID,
+            request.OutSourceStatusID,
+            request.OutSourceCompanyID,
             request.CreditLimit,
             string.Join(',', categoryIds),
             request.IsActive);

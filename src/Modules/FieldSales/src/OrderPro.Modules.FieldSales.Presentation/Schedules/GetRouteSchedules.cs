@@ -14,10 +14,14 @@ internal sealed class GetRouteSchedules : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("fieldsales/admin/schedules", async (ISender sender, CancellationToken cancellationToken) =>
+        app.MapGet("fieldsales/admin/schedules", async (
+            DateOnly? weekStart,
+            DateOnly? weekEnd,
+            ISender sender,
+            CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<RouteScheduleResponse>> result =
-                await sender.Send(new GetRouteSchedulesQuery(), cancellationToken);
+                await sender.Send(new GetRouteSchedulesQuery(weekStart, weekEnd), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)

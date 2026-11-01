@@ -42,6 +42,9 @@ public sealed class ApiContractTests
         string[] properties = typeof(UpdateCustomerCommand).GetProperties().Select(x => x.Name).ToArray();
         Assert.Contains(nameof(UpdateCustomerCommand.RowVersion), properties);
         Assert.Contains(nameof(UpdateCustomerCommand.IdempotencyKey), properties);
+        Assert.Contains(nameof(UpdateCustomerCommand.OutSourceID), properties);
+        Assert.Contains(nameof(UpdateCustomerCommand.OutSourceStatusID), properties);
+        Assert.Contains(nameof(UpdateCustomerCommand.OutSourceCompanyID), properties);
         Assert.DoesNotContain("TenantId", properties);
         Assert.DoesNotContain("UserId", properties);
     }
@@ -85,7 +88,8 @@ public sealed class ApiContractTests
         foreach (string required in new[]
                  {
                      "Code", "Name", "FirstName", "LastName", "NationalCode", "EconomicCode", "RegistrationNumber",
-                     "Phone", "Address", "PostalCode", "CreditLimit", "CurrentCredit", "RemainingCredit", "CategoryIds",
+                     "Phone", "Address", "PostalCode", "OutSourceID", "OutSourceStatusID", "OutSourceCompanyID",
+                     "CreditLimit", "CurrentCredit", "RemainingCredit", "CategoryIds",
                      "StoreCount", "IsActive", "CreatedAt", "RowVersion"
                  })
         {
