@@ -28,6 +28,9 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
                 c.Phone,
                 c.Address,
                 c.PostalCode,
+                c.OutSourceID,
+                c.OutSourceStatusID,
+                c.OutSourceCompanyID,
                 c.CreditLimit,
                 c.CurrentCredit,
                 c.IsActive,
@@ -39,6 +42,11 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             SELECT COUNT(*)
             FROM [customers].Stores AS s
             WHERE s.CustomerId = @CustomerId;
+
+            SELECT CategoryId
+            FROM [customers].CustomerCategoryMemberships
+            WHERE CustomerId = @CustomerId
+            ORDER BY CategoryId;
             """;
 
         await using SqlMapper.GridReader grid =
@@ -51,6 +59,7 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
         }
 
         int storeCount = await grid.ReadSingleAsync<int>();
+        IReadOnlyList<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
 
         return new CustomerResponse(
             row.Id,
@@ -64,9 +73,13 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             row.Phone,
             row.Address,
             row.PostalCode,
+            row.OutSourceID,
+            row.OutSourceStatusID,
+            row.OutSourceCompanyID,
             row.CreditLimit,
             row.CurrentCredit,
             row.CreditLimit - row.CurrentCredit,
+            categoryIds,
             storeCount,
             row.IsActive,
             row.CreatedAt,
@@ -85,6 +98,9 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
         string Phone,
         string Address,
         string PostalCode,
+        string OutSourceID,
+        string OutSourceStatusID,
+        int? OutSourceCompanyID,
         decimal CreditLimit,
         decimal CurrentCredit,
         bool IsActive,

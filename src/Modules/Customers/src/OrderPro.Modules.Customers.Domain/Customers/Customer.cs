@@ -127,9 +127,9 @@ public sealed class Customer : Entity
         Phone = (phone ?? string.Empty).Trim();
         if(Address!=address){Address = (address ?? string.Empty).Trim();}
         if(PostalCode!=postalCode){PostalCode = (postalCode ?? string.Empty).Trim();}
-        if(OutSourceID!=outSourceID){OutSourceID=outSourceID;}
-        if(OutSourceStatusID!=outSourceStatusID){OutSourceStatusID=outSourceStatusID;}
-        if(OutSourceCompanyID!=outSourceCompanyID){OutSourceCompanyID=outSourceCompanyID;}
+        OutSourceID = (outSourceID ?? string.Empty).Trim();
+        OutSourceStatusID = (outSourceStatusID ?? string.Empty).Trim();
+        OutSourceCompanyID = outSourceCompanyID;
         IsActive = isActive;
         UpdatedAt = updatedAt;
 

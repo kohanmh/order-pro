@@ -30,11 +30,18 @@ internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConne
             FROM [fieldsales].RouteSchedules AS s
             INNER JOIN [fieldsales].SalesRoutes AS r ON r.Id = s.RouteId
             INNER JOIN [fieldsales].VisitorProfiles AS vp ON vp.Id = s.VisitorId
+            WHERE (@weekStart IS NULL OR s.EndDate IS NULL OR s.EndDate >= @weekStart)
+              AND (@weekEnd IS NULL OR s.StartDate IS NULL OR s.StartDate <= @weekEnd)
             ORDER BY s.Weekday, s.RouteId, s.VisitorId;
             """;
 
+        var parameters = new
+        {
+            WeekStart = request.WeekStart?.ToDateTime(TimeOnly.MinValue),
+            WeekEnd = request.WeekEnd?.ToDateTime(TimeOnly.MinValue)
+        };
         List<ScheduleMapper.ScheduleRow> rows =
-            (await connection.QueryAsync<ScheduleMapper.ScheduleRow>(sql)).AsList();
+            (await connection.QueryAsync<ScheduleMapper.ScheduleRow>(sql, parameters)).AsList();
         return rows.Select(row => ScheduleMapper.Map(row)).ToList();
     }
 }

@@ -73,7 +73,8 @@ public sealed class CustomerCreditTests
     public void CreditLimitCannotBeNegativeOrBelowUsedBalance()
     {
         Result<Customer> created = Customer.Create(
-            "Test", null, "F", "L", "", "", "", "", "", "", -1m, DateTime.UtcNow);
+            "Test", null, "F", "L", "", "", "", "", "", "", -1m,
+            "external-customer", "active", null, DateTime.UtcNow);
         Assert.True(created.IsFailure);
 
         Customer customer = CustomerFactory.Create(creditLimit: 100m);

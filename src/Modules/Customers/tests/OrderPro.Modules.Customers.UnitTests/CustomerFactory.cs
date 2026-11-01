@@ -20,6 +20,9 @@ internal static class CustomerFactory
             "Address",
             "12345",
             creditLimit,
+            "external-customer",
+            "active",
+            null,
             now ?? DateTime.UtcNow);
 
         Assert.True(result.IsSuccess);
