@@ -41,13 +41,21 @@ internal sealed class ResolveProductOffersQueryHandler(
             return Result.Failure<ResolvedProductOffersResponse>(branchesResult.Error);
         }
 
-        Guid[] allowed = [.. branchesResult.Value.Distinct()];
+        Guid[] allowed =
+        [
+            .. branchesResult.Value
+                .Distinct()
+                .Where(id => request.VisitorVendorBranchId is null || id == request.VisitorVendorBranchId)
+        ];
         Guid[] productIds = [.. request.Lines.Select(x => x.ProductId).Distinct()];
+        Guid[] queryProductIds = request.VisitorProductIds is null
+            ? productIds
+            : [.. productIds.Where(request.VisitorProductIds.Contains)];
         DateTime atUtc = dateTimeProvider.UtcNow;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         List<OfferRow> offers = [];
-        if (allowed.Length > 0 && productIds.Length > 0)
+        if (allowed.Length > 0 && queryProductIds.Length > 0)
         {
             offers = (await connection.QueryAsync<OfferRow>(
                 """
@@ -68,7 +76,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                   AND vp.VendorBranchId IN @Allowed
                   AND vp.ProductId IN @ProductIds
                 """,
-                new { Allowed = allowed, ProductIds = productIds })).AsList();
+                new { Allowed = allowed, ProductIds = queryProductIds })).AsList();
         }
 
         List<RestrictionRow> restrictions = [];
@@ -93,6 +101,12 @@ internal sealed class ResolveProductOffersQueryHandler(
         var output = new List<ResolvedProductOfferResponse>();
         foreach (ProductOfferLineRequest line in request.Lines)
         {
+            if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(line.ProductId))
+            {
+                output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, null, "visitor_product_access_denied"));
+                continue;
+            }
+
             var candidates = new List<(OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil)>();
             foreach (OfferRow offer in offers.Where(x => x.ProductId == line.ProductId))
             {

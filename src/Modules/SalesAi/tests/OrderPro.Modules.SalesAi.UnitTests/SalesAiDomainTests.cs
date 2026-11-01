@@ -69,6 +69,15 @@ public sealed class SalesAiDomainTests
         Assert.True(rejected.RequestManagerApproval().IsSuccess);
         Assert.True(rejected.ManagerReject().IsSuccess);
         Assert.True(rejected.Accept().IsFailure);
+
+        PersonalizedOffer customerRejected = PersonalizedOffer.Propose(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            10m,
+            now).Value;
+        Assert.True(customerRejected.Reject(now.AddMinutes(1)).IsSuccess);
+        Assert.Equal(OfferStatus.Rejected, customerRejected.Status);
+        Assert.True(customerRejected.Accept().IsFailure);
         Assert.True(PersonalizedOffer.Propose(Guid.NewGuid(), Guid.NewGuid(), -1m, now).IsFailure);
         PersonalizedOffer withoutProduct = PersonalizedOffer.Propose(
             Guid.NewGuid(),

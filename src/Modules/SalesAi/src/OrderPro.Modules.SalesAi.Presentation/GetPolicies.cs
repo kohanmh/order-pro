@@ -10,10 +10,12 @@ internal sealed class GetPolicies : IEndpoint
     {
         app.MapGet("sales-ai/policies", async (ISender sender, CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<ListedPolicy>> result = await sender.Send(new ListPoliciesQuery(), cancellationToken);
+            Result<IReadOnlyList<ListedPolicy>> result = await sender.Send(
+                new ListPoliciesQuery(ActiveOnly: true),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.Read)
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);
     }

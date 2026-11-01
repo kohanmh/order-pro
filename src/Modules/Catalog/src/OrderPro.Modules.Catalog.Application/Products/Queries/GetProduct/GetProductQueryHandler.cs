@@ -37,6 +37,11 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
         }
 
+        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(request.Id))
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);

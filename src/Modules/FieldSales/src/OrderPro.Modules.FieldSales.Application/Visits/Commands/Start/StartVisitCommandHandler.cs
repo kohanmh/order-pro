@@ -14,6 +14,7 @@ namespace OrderPro.Modules.FieldSales.Application.Visits.Commands.Start;
 internal sealed class StartVisitCommandHandler(
     IVisitorProfileRepository visitorProfiles,
     IRouteVisitRepository visits,
+    IVisitActivityRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<StartVisitCommand, FieldSalesResourceResponse>
 {
@@ -39,11 +40,25 @@ internal sealed class StartVisitCommandHandler(
         bool replay = visit.Status == "in_progress";
         if (!replay)
         {
-            Result started = visit.Start(clock.UtcNow);
+            DateTime now = clock.UtcNow;
+            Result started = visit.Start(now);
             if (started.IsFailure)
             {
                 return Result.Failure<FieldSalesResourceResponse>(started.Error);
             }
+
+            Result<VisitActivity> activity = VisitActivity.Create(
+                visit.Id,
+                visitor.Value.UserId,
+                VisitActivityActions.VisitStarted,
+                "{}",
+                now);
+            if (activity.IsFailure)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(activity.Error);
+            }
+
+            activities.Insert(activity.Value);
         }
 
         Result save = await unitOfWork.SaveAsync(

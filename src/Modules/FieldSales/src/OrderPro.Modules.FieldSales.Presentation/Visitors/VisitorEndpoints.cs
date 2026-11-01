@@ -75,7 +75,7 @@ internal sealed class GetSalesLineScope : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        // Visitor catalog must call this and filter products client-side.
+        // Storefront services use this scope to enforce visitor product and branch restrictions.
         // Empty productIds = unrestricted line (Python parity).
         app.MapGet("fieldsales/sales-line-scope", async (
             ClaimsPrincipal claims,

@@ -72,6 +72,11 @@ internal sealed class SearchProductsQueryHandler(
                         WHERE pc.ProductId = p.Id AND pc.CategoryId IN @CategoryIds
                     )
                 )
+            AND
+                (
+                    @VisitorRestricted = 0
+                    OR p.Id IN @VisitorProductIds
+                )
             ORDER BY
                 p.CreatedAtUtc DESC,
                 p.Id DESC
@@ -89,7 +94,9 @@ internal sealed class SearchProductsQueryHandler(
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,
                     CategoryRestricted = allowedCategories is null ? 0 : 1,
-                    CategoryIds = categoryIds.Length == 0 ? [Guid.Empty] : categoryIds
+                    CategoryIds = categoryIds.Length == 0 ? [Guid.Empty] : categoryIds,
+                    VisitorRestricted = request.VisitorProductIds is null ? 0 : 1,
+                    VisitorProductIds = request.VisitorProductIds?.ToArray() ?? [Guid.Empty]
                 },
                 cancellationToken: cancellationToken));
 

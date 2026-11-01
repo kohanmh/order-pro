@@ -23,6 +23,8 @@ using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Pricing.Infrastructure.Http;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Pricing.Infrastructure.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 
@@ -97,6 +99,18 @@ public static class PricingModule
         {
             client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
         }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        Uri fieldSalesBaseAddress = configuration.GetValue<Uri>("Pricing:FieldSales:BaseUrl")
+            ?? throw new InvalidOperationException("Pricing:FieldSales:BaseUrl is required.");
+        services.AddHttpClient<IVisitorSalesScopeClient, VisitorSalesScopeClient>(
+            "Pricing.FieldSales.VisitorScope",
+            client =>
+            {
+                client.BaseAddress = fieldSalesBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            })
+            .AddHttpMessageHandler<AuthTokenHandler>()
+            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Pricing:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Pricing:Ordering:BaseUrl is required.");

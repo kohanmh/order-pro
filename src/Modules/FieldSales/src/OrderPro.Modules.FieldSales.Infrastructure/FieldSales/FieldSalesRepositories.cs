@@ -191,6 +191,11 @@ internal sealed class RouteVisitRepository(FieldSalesDbContext context) : IRoute
     public void Delete(RouteVisit visit) => context.RouteVisits.Remove(visit);
 }
 
+internal sealed class VisitActivityRepository(FieldSalesDbContext context) : IVisitActivityRepository
+{
+    public void Insert(VisitActivity activity) => context.VisitActivities.Add(activity);
+}
+
 internal sealed class AssistedOrderRepository(FieldSalesDbContext context) : IAssistedOrderRepository
 {
     public async Task<AssistedOrder?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>

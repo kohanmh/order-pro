@@ -11,6 +11,11 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitorVisit;
 using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitorVisits;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Data;
+using OrderPro.Modules.FieldSales.Domain;
+using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using OrderPro.Modules.FieldSales.Domain.Visitors;
 
 namespace OrderPro.Modules.FieldSales.Presentation.Visits;
 
@@ -23,6 +28,10 @@ internal sealed class OpenVisitorStoreSession : IEndpoint
             ClaimsPrincipal claims,
             ISender sender,
             ICacheService cache,
+            IVisitorProfileRepository visitorProfiles,
+            IVisitActivityRepository activities,
+            IDateTimeProvider clock,
+            IUnitOfWork unitOfWork,
             CancellationToken cancellationToken) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid subjectId))
@@ -40,6 +49,33 @@ internal sealed class OpenVisitorStoreSession : IEndpoint
             if (visit.Value.Status is "done" or "skipped")
             {
                 return Results.Forbid();
+            }
+
+            VisitorProfile? visitor = await visitorProfiles.GetActiveBySubjectAsync(subjectId, cancellationToken);
+            if (visitor is null)
+            {
+                return Results.Forbid();
+            }
+
+            Result<VisitActivity> activity = VisitActivity.Create(
+                visit.Value.Id,
+                visitor.UserId,
+                VisitActivityActions.StoreEntered,
+                "{}",
+                clock.UtcNow);
+            if (activity.IsFailure)
+            {
+                return ApiResults.Problem(activity);
+            }
+
+            activities.Insert(activity.Value);
+            Result saved = await unitOfWork.SaveAsync(
+                FieldSalesErrors.ConcurrencyConflict,
+                FieldSalesErrors.IdempotencyConflict,
+                cancellationToken);
+            if (saved.IsFailure)
+            {
+                return ApiResults.Problem(saved);
             }
 
             string handle = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

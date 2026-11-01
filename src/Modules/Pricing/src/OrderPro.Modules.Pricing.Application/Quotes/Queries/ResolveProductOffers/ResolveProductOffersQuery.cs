@@ -8,5 +8,7 @@ public sealed record ResolveProductOffersQuery(
     Guid CustomerId,
     Guid StoreId,
     IReadOnlyList<ProductOfferLineRequest> Lines,
-    string AccessToken) : IQuery<ResolvedProductOffersResponse>;
+    string AccessToken,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<ResolvedProductOffersResponse>;
 

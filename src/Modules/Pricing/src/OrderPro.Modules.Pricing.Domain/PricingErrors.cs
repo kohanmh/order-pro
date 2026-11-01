@@ -19,6 +19,15 @@ public static class PricingErrors
     public static readonly Error CustomerStoreAccessDenied =
         Error.Problem("Pricing.CustomerStoreAccessDenied", "Customer store access was denied");
 
+    public static readonly Error VisitorSalesScopeUnavailable =
+        Error.Problem("Pricing.VisitorSalesScopeUnavailable", "Visitor sales restrictions are unavailable");
+
+    public static readonly Error VisitorProductAccessDenied =
+        Error.Unauthorized("Pricing.VisitorProductAccessDenied", "Product is outside the visitor sales line");
+
+    public static readonly Error VisitorBranchAccessDenied =
+        Error.Unauthorized("Pricing.VisitorBranchAccessDenied", "Vendor branch is outside the visitor assignment");
+
     public static readonly Error PriceNotFound =
         Error.NotFound("Pricing.PriceNotFound", "No effective vendor price exists for the requested scope and instant");
 

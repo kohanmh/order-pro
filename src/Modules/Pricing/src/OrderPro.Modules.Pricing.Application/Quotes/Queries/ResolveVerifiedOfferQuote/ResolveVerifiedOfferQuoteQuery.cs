@@ -8,7 +8,9 @@ public sealed record ResolveVerifiedOfferQuoteQuery(
     string AccessToken,
     Guid? CustomerId,
     Guid? StoreId,
-    DateTime? AtUtc) : IQuery<VerifiedOfferQuoteResponse>;
+    DateTime? AtUtc,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<VerifiedOfferQuoteResponse>;
 
 public sealed record VerifiedOfferQuoteResponse(
     Guid VendorProductId,

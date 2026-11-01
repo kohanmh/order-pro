@@ -3,5 +3,8 @@ using OrderPro.Modules.Assistant.Application.Conversations.Queries.GetAssistantC
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListCustomerMemories;
 
-public sealed record ListCustomerMemoriesQuery(Guid CustomerId, Guid StoreId)
+public sealed record ListCustomerMemoriesQuery(
+    Guid CustomerId,
+    Guid StoreId,
+    string Bearer)
     : IQuery<IReadOnlyList<AssistantChatMemory>>;

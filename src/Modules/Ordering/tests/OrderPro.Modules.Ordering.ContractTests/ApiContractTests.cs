@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapabilities;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
@@ -7,6 +9,7 @@ using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
 using OrderPro.Modules.Ordering.Application.Routing;
+using OrderPro.Modules.Ordering.Presentation;
 using OrderPro.Modules.Ordering.Presentation.Carts;
 using OrderPro.Modules.Ordering.Presentation.Driver;
 using OrderPro.Modules.Ordering.Presentation.Orders;
@@ -22,6 +25,49 @@ public sealed class ApiContractTests
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
+
+    [Fact]
+    public void VisitorOrderScopeCannotBeBroadenedByQueryParameters()
+    {
+        var subjectId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var storeId = Guid.NewGuid();
+        var claims = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("sub", subjectId.ToString()),
+            new Claim(VisitorStoreSessionContract.ActorClaim, Guid.NewGuid().ToString()),
+            new Claim(VisitorStoreSessionContract.VisitClaim, Guid.NewGuid().ToString()),
+            new Claim(VisitorStoreSessionContract.CustomerClaim, customerId.ToString()),
+            new Claim(VisitorStoreSessionContract.StoreClaim, storeId.ToString())
+        ]));
+
+        (Guid? scopedCustomerId, Guid? scopedStoreId, bool filterByCreator) = CurrentUser.GetOrderScope(
+            claims,
+            Guid.NewGuid(),
+            Guid.NewGuid());
+
+        Assert.Equal(customerId, scopedCustomerId);
+        Assert.Equal(storeId, scopedStoreId);
+        Assert.True(filterByCreator);
+    }
+
+    [Fact]
+    public void CustomerOrderScopeIncludesEveryCreatorForTheSelectedStore()
+    {
+        var customerId = Guid.NewGuid();
+        var storeId = Guid.NewGuid();
+        var claims = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("sub", Guid.NewGuid().ToString())
+        ]));
+
+        (Guid? scopedCustomerId, Guid? scopedStoreId, bool filterByCreator) =
+            CurrentUser.GetOrderScope(claims, customerId, storeId);
+
+        Assert.Equal(customerId, scopedCustomerId);
+        Assert.Equal(storeId, scopedStoreId);
+        Assert.False(filterByCreator);
+    }
 
     [Fact]
     public void UnifiedEnvelopeUsesCamelCaseContract()

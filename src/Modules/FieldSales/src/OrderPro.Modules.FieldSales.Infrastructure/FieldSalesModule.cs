@@ -20,6 +20,9 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 using OrderPro.Modules.FieldSales.Domain.Visitors;
 using OrderPro.Modules.FieldSales.Infrastructure.FieldSales;
 using OrderPro.Modules.FieldSales.Infrastructure.SalesRoutes;
+using Microsoft.Extensions.Options;
+using OrderPro.Modules.FieldSales.Application.Abstractions.Notifications;
+using OrderPro.Modules.FieldSales.Infrastructure.Notifications;
 
 namespace OrderPro.Modules.FieldSales.Infrastructure;
 
@@ -59,8 +62,30 @@ public static class FieldSalesModule
         services.AddScoped<IRouteScheduleRepository, RouteScheduleRepository>();
         services.AddScoped<IScheduleExceptionRepository, ScheduleExceptionRepository>();
         services.AddScoped<IRouteVisitRepository, RouteVisitRepository>();
+        services.AddScoped<IVisitActivityRepository, VisitActivityRepository>();
         services.AddScoped<IAssistedOrderRepository, AssistedOrderRepository>();
         services.AddScoped<IRoutePlanningReadPort, RoutePlanningReadPort>();
+
+        services.Configure<VisitorGpsReminderOptions>(
+            configuration.GetSection(VisitorGpsReminderOptions.SectionName));
+        services.Configure<FieldSalesNotificationOptions>(
+            configuration.GetSection(FieldSalesNotificationOptions.SectionName));
+        services.ConfigureOptions<ConfigureVisitorGpsReminderJob>();
+        services.AddHttpClient<IVisitorGpsReminderNotifier, VisitorGpsReminderNotifier>(
+            "FieldSales.Notification.GpsReminder",
+            (serviceProvider, client) =>
+            {
+                FieldSalesNotificationOptions options = serviceProvider
+                    .GetRequiredService<IOptions<FieldSalesNotificationOptions>>()
+                    .Value;
+                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+                {
+                    throw new InvalidOperationException("FieldSales:Notification:BaseUrl is required.");
+                }
+
+                client.BaseAddress = baseAddress;
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
 
         services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>(
             "FieldSales.Identity.Users",
@@ -123,3 +148,4 @@ public static class FieldSalesModule
 // => Migration & Update Database
 //dotnet ef migrations add "Create Database" --context FieldSalesDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
 //dotnet ef database update --context FieldSalesDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef migrations script "20261101055613_Add VisitorLocations" --context FieldSalesDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj -o Database/Migrations/latest_migration.sql

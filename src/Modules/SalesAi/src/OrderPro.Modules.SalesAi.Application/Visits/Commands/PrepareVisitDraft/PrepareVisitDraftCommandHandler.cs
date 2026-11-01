@@ -23,6 +23,13 @@ internal sealed class PrepareVisitDraftCommandHandler(
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
+        if (request.VisitorUserId is Guid visitorUserId && visit.VisitorUserId != visitorUserId
+            || request.CustomerId is Guid expectedCustomerId && visit.CustomerId != expectedCustomerId
+            || request.StoreId is Guid storeId && visit.StoreId != storeId)
+        {
+            return Result.Failure(SalesAiErrors.NotFound);
+        }
+
         var candidates = new List<(Guid ProductId, string Reason, string Source)>();
         if (request.BriefingId is Guid briefingId)
         {

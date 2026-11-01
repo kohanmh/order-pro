@@ -62,6 +62,11 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
+        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(rows[0].Id))
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+        }
+
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, rows[0].Id, storefront.Value))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);

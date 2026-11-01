@@ -8,4 +8,5 @@ public sealed record GetProductQuery(
     Guid CustomerId,
     Guid StoreId,
     Guid UserId,
-    Guid? VendorId = null) : IQuery<ProductCardResponse>;
+    Guid? VendorId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<ProductCardResponse>;

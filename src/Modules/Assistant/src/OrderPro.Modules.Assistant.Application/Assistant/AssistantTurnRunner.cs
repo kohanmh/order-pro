@@ -439,7 +439,7 @@ internal sealed class AssistantTurnRunner(
 
             if (orderPlaced)
             {
-                await outbound.NotifyOrderPlacedAsync(request.UserId, orderText, request.Bearer, cancellationToken);
+                _ = await outbound.NotifyOrderPlacedAsync(request.UserId, orderText, request.Bearer, cancellationToken);
             }
 
             conversation.Touch(clock.UtcNow);

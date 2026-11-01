@@ -101,4 +101,7 @@ public static class ProductErrors
 
     public static readonly Error VendorCatalogUnavailable =
         Error.Problem("Products.VendorCatalogUnavailable", "Vendor product catalog could not be resolved");
+
+    public static readonly Error VisitorSalesScopeUnavailable =
+        Error.Problem("Products.VisitorSalesScopeUnavailable", "Visitor sales restrictions could not be resolved");
 }

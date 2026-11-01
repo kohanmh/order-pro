@@ -31,6 +31,8 @@ using OrderPro.Modules.Catalog.Infrastructure.Media;
 using OrderPro.Modules.Catalog.Infrastructure.Identity;
 using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
+using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Catalog.Infrastructure.FieldSales;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -104,6 +106,18 @@ public static class CatalogModule
 
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
+
+        Uri fieldSalesBaseAddress = configuration.GetValue<Uri>("Catalog:FieldSales:BaseUrl")
+            ?? throw new InvalidOperationException("Catalog:FieldSales:BaseUrl is required.");
+        services.AddHttpClient<IVisitorSalesScopeClient, VisitorSalesScopeClient>(
+            "Catalog.FieldSales.VisitorScope",
+            client =>
+            {
+                client.BaseAddress = fieldSalesBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            })
+            .AddHttpMessageHandler<AuthTokenHandler>()
+            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         Uri customersBaseAddress = configuration.GetValue<Uri>("Catalog:Customers:BaseUrl")
             ?? throw new InvalidOperationException("Catalog:Customers:BaseUrl is required.");

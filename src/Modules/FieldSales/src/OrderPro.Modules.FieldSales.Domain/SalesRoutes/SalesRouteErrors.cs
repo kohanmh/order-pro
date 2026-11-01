@@ -31,6 +31,9 @@ public static class SalesRouteErrors
     public static readonly Error InvalidOutcome =
         Error.Problem("RouteVisits.InvalidOutcome", "Invalid visit outcome");
 
+    public static readonly Error InvalidVisitActivity =
+        Error.Problem("RouteVisits.InvalidActivity", "Visit activity is invalid");
+
     public static readonly Error OrderRequired =
         Error.Problem("RouteVisits.OrderRequired", "Assisted order is required when outcome is ordered");
 

@@ -514,6 +514,40 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.ToTable("ScheduleExceptions", "fieldsales");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.SalesRoutes.VisitActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MetadataJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId", "OccurredAtUtc");
+
+                    b.HasIndex("VisitId", "OccurredAtUtc", "Id");
+
+                    b.ToTable("VisitActivities", "fieldsales");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.Verification.VisitVerificationPolicy", b =>
                 {
                     b.Property<Guid>("Id")

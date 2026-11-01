@@ -16,6 +16,9 @@
     },
     "Pricing": {
       "BaseUrl": "http://localhost:5000/"
+    },
+    "FieldSales": {
+      "BaseUrl": "http://localhost:5000/"
     }
   }
 }

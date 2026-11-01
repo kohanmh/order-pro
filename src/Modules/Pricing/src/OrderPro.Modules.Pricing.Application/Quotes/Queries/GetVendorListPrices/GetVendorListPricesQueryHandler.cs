@@ -27,7 +27,17 @@ internal sealed class GetVendorListPricesQueryHandler(
                 : Result.Failure<IReadOnlyList<VendorListPriceResponse>>(PricingErrors.BulkSizeInvalid);
         }
 
-        Guid[] productIds = [.. items.Select(item => item.ProductId).Distinct()];
+        Guid[] productIds =
+        [
+            .. items
+                .Select(item => item.ProductId)
+                .Distinct()
+                .Where(id => request.VisitorProductIds is null || request.VisitorProductIds.Contains(id))
+        ];
+        if (productIds.Length == 0)
+        {
+            return Array.Empty<VendorListPriceResponse>();
+        }
         DateTime atUtc = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         List<OfferRow> offers = (await connection.QueryAsync<OfferRow>(
@@ -36,6 +46,7 @@ internal sealed class GetVendorListPricesQueryHandler(
                 vp.Id,
                 vp.ProductId,
                 vp.MinimumQuantity,
+                vp.VendorBranchId,
                 v.Id AS VendorId
             FROM [pricing].VendorProducts AS vp
             INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
@@ -45,12 +56,15 @@ internal sealed class GetVendorListPricesQueryHandler(
               AND v.IsActive = 1
               AND vp.ProductId IN @ProductIds
               AND (@HasVendor = 0 OR v.Id = @VendorId)
+              AND (@HasVisitorBranch = 0 OR vp.VendorBranchId = @VisitorVendorBranchId)
             """,
             new
             {
                 ProductIds = productIds,
                 HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
-                VendorId = request.VendorId ?? Guid.Empty
+                VendorId = request.VendorId ?? Guid.Empty,
+                HasVisitorBranch = request.VisitorVendorBranchId.HasValue ? 1 : 0,
+                VisitorVendorBranchId = request.VisitorVendorBranchId ?? Guid.Empty
             })).AsList();
 
         Guid? customerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
@@ -93,5 +107,5 @@ internal sealed class GetVendorListPricesQueryHandler(
         return prices.Values.ToArray();
     }
 
-    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity, Guid VendorId);
+    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity, Guid VendorBranchId, Guid VendorId);
 }

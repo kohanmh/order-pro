@@ -75,6 +75,10 @@ internal sealed class GetProductsQueryHandler(
                 OR p.Id IN @VendorProductIds
             )
             AND (
+                @HasVisitorProducts = 0
+                OR p.Id IN @VisitorProductIds
+            )
+            AND (
                 @ApplyAudience = 0
                 OR (
                     (
@@ -227,6 +231,8 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("BrandSlug", brandSlug ?? string.Empty);
         parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
         parameters.Add("VendorProductIds", vendorProductIds);
+        parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
+        parameters.Add("VisitorProductIds", request.VisitorProductIds?.ToArray() ?? [Guid.Empty]);
         parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
         parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
         parameters.Add("Offset", (page - 1) * pageSize);

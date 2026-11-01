@@ -64,6 +64,18 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             return Result.Failure<VerifiedOfferQuoteResponse>(VendorProductErrors.NotFound(request.VendorProductId));
         }
 
+        if (request.VisitorVendorBranchId is Guid visitorBranchId
+            && offer.VendorBranchId != visitorBranchId)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorBranchAccessDenied);
+        }
+
+        if (request.VisitorProductIds is not null
+            && !request.VisitorProductIds.Contains(offer.ProductId))
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorProductAccessDenied);
+        }
+
         DateTime atUtc = request.AtUtc ?? dateTimeProvider.UtcNow;
         EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
             connection,

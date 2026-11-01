@@ -35,7 +35,7 @@ internal sealed class AssistantToolRegistry(
         "fill_shelf_from_filters", "suggest_promoted_repeats", "get_wallet_and_credit",
         "get_cart_discount_hints", "propose_customer_memory", "get_sales_policy_summary",
         "detect_sales_opportunities", "list_personalized_offers", "generate_personalized_offers",
-        "apply_personalized_offer", "reject_personalized_offer", "preview_checkout", "place_order",
+        "apply_personalized_offer", "reject_personalized_offer", "preview_checkout",
         "get_visit_plan", "complete_visit_mission", "check_availability", "suggest_substitutes",
         "list_incoming_stock", "get_credit_terms", "request_credit_offer", "schedule_visit_followup",
         "get_daily_briefing", "get_scheduled_visit", "apply_visit_draft_to_cart", "complete_scheduled_visit"
@@ -45,9 +45,9 @@ internal sealed class AssistantToolRegistry(
     {
         "add_to_cart", "remove_from_cart", "reorder_to_cart", "fill_cart_from_history",
         "fill_shelf_from_filters", "propose_customer_memory", "apply_personalized_offer",
-        "reject_personalized_offer", "place_order", "complete_visit_mission", "request_credit_offer",
+        "reject_personalized_offer", "complete_visit_mission", "request_credit_offer",
         "schedule_visit_followup", "apply_visit_draft_to_cart", "complete_scheduled_visit",
-        "generate_personalized_offers"
+        "generate_personalized_offers", "detect_sales_opportunities"
     };
 
     public IReadOnlyList<object> Schemas { get; } =
@@ -60,7 +60,7 @@ internal sealed class AssistantToolRegistry(
             PriceParams(), "product_ids"),
         Schema("get_cart", "Read current cart lines and totals.", Param()),
         Schema("get_order_items", "Lines of one order with qty and unit price.", Param(("order_number", "string")), "order_number"),
-        Schema("get_neighbourhood_basket", "Popular products among nearby stores (city/province/radius).", Param(("scope", "string")), "scope"),
+        Schema("get_neighbourhood_basket", "Popular products from the same customer's other stores that are accessible to the current actor.", Param(("scope", "string")), "scope"),
         Schema("get_typical_basket", "Typical basket report for a period. Does not mutate the cart.", Param(("period", "string")), "period"),
         Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string")), "period"),
         Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string")), "period"),
@@ -72,17 +72,15 @@ internal sealed class AssistantToolRegistry(
         Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart.", Param()),
         Schema("propose_customer_memory", "Propose a durable customer preference memory.", Param(("category", "string"), ("value", "string")), "category", "value"),
         Schema("get_sales_policy_summary", "Active sales policy summary.", Param()),
-        Schema("detect_sales_opportunities", "Detect sales opportunities for this store.", Param()),
+        Schema("detect_sales_opportunities", "Detect and persist missing replenishment opportunities from this store's purchase history.", Param()),
         Schema("list_personalized_offers", "List active personalized offers.", Param()),
         Schema("generate_personalized_offers", "Generate/refresh personalized offers.", Param()),
         Schema("apply_personalized_offer", "Apply a personalized offer to the cart.", Param(("offer_id", "string")), "offer_id"),
         Schema("reject_personalized_offer", "Reject a personalized offer.", Param(("offer_id", "string")), "offer_id"),
         Schema("preview_checkout", "Checkout preview with confirmation token.", Param(("vendor_id", "string"))),
-        Schema("place_order", "Place order only with confirm=true and a valid preview_token.",
-            Param(("confirm", "boolean"), ("preview_token", "string"), ("notes", "string"), ("vendor_id", "string")), "confirm", "preview_token"),
         Schema("get_order_status", "Status of one store-scoped order.", Param(("order_number", "string")), "order_number"),
         Schema("get_visit_plan", "Today visit missions.", Param()),
-        Schema("complete_visit_mission", "Mark a visit mission done or skipped.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
+        Schema("complete_visit_mission", "Complete a FieldSales visit. outcome must be no_order, closed, owner_absent, or refused; ordered requires the checkout flow.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
         Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters.",
             Param(("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("max_items", "integer"))),
         Schema("check_availability", "Orderability and approximate stock for one product.", Param(("product_id", "string")), "product_id"),
@@ -125,9 +123,14 @@ internal sealed class AssistantToolRegistry(
             "get_recent_orders" => await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 5, cancellationToken),
             "get_order_items" or "get_order_status" => await GetOrder(root, scope, cancellationToken),
             "reorder_to_cart" => await Reorder(root, scope, cancellationToken),
-            "get_typical_basket" or "get_neighbourhood_basket" => await Get(
+            "get_typical_basket" => await Get(
                 "Assistant.Ordering",
                 $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+                scope.Bearer,
+                cancellationToken),
+            "get_neighbourhood_basket" => await Get(
+                "Assistant.Ordering",
+                $"v1/orders/neighbourhood-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
                 scope.Bearer,
                 cancellationToken),
             "fill_cart_from_history" => await FillFromHistory(scope, cancellationToken),
@@ -136,17 +139,20 @@ internal sealed class AssistantToolRegistry(
             "get_wallet_and_credit" => await finance.GetWalletAndCreditAsync(scope.Bearer, scope.CustomerId, cancellationToken),
             "get_cart_discount_hints" => await DiscountHints(scope, cancellationToken),
             "propose_customer_memory" => await ProposeMemory(root, scope, cancellationToken),
-            "get_sales_policy_summary" => await Get("Assistant.SalesAi", "v1/intelligence/admin/sales-ai/policies", scope.Bearer, cancellationToken),
-            "detect_sales_opportunities" => await Get("Assistant.SalesAi", "v1/sales-ai/roi", scope.Bearer, cancellationToken),
-            "list_personalized_offers" => await Get("Assistant.SalesAi", "v1/sales-ai/offers", scope.Bearer, cancellationToken),
+            "get_sales_policy_summary" => await Get("Assistant.SalesAi", "v1/sales-ai/policies", scope.Bearer, cancellationToken),
+            "detect_sales_opportunities" => await DetectOpportunities(scope, cancellationToken),
+            "list_personalized_offers" => await Get(
+                "Assistant.SalesAi",
+                $"v1/sales-ai/offers?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}&page=1&pageSize=20",
+                scope.Bearer,
+                cancellationToken),
             "generate_personalized_offers" => await GenerateOffers(scope, cancellationToken),
             "apply_personalized_offer" => await OfferAction(root, scope, "apply", cancellationToken),
             "reject_personalized_offer" => await OfferAction(root, scope, "reject", cancellationToken),
             "preview_checkout" => await PreviewCheckout(root, scope, cancellationToken),
-            "place_order" => await PlaceOrder(root, scope, cancellationToken),
             "get_visit_plan" => await Get("Assistant.FieldSales", "v1/fieldsales/today-plan", scope.Bearer, cancellationToken),
-            "complete_visit_mission" => await CompleteVisit(root, scope, cancellationToken),
-            "check_availability" => await ProductPath(root, scope, id => $"v1/inventory/assistant/products/{id}/availability", "Assistant.Inventory", cancellationToken),
+            "complete_visit_mission" => await CompleteFieldSalesVisit(root, scope, cancellationToken),
+            "check_availability" => await ProductPath(root, scope, id => $"v1/inventory/assistant/customer/products/{id}/availability", "Assistant.Inventory", cancellationToken),
             "suggest_substitutes" => await ProductPath(
                 root,
                 scope,
@@ -157,10 +163,15 @@ internal sealed class AssistantToolRegistry(
             "get_credit_terms" => await Get("Assistant.Finance", $"v1/finance/credit-accounts/{scope.CustomerId}", scope.Bearer, cancellationToken),
             "request_credit_offer" => await RequestCredit(root, scope, cancellationToken),
             "schedule_visit_followup" => await Followup(root, scope, cancellationToken),
-            "get_daily_briefing" => await Get("Assistant.SalesAi", "v1/sales-ai/briefings", scope.Bearer, cancellationToken),
-            "get_scheduled_visit" => await Get("Assistant.SalesAi", "v1/sales-ai/visits", scope.Bearer, cancellationToken),
+            "get_daily_briefing" => await Get(
+                "Assistant.SalesAi", "v1/sales-ai/briefings?page=1&pageSize=10", scope.Bearer, cancellationToken),
+            "get_scheduled_visit" => await Get(
+                "Assistant.SalesAi",
+                $"v1/sales-ai/visits?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}&page=1&pageSize=10",
+                scope.Bearer,
+                cancellationToken),
             "apply_visit_draft_to_cart" => await ApplyVisitDraft(root, scope, cancellationToken),
-            "complete_scheduled_visit" => await CompleteVisit(root, scope, cancellationToken),
+            "complete_scheduled_visit" => await CompleteSalesAiVisit(root, scope, cancellationToken),
             _ => Result.Failure<string>(AssistantErrors.UnknownTool)
         };
 
@@ -459,19 +470,134 @@ internal sealed class AssistantToolRegistry(
         return JsonSerializer.Serialize(new { success = true, memoryId = created.Value.Id, status = "Proposed" });
     }
 
-    private Task<Result<string>> GenerateOffers(AssistantToolScope scope, CancellationToken cancellationToken) =>
-        http.SendAsync(
+    private async Task<Result<string>> GenerateOffers(
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        Result<string> opportunities = await Get(
             "Assistant.SalesAi",
-            "POST",
-            "v1/sales-ai/opportunities",
+            $"v1/sales-ai/opportunities?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}",
             scope.Bearer,
-            JsonSerializer.Serialize(new
-            {
-                customerId = scope.CustomerId,
-                title = "assistant-generated",
-                score = 1
-            }),
             cancellationToken);
+        if (opportunities.IsFailure)
+        {
+            return opportunities;
+        }
+
+        Result<string> currentOffers = await Get(
+            "Assistant.SalesAi",
+            $"v1/sales-ai/offers?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}&page=1&pageSize=100",
+            scope.Bearer,
+            cancellationToken);
+        HashSet<Guid> offeredProductIds = currentOffers.IsSuccess
+            ? [.. EnumerateProductIds(currentOffers.Value)]
+            : [];
+        Guid[] productIds =
+        [
+            .. EnumerateProductIds(opportunities.Value)
+                .Where(productId => !offeredProductIds.Contains(productId))
+                .Take(5)
+        ];
+        var generated = new List<JsonElement>();
+        foreach (Guid productId in productIds)
+        {
+            Result<string> created = await http.SendAsync(
+                "Assistant.SalesAi",
+                "POST",
+                "v1/sales-ai/offers",
+                scope.Bearer,
+                JsonSerializer.Serialize(new
+                {
+                    customerId = scope.CustomerId,
+                    storeId = scope.StoreId,
+                    productId,
+                    amount = 0,
+                    suggestedQuantity = 1,
+                    pitch = "assistant-generated",
+                    reason = "sales-opportunity"
+                }),
+                cancellationToken);
+            if (created.IsSuccess)
+            {
+                generated.Add(JsonSerializer.Deserialize<JsonElement>(created.Value));
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = generated.Count > 0,
+            generatedCount = generated.Count,
+            offers = generated
+        });
+    }
+
+    private async Task<Result<string>> DetectOpportunities(
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        Result<string> history = await Get(
+            "Assistant.Ordering",
+            $"v1/orders/typical-basket?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}",
+            scope.Bearer,
+            cancellationToken);
+        if (history.IsFailure)
+        {
+            return history;
+        }
+
+        Result<string> current = await Get(
+            "Assistant.SalesAi",
+            $"v1/sales-ai/opportunities?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}",
+            scope.Bearer,
+            cancellationToken);
+        if (current.IsFailure)
+        {
+            return current;
+        }
+
+        HashSet<Guid> existingProductIds = [.. EnumerateProductIds(current.Value)];
+        Guid[] candidates =
+        [
+            .. EnumerateProductIds(history.Value)
+                .Where(productId => !existingProductIds.Contains(productId))
+                .Distinct()
+                .Take(5)
+        ];
+        var detected = new List<Guid>();
+        foreach (Guid productId in candidates)
+        {
+            Result<string> created = await http.SendAsync(
+                "Assistant.SalesAi",
+                "POST",
+                "v1/sales-ai/opportunities",
+                scope.Bearer,
+                JsonSerializer.Serialize(new
+                {
+                    customerId = scope.CustomerId,
+                    storeId = scope.StoreId,
+                    productId,
+                    title = "assistant-replenishment-opportunity",
+                    score = 1m,
+                    reason = "missing-from-current-replenishment-plan",
+                    source = "assistant-history-detection",
+                    opportunityType = "Replenish",
+                    metadataJson = JsonSerializer.Serialize(new { turnId = scope.TurnId })
+                }, AssistantJson.Web),
+                cancellationToken);
+            if (created.IsSuccess && TryFindGuid(created.Value, out Guid opportunityId, "id"))
+            {
+                detected.Add(opportunityId);
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            detectedCount = detected.Count,
+            opportunityIds = detected,
+            skippedExistingCount = existingProductIds.Count
+        }, AssistantJson.Web);
+    }
 
     private Task<Result<string>> OfferAction(
         JsonElement root,
@@ -489,11 +615,11 @@ internal sealed class AssistantToolRegistry(
             return http.SendAsync(
                 "Assistant.SalesAi",
                 "POST",
-                $"v1/intelligence/admin/sales-ai/offers/{offerId}/action",
+                $"v1/sales-ai/offers/{offerId}/apply",
                 scope.Bearer,
                 JsonSerializer.Serialize(new
                 {
-                    action = "apply",
+                    customerId = scope.CustomerId,
                     storeId = scope.StoreId,
                     idempotencyKey = scope.TurnId.ToString("N")
                 }),
@@ -505,7 +631,11 @@ internal sealed class AssistantToolRegistry(
             "POST",
             $"v1/sales-ai/offers/{offerId}/reject",
             scope.Bearer,
-            "{}",
+            JsonSerializer.Serialize(new
+            {
+                customerId = scope.CustomerId,
+                storeId = scope.StoreId
+            }),
             cancellationToken);
     }
 
@@ -524,40 +654,32 @@ internal sealed class AssistantToolRegistry(
         return await sender.Send(new CheckoutProxyCommand(cartId, scope.UserId, scope.Bearer, body, false), cancellationToken);
     }
 
-    private async Task<Result<string>> PlaceOrder(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
-    {
-        if (!root.TryGetProperty("confirm", out JsonElement confirm) || confirm.ValueKind != JsonValueKind.True)
-        {
-            return JsonSerializer.Serialize(new { success = false, error = "confirm_required" });
-        }
-
-        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
-        if (cart.IsFailure || !TryFindGuid(cart.Value, out Guid cartId, "id", "cartId"))
-        {
-            return Result.Failure<string>(AssistantErrors.Invalid);
-        }
-
-        string body = JsonSerializer.Serialize(new
-        {
-            previewToken = ReadString(root, "preview_token"),
-            notes = ReadString(root, "notes"),
-            vendorId = ReadString(root, "vendor_id")
-        });
-        return await sender.Send(new CheckoutProxyCommand(cartId, scope.UserId, scope.Bearer, body, true), cancellationToken);
-    }
-
-    private Task<Result<string>> CompleteVisit(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
+    private Task<Result<string>> CompleteFieldSalesVisit(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
     {
         if (!TryReadGuid(root, out Guid visitId, "mission_id", "visit_id", "visitId"))
         {
             return Task.FromResult(Result.Failure<string>(AssistantErrors.Invalid));
         }
 
-        string outcome = ReadString(root, "outcome");
-        string path = string.Equals(outcome, "skipped", StringComparison.OrdinalIgnoreCase)
-            ? $"v1/sales-ai/visits/{visitId}/cancel"
-            : $"v1/sales-ai/visits/{visitId}/complete";
-        return http.SendAsync("Assistant.SalesAi", "POST", path, scope.Bearer, "{}", cancellationToken);
+        string outcome = ReadString(root, "outcome").Trim().ToLowerInvariant();
+        if (outcome is "" or "completed" or "skipped")
+        {
+            outcome = "no_order";
+        }
+        return http.SendAsync(
+            "Assistant.FieldSales",
+            "POST",
+            "v1/fieldsales/visits/complete",
+            scope.Bearer,
+            JsonSerializer.Serialize(new
+            {
+                visitId,
+                outcome
+            }),
+            cancellationToken);
     }
 
     private Task<Result<string>> Incoming(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
@@ -565,7 +687,30 @@ internal sealed class AssistantToolRegistry(
         string suffix = TryReadGuid(root, out Guid productId, "product_id", "productId")
             ? $"?productId={productId}"
             : string.Empty;
-        return Get("Assistant.Inventory", $"v1/inventory/assistant/incoming{suffix}", scope.Bearer, cancellationToken);
+        return Get("Assistant.Inventory", $"v1/inventory/assistant/customer/incoming{suffix}", scope.Bearer, cancellationToken);
+    }
+
+    private Task<Result<string>> CompleteSalesAiVisit(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadGuid(root, out Guid visitId, "visit_id", "visitId"))
+        {
+            return Task.FromResult(Result.Failure<string>(AssistantErrors.Invalid));
+        }
+
+        return http.SendAsync(
+            "Assistant.SalesAi",
+            "POST",
+            $"v1/sales-ai/visits/{visitId:D}/complete",
+            scope.Bearer,
+            JsonSerializer.Serialize(new
+            {
+                customerId = scope.CustomerId,
+                storeId = scope.StoreId
+            }),
+            cancellationToken);
     }
 
     private Task<Result<string>> RequestCredit(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken) =>
@@ -577,24 +722,29 @@ internal sealed class AssistantToolRegistry(
             JsonSerializer.Serialize(new
             {
                 customerId = scope.CustomerId,
+                storeId = scope.StoreId,
                 title = $"credit-offer-{ReadInt(root, "terms_days", 30)}d",
-                score = 1
+                score = 1,
+                source = "assistant",
+                reason = "customer-credit-request",
+                opportunityType = "Retention",
+                metadataJson = JsonSerializer.Serialize(new
+                {
+                    requestedTermsDays = ReadInt(root, "terms_days", 30)
+                })
             }),
             cancellationToken);
 
     private async Task<Result<string>> Followup(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
         string template = ReadString(root, "template_key");
-        if (string.Equals(template, "order_placed", StringComparison.OrdinalIgnoreCase))
-        {
-            await outbound.NotifyOrderPlacedAsync(scope.UserId, "follow-up", scope.Bearer, cancellationToken);
-        }
-        else
-        {
-            await outbound.NotifyVisitFollowupAsync(scope.UserId, template, scope.Bearer, cancellationToken);
-        }
+        Result sent = string.Equals(template, "order_placed", StringComparison.OrdinalIgnoreCase)
+            ? await outbound.NotifyOrderPlacedAsync(scope.UserId, "follow-up", scope.Bearer, cancellationToken)
+            : await outbound.NotifyVisitFollowupAsync(scope.UserId, template, scope.Bearer, cancellationToken);
 
-        return JsonSerializer.Serialize(new { success = true, template });
+        return sent.IsFailure
+            ? Result.Failure<string>(sent.Error)
+            : JsonSerializer.Serialize(new { success = true, template });
     }
 
     private async Task<Result<string>> ApplyVisitDraft(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
@@ -609,14 +759,22 @@ internal sealed class AssistantToolRegistry(
             "POST",
             $"v1/sales-ai/visits/{visitId}/prepare-draft",
             scope.Bearer,
-            JsonSerializer.Serialize(new { }),
+            JsonSerializer.Serialize(new
+            {
+                customerId = scope.CustomerId,
+                storeId = scope.StoreId
+            }),
             cancellationToken);
         if (prepared.IsFailure)
         {
             return prepared;
         }
 
-        Result<string> visits = await Get("Assistant.SalesAi", "v1/sales-ai/visits", scope.Bearer, cancellationToken);
+        Result<string> visits = await Get(
+            "Assistant.SalesAi",
+            $"v1/sales-ai/visits/{visitId:D}?customerId={scope.CustomerId:D}&storeId={scope.StoreId:D}",
+            scope.Bearer,
+            cancellationToken);
         (Guid ProductId, int Quantity)[] lines = visits.IsSuccess
             ? [.. EnumerateProductIds(visits.Value).Take(24).Select(id => (id, 1))]
             : [];

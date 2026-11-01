@@ -3,13 +3,16 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
-internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetOrderQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICustomerRuleClient customerRules)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderQuery request, CancellationToken cancellationToken)
@@ -22,6 +25,26 @@ internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFact
         if (request.OrderId == Guid.Empty)
         {
             return Result.Failure<OrderResponse>(OrderErrors.NotFound(request.OrderId));
+        }
+
+        if (!request.CustomerId.HasValue || request.CustomerId == Guid.Empty)
+        {
+            return Result.Failure<OrderResponse>(OrderErrors.CustomerRequired);
+        }
+
+        if (!request.StoreId.HasValue || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<OrderResponse>(OrderErrors.StoreRequired);
+        }
+
+        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+            request.CustomerId.Value,
+            request.StoreId.Value,
+            request.BearerToken,
+            cancellationToken);
+        if (audience.IsFailure)
+        {
+            return Result.Failure<OrderResponse>(audience.Error);
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -47,15 +70,15 @@ internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFact
                 o.RecipientPhoneSnapshot
             FROM [ordering].Orders AS o
             WHERE o.Id = @OrderId
-              AND (
+              AND (@FilterByCreator = 0 OR (
                     o.CreatedByUserId = @ActorUserId
                     OR (
                         o.CreatedByUserId IS NULL
                         AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
                     )
-                  )
-              AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId);
+                  ))
+              AND o.CustomerId = @CustomerId
+              AND o.StoreId = @StoreId;
 
             SELECT
                 l.Id,
@@ -105,7 +128,8 @@ internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFact
             request.ActorUserId,
             request.SessionActorUserId,
             request.CustomerId,
-            request.StoreId
+            request.StoreId,
+            FilterByCreator = request.FilterByCreator ? 1 : 0
         };
 
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, parameters);

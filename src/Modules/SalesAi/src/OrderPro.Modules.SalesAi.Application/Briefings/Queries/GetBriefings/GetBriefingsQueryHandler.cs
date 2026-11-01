@@ -25,10 +25,24 @@ internal sealed class GetBriefingsQueryHandler(
         };
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string fromSql = "FROM [salesai].Briefings AS b";
+        const string fromSql =
+            """
+            FROM [salesai].Briefings AS b
+            WHERE (@VisitorUserId IS NULL OR b.VisitorUserId = @VisitorUserId)
+              AND (@DayStart IS NULL OR (b.BriefingDate >= @DayStart AND b.BriefingDate < @DayEnd))
+            """;
+        var dayStart = request.Day?.ToDateTime(TimeOnly.MinValue);
+        var parameters = new
+        {
+            request.VisitorUserId,
+            DayStart = dayStart,
+            DayEnd = dayStart?.AddDays(1),
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -48,7 +62,7 @@ internal sealed class GetBriefingsQueryHandler(
         List<BriefingRow> rows = (await connection.QueryAsync<BriefingRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         Guid[] visitorIds = [.. rows.Select(row => row.VisitorUserId).Where(id => id != Guid.Empty).Distinct()];

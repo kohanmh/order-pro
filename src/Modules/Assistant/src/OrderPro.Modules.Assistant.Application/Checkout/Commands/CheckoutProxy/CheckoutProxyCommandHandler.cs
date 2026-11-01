@@ -16,10 +16,12 @@ internal sealed class CheckoutProxyCommandHandler(
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CheckoutProxyCommand, string>
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     public async Task<Result<string>> Handle(CheckoutProxyCommand request, CancellationToken cancellationToken)
     {
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(request.BodyJson) ? "{}" : request.BodyJson);
-        string cartFingerprint = ComputeFingerprint(request.BodyJson);
+        string cartFingerprint = ComputeFingerprint(document.RootElement);
         DateTime now = clock.UtcNow;
 
         if (!request.Confirm)
@@ -66,9 +68,17 @@ internal sealed class CheckoutProxyCommandHandler(
         return await checkout.ConfirmAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
     }
 
-    private static string ComputeFingerprint(string bodyJson)
+    private static string ComputeFingerprint(JsonElement body)
     {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(bodyJson ?? "{}"));
+        string canonical = JsonSerializer.Serialize(
+            body.ValueKind == JsonValueKind.Object
+                ? body.EnumerateObject()
+                    .Where(property => !string.Equals(property.Name, "previewToken", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(property => property.Name, StringComparer.Ordinal)
+                    .ToDictionary(property => property.Name, property => property.Value)
+                : new Dictionary<string, JsonElement>(),
+            WebJson);
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 }

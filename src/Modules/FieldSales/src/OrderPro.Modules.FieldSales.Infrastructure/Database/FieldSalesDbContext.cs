@@ -14,6 +14,7 @@ public sealed class FieldSalesDbContext(DbContextOptions<FieldSalesDbContext> op
 {
     internal DbSet<SalesRoute> SalesRoutes { get; set; }
     internal DbSet<RouteVisit> RouteVisits { get; set; }
+    internal DbSet<VisitActivity> VisitActivities { get; set; }
     internal DbSet<AssistedOrder> AssistedOrders { get; set; }
     internal DbSet<VisitVerificationPolicy> VisitVerificationPolicies { get; set; }
     internal DbSet<SalesLine> SalesLines { get; set; }

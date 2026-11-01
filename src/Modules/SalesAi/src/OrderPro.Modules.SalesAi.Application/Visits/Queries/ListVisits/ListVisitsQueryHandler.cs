@@ -27,10 +27,24 @@ internal sealed class ListVisitsQueryHandler(
         };
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string fromSql = "FROM [salesai].VisitSlots AS v";
+        const string fromSql =
+            """
+            FROM [salesai].VisitSlots AS v
+            WHERE (@VisitorUserId IS NULL OR v.VisitorUserId = @VisitorUserId)
+              AND (@CustomerId IS NULL OR v.CustomerId = @CustomerId)
+              AND (@StoreId IS NULL OR v.StoreId = @StoreId)
+            """;
+        var parameters = new
+        {
+            request.VisitorUserId,
+            request.CustomerId,
+            request.StoreId,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition($"SELECT COUNT(*) {fromSql};", cancellationToken: cancellationToken));
+            new CommandDefinition($"SELECT COUNT(*) {fromSql};", parameters, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -52,7 +66,7 @@ internal sealed class ListVisitsQueryHandler(
         List<VisitRow> rows = (await connection.QueryAsync<VisitRow>(
             new CommandDefinition(
                 dataSql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize },
+                parameters,
                 cancellationToken: cancellationToken))).AsList();
 
         Guid[] visitorIds = [.. rows.Select(row => row.VisitorUserId).Where(id => id != Guid.Empty).Distinct()];

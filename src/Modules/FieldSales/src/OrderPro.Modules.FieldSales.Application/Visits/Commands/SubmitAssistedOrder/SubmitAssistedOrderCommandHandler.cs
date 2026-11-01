@@ -15,6 +15,7 @@ internal sealed class SubmitAssistedOrderCommandHandler(
     IVisitorProfileRepository visitorProfiles,
     IRouteVisitRepository visits,
     IAssistedOrderRepository orders,
+    IVisitActivityRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<SubmitAssistedOrderCommand, FieldSalesResourceResponse>
 {
@@ -46,19 +47,32 @@ internal sealed class SubmitAssistedOrderCommandHandler(
                 return Result.Failure<FieldSalesResourceResponse>(SalesRouteErrors.VisitNotFound(request.VisitId));
             }
 
+            DateTime now = clock.UtcNow;
             Result<AssistedOrder> submitted = AssistedOrder.Submit(
                 request.VisitId,
                 visit.CustomerId,
                 visit.StoreId,
                 visitor.Value.Id,
                 request.ClientOperationId,
-                clock.UtcNow);
+                now);
             if (submitted.IsFailure)
             {
                 return Result.Failure<FieldSalesResourceResponse>(submitted.Error);
             }
 
             orders.Insert(submitted.Value);
+            Result<VisitActivity> activity = VisitActivity.Create(
+                visit.Id,
+                visitor.Value.UserId,
+                VisitActivityActions.AssistedOrderSubmitted,
+                "{}",
+                now);
+            if (activity.IsFailure)
+            {
+                return Result.Failure<FieldSalesResourceResponse>(activity.Error);
+            }
+
+            activities.Insert(activity.Value);
             return new FieldSalesResourceResponse(submitted.Value.Id, false);
         },
         FieldSalesErrors.ConcurrencyConflict,

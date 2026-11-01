@@ -8,6 +8,21 @@
     },
     "Catalog": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
+    },
+    "Notification": {
+      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "GpsReminder": {
+      "Enabled": true,
+      "StartLocalTime": "07:00",
+      "EndLocalTime": "21:00",
+      "ReminderIntervalMinutes": 30,
+      "LocationStaleAfterMinutes": 10,
+      "SchedulerIntervalSeconds": 60,
+      "Title": "موقعیت مکانی خاموش است",
+      "Body": "تا پایان تور امروز ویزیت انجام‌نشده دارید. لطفاً GPS را فعال کنید.",
+      "ClickPath": "/visitor"
     }
   }
 }

@@ -18,6 +18,7 @@ internal sealed class CheckInVisitCommandHandler(
     IRouteStoreRepository stores,
     ISalesRouteRepository routes,
     IVisitVerificationPolicyRepository policies,
+    IVisitActivityRepository activities,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<CheckInVisitCommand, VisitCheckInResponse>
 {
@@ -65,17 +66,36 @@ internal sealed class CheckInVisitCommandHandler(
             request.NfcSignatureValid,
             request.QrCode);
         VisitVerificationResult result = VisitVerificationEngine.Evaluate(resolved.Value, stop, evidence);
+        DateTime now = clock.UtcNow;
         Result checkedIn = visit.CheckIn(
             result,
             evidence.Latitude,
             evidence.Longitude,
-            clock.UtcNow,
+            now,
             evidence.NfcTagUid,
             evidence.QrCode);
         if (checkedIn.IsFailure)
         {
             return Result.Failure<VisitCheckInResponse>(checkedIn.Error);
         }
+
+        Result<VisitActivity> activity = VisitActivity.Create(
+            visit.Id,
+            visitor.Value.UserId,
+            VisitActivityActions.VisitCheckedIn,
+            JsonSerializer.Serialize(new
+            {
+                verification = result.Status,
+                strength = result.Strength,
+                distanceMeters = result.DistanceMeters
+            }),
+            now);
+        if (activity.IsFailure)
+        {
+            return Result.Failure<VisitCheckInResponse>(activity.Error);
+        }
+
+        activities.Insert(activity.Value);
 
         Result save = await unitOfWork.SaveAsync(
             FieldSalesErrors.ConcurrencyConflict,

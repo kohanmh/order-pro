@@ -4,13 +4,16 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
-internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetOrdersQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICustomerRuleClient customerRules)
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;
@@ -24,6 +27,26 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
         if (request.ActorUserId == Guid.Empty)
         {
             return Result.Failure<GetOrdersPageResponse>(OrderingErrors.ActorRequired);
+        }
+
+        if (!request.CustomerId.HasValue || request.CustomerId == Guid.Empty)
+        {
+            return Result.Failure<GetOrdersPageResponse>(OrderErrors.CustomerRequired);
+        }
+
+        if (!request.StoreId.HasValue || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<GetOrdersPageResponse>(OrderErrors.StoreRequired);
+        }
+
+        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+            request.CustomerId.Value,
+            request.StoreId.Value,
+            request.BearerToken,
+            cancellationToken);
+        if (audience.IsFailure)
+        {
+            return Result.Failure<GetOrdersPageResponse>(audience.Error);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -71,15 +94,15 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 o.RecipientNameSnapshot,
                 o.RecipientPhoneSnapshot
             FROM [ordering].Orders AS o
-            WHERE (
+            WHERE (@FilterByCreator = 0 OR (
                     o.CreatedByUserId = @ActorUserId
                     OR (
                         o.CreatedByUserId IS NULL
                         AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
                     )
-                  )
-              AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+                  ))
+              AND o.CustomerId = @CustomerId
+              AND o.StoreId = @StoreId
               AND (@HasStatuses = 0 OR o.Status IN @Statuses)
               AND (
                     @Search IS NULL
@@ -109,6 +132,7 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
         parameters.Add("SessionActorUserId", request.SessionActorUserId);
         parameters.Add("CustomerId", request.CustomerId);
         parameters.Add("StoreId", request.StoreId);
+        parameters.Add("FilterByCreator", request.FilterByCreator ? 1 : 0);
         parameters.Add("HasStatuses", statusValues.Length > 0 ? 1 : 0);
         parameters.Add("Statuses", statusValues.Length > 0 ? statusValues : EmptyStatuses);
         parameters.Add("Search", search);
@@ -194,15 +218,15 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 o.Status,
                 COUNT(*) AS Total
             FROM [ordering].Orders AS o
-            WHERE (
+            WHERE (@FilterByCreator = 0 OR (
                     o.CreatedByUserId = @ActorUserId
                     OR (
                         o.CreatedByUserId IS NULL
                         AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
                     )
-                  )
-              AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+                  ))
+              AND o.CustomerId = @CustomerId
+              AND o.StoreId = @StoreId
               AND (
                     @Search IS NULL
                     OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
@@ -226,6 +250,7 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                     request.SessionActorUserId,
                     request.CustomerId,
                     request.StoreId,
+                    FilterByCreator = request.FilterByCreator ? 1 : 0,
                     Search = search
                 },
                 cancellationToken: cancellationToken))).AsList();

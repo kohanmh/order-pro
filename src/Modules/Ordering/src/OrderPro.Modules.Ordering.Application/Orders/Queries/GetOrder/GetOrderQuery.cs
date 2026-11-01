@@ -8,4 +8,6 @@ public sealed record GetOrderQuery(
     Guid? SessionActorUserId,
     Guid OrderId,
     Guid? CustomerId,
-    Guid? StoreId) : IQuery<OrderResponse>;
+    Guid? StoreId,
+    bool FilterByCreator,
+    string BearerToken) : IQuery<OrderResponse>;

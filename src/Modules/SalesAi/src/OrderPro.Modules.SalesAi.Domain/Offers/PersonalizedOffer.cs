@@ -165,6 +165,20 @@ public sealed class PersonalizedOffer
 
     public Result Expire() => Move(OfferStatus.Expired);
 
+    public Result Reject(DateTime now)
+    {
+        if (Status is OfferStatus.Applied or OfferStatus.Expired or OfferStatus.Rejected)
+        {
+            return Status == OfferStatus.Rejected
+                ? Result.Success()
+                : Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = OfferStatus.Rejected;
+        UpdatedAtUtc = now;
+        return Result.Success();
+    }
+
     private Result Move(OfferStatus status)
     {
         if (Status != OfferStatus.Proposed)

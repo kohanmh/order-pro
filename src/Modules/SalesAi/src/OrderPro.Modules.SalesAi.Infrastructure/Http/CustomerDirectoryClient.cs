@@ -18,6 +18,45 @@ internal sealed class CustomerDirectoryClient(HttpClient httpClient) : ICustomer
         CancellationToken cancellationToken = default) =>
         GetNamesAsync("v1/stores/by-ids", storeIds, cancellationToken);
 
+    public async Task<bool> CanAccessStoreAsync(
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return false;
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.GetAsync(
+                $"v1/me/customers/{customerId:D}/stores",
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            string payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(payload) ? "[]" : payload);
+            JsonElement root = Unwrap(document.RootElement);
+            return root.ValueKind == JsonValueKind.Array
+                && root.EnumerateArray().Any(item =>
+                    item.TryGetProperty("id", out JsonElement id)
+                    && Guid.TryParse(id.GetString(), out Guid parsed)
+                    && parsed == storeId);
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private async Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(
         string path,
         IReadOnlyList<Guid> ids,
@@ -59,4 +98,26 @@ internal sealed class CustomerDirectoryClient(HttpClient httpClient) : ICustomer
     }
 
     private sealed record NamedLookupDto(Guid Id, string? Name);
+
+    private static JsonElement Unwrap(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return root;
+        }
+
+        if (root.TryGetProperty("items", out JsonElement items))
+        {
+            return items;
+        }
+
+        if (!root.TryGetProperty("data", out JsonElement data))
+        {
+            return root;
+        }
+
+        return data.ValueKind == JsonValueKind.Object && data.TryGetProperty("items", out JsonElement nested)
+            ? nested
+            : data;
+    }
 }
