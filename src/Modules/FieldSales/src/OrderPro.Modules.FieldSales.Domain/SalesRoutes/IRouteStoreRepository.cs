@@ -23,6 +23,8 @@ public interface IRouteScheduleRepository
 
     void Insert(RouteSchedule schedule);
 
+    void Delete(RouteSchedule schedule);
+
     void SetOriginalRowVersion(RouteSchedule schedule, byte[] rowVersion);
 }
 
@@ -35,6 +37,8 @@ public interface IScheduleExceptionRepository
         CancellationToken cancellationToken = default);
 
     void Insert(ScheduleException exception);
+
+    void Delete(ScheduleException exception);
 }
 
 public interface IRouteVisitRepository
@@ -46,6 +50,8 @@ public interface IRouteVisitRepository
     Task<RouteVisit?> GetByClientOperationAsync(string clientOperationId, CancellationToken cancellationToken = default);
 
     void Insert(RouteVisit visit);
+
+    void Delete(RouteVisit visit);
 }
 
 public interface IAssistedOrderRepository

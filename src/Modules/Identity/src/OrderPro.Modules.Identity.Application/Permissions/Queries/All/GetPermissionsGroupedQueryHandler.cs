@@ -21,9 +21,10 @@ internal sealed class GetPermissionsGroupedQueryHandler(IDbConnectionFactory dbC
                 p.Name,
                 p.DisplayNameFa,
                 p.Resource,
-                p.ResourceFa
+                p.ResourceFa,
+                p.Application
             FROM [identity].Permissions AS p
-            ORDER BY p.Resource, p.DisplayNameFa, p.Id
+            ORDER BY p.Application, p.Resource, p.DisplayNameFa, p.Id
             """;
 
         List<PermissionQueryItem> permissions =
@@ -33,11 +34,12 @@ internal sealed class GetPermissionsGroupedQueryHandler(IDbConnectionFactory dbC
         List<PermissionModuleResponse> result =
         [
             .. permissions
-                .GroupBy(item => item.Resource, StringComparer.Ordinal)
+                .GroupBy(item => (item.Application, item.Resource))
                 .Select(group => new PermissionModuleResponse(
-                    group.Key,
+                    group.Key.Resource,
                     group.Select(item => item.ResourceFa)
                         .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? string.Empty,
+                    group.Key.Application,
                     [.. group.Select(item => new PermissionItemResponse(
                         item.Id,
                         item.Name,
@@ -52,5 +54,6 @@ internal sealed class GetPermissionsGroupedQueryHandler(IDbConnectionFactory dbC
         string Name,
         string DisplayNameFa,
         string Resource,
-        string ResourceFa);
+        string ResourceFa,
+        int Application);
 }

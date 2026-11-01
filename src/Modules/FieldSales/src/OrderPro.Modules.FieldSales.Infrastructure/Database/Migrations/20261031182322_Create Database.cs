@@ -15,7 +15,50 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 name: "fieldsales");
 
             migrationBuilder.CreateTable(
-                name: "OutboxMessage",
+                name: "InboxMessageConsumers",
+                schema: "fieldsales",
+                columns: table => new
+                {
+                    InboxMessageId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InboxMessageConsumers", x => new { x.InboxMessageId, x.Name });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "InboxMessages",
+                schema: "fieldsales",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Type = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    OccurredOnUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ProcessedOnUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    Error = table.Column<string>(type: "nvarchar(max)", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InboxMessages", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OutboxMessageConsumers",
+                schema: "fieldsales",
+                columns: table => new
+                {
+                    OutboxMessageId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OutboxMessageConsumers", x => new { x.OutboxMessageId, x.Name });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OutboxMessages",
                 schema: "fieldsales",
                 columns: table => new
                 {
@@ -28,7 +71,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_OutboxMessage", x => x.Id);
+                    table.PrimaryKey("PK_OutboxMessages", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -156,7 +199,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     Name = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
                     Code = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
-                    CityId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    CityId = table.Column<int>(type: "int", nullable: true),
                     SalesLineId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     VerificationPolicyId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -192,6 +235,9 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     Weekday = table.Column<int>(type: "int", nullable: false),
                     CycleWeeks = table.Column<int>(type: "int", nullable: false),
                     CycleOffset = table.Column<int>(type: "int", nullable: false),
+                    IsRecurring = table.Column<bool>(type: "bit", nullable: false),
+                    StartDate = table.Column<DateOnly>(type: "date", nullable: true),
+                    EndDate = table.Column<DateOnly>(type: "date", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
@@ -246,7 +292,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     VisitorId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     StoreId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CustomerId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    VisitDate = table.Column<DateOnly>(type: "date", nullable: false),
+                    VisitDate = table.Column<DateTime>(type: "datetime2", nullable: false),
                     Sequence = table.Column<int>(type: "int", nullable: false),
                     Status = table.Column<string>(type: "nvarchar(12)", maxLength: 12, nullable: false),
                     Outcome = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
@@ -318,9 +364,9 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 column: "VisitId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_OutboxMessage_ProcessedOnUtc",
+                name: "IX_OutboxMessages_ProcessedOnUtc",
                 schema: "fieldsales",
-                table: "OutboxMessage",
+                table: "OutboxMessages",
                 column: "ProcessedOnUtc");
 
             migrationBuilder.CreateIndex(
@@ -470,7 +516,19 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 schema: "fieldsales");
 
             migrationBuilder.DropTable(
-                name: "OutboxMessage",
+                name: "InboxMessageConsumers",
+                schema: "fieldsales");
+
+            migrationBuilder.DropTable(
+                name: "InboxMessages",
+                schema: "fieldsales");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMessageConsumers",
+                schema: "fieldsales");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMessages",
                 schema: "fieldsales");
 
             migrationBuilder.DropTable(

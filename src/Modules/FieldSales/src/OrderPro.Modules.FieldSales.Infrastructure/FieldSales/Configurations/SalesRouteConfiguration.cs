@@ -108,7 +108,9 @@ internal sealed class RouteScheduleConfiguration : IEntityTypeConfiguration<Rout
     {
         builder.ToTable("RouteSchedules");
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion()
+            .ValueGeneratedOnAddOrUpdate();
         builder.HasIndex(x => new { x.RouteId, x.VisitorId, x.Weekday, x.CycleOffset }).IsUnique();
     }
 }

@@ -18,7 +18,7 @@ internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConne
         const string sql =
             """
             SELECT
-                s.Id, s.RouteId, s.VisitorId, s.Weekday, s.CycleWeeks, s.CycleOffset, s.IsActive, s.RowVersion,
+                s.Id, s.RouteId, s.VisitorId, s.Weekday, s.CycleWeeks, s.CycleOffset, s.IsRecurring, s.StartDate, s.EndDate, s.IsActive, s.RowVersion,
                 r.SalesLineId AS RouteSalesLineId,
                 vp.SalesLineId AS VisitorSalesLineId,
                 CAST(

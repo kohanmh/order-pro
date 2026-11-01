@@ -42,6 +42,7 @@ internal sealed class SearchVisitorsQueryHandler(
                 p.[CreatedAtUtc]
             FROM [fieldsales].VisitorProfiles AS p
             WHERE p.[IsActive] = 1
+              AND (@SalesLineId IS NULL OR p.[SalesLineId] = @SalesLineId)
               AND (
                     @Search IS NULL
                     OR LOWER(p.[Code]) LIKE N'%' + LOWER(@Search) + N'%'
@@ -67,6 +68,7 @@ internal sealed class SearchVisitorsQueryHandler(
                 new
                 {
                     Search = search,
+                    request.SalesLineId,
                     CreatedAtUtc = request.All ? null : cursor?.CreatedAtUtc,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1

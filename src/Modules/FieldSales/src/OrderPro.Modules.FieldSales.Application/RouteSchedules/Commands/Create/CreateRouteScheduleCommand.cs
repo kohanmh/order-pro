@@ -9,4 +9,7 @@ public sealed record CreateRouteScheduleCommand(
     int Weekday,
     int CycleWeeks,
     int CycleOffset,
+    bool IsRecurring,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     bool IsActive) : ICommand<RouteScheduleResponse>;

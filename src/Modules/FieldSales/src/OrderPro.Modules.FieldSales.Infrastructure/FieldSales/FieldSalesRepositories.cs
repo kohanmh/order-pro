@@ -140,6 +140,8 @@ internal sealed class RouteScheduleRepository(FieldSalesDbContext context) : IRo
 
     public void Insert(RouteSchedule schedule) => context.RouteSchedules.Add(schedule);
 
+    public void Delete(RouteSchedule schedule) => context.RouteSchedules.Remove(schedule);
+
     public void SetOriginalRowVersion(RouteSchedule schedule, byte[] rowVersion) =>
         context.Entry(schedule).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }
@@ -155,6 +157,8 @@ internal sealed class ScheduleExceptionRepository(FieldSalesDbContext context) :
         await context.ScheduleExceptions.Where(x => x.Date == day).ToListAsync(cancellationToken);
 
     public void Insert(ScheduleException exception) => context.ScheduleExceptions.Add(exception);
+
+    public void Delete(ScheduleException exception) => context.ScheduleExceptions.Remove(exception);
 }
 
 internal sealed class RouteVisitRepository(FieldSalesDbContext context) : IRouteVisitRepository
@@ -178,6 +182,8 @@ internal sealed class RouteVisitRepository(FieldSalesDbContext context) : IRoute
             cancellationToken);
 
     public void Insert(RouteVisit visit) => context.RouteVisits.Add(visit);
+
+    public void Delete(RouteVisit visit) => context.RouteVisits.Remove(visit);
 }
 
 internal sealed class AssistedOrderRepository(FieldSalesDbContext context) : IAssistedOrderRepository

@@ -35,6 +35,9 @@ internal sealed class UpdateRouteScheduleCommandHandler(
             request.Weekday,
             request.CycleWeeks,
             request.CycleOffset,
+            request.IsRecurring,
+            request.StartDate,
+            request.EndDate,
             request.IsActive);
         if (configured.IsFailure)
         {
@@ -47,6 +50,14 @@ internal sealed class UpdateRouteScheduleCommandHandler(
             FieldSalesErrors.ConcurrencyConflict,
             cancellationToken);
 
-        return save.IsFailure ? Result.Failure<RouteScheduleResponse>(save.Error) : ScheduleMapper.Map(schedule);
+        if (save.IsFailure)
+        {
+            return Result.Failure<RouteScheduleResponse>(save.Error);
+        }
+
+        RouteScheduleEntity? savedSchedule = await schedules.GetAsync(schedule.Id, cancellationToken);
+        return savedSchedule is null
+            ? Result.Failure<RouteScheduleResponse>(SalesRouteErrors.ScheduleNotFound(schedule.Id))
+            : ScheduleMapper.Map(savedSchedule);
     }
 }
