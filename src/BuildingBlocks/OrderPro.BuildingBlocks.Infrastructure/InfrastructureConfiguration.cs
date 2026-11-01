@@ -65,6 +65,7 @@ public static class InfrastructureConfiguration
 
         services.TryAddSingleton<ICacheService, CacheService>();
         services.TryAddSingleton<IRevokedSessionStore, RevokedSessionStore>();
+        services.AddTransient<VisitorStoreSessionForwardingHandler>();
         services.AddStorage(configuration);
 
         services.AddMassTransit(configure =>

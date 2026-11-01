@@ -41,6 +41,7 @@ using MassTransit;
 using OrderPro.Modules.Ordering.Presentation.Sagas.PlaceOrder;
 using OrderPro.Modules.Ordering.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Application.EventBus;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.Modules.Ordering.IntegrationEvents;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
@@ -167,7 +168,7 @@ public static class OrderingModule
         {
             client.BaseAddress = baseAddress;
             client.Timeout = TimeSpan.FromSeconds(5);
-        });
+        }).AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
     }
 
     private static void AddProofStorage(IServiceCollection services, IConfiguration configuration)

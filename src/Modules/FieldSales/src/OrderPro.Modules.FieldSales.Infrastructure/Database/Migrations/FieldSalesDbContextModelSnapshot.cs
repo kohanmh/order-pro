@@ -572,6 +572,52 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.ToTable("VisitVerificationPolicies", "fieldsales");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.Visitors.VisitorLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AccuracyMeters")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal?>("AltitudeMeters")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("HeadingDegrees")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("SpeedMetersPerSecond")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("VisitorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VisitorId", "CapturedAtUtc");
+
+                    b.ToTable("VisitorLocations", "fieldsales");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.Visitors.VisitorProfile", b =>
                 {
                     b.Property<Guid>("Id")

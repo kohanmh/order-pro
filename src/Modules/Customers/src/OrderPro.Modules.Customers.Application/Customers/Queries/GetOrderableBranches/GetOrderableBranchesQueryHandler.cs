@@ -21,7 +21,8 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
             connection,
             request.UserId,
             request.CustomerId,
-            request.StoreId);
+            request.StoreId,
+            request.Delegated);
 
         if (audience is null)
         {

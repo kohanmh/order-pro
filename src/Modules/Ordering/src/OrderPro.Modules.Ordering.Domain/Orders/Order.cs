@@ -21,6 +21,8 @@ public sealed class Order : Entity
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+    public Guid? VisitId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid? StoreId { get; private set; }
     public string DeliveryAddressSnapshot { get; private set; } = null!;
@@ -51,7 +53,13 @@ public sealed class Order : Entity
     public IReadOnlyCollection<ReturnRequest> ReturnRequests => _returnRequests.AsReadOnly();
     public DeliveryAssignment? DeliveryAssignment { get; private set; }
 
-    public static Result<Order> Create(Guid userId, Guid customerId, DateTime now, Guid? storeId = null)
+    public static Result<Order> Create(
+        Guid userId,
+        Guid customerId,
+        DateTime now,
+        Guid? storeId = null,
+        Guid? createdByUserId = null,
+        Guid? visitId = null)
     {
         if (customerId == Guid.Empty)
         {
@@ -62,6 +70,10 @@ public sealed class Order : Entity
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            CreatedByUserId = createdByUserId is null || createdByUserId == Guid.Empty
+                ? userId
+                : createdByUserId,
+            VisitId = visitId is null || visitId == Guid.Empty ? null : visitId,
             CustomerId = customerId,
             StoreId = storeId,
             DeliveryAddressSnapshot = string.Empty,

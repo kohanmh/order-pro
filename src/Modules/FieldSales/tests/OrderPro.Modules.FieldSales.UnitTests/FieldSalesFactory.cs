@@ -74,7 +74,15 @@ internal static class FieldSalesFactory
     }
 
     public static RouteSchedule Schedule(int weekday, int weeks = 1, int offset = 0) =>
-        Value(RouteSchedule.Create(Guid.NewGuid(), Guid.NewGuid(), weekday, weeks, offset));
+        Value(RouteSchedule.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            weekday,
+            weeks,
+            offset,
+            true,
+            new DateOnly(2000, 1, 1),
+            null));
 
     public static VisitorProfile Visitor(
         Guid? userId = null,

@@ -27,7 +27,7 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
             memberSql,
             new { request.UserId, request.CustomerId });
 
-        if (!CustomerAccessPolicy.CanAccessCustomer(isMember))
+        if (!CustomerAccessPolicy.CanAccessCustomer(isMember) && !request.DelegatedStoreId.HasValue)
         {
             return Result.Failure<IReadOnlyList<AccessibleStoreResponse>>(CustomerErrors.NotFound(request.CustomerId));
         }
@@ -44,6 +44,7 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
             FROM [customers].Stores AS s
             WHERE s.CustomerId = @CustomerId
               AND s.IsActive = 1
+              AND (@DelegatedStoreId IS NULL OR s.Id = @DelegatedStoreId)
               AND (
                     NOT EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants AS g
@@ -55,7 +56,12 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
             """;
 
         List<AccessibleStoreResponse> items =
-            (await connection.QueryAsync<AccessibleStoreResponse>(sql, new { request.UserId, request.CustomerId })).AsList();
+            (await connection.QueryAsync<AccessibleStoreResponse>(sql, new
+            {
+                request.UserId,
+                request.CustomerId,
+                request.DelegatedStoreId
+            })).AsList();
 
         return items;
     }

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Ordering.Presentation;
 
@@ -13,6 +14,12 @@ internal static class CurrentUser
 
     public static bool TryGetTrustedId(ClaimsPrincipal claims, out Guid userId)
     {
+        if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session))
+        {
+            userId = session.ActorId;
+            return true;
+        }
+
         string[] values = claims.FindAll("sub").Select(x => x.Value).ToArray();
         if (values.Length != 1 || !Guid.TryParse(values[0], out userId) || userId == Guid.Empty)
         {

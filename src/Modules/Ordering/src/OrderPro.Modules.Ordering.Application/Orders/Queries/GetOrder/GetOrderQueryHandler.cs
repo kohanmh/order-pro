@@ -47,7 +47,13 @@ internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFact
                 o.RecipientPhoneSnapshot
             FROM [ordering].Orders AS o
             WHERE o.Id = @OrderId
-              AND o.UserId = @ActorUserId
+              AND (
+                    o.CreatedByUserId = @ActorUserId
+                    OR (
+                        o.CreatedByUserId IS NULL
+                        AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
+                    )
+                  )
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@StoreId IS NULL OR o.StoreId = @StoreId);
 
@@ -97,6 +103,7 @@ internal sealed class GetOrderQueryHandler(IDbConnectionFactory dbConnectionFact
         {
             request.OrderId,
             request.ActorUserId,
+            request.SessionActorUserId,
             request.CustomerId,
             request.StoreId
         };

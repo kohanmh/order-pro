@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.OpenCart;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Ordering.Presentation.Carts;
 
@@ -30,6 +31,12 @@ internal sealed class OpenCart : IEndpoint
             if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
+            }
+
+            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession scope)
+                && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
+            {
+                return Results.Forbid();
             }
 
             Result<CartResponse> result = await sender.Send(

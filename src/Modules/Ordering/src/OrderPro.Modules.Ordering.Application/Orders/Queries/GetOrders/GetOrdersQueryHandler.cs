@@ -71,7 +71,13 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 o.RecipientNameSnapshot,
                 o.RecipientPhoneSnapshot
             FROM [ordering].Orders AS o
-            WHERE o.UserId = @ActorUserId
+            WHERE (
+                    o.CreatedByUserId = @ActorUserId
+                    OR (
+                        o.CreatedByUserId IS NULL
+                        AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
+                    )
+                  )
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@StoreId IS NULL OR o.StoreId = @StoreId)
               AND (@HasStatuses = 0 OR o.Status IN @Statuses)
@@ -100,6 +106,7 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
         string[] statusValues = statuses.Value;
         var parameters = new DynamicParameters();
         parameters.Add("ActorUserId", request.ActorUserId);
+        parameters.Add("SessionActorUserId", request.SessionActorUserId);
         parameters.Add("CustomerId", request.CustomerId);
         parameters.Add("StoreId", request.StoreId);
         parameters.Add("HasStatuses", statusValues.Length > 0 ? 1 : 0);
@@ -187,7 +194,13 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 o.Status,
                 COUNT(*) AS Total
             FROM [ordering].Orders AS o
-            WHERE o.UserId = @ActorUserId
+            WHERE (
+                    o.CreatedByUserId = @ActorUserId
+                    OR (
+                        o.CreatedByUserId IS NULL
+                        AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
+                    )
+                  )
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
               AND (@StoreId IS NULL OR o.StoreId = @StoreId)
               AND (
@@ -210,6 +223,7 @@ internal sealed class GetOrdersQueryHandler(IDbConnectionFactory dbConnectionFac
                 new
                 {
                     request.ActorUserId,
+                    request.SessionActorUserId,
                     request.CustomerId,
                     request.StoreId,
                     Search = search

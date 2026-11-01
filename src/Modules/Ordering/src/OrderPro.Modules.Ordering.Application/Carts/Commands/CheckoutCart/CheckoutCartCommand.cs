@@ -4,6 +4,8 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 public sealed record CheckoutCartCommand(
     Guid ActorUserId,
+    Guid OrderUserId,
+    Guid? VisitId,
     string BearerToken,
     Guid CartId,
     Guid PaymentMethodId,

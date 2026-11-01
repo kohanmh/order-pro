@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -15,9 +16,16 @@ internal sealed class GetVendorListPrices : IEndpoint
     {
         app.MapPost("pricing/vendor-list-prices", async (
             Request request,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (VisitorStoreSessionContract.TryRead(httpContext.User, out VisitorStoreSession scope)
+                && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
+            {
+                return Results.Forbid();
+            }
+
             Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
                 new GetVendorListPricesQuery(
                     request.Items ?? [],

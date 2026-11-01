@@ -62,7 +62,8 @@ public static class PricingModule
 
                 httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
-            });
+            })
+            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         services.AddDbContext<PricingDbContext>(options =>
             options

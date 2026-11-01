@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -19,6 +20,12 @@ internal sealed class ResolveProductOffers : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (VisitorStoreSessionContract.TryRead(httpContext.User, out VisitorStoreSession scope)
+                && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
+            {
+                return Results.Forbid();
+            }
+
             var query = new ResolveProductOffersQuery(
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,

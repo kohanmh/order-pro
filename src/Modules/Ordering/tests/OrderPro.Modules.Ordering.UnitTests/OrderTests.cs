@@ -7,6 +7,26 @@ public sealed class OrderTests
 {
     private static readonly DateTime PricedAt = new(2026, 8, 18, 10, 0, 0, DateTimeKind.Utc);
 
+    [Fact]
+    public void CreateCapturesOrderCreatorAndVisitInHeader()
+    {
+        var userId = Guid.NewGuid();
+        var creatorId = Guid.NewGuid();
+        var visitId = Guid.NewGuid();
+
+        Order order = OrderingFactory.Value(Order.Create(
+            userId,
+            Guid.NewGuid(),
+            DateTime.UtcNow,
+            Guid.NewGuid(),
+            creatorId,
+            visitId));
+
+        Assert.Equal(userId, order.UserId);
+        Assert.Equal(creatorId, order.CreatedByUserId);
+        Assert.Equal(visitId, order.VisitId);
+    }
+
     [Theory]
     [InlineData(OrderStatus.Pending, OrderStatus.Approved)]
     [InlineData(OrderStatus.Approved, OrderStatus.Shipped)]

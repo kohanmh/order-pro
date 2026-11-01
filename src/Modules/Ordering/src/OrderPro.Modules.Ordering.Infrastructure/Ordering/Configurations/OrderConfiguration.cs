@@ -13,6 +13,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+        builder.Property(x => x.CreatedByUserId);
+        builder.Property(x => x.VisitId);
         builder.Property(x => x.DeliveryAddressSnapshot).HasMaxLength(2000).IsRequired();
         builder.Property(x => x.RecipientNameSnapshot).HasMaxLength(200).IsRequired();
         builder.Property(x => x.RecipientPhoneSnapshot).HasMaxLength(30).IsRequired();

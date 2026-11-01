@@ -51,7 +51,7 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
         }
 
         Result<IReadOnlyList<StoreItemDto>?> stores = await GetAsync<IReadOnlyList<StoreItemDto>>(
-            $"v1/customers/{customerId.Value:D}/stores",
+            $"v1/me/customers/{customerId.Value:D}/stores",
             accessToken,
             cancellationToken);
 
@@ -61,7 +61,7 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
         }
 
         bool owns = stores.Value is not null
-            && stores.Value.Any(x => x.Id == storeId.Value && x.CustomerId == customerId.Value && x.IsActive);
+            && stores.Value.Any(x => x.Id == storeId.Value);
 
         return owns
             ? Result.Success()
@@ -139,7 +139,7 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
 
     private sealed record CustomerDto(Guid Id);
 
-    private sealed record StoreItemDto(Guid Id, Guid CustomerId, bool IsActive);
+    private sealed record StoreItemDto(Guid Id);
 
     private sealed record OrderableBranchesDto(Guid CustomerId, Guid StoreId, IReadOnlyList<Guid> VendorBranchIds);
 }

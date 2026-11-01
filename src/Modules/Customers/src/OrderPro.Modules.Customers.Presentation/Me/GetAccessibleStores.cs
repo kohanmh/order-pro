@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Customers.Presentation.Me;
 
@@ -25,8 +26,14 @@ internal sealed class GetAccessibleStores : IEndpoint
                 return Results.Unauthorized();
             }
 
+            Guid? delegatedStoreId = VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession scope)
+                && scope.CustomerId == customerId
+                    ? scope.StoreId
+                    : null;
             Result<IReadOnlyList<AccessibleStoreResponse>> result =
-                await sender.Send(new GetAccessibleStoresQuery(userId, customerId), cancellationToken);
+                await sender.Send(
+                    new GetAccessibleStoresQuery(userId, customerId, delegatedStoreId),
+                    cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

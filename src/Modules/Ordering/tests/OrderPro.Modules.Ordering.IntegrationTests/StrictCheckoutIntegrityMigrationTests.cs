@@ -131,6 +131,8 @@ public sealed class StrictCheckoutIntegrityMigrationTests
         var vendor = Guid.NewGuid();
         var request = new CheckoutCartCommand(
             Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
             "token",
             Guid.NewGuid(),
             Payment,

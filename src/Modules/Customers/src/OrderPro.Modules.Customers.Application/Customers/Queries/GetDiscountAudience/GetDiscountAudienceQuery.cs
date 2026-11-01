@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 
-public sealed record GetDiscountAudienceQuery(Guid UserId, Guid CustomerId, Guid? StoreId)
+public sealed record GetDiscountAudienceQuery(Guid UserId, Guid CustomerId, Guid? StoreId, bool Delegated = false)
     : IQuery<DiscountAudienceResponse>;
 
 public sealed record DiscountAudienceResponse(

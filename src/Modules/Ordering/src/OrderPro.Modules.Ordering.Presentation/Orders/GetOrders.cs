@@ -27,7 +27,8 @@ internal sealed class GetOrders : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryGetId(claims, out Guid userId)
+                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId))
             {
                 return Results.Unauthorized();
             }
@@ -49,6 +50,7 @@ internal sealed class GetOrders : IEndpoint
             Result<GetOrdersPageResponse> result = await sender.Send(
                 new GetOrdersQuery(
                     userId,
+                    trustedUserId == userId ? null : trustedUserId,
                     customerId,
                     storeId,
                     search,

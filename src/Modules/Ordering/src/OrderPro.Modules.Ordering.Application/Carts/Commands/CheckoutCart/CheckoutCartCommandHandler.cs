@@ -167,10 +167,12 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         Result<Order> created = Order.Create(
-            request.ActorUserId,
+            request.OrderUserId,
             previewCart.CustomerId,
             now,
-            previewCart.StoreId);
+            previewCart.StoreId,
+            request.OrderUserId,
+            request.VisitId);
 
         if (created.IsFailure)
         {
