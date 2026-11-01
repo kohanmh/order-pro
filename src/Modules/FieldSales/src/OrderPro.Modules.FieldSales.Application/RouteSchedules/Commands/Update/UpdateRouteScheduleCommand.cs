@@ -10,5 +10,8 @@ public sealed record UpdateRouteScheduleCommand(
     int Weekday,
     int CycleWeeks,
     int CycleOffset,
+    bool IsRecurring,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     bool IsActive,
     string RowVersion) : ICommand<RouteScheduleResponse>;

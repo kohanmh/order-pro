@@ -24,7 +24,8 @@ internal sealed class SearchVisitors : IEndpoint
                 request.All,
                 request.Limit ?? 20,
                 request.Cursor,
-                Bearer(httpContext));
+                Bearer(httpContext),
+                request.SalesLineId);
             Result<SearchVisitorsResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -39,7 +40,8 @@ internal sealed class SearchVisitors : IEndpoint
         string? Q = null,
         bool All = false,
         int? Limit = null,
-        string? Cursor = null);
+        string? Cursor = null,
+        Guid? SalesLineId = null);
 
     private static string Bearer(HttpContext httpContext)
     {

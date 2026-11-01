@@ -30,6 +30,9 @@ internal sealed class CreateRouteSchedule : IEndpoint
                     request.Weekday,
                     request.CycleWeeks,
                     request.CycleOffset,
+                    request.IsRecurring,
+                    request.StartDate,
+                    request.EndDate,
                     request.IsActive),
                 cancellationToken);
             return result.Match(
@@ -48,6 +51,9 @@ internal sealed class CreateRouteSchedule : IEndpoint
         public int Weekday { get; init; }
         public int CycleWeeks { get; init; }
         public int CycleOffset { get; init; }
+        public bool IsRecurring { get; init; }
+        public DateOnly? StartDate { get; init; }
+        public DateOnly? EndDate { get; init; }
         public bool IsActive { get; init; } = true;
     }
 }
@@ -70,6 +76,9 @@ internal sealed class UpdateRouteSchedule : IEndpoint
                     request.Weekday,
                     request.CycleWeeks,
                     request.CycleOffset,
+                    request.IsRecurring,
+                    request.StartDate,
+                    request.EndDate,
                     request.IsActive,
                     request.RowVersion),
                 cancellationToken);
@@ -87,6 +96,9 @@ internal sealed class UpdateRouteSchedule : IEndpoint
         public int Weekday { get; init; }
         public int CycleWeeks { get; init; }
         public int CycleOffset { get; init; }
+        public bool IsRecurring { get; init; }
+        public DateOnly? StartDate { get; init; }
+        public DateOnly? EndDate { get; init; }
         public bool IsActive { get; init; } = true;
         public string RowVersion { get; init; } = string.Empty;
     }

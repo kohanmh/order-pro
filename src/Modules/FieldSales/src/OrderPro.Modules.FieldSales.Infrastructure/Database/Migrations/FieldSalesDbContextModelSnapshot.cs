@@ -31,8 +31,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.Property<string>("Content")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Error")
                         .HasColumnType("nvarchar(max)");
@@ -226,7 +225,13 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.Property<int>("CycleWeeks")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRecurring")
                         .HasColumnType("bit");
 
                     b.Property<Guid>("RouteId")
@@ -237,6 +242,9 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("VisitorId")
                         .HasColumnType("uniqueidentifier");

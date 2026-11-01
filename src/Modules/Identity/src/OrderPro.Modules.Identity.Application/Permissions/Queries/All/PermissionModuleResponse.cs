@@ -3,6 +3,7 @@
 public sealed record PermissionModuleResponse(
     string Resource,
     string ResourceFa,
+    int Application,
     IReadOnlyList<PermissionItemResponse> Permissions);
 
 public sealed record PermissionItemResponse(

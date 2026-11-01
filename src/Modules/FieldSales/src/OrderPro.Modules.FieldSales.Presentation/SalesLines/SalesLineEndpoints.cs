@@ -103,13 +103,17 @@ internal sealed class GetSalesLineProducts : IEndpoint
     {
         app.MapGet("fieldsales/admin/sales-line-products", async (
             Guid? salesLineId,
+            Guid? vendorBranchId,
             HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<SalesLineProductResponse>> result =
                 await sender.Send(
-                    new GetSalesLineProductsQuery(salesLineId, CurrentUser.AccessToken(httpContext)),
+                    new GetSalesLineProductsQuery(
+                        salesLineId,
+                        vendorBranchId,
+                        CurrentUser.AccessToken(httpContext)),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

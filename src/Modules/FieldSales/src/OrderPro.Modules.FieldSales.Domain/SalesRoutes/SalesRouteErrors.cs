@@ -22,6 +22,9 @@ public static class SalesRouteErrors
     public static readonly Error ClosedVisit =
         Error.Problem("RouteVisits.ClosedVisit", "closed_visit");
 
+    public static readonly Error VisitInProgressCannotDelete =
+        Error.Problem("RouteVisits.InProgressCannotDelete", "in_progress_visit_cannot_be_deleted");
+
     public static readonly Error AlreadyCompleted =
         Error.Problem("RouteVisits.AlreadyCompleted", "visit_already_completed");
 

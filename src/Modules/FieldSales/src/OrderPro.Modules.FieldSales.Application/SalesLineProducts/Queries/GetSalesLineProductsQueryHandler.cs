@@ -22,12 +22,22 @@ internal sealed class GetSalesLineProductsQueryHandler(
             SELECT TOP (500) p.SalesLineId, p.ProductId
             FROM [fieldsales].SalesLineProducts AS p
             WHERE (@SalesLineId IS NULL OR p.SalesLineId = @SalesLineId)
+              AND (
+                    @VendorBranchId IS NULL
+                    OR EXISTS (
+                        SELECT 1
+                        FROM [pricing].VendorProducts AS vp
+                        WHERE vp.ProductId = p.ProductId
+                          AND vp.VendorBranchId = @VendorBranchId
+                          AND vp.IsActive = 1
+                    )
+                  )
             ORDER BY p.SalesLineId, p.ProductId;
             """;
 
         List<SalesLineProductRow> rows = (await connection.QueryAsync<SalesLineProductRow>(
             sql,
-            new { request.SalesLineId })).AsList();
+            new { request.SalesLineId, request.VendorBranchId })).AsList();
         if (rows.Count == 0)
         {
             return Array.Empty<SalesLineProductResponse>();

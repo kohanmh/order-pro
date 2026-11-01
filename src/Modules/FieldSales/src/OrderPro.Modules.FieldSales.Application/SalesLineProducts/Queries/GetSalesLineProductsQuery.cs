@@ -2,5 +2,8 @@
 
 namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Queries;
 
-public sealed record GetSalesLineProductsQuery(Guid? SalesLineId, string AccessToken)
+public sealed record GetSalesLineProductsQuery(
+    Guid? SalesLineId,
+    Guid? VendorBranchId,
+    string AccessToken)
     : IQuery<IReadOnlyList<SalesLineProductResponse>>;

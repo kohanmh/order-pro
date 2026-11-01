@@ -7,4 +7,5 @@ public sealed record SearchVisitorsQuery(
     bool All,
     int Limit,
     string? Cursor,
-    string AccessToken = "") : IQuery<SearchVisitorsResponse>;
+    string AccessToken = "",
+    Guid? SalesLineId = null) : IQuery<SearchVisitorsResponse>;
