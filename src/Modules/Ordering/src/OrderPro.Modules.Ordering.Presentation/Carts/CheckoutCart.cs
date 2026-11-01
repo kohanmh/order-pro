@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -22,12 +23,22 @@ internal sealed class CheckoutCart : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId) || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            if (!CurrentUser.TryGetTrustedId(claims, out Guid actorUserId)
+                || !CurrentUser.TryGetId(claims, out Guid orderUserId)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
+
+            Guid? visitId = VisitorStoreSessionContract.TryRead(
+                claims,
+                out VisitorStoreSession visitorSession)
+                    ? visitorSession.VisitId
+                    : null;
             var command = new CheckoutCartCommand(
-                    userId,
+                    actorUserId,
+                    orderUserId,
+                    visitId,
                     bearer,
                     id,
                     request.PaymentMethodId,

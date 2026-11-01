@@ -117,6 +117,8 @@ app.UseCors("Default");
 
 app.UseAuthentication();
 
+app.UseMiddleware<VisitorStoreSessionMiddleware>();
+
 app.UseAuthorization();
 
 ApiVersionSet apiVersionSet = app

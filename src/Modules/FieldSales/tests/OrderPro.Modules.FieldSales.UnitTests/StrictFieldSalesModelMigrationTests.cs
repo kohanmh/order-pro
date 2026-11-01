@@ -100,7 +100,15 @@ public sealed class StrictFieldSalesModelMigrationTests
 
     [Fact]
     public void OffsetMustBeInsideCycle() =>
-        Assert.True(RouteSchedule.Create(Guid.NewGuid(), Guid.NewGuid(), 0, 2, 2).IsFailure);
+        Assert.True(RouteSchedule.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            0,
+            2,
+            2,
+            true,
+            new DateOnly(2000, 1, 1),
+            null).IsFailure);
 
     [Fact]
     public void DuplicateTourHasSameUniquenessKey()

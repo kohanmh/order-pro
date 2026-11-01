@@ -54,6 +54,7 @@ public static class FieldSalesModule
         services.AddScoped<ISalesLineRepository, SalesLineRepository>();
         services.AddScoped<IVisitVerificationPolicyRepository, VisitVerificationPolicyRepository>();
         services.AddScoped<IVisitorProfileRepository, VisitorProfileRepository>();
+        services.AddScoped<IVisitorLocationRepository, VisitorLocationRepository>();
         services.AddScoped<IRouteStoreRepository, RouteStoreRepository>();
         services.AddScoped<IRouteScheduleRepository, RouteScheduleRepository>();
         services.AddScoped<IScheduleExceptionRepository, ScheduleExceptionRepository>();

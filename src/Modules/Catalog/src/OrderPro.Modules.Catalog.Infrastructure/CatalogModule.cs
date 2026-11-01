@@ -118,7 +118,8 @@ public static class CatalogModule
             {
                 client.BaseAddress = customersBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
+            }).AddHttpMessageHandler<AuthTokenHandler>()
+              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Catalog:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Catalog:Ordering:BaseUrl is required.");
@@ -133,7 +134,8 @@ public static class CatalogModule
             {
                 client.BaseAddress = orderingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(5);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
+            }).AddHttpMessageHandler<AuthTokenHandler>()
+              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         Uri pricingBaseAddress = configuration.GetValue<Uri>("Catalog:Pricing:BaseUrl")
             ?? throw new InvalidOperationException("Catalog:Pricing:BaseUrl is required.");
@@ -148,7 +150,8 @@ public static class CatalogModule
             {
                 client.BaseAddress = pricingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(10);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
+            }).AddHttpMessageHandler<AuthTokenHandler>()
+              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         services.AddHttpClient<IVendorListPriceClient, VendorListPriceClient>(
             "Catalog.Pricing.VendorListPrices",
@@ -156,7 +159,8 @@ public static class CatalogModule
             {
                 client.BaseAddress = pricingBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(10);
-            }).AddHttpMessageHandler<AuthTokenHandler>();
+            }).AddHttpMessageHandler<AuthTokenHandler>()
+              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
     }
 
     private static void ConfigureIdentityClient(IServiceProvider serviceProvider, HttpClient client)

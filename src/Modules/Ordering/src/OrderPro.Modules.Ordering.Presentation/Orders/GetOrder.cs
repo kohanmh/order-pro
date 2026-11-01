@@ -23,13 +23,19 @@ internal sealed class GetOrder : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryGetId(claims, out Guid userId)
+                || !CurrentUser.TryGetTrustedId(claims, out Guid trustedUserId))
             {
                 return Results.Unauthorized();
             }
 
             Result<OrderResponse> result = await sender.Send(
-                new GetOrderQuery(userId, orderId, customerId, storeId),
+                new GetOrderQuery(
+                    userId,
+                    trustedUserId == userId ? null : trustedUserId,
+                    orderId,
+                    customerId,
+                    storeId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

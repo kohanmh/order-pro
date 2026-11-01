@@ -100,6 +100,11 @@ internal sealed class VisitorProfileRepository(FieldSalesDbContext context) : IV
         context.Entry(profile).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }
 
+internal sealed class VisitorLocationRepository(FieldSalesDbContext context) : IVisitorLocationRepository
+{
+    public void Insert(VisitorLocation location) => context.VisitorLocations.Add(location);
+}
+
 internal sealed class RouteStoreRepository(FieldSalesDbContext context) : IRouteStoreRepository
 {
     public async Task<RouteStore?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>

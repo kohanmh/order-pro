@@ -22,6 +22,9 @@ public static class VisitorErrors
 
     public static readonly Error NotActive =
         Error.NotFound("Visitors.NotActive", "Active visitor profile was not found.");
+
+    public static readonly Error InvalidLocation =
+        Error.Problem("Visitors.InvalidLocation", "Visitor location payload is invalid.");
 }
 
 public sealed class VisitorProfile : Entity

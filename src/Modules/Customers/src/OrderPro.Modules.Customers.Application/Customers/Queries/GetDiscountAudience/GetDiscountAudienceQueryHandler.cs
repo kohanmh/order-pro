@@ -15,7 +15,8 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         CancellationToken cancellationToken)
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        DiscountAudienceResponse? value = await LoadAsync(connection, request.UserId, request.CustomerId, request.StoreId);
+        DiscountAudienceResponse? value = await LoadAsync(
+            connection, request.UserId, request.CustomerId, request.StoreId, request.Delegated);
         return value is null
             ? Result.Failure<DiscountAudienceResponse>(CustomerErrors.NotFound(request.CustomerId))
             : value;
@@ -25,7 +26,8 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         DbConnection connection,
         Guid userId,
         Guid customerId,
-        Guid? storeId)
+        Guid? storeId,
+        bool delegated = false)
     {
         if (userId == Guid.Empty || customerId == Guid.Empty)
         {
@@ -84,7 +86,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
             if (!AssistantScopePolicy.CanAccess(
                     true,
                     customer.IsActive,
-                    member,
+                    member || delegated,
                     store?.IsActive == true,
                     store?.CustomerId == customerId,
                     grants.Restricted,
@@ -93,7 +95,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
                 return null;
             }
         }
-        else if (!customer.IsActive || !member)
+        else if (!customer.IsActive || !(member || delegated))
         {
             return null;
         }

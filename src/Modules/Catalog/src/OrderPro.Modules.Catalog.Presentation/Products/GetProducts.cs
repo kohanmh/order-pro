@@ -4,6 +4,7 @@ using MediatR;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
@@ -29,6 +30,12 @@ internal sealed class GetProducts : IEndpoint
             if (!CurrentUser.TryGetId(claims, out Guid userId))
             {
                 return Results.Unauthorized();
+            }
+
+            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession scope)
+                && (customerId != scope.CustomerId || storeId != scope.StoreId))
+            {
+                return Results.Forbid();
             }
 
             var query = new GetProductsQuery(

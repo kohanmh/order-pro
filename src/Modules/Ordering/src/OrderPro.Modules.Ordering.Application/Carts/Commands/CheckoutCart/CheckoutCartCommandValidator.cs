@@ -7,6 +7,7 @@ internal sealed class CheckoutCartCommandValidator : AbstractValidator<CheckoutC
     public CheckoutCartCommandValidator()
     {
         RuleFor(x => x.ActorUserId).NotEmpty();
+        RuleFor(x => x.OrderUserId).NotEmpty();
         RuleFor(x => x.BearerToken).NotEmpty();
         RuleFor(x => x.CartId).NotEmpty();
         RuleFor(x => x.PaymentMethodId).NotEmpty();

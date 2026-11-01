@@ -19,6 +19,7 @@ public sealed class FieldSalesDbContext(DbContextOptions<FieldSalesDbContext> op
     internal DbSet<SalesLine> SalesLines { get; set; }
     internal DbSet<SalesLineProduct> SalesLineProducts { get; set; }
     internal DbSet<VisitorProfile> VisitorProfiles { get; set; }
+    internal DbSet<VisitorLocation> VisitorLocations { get; set; }
     internal DbSet<RouteStore> RouteStores { get; set; }
     internal DbSet<RouteSchedule> RouteSchedules { get; set; }
     internal DbSet<ScheduleException> ScheduleExceptions { get; set; }

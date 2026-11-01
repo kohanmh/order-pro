@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -19,6 +20,12 @@ internal sealed class ResolveVerifiedOfferQuote : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (VisitorStoreSessionContract.TryRead(httpContext.User, out VisitorStoreSession scope)
+                && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
+            {
+                return Results.Forbid();
+            }
+
             var query = new ResolveVerifiedOfferQuoteQuery(
                 VendorProductId: request.VendorProductId,
                 Quantity: request.Quantity,

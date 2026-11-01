@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
+using OrderPro.BuildingBlocks.Application.Authentication;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
 
@@ -26,8 +27,11 @@ internal sealed class GetOrderableBranches : IEndpoint
                 return Results.Unauthorized();
             }
 
+            bool delegated = VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession scope)
+                && scope.CustomerId == customerId
+                && scope.StoreId == storeId;
             Result<OrderableBranchesResponse> result =
-                await sender.Send(new GetOrderableBranchesQuery(userId, customerId, storeId), cancellationToken);
+                await sender.Send(new GetOrderableBranchesQuery(userId, customerId, storeId, delegated), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
