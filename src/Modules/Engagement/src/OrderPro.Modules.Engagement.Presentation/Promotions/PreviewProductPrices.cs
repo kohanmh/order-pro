@@ -25,7 +25,8 @@ internal sealed class PreviewProductPrices : IEndpoint
                     item.Quantity,
                     item.PiecesPerCarton,
                     item.CategoryIds ?? [],
-                    item.VendorId))
+                    item.VendorId,
+                    item.ItemId))
                 .ToArray();
             Result<IReadOnlyList<ProductPricePreviewItemResponse>> result = await sender.Send(
                 new PreviewProductPricesQuery(
@@ -59,5 +60,6 @@ internal sealed class PreviewProductPrices : IEndpoint
         public int PiecesPerCarton { get; init; }
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public Guid? VendorId { get; init; }
+        public Guid ItemId { get; init; }
     }
 }

@@ -12,5 +12,6 @@ internal sealed class UpsertCartItemCommandValidator : AbstractValidator<UpsertC
         RuleFor(x => x.VendorProductId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThan(0);
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
+        RuleFor(x => x.MutationSource).MaximumLength(64);
     }
 }

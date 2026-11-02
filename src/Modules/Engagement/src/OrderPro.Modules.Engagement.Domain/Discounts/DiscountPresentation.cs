@@ -102,7 +102,8 @@ public sealed record ProductPricePreview(
     int Quantity,
     bool HasTimedDiscount,
     DateTime? ExpiresAtUtc,
-    IReadOnlyList<string> AppliedDiscountNames);
+    IReadOnlyList<string> AppliedDiscountNames,
+    int SuggestedQuantity = 0);
 
 public static class ProductPricePreviewPolicy
 {
@@ -131,6 +132,7 @@ public static class ProductPricePreviewPolicy
         }
 
         long final = UnitPrice(result.Value.TotalMinorUnits, quantity);
+        int suggestedQuantity = quantity;
         DiscountCandidate[] volumeCandidates =
             [.. candidates.Where(x => MatchesVolumeProduct(x, productId, categoryIds, vendor))];
         int volumeQuantity = VolumePreviewQuantity(
@@ -155,6 +157,7 @@ public static class ProductPricePreviewPolicy
             {
                 result = volume;
                 final = volumeUnit;
+                suggestedQuantity = volumeQuantity;
             }
         }
 
@@ -174,7 +177,8 @@ public static class ProductPricePreviewPolicy
             quantity,
             expiries.Length > 0,
             expiries.Length == 0 ? null : expiries.Min(),
-            applied.Select(x => x.Name).ToArray());
+            applied.Select(x => x.Name).ToArray(),
+            suggestedQuantity);
     }
 
     private static bool MatchesVolumeProduct(

@@ -8,4 +8,6 @@ public sealed record UpsertCartItemCommand(
     Guid CartId,
     Guid VendorProductId,
     int Quantity,
-    string IdempotencyKey) : ICommand<CartResponse>;
+    string IdempotencyKey,
+    string? ExpectedCartRowVersion = null,
+    string? MutationSource = null) : ICommand<CartResponse>;

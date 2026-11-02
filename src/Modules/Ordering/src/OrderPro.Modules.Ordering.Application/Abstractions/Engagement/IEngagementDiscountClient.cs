@@ -28,6 +28,14 @@ public sealed record CheckoutDiscountQuote(
     long TotalMinorUnits,
     IReadOnlyList<AppliedCheckoutDiscount> Applied);
 
+public sealed record DiscountQuoteAlternative(
+    Guid Key,
+    IReadOnlyList<DiscountQuoteLine> Lines);
+
+public sealed record DiscountQuoteAlternativeResult(
+    Guid Key,
+    CheckoutDiscountQuote Quote);
+
 public sealed record CheckoutDiscountReservation(
     Guid ReservationId,
     Guid OrderId,
@@ -42,12 +50,24 @@ public sealed record CartPricePreviewLine(
     int Quantity,
     int PiecesPerCarton,
     IReadOnlyList<Guid> CategoryIds,
-    Guid? VendorId);
+    Guid? VendorId,
+    Guid ItemId = default);
 
-public sealed record CartPricePreviewResult(Guid ProductId, decimal DiscountPercent);
+public sealed record CartPricePreviewResult(
+    Guid ProductId,
+    decimal DiscountPercent,
+    int SuggestedQuantity = 0,
+    Guid ItemId = default);
 
 public interface IEngagementDiscountClient
 {
+    Task<Result<IReadOnlyList<Guid>>> GetProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        CancellationToken cancellationToken);
+
     Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategories,
@@ -62,6 +82,16 @@ public interface IEngagementDiscountClient
         IReadOnlyList<Guid> storeCategories,
         IReadOnlyList<string> coupons,
         IReadOnlyList<DiscountQuoteLine> lines,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid? paymentMethodId = null);
+
+    Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<DiscountQuoteAlternative> alternatives,
         string bearer,
         CancellationToken cancellationToken,
         Guid? paymentMethodId = null);

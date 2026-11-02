@@ -18,6 +18,13 @@ public sealed record CatalogDiscountFacts(
 
 public interface ICatalogRuleClient
 {
+    Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid? storeId,
+        string bearer,
+        CancellationToken cancellationToken);
+
     Task<Result<CatalogDiscountFacts>> GetAsync(
         Guid productId,
         Guid customerId,

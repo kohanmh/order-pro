@@ -11,6 +11,41 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public async Task<Result<IReadOnlyList<Guid>>> GetProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        if (customerId == Guid.Empty || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        using HttpRequestMessage request = Authorized(
+            HttpMethod.Post,
+            "v1/engagement/promotions/amazing-candidates",
+            bearer);
+        request.Content = JsonContent.Create(
+            new
+            {
+                CustomerId = customerId,
+                CustomerCategoryIds = customerCategories,
+                StoreCategoryIds = storeCategories
+            },
+            options: Json);
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
+        return !response.IsSuccessStatusCode || body?.ProductIds is null
+            ? Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.DiscountQuoteFailed)
+            : body.ProductIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+    }
+
     public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategories,
@@ -41,7 +76,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                         line.Quantity,
                         line.PiecesPerCarton,
                         line.CategoryIds,
-                        line.VendorId
+                        line.VendorId,
+                        line.ItemId
                     }),
                     customerId,
                     customerCategoryIds = customerCategories,
@@ -59,7 +95,11 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                 return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
             }
 
-            results.AddRange(body.Select(item => new CartPricePreviewResult(item.ProductId, item.DiscountPercent)));
+            results.AddRange(body.Select(item => new CartPricePreviewResult(
+                item.ProductId,
+                item.DiscountPercent,
+                item.SuggestedQuantity,
+                item.ItemId)));
         }
 
         return results;
@@ -95,6 +135,51 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return !response.IsSuccessStatusCode || quote is null
             ? Result.Failure<CheckoutDiscountQuote>(OrderingErrors.DiscountQuoteFailed)
             : quote;
+    }
+
+    public async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<DiscountQuoteAlternative> alternatives,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid? paymentMethodId = null)
+    {
+        if (alternatives.Count == 0)
+        {
+            return Array.Empty<DiscountQuoteAlternativeResult>();
+        }
+
+        using HttpRequestMessage request = Authorized(
+            HttpMethod.Post,
+            "v1/engagement/discounts/quote-alternatives",
+            bearer);
+        request.Content = JsonContent.Create(new
+        {
+            CustomerId = (Guid?)customerId,
+            CustomerCategoryIds = customerCategories,
+            StoreCategoryIds = storeCategories,
+            PaymentMethodId = paymentMethodId,
+            CouponCodes = coupons,
+            Alternatives = alternatives.Select(item => new
+            {
+                item.Key,
+                item.Lines
+            })
+        });
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        DiscountQuoteAlternativeResult[]? quotes =
+            await response.Content.ReadFromJsonAsync<DiscountQuoteAlternativeResult[]>(cancellationToken);
+        return !response.IsSuccessStatusCode || quotes is null
+            ? Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResult>>(
+                OrderingErrors.DiscountQuoteFailed)
+            : quotes;
     }
 
     public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
@@ -182,5 +267,10 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return request;
     }
 
-    private sealed record PreviewBody(Guid ProductId, decimal DiscountPercent);
+    private sealed record PreviewBody(
+        Guid ProductId,
+        decimal DiscountPercent,
+        int SuggestedQuantity,
+        Guid ItemId);
+    private sealed record CandidateBody(IReadOnlyList<Guid> ProductIds);
 }
