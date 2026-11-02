@@ -47,28 +47,52 @@ internal sealed class GenerateDailyVisitsCommandHandler(
                     exceptions);
                 IReadOnlyList<ExistingVisitKey> existingKeys =
                     await planning.ListExistingVisitKeysAsync(day, ct);
-                IReadOnlyList<PlannedVisit> missing =
-                    RoutePlanningPolicy.MissingVisits(planned, existingKeys);
+                var existingSet = existingKeys
+                    .Select(x => (x.VisitorId, x.StoreId))
+                    .ToHashSet();
 
                 int created = 0;
-                int existing = planned.Count - missing.Count;
-                foreach (PlannedVisit row in missing)
+                int existing = 0;
+                foreach (PlannedVisit row in planned)
                 {
-                    string clientKey =
-                        $"plan:{row.VisitorId:D}:{row.StoreId:D}:{row.VisitDate:yyyy-MM-dd}";
-                    RouteVisit? byClient = await visits.GetByClientOperationAsync(clientKey, ct);
-                    if (byClient is not null)
+                    (Guid VisitorId, Guid StoreId) key = (row.VisitorId, row.StoreId);
+                    if (existingSet.Contains(key))
                     {
                         existing++;
                         continue;
                     }
 
+                    // Stable idempotency key — same visitor/store/day always wins.
+                    string clientKey =
+                        $"plan:{row.VisitorId:D}:{row.StoreId:D}:{day:yyyy-MM-dd}";
+                    RouteVisit? byClient = await visits.GetByClientOperationAsync(clientKey, ct);
+                    if (byClient is not null)
+                    {
+                        existingSet.Add(key);
+                        existing++;
+                        continue;
+                    }
+
+                    // Admin-planned visits for the same stop also count as existing.
+                    string adminKey =
+                        $"admin:{row.VisitorId:D}:{row.StoreId:D}:{day:yyyy-MM-dd}";
+                    RouteVisit? byAdmin = await visits.GetByClientOperationAsync(adminKey, ct);
+                    if (byAdmin is not null)
+                    {
+                        existingSet.Add(key);
+                        existing++;
+                        continue;
+                    }
+
+                    var visitDate = DateTime.SpecifyKind(
+                        day.ToDateTime(TimeOnly.MinValue),
+                        DateTimeKind.Unspecified);
                     Result<RouteVisit> insert = RouteVisit.Plan(
                         row.RouteId,
                         row.VisitorId,
                         row.StoreId,
                         row.CustomerId,
-                        row.VisitDate.ToDateTime(TimeOnly.MinValue),
+                        visitDate,
                         row.Sequence,
                         clientKey,
                         now);
@@ -78,6 +102,7 @@ internal sealed class GenerateDailyVisitsCommandHandler(
                     }
 
                     visits.Insert(insert.Value);
+                    existingSet.Add(key);
                     created++;
                 }
 

@@ -28,7 +28,10 @@ internal sealed class RoutePlanningReadPort(FieldSalesDbContext context) : IRout
                 x.IsActive,
                 x.Weekday,
                 x.CycleWeeks,
-                x.CycleOffset))
+                x.CycleOffset,
+                x.IsRecurring,
+                x.StartDate,
+                x.EndDate))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<PlanningStop>> ListStopsAsync(CancellationToken cancellationToken = default) =>
@@ -61,11 +64,26 @@ internal sealed class RoutePlanningReadPort(FieldSalesDbContext context) : IRout
         DateOnly day,
         CancellationToken cancellationToken = default)
     {
-        var visitDate = day.ToDateTime(TimeOnly.MinValue);
-        return await context.RouteVisits
+        // VisitDate is datetime2 — match the calendar day (not Exact Kind/time),
+        // and also plan/admin client keys for the same day so re-publish is idempotent
+        // even when VisitDate was stored with a non-midnight residual.
+        var dayStart = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var dayEnd = day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        string dayToken = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        string planPrefix = "plan:";
+        string adminPrefix = "admin:";
+        string daySuffix = ":" + dayToken;
+
+        List<ExistingVisitKey> rows = await context.RouteVisits
             .AsNoTracking()
-            .Where(x => x.VisitDate == visitDate)
+            .Where(x =>
+                x.VisitDate >= dayStart && x.VisitDate < dayEnd
+                || (x.ClientOperationId.StartsWith(planPrefix)
+                        || x.ClientOperationId.StartsWith(adminPrefix))
+                    && x.ClientOperationId.EndsWith(daySuffix))
             .Select(x => new ExistingVisitKey(x.VisitorId, x.StoreId))
             .ToListAsync(cancellationToken);
+
+        return rows.Distinct().ToList();
     }
 }

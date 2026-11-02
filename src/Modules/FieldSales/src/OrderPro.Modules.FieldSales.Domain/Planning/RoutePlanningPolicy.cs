@@ -12,7 +12,10 @@ public sealed record PlanningSchedule(
     bool IsActive,
     int Weekday,
     int CycleWeeks,
-    int CycleOffset);
+    int CycleOffset,
+    bool IsRecurring = true,
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null);
 
 public sealed record PlanningStop(
     Guid RouteId,
@@ -124,6 +127,21 @@ public static class RoutePlanningPolicy
             || schedule.CycleOffset >= schedule.CycleWeeks)
         {
             return false;
+        }
+
+        if (schedule.StartDate is not null && day < schedule.StartDate.Value)
+        {
+            return false;
+        }
+
+        if (schedule.EndDate is not null && day > schedule.EndDate.Value)
+        {
+            return false;
+        }
+
+        if (!schedule.IsRecurring)
+        {
+            return schedule.StartDate == day;
         }
 
         int saturdayFirst = ((int)day.DayOfWeek + 1) % 7;
