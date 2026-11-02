@@ -122,6 +122,31 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Combo_discount_unlocks_only_after_all_products_are_present()
+    {
+        var firstProduct = Guid.NewGuid();
+        var secondProduct = Guid.NewGuid();
+        Discount scheme = Scheme("combo", DiscountCategory.Combo, 10m);
+        var products = new HashSet<Guid> { firstProduct, secondProduct };
+        DiscountLine first = Line(productId: firstProduct, unitPrice: 1_000);
+        DiscountLine second = Line(productId: secondProduct, unitPrice: 1_000);
+
+        Assert.Equal(0, Evaluate(scheme, Audience(), [first], products).DiscountMinorUnits);
+        Assert.Equal(200, Evaluate(scheme, Audience(), [first, second], products).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Cart_discount_unlocks_when_an_alternative_crosses_the_minimum_amount()
+    {
+        Discount scheme = Scheme("cart-min", DiscountCategory.Cart, 10m, minCart: 15_000m);
+        DiscountLine baseline = Line(unitPrice: 10_000);
+        DiscountLine added = Line(unitPrice: 6_000);
+
+        Assert.Equal(0, Evaluate(scheme, Audience(), [baseline]).DiscountMinorUnits);
+        Assert.Equal(1_600, Evaluate(scheme, Audience(), [baseline, added]).DiscountMinorUnits);
+    }
+
+    [Fact]
     public void Outsource_keys_do_not_change_the_priced_amount()
     {
         Discount plain = Scheme("erp", DiscountCategory.Cart, 10m);
@@ -307,6 +332,7 @@ public sealed class DiscountEngineTests
         int priority = 1,
         int minQuantity = 0,
         decimal maxAmount = 0,
+        decimal minCart = 0,
         DiscountQuantityUnit unit = DiscountQuantityUnit.Piece,
         DateTime? start = null,
         DateTime? end = null)
@@ -317,7 +343,7 @@ public sealed class DiscountEngineTests
             category,
             PromotionValueKind.Percent,
             percent,
-            0,
+            minCart,
             maxAmount,
             minQuantity,
             exclusive,

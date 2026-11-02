@@ -28,6 +28,7 @@ public sealed class ProductPricePreviewTests
         Assert.True(preview.Value.HasDiscount);
         Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
         Assert.Equal(1, preview.Value.Quantity);
+        Assert.Equal(5, preview.Value.SuggestedQuantity);
     }
 
     [Fact]

@@ -40,7 +40,9 @@ internal sealed class UpsertCartItem : IEndpoint
                     id,
                     request.VendorProductId,
                     request.Quantity,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    request.ExpectedCartRowVersion,
+                    request.MutationSource),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -55,5 +57,7 @@ internal sealed class UpsertCartItem : IEndpoint
         public Guid VendorProductId { get; init; }
         public int Quantity { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
+        public string? ExpectedCartRowVersion { get; init; }
+        public string? MutationSource { get; init; }
     }
 }

@@ -231,7 +231,8 @@ internal sealed class PreviewProductPriceQueryHandler(
             value.Quantity,
             value.HasTimedDiscount,
             value.ExpiresAtUtc,
-            value.AppliedDiscountNames);
+            value.AppliedDiscountNames,
+            value.SuggestedQuantity);
     }
 }
 
@@ -299,7 +300,9 @@ internal sealed class PreviewProductPricesQueryHandler(
                 value.Quantity,
                 value.HasTimedDiscount,
                 value.ExpiresAtUtc,
-                value.AppliedDiscountNames));
+                value.AppliedDiscountNames,
+                value.SuggestedQuantity,
+                item.ItemId));
         }
 
         return results;
@@ -331,12 +334,33 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             null,
             []);
         Guid[] ids = candidates
-            .Where(x => x.Scheme.Category == DiscountCategory.Product)
+            .Where(x => x.Scheme.Category is DiscountCategory.Product
+                or DiscountCategory.Volume
+                or DiscountCategory.Combo)
             .Where(x => DiscountEngine.AudienceMatches(x, audience))
-            .SelectMany(x => x.ProductIds)
-            .Distinct()
-            .OrderBy(x => x)
-            .Take(500)
+            .SelectMany(candidate => candidate.ProductIds.Select(productId => new
+            {
+                ProductId = productId,
+                PotentialValue = Math.Max(
+                    candidate.Scheme.Value,
+                    candidate.Tiers.Count == 0 ? 0 : candidate.Tiers.Max(tier => tier.Value)),
+                candidate.Scheme.MaximumDiscountAmount,
+                candidate.Scheme.EndsAtUtc
+            }))
+            .GroupBy(item => item.ProductId)
+            .Select(group => new
+            {
+                ProductId = group.Key,
+                PotentialValue = group.Max(item => item.PotentialValue),
+                MaximumDiscountAmount = group.Max(item => item.MaximumDiscountAmount),
+                EndsAtUtc = group.Min(item => item.EndsAtUtc)
+            })
+            .OrderByDescending(item => item.PotentialValue)
+            .ThenByDescending(item => item.MaximumDiscountAmount)
+            .ThenBy(item => item.EndsAtUtc ?? DateTime.MaxValue)
+            .ThenBy(item => item.ProductId)
+            .Take(100)
+            .Select(item => item.ProductId)
             .ToArray();
         return new AmazingProductCandidatesResponse(ids);
     }

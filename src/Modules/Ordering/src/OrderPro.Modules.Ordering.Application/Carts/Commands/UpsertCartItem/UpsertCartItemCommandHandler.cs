@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -18,11 +19,18 @@ internal sealed class UpsertCartItemCommandHandler(
     ICatalogRuleClient catalogRules,
     IInventoryAvailabilityClient inventory,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<UpsertCartItemCommand, CartResponse>
+    IDateTimeProvider dateTimeProvider,
+    ILogger<UpsertCartItemCommandHandler> logger) : ICommandHandler<UpsertCartItemCommand, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(UpsertCartItemCommand request, CancellationToken cancellationToken)
     {
-        var fingerprint = new { request.CartId, request.VendorProductId, request.Quantity };
+        var fingerprint = new
+        {
+            request.CartId,
+            request.VendorProductId,
+            request.Quantity,
+            request.MutationSource
+        };
         Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
             operations,
             request.ActorUserId,
@@ -56,6 +64,17 @@ internal sealed class UpsertCartItemCommandHandler(
         if (cart is null)
         {
             return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ExpectedCartRowVersion))
+        {
+            Result version = RowVersionParser.EnsureMatch(
+                cart.RowVersion,
+                request.ExpectedCartRowVersion);
+            if (version.IsFailure)
+            {
+                return Result.Failure<CartResponse>(version.Error);
+            }
         }
 
         Result<VerifiedQuote> quote = await pricing.ResolveAsync(
@@ -149,8 +168,22 @@ internal sealed class UpsertCartItemCommandHandler(
             CartErrors.Conflict,
             cancellationToken);
 
-        return saved.IsFailure
-            ? Result.Failure<CartResponse>(saved.Error)
-            : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+        if (saved.IsFailure)
+        {
+            return Result.Failure<CartResponse>(saved.Error);
+        }
+
+        if (string.Equals(request.MutationSource, "discount_suggestion", StringComparison.Ordinal)
+            && logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Applied discount suggestion for cart {CartId}, product {ProductId}, vendor product {VendorProductId}, target quantity {TargetQuantity}",
+                cart.Id,
+                quote.Value.ProductId,
+                quote.Value.VendorProductId,
+                request.Quantity);
+        }
+
+        return CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
 }

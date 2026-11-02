@@ -31,6 +31,49 @@ internal sealed class QuoteDiscountsQueryHandler(
     }
 }
 
+internal sealed class QuoteDiscountAlternativesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IDateTimeProvider dateTimeProvider)
+    : IQueryHandler<QuoteDiscountAlternativesQuery, IReadOnlyList<DiscountQuoteAlternativeResponse>>
+{
+    public async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResponse>>> Handle(
+        QuoteDiscountAlternativesQuery request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<DiscountQuoteAlternative> alternatives = request.Alternatives ?? [];
+        if (alternatives.Count is 0 or > 100
+            || alternatives.Any(item => item.Key == Guid.Empty)
+            || alternatives.Select(item => item.Key).Distinct().Count() != alternatives.Count)
+        {
+            return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResponse>>(
+                DiscountErrors.InvalidQuoteSize);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        IReadOnlyList<DiscountCandidate> candidates =
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false);
+        var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
+        foreach (DiscountQuoteAlternative alternative in alternatives)
+        {
+            Result<DiscountEvaluation> evaluation = DiscountQuoteEvaluator.Evaluate(
+                now,
+                alternative.Quote,
+                candidates);
+            if (evaluation.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResponse>>(evaluation.Error);
+            }
+
+            responses.Add(new DiscountQuoteAlternativeResponse(
+                alternative.Key,
+                DiscountQuoteMapper.ToResponse(evaluation.Value)));
+        }
+
+        return responses;
+    }
+}
+
 internal static class DiscountQuoteEvaluator
 {
     public static async Task<Result<DiscountEvaluation>> EvaluateAsync(
@@ -48,6 +91,21 @@ internal static class DiscountQuoteEvaluator
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
             await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false);
+
+        return Evaluate(now, quote, candidates);
+    }
+
+    internal static Result<DiscountEvaluation> Evaluate(
+        DateTime now,
+        QuoteDiscountsInput quote,
+        IReadOnlyList<DiscountCandidate> candidates)
+    {
+        IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
+        IReadOnlyList<string> coupons = quote.CouponCodes ?? [];
+        if (lines.Count is 0 or > 500 || coupons.Count > 20)
+        {
+            return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidQuoteSize);
+        }
 
         DiscountLine[] engineLines = lines
             .Select(x => new DiscountLine(

@@ -7,6 +7,7 @@ using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.TransitionOrder;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Presentation;
@@ -25,6 +26,43 @@ public sealed class ApiContractTests
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
+
+    [Fact]
+    public void CartDiscountSuggestionUsesCustomerSafeProductAndSavingsContract()
+    {
+        var response = new CartDiscountSuggestionResponse(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Product",
+            "SKU-1",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            5,
+            8,
+            3,
+            100_000,
+            15m,
+            45_000,
+            255_000,
+            300_000,
+            12,
+            "row-version");
+
+        string json = JsonSerializer.Serialize(response, SerializerOptions);
+
+        Assert.Contains("\"productId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"suggestedQuantity\":3", json, StringComparison.Ordinal);
+        Assert.Contains("\"currentQuantity\":5", json, StringComparison.Ordinal);
+        Assert.Contains("\"targetQuantity\":8", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountPercent\":15", json, StringComparison.Ordinal);
+        Assert.Contains("\"savingsMinorUnits\":45000", json, StringComparison.Ordinal);
+        Assert.Contains("\"finalPriceMinorUnits\":255000", json, StringComparison.Ordinal);
+        Assert.Contains("\"additionalSpendMinorUnits\":300000", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("customerId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("storeId", json, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public void VisitorOrderScopeCannotBeBroadenedByQueryParameters()
@@ -239,11 +277,20 @@ public sealed class ApiContractTests
     public void CartItemRequestCannotSupplyPrice()
     {
         string json = JsonSerializer.Serialize(
-            new UpsertCartItem.Request { VendorProductId = Guid.NewGuid(), Quantity = 2, IdempotencyKey = "op" },
+            new UpsertCartItem.Request
+            {
+                VendorProductId = Guid.NewGuid(),
+                Quantity = 2,
+                IdempotencyKey = "op",
+                ExpectedCartRowVersion = "cart-version",
+                MutationSource = "discount_suggestion"
+            },
             SerializerOptions);
         Assert.DoesNotContain("price", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("tenant", json, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"expectedCartRowVersion\":\"cart-version\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"mutationSource\":\"discount_suggestion\"", json, StringComparison.Ordinal);
     }
 
     [Fact]
