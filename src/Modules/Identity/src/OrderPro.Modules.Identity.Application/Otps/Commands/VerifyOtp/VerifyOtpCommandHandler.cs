@@ -80,10 +80,14 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(OtpErrors.CodeInvalid);
         }
 
-        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
+        User? user = await users.GetByMobileAsync(mobile.Value, cancellationToken);
         if (user is null)
         {
-            return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+            return Result.Failure<VerifyOtpResponse>(UserErrors.NotFoundByMobile);
+        }
+        if (user.Status != UserStatus.Active)
+        {
+            return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
         }
 
         string deviceKey = request.DeviceId.ToString("D");

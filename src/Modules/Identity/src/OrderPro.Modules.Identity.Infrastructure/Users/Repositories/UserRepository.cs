@@ -28,12 +28,14 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
     {
         context.Users.Add(user);
     }
+
     public async Task<User?> GetByIdWithRolesAsync(Guid id, CancellationToken cancellationToken)
     {
         return await context.Users
             .Include(u => u.Roles)
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     }
+
     public async Task<bool> IsEmailTakenAsync(string email, Guid? excludeUserId = null, CancellationToken cancellationToken = default)
     {
         return await context.Users
@@ -52,8 +54,11 @@ internal sealed class UserRepository(IdentityDbContext context) : IUserRepositor
             .AnyAsync(u => u.Username == username && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
     }
 
-    public Task<User?> GetActiveByMobileAsync(string mobile, CancellationToken cancellationToken = default) =>
+    public Task<User?> GetByMobileAsync(string mobile, CancellationToken cancellationToken = default) =>
+        context.Users.FirstOrDefaultAsync(user => user.Mobile == mobile, cancellationToken);
+
+    public Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken = default) =>
         context.Users.FirstOrDefaultAsync(
-            user => user.Mobile == mobile && user.Status == UserStatus.Active,
+            user => user.Username == username || user.Email == username,
             cancellationToken);
 }

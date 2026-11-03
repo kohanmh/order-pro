@@ -28,10 +28,14 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(mobile.Error);
         }
 
-        User? user = await users.GetActiveByMobileAsync(mobile.Value, cancellationToken);
+        User? user = await users.GetByMobileAsync(mobile.Value, cancellationToken);
         if (user is null)
         {
-            return Result.Failure<RequestOtpResponse>(UserErrors.NotFoundByMobile(mobile.Value));
+            return Result.Failure<RequestOtpResponse>(UserErrors.NotFoundByMobile);
+        }
+        if (user.Status != UserStatus.Active)
+        {
+            return Result.Failure<RequestOtpResponse>(UserErrors.AccountNotActive);
         }
 
         OtpOptions settings = await EffectiveOtp.MergeAsync(otpSettings.Current, runtimeSettings, cancellationToken);
