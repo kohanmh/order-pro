@@ -92,11 +92,16 @@ internal sealed class ResolveProductOffersQueryHandler(
         }
 
         IReadOnlyList<ProductLookupDto> catalogProducts =
-            await catalogClient.GetProductsAsync(productIds, cancellationToken);
-        var basePrices = catalogProducts
+            await catalogClient.GetProductsAsync(
+                productIds,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken);
+        var catalogById = catalogProducts
             .Where(x => x.Id != Guid.Empty)
             .GroupBy(x => x.Id)
-            .ToDictionary(g => g.Key, g => g.First().BasePrice);
+            .ToDictionary(g => g.Key, g => g.First());
+        var basePrices = catalogById.ToDictionary(x => x.Key, x => x.Value.BasePrice);
 
         var output = new List<ResolvedProductOfferResponse>();
         foreach (ProductOfferLineRequest line in request.Lines)
@@ -164,6 +169,11 @@ internal sealed class ResolveProductOffersQueryHandler(
 
             Guid[] payments = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Payment));
             Guid[] deliveries = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Delivery));
+            catalogById.TryGetValue(selected.Offer.ProductId, out ProductLookupDto? catalogProduct);
+            OfferPriceResponse displayPrice = OfferPriceBreakdown.FromListed(
+                selected.SellPrice,
+                catalogProduct);
+
             VerifiedOfferQuoteResponse quote = new(
                 selected.Offer.Id,
                 selected.Offer.ProductId,
@@ -182,7 +192,8 @@ internal sealed class ResolveProductOffersQueryHandler(
                 selected.ValidUntil,
                 selected.Offer.MinimumQuantity,
                 payments.Length == 0 ? null : payments,
-                deliveries.Length == 0 ? null : deliveries);
+                deliveries.Length == 0 ? null : deliveries,
+                displayPrice);
 
             output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, quote, null));
         }

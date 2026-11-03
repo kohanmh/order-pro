@@ -233,7 +233,7 @@ internal static class VendorPriceAdminMapping
 
         Task<IReadOnlyList<NamedLookupDto>> customersTask = customerLookup.GetCustomersAsync(customerIds, cancellationToken);
         Task<IReadOnlyList<NamedLookupDto>> storesTask = storeLookup.GetStoresAsync(storeIds, cancellationToken);
-        Task<IReadOnlyList<ProductLookupDto>> productsTask = catalog.GetProductsAsync(productIds, cancellationToken);
+        Task<IReadOnlyList<ProductLookupDto>> productsTask = catalog.GetProductsAsync(productIds, cancellationToken: cancellationToken);
 
         await Task.WhenAll(customersTask, storesTask, productsTask);
 

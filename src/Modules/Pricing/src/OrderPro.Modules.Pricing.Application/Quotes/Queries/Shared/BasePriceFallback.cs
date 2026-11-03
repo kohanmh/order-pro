@@ -17,7 +17,7 @@ internal static class BasePriceFallback
         }
 
         IReadOnlyList<ProductLookupDto> products =
-            await catalog.GetProductsAsync([productId], cancellationToken);
+            await catalog.GetProductsAsync([productId], cancellationToken: cancellationToken);
         ProductLookupDto? product = products.FirstOrDefault(x => x.Id == productId);
         return product is { BasePrice: > 0 } ? product.BasePrice : null;
     }
