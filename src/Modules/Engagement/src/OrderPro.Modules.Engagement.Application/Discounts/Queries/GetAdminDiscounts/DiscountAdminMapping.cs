@@ -50,7 +50,10 @@ internal static class DiscountAdminMapping
             row.EndsAtUtc,
             [
                 .. targets.ProductIds.Select(id =>
-                    new DiscountProductAdminResponse(id, productNames.GetValueOrDefault(id) ?? string.Empty))
+                    new DiscountProductAdminResponse(
+                        id,
+                        productNames.GetValueOrDefault(id) ?? string.Empty,
+                        targets.ProductQuantities.GetValueOrDefault(id)))
             ],
             [.. targets.CategoryIds],
             [.. targets.CustomerIds],

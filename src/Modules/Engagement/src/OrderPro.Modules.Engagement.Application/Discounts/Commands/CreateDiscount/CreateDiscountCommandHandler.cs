@@ -19,6 +19,11 @@ internal sealed class CreateDiscountCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateDiscountCommand request, CancellationToken cancellationToken)
     {
+        IReadOnlyList<DiscountProductRequirementInput> productRequirements =
+            DiscountProductRequirementInputs.Resolve(
+                request.ProductIds,
+                request.ProductRequirements);
+        Guid[] productIds = [.. productRequirements.Select(x => x.ProductId)];
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
             || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
@@ -54,12 +59,13 @@ internal sealed class CreateDiscountCommandHandler(
             request.StartsAtUtc,
             request.EndsAtUtc,
             CanonicalTargeting.Fingerprint(
-                request.ProductIds,
+                productIds,
                 request.CategoryIds,
                 request.CustomerIds,
                 request.CustomerCategoryIds,
                 request.StoreCategoryIds,
                 request.VendorIds),
+            JsonSerializer.Serialize(productRequirements.OrderBy(x => x.ProductId)),
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.OutsourceId,
@@ -119,7 +125,7 @@ internal sealed class CreateDiscountCommandHandler(
 
         Result targets = CanonicalTargeting.Apply(
             discount,
-            request.ProductIds,
+            productIds,
             request.CategoryIds,
             request.CustomerIds,
             request.CustomerCategoryIds,
@@ -128,6 +134,13 @@ internal sealed class CreateDiscountCommandHandler(
         if (targets.IsFailure)
         {
             return Result.Failure<Guid>(targets.Error);
+        }
+
+        Result productQuantities = discount.ConfigureProductQuantities(
+            productRequirements.ToDictionary(x => x.ProductId, x => x.Quantity));
+        if (productQuantities.IsFailure)
+        {
+            return Result.Failure<Guid>(productQuantities.Error);
         }
 
         Result tiers = ReplaceTiers(discount, request.Tiers);

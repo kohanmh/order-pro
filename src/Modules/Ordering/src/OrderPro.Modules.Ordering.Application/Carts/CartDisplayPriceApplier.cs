@@ -92,6 +92,7 @@ internal static class CartDisplayPriceApplier
         }
 
         var previewLines = new List<CartPricePreviewLine>();
+        var quoteLines = new List<DiscountQuoteLine>();
         var previewItemIds = new List<Guid>();
         foreach (CartVendorBranchResponse branch in cart.VendorBranches)
         {
@@ -113,7 +114,17 @@ internal static class CartDisplayPriceApplier
                     quantity,
                     pieces,
                     fact.CategoryIds,
-                    branch.VendorId == Guid.Empty ? null : branch.VendorId));
+                    branch.VendorId == Guid.Empty ? null : branch.VendorId,
+                    item.Id));
+                quoteLines.Add(new DiscountQuoteLine(
+                    item.Id,
+                    item.Product.Id,
+                    branch.VendorId == Guid.Empty ? null : branch.VendorId,
+                    quantity,
+                    unitForPreview,
+                    pieces,
+                    fact.CategoryIds,
+                    branch.VendorBranchId == Guid.Empty ? null : branch.VendorBranchId));
                 previewItemIds.Add(item.Id);
             }
         }
@@ -139,6 +150,44 @@ internal static class CartDisplayPriceApplier
             }
         }
 
+        Dictionary<Guid, long> quotedDiscountsByItem = [];
+        Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem = [];
+        bool hasCartQuote = false;
+        if (quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
+        {
+            Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
+                cart.CustomerId,
+                customerCategories,
+                storeCategories,
+                cart.CouponCodes,
+                quoteLines,
+                bearer,
+                cancellationToken);
+            if (quote.IsSuccess)
+            {
+                hasCartQuote = true;
+                quotedDiscountsByItem = quote.Value.Applied
+                    .SelectMany(discount => discount.Allocations)
+                    .GroupBy(allocation => allocation.ItemId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.Sum(allocation => allocation.AmountMinorUnits));
+                quotedDiscountDetailsByItem = quote.Value.Applied
+                    .SelectMany(discount => discount.Allocations
+                        .Where(allocation => allocation.AmountMinorUnits > 0)
+                        .Select(allocation => new CartLineDiscountAllocation(
+                            allocation.ItemId,
+                            discount.DiscountId,
+                            discount.Name,
+                            discount.Code,
+                            allocation.AmountMinorUnits)))
+                    .GroupBy(allocation => allocation.ItemId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.ToArray());
+            }
+        }
+
         var linePrices = new Dictionary<Guid, CartDisplayPrices>();
         CartVendorBranchResponse[] branches = [.. cart.VendorBranches.Select(branch =>
         {
@@ -149,17 +198,45 @@ internal static class CartDisplayPriceApplier
                     : 0m;
                 int quantity = item.Quantity > 0 ? item.Quantity : 1;
                 CartPricePreviewResult? preview = previewsByItem.GetValueOrDefault(item.Id);
-                decimal lineDiscount = ResolveLineDiscount(
-                    item.UnitPriceMinorUnits,
-                    quantity,
-                    taxPercent,
-                    preview);
+                decimal lineDiscount = hasCartQuote
+                    ? quotedDiscountsByItem.GetValueOrDefault(item.Id)
+                    : ResolveLineDiscount(
+                        item.UnitPriceMinorUnits,
+                        quantity,
+                        taxPercent,
+                        preview);
                 CartDisplayPrices line = CartDisplayPricing.ComputeLine(
                     item.UnitPriceMinorUnits,
                     quantity,
                     taxPercent,
                     lineDiscount);
                 linePrices[item.Id] = line;
+                CartDisplayPrices lineBeforeDiscount = CartDisplayPricing.ComputeLine(
+                    item.UnitPriceMinorUnits,
+                    quantity,
+                    taxPercent,
+                    0m);
+                CartLineAppliedDiscountResponse[] appliedDiscounts =
+                    quotedDiscountDetailsByItem
+                        .GetValueOrDefault(item.Id, [])
+                        .Select(discount => new CartLineAppliedDiscountResponse(
+                            discount.DiscountId,
+                            discount.Name,
+                            discount.Code,
+                            lineBeforeDiscount.BasePrice <= 0
+                                ? 0m
+                                : decimal.Round(
+                                    Math.Clamp(
+                                        discount.AmountMinorUnits * 100m
+                                            / lineBeforeDiscount.BasePrice,
+                                        0m,
+                                        100m),
+                                    2,
+                                    MidpointRounding.AwayFromZero),
+                            discount.AmountMinorUnits))
+                        .OrderByDescending(discount => discount.AmountMinorUnits)
+                        .ThenBy(discount => discount.Name, StringComparer.Ordinal)
+                        .ToArray();
                 decimal maxMargin = 0m;
                 if (preview is not null && preview.MaxMarginPercent > 0)
                 {
@@ -177,7 +254,8 @@ internal static class CartDisplayPriceApplier
                         quantity,
                         taxPercent,
                         lineDiscount,
-                        maxMargin)
+                        maxMargin),
+                    AppliedDiscounts = appliedDiscounts
                 };
             })];
             return branch with { Items = items };
@@ -249,4 +327,11 @@ internal static class CartDisplayPriceApplier
             FinalPrice = cartTotals.FinalPrice
         };
     }
+
+    private sealed record CartLineDiscountAllocation(
+        Guid ItemId,
+        Guid DiscountId,
+        string Name,
+        string Code,
+        long AmountMinorUnits);
 }

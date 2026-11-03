@@ -6,11 +6,12 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotio
 public sealed record LadderProgressResponse(
     bool ShowProgress,
     bool IsActive,
-    int CountedQuantity,
+    string Metric,
+    long CountedQuantity,
     string UnitLabel,
-    int? TargetQuantity,
+    long? TargetQuantity,
     string TargetLabel,
-    int RemainingQuantity,
+    long RemainingQuantity,
     int ProgressPercent,
     string ActiveLabel);
 
@@ -56,7 +57,9 @@ public sealed record GetProductSchemesQuery(
     int PiecesPerCarton,
     Guid? CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
+    IReadOnlyList<Guid> StoreCategoryIds,
+    long CartSubtotalMinorUnits,
+    IReadOnlyList<Guid> CartProductIds) : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
 
 public sealed record GetDetailedDiscountHintsQuery(QuoteDiscountsInput Input)
     : IQuery<IReadOnlyList<DiscountHintResponse>>;
@@ -100,7 +103,8 @@ public sealed record PreviewProductPricesQuery(
     Guid? CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
     IReadOnlyList<Guid> StoreCategoryIds,
-    Guid? VendorId = null)
+    Guid? VendorId = null,
+    IReadOnlyList<string>? CouponCodes = null)
     : IQuery<IReadOnlyList<ProductPricePreviewItemResponse>>;
 
 public sealed record ProductPricePreviewItemResponse(
@@ -122,9 +126,19 @@ public sealed record ProductPricePreviewItemResponse(
 public sealed record GetAmazingProductCandidatesQuery(
     Guid CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds) : IQuery<AmazingProductCandidatesResponse>;
+    IReadOnlyList<Guid> StoreCategoryIds,
+    IReadOnlyList<string>? CouponCodes = null) : IQuery<AmazingProductCandidatesResponse>;
 
-public sealed record AmazingProductCandidatesResponse(IReadOnlyList<Guid> ProductIds);
+public sealed record AmazingProductCandidatesResponse(
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<AmazingComboCandidateResponse> ComboCandidates);
+
+public sealed record AmazingComboCandidateResponse(
+    Guid DiscountId,
+    string Name,
+    IReadOnlyList<AmazingComboProductResponse> Products);
+
+public sealed record AmazingComboProductResponse(Guid ProductId, int Quantity);
 
 public sealed record ValidateCouponQuery(string Code) : IQuery<CouponValidationResponse>;
 

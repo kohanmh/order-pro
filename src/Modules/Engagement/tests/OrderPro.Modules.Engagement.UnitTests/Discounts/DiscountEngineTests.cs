@@ -136,6 +136,110 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Combo_discount_requires_the_exact_quantity_configured_for_each_product()
+    {
+        var firstProduct = Guid.NewGuid();
+        var secondProduct = Guid.NewGuid();
+        Discount scheme = Scheme("combo-quantity", DiscountCategory.Combo, 10m);
+        var products = new HashSet<Guid> { firstProduct, secondProduct };
+        var quantities = new Dictionary<Guid, int>
+        {
+            [firstProduct] = 2,
+            [secondProduct] = 0
+        };
+        DiscountCandidate candidate = Candidate(scheme, products, productQuantities: quantities);
+
+        Assert.Equal(0, EvaluateMany(
+            [candidate],
+            Audience(),
+            [Line(productId: firstProduct, quantity: 1), Line(productId: secondProduct, quantity: 5)])
+            .DiscountMinorUnits);
+        Assert.True(EvaluateMany(
+            [candidate],
+            Audience(),
+            [Line(productId: firstProduct, quantity: 2), Line(productId: secondProduct, quantity: 5)])
+            .DiscountMinorUnits > 0);
+        Assert.Equal(0, EvaluateMany(
+            [candidate],
+            Audience(),
+            [Line(productId: firstProduct, quantity: 3), Line(productId: secondProduct, quantity: 5)])
+            .DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Combo_discount_matches_required_products_across_vendor_branches()
+    {
+        var coffeeId = Guid.NewGuid();
+        var teaId = Guid.NewGuid();
+        var juiceId = Guid.NewGuid();
+        Discount scheme = Scheme("cross-branch-combo", DiscountCategory.Combo, 15m);
+        var quantities = new Dictionary<Guid, int>
+        {
+            [coffeeId] = 3,
+            [teaId] = 2,
+            [juiceId] = 0
+        };
+        var firstBranch = Guid.NewGuid();
+        var secondBranch = Guid.NewGuid();
+        DiscountEvaluation evaluation = EvaluateMany(
+            [Candidate(scheme, quantities.Keys.ToHashSet(), productQuantities: quantities)],
+            Audience(),
+            [
+                Line(coffeeId, quantity: 3, unitPrice: 7_000, vendorBranchId: firstBranch),
+                Line(teaId, quantity: 2, unitPrice: 9_000, vendorBranchId: firstBranch),
+                Line(juiceId, quantity: 1, unitPrice: 8_000, vendorBranchId: secondBranch)
+            ]);
+
+        AppliedDiscount applied = Assert.Single(evaluation.Applied);
+        Assert.Equal(7_050, applied.AmountMinorUnits);
+        Assert.Equal(3, applied.Allocations.Count(allocation => allocation.AmountMinorUnits > 0));
+    }
+
+    [Fact]
+    public void Stacked_combo_keeps_its_percent_equal_across_eligible_lines()
+    {
+        var coffeeId = Guid.NewGuid();
+        var teaId = Guid.NewGuid();
+        Discount volume = VolumeWithTier(
+            headerValue: 7m,
+            minCart: 0,
+            minQty: 1,
+            maxQty: 3,
+            minAmount: 0,
+            maxAmount: 0,
+            tierValue: 7m,
+            priority: 2);
+        Discount combo = Scheme("combo-stack", DiscountCategory.Combo, 15m);
+        DiscountLine coffee = Line(productId: coffeeId, quantity: 3, unitPrice: 7_000);
+        DiscountLine tea = Line(productId: teaId, quantity: 2, unitPrice: 9_000);
+        DiscountEvaluation evaluation = EvaluateMany(
+            [
+                Candidate(volume, new HashSet<Guid> { coffeeId }),
+                Candidate(
+                    combo,
+                    new HashSet<Guid> { coffeeId, teaId },
+                    productQuantities: new Dictionary<Guid, int>
+                    {
+                        [coffeeId] = 3,
+                        [teaId] = 2
+                    })
+            ],
+            Audience(),
+            [coffee, tea]);
+
+        AppliedDiscount comboApplied = Assert.Single(
+            evaluation.Applied,
+            item => item.DiscountId == combo.Id);
+        Assert.Equal(
+            3_150,
+            comboApplied.Allocations.Single(x => x.ItemId == coffee.ItemId).AmountMinorUnits);
+        Assert.Equal(
+            2_700,
+            comboApplied.Allocations.Single(x => x.ItemId == tea.ItemId).AmountMinorUnits);
+        Assert.Equal(7_320, evaluation.DiscountMinorUnits);
+    }
+
+    [Fact]
     public void Cart_discount_unlocks_when_an_alternative_crosses_the_minimum_amount()
     {
         Discount scheme = Scheme("cart-min", DiscountCategory.Cart, 10m, minCart: 15_000m);
@@ -144,6 +248,71 @@ public sealed class DiscountEngineTests
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [baseline]).DiscountMinorUnits);
         Assert.Equal(1_600, Evaluate(scheme, Audience(), [baseline, added]).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Cart_discount_progress_uses_the_current_cart_subtotal()
+    {
+        Discount scheme = Scheme("cart-progress", DiscountCategory.Cart, 10m, minCart: 20_000m);
+        LadderProgress? progress = DiscountProgressPolicy.Calculate(
+            Candidate(scheme),
+            0,
+            0,
+            5_000,
+            new HashSet<Guid>());
+
+        Assert.NotNull(progress);
+        Assert.True(progress.ShowProgress);
+        Assert.False(progress.IsActive);
+        Assert.Equal(DiscountProgressMetrics.Amount, progress.Metric);
+        Assert.Equal(5_000, progress.CountedQuantity);
+        Assert.Equal(20_000, progress.TargetQuantity);
+        Assert.Equal(15_000, progress.RemainingQuantity);
+        Assert.Equal(25, progress.ProgressPercent);
+        Assert.Equal("ریال", progress.UnitLabel);
+    }
+
+    [Fact]
+    public void Combo_discount_progress_counts_distinct_required_products_in_the_cart()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Discount scheme = Scheme("combo-progress", DiscountCategory.Combo, 12m);
+        LadderProgress? progress = DiscountProgressPolicy.Calculate(
+            Candidate(scheme, new HashSet<Guid> { first, second }),
+            0,
+            0,
+            0,
+            new HashSet<Guid> { first });
+
+        Assert.NotNull(progress);
+        Assert.True(progress.ShowProgress);
+        Assert.False(progress.IsActive);
+        Assert.Equal(DiscountProgressMetrics.Items, progress.Metric);
+        Assert.Equal(1, progress.CountedQuantity);
+        Assert.Equal(2, progress.TargetQuantity);
+        Assert.Equal(1, progress.RemainingQuantity);
+        Assert.Equal(50, progress.ProgressPercent);
+        Assert.Equal("کالا", progress.UnitLabel);
+    }
+
+    [Fact]
+    public void Discount_without_a_measurable_threshold_is_active_without_progress()
+    {
+        Discount scheme = Scheme("cart-auto", DiscountCategory.Cart, 8m);
+        LadderProgress? progress = DiscountProgressPolicy.Calculate(
+            Candidate(scheme),
+            0,
+            0,
+            0,
+            new HashSet<Guid>());
+
+        Assert.NotNull(progress);
+        Assert.False(progress.ShowProgress);
+        Assert.True(progress.IsActive);
+        Assert.Equal(DiscountProgressMetrics.None, progress.Metric);
+        Assert.Equal(100, progress.ProgressPercent);
+        Assert.Equal("8٪", progress.ActiveLabel);
     }
 
     [Fact]
@@ -279,7 +448,8 @@ public sealed class DiscountEngineTests
     private static DiscountCandidate Candidate(
         Discount scheme,
         IReadOnlySet<Guid>? productIds = null,
-        IReadOnlySet<Guid>? customerIds = null)
+        IReadOnlySet<Guid>? customerIds = null,
+        IReadOnlyDictionary<Guid, int>? productQuantities = null)
     {
         return new DiscountCandidate(
             scheme,
@@ -289,7 +459,8 @@ public sealed class DiscountEngineTests
             new HashSet<Guid>(),
             new HashSet<Guid>(),
             new HashSet<Guid>(),
-            [.. scheme.Tiers]);
+            [.. scheme.Tiers],
+            productQuantities);
     }
 
     private static DiscountAudience Audience(
@@ -365,7 +536,8 @@ public sealed class DiscountEngineTests
         int maxQty,
         decimal minAmount,
         decimal maxAmount,
-        decimal tierValue)
+        decimal tierValue,
+        int priority = 1)
     {
         Result<Discount> created = Discount.Create(
             "volume",
@@ -378,7 +550,7 @@ public sealed class DiscountEngineTests
             100,
             false,
             false,
-            1,
+            priority,
             0,
             null,
             null,

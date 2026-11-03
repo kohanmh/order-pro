@@ -22,7 +22,8 @@ internal sealed class GetAmazingProductCandidates : IEndpoint
                 new GetAmazingProductCandidatesQuery(
                     request.CustomerId,
                     request.CustomerCategoryIds ?? [],
-                    request.StoreCategoryIds ?? []),
+                    request.StoreCategoryIds ?? [],
+                    request.CouponCodes ?? []),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -37,5 +38,6 @@ internal sealed class GetAmazingProductCandidates : IEndpoint
         public Guid CustomerId { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
+        public IReadOnlyList<string>? CouponCodes { get; init; }
     }
 }

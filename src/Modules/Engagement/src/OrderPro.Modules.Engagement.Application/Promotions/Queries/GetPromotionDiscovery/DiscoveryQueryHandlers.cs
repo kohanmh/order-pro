@@ -105,16 +105,18 @@ internal sealed class GetProductSchemesQueryHandler(
             .Where(x => DiscountEngine.AudienceMatches(x, audience))
             .Select(x =>
             {
-                LadderProgress? progress = LadderProgressPolicy.Calculate(
-                    x.Scheme,
-                    x.Tiers,
+                LadderProgress? progress = DiscountProgressPolicy.Calculate(
+                    x,
                     Math.Max(0, request.Quantity),
-                    Math.Max(0, request.PiecesPerCarton));
+                    Math.Max(0, request.PiecesPerCarton),
+                    Math.Max(0, request.CartSubtotalMinorUnits),
+                    request.CartProductIds.ToHashSet());
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(
                         progress.ShowProgress,
                         progress.IsActive,
+                        progress.Metric,
                         progress.CountedQuantity,
                         progress.UnitLabel,
                         progress.TargetQuantity,
@@ -264,14 +266,21 @@ internal sealed class PreviewProductPricesQueryHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+        HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
+        IReadOnlyList<DiscountCandidate> loadedCandidates =
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: couponCodes.Count == 0);
+        DiscountCandidate[] candidates = loadedCandidates
+            .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
+            .ToArray();
         var audience = new DiscountAudience(
             request.CustomerId,
             (request.CustomerCategoryIds ?? []).ToHashSet(),
             (request.StoreCategoryIds ?? []).ToHashSet(),
             null,
-            []);
+            couponCodes.ToArray());
 
         var results = new List<ProductPricePreviewItemResponse>(items.Count);
         foreach (PreviewProductPriceItem item in items)
@@ -329,15 +338,20 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: couponCodes.Count == 0);
         var audience = new DiscountAudience(
             request.CustomerId,
             (request.CustomerCategoryIds ?? []).ToHashSet(),
             (request.StoreCategoryIds ?? []).ToHashSet(),
             null,
-            []);
+            couponCodes.ToArray());
         Guid[] ids = candidates
+            .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
             .Where(x => x.Scheme.Category is DiscountCategory.Product
                 or DiscountCategory.Volume
                 or DiscountCategory.Combo)
@@ -366,8 +380,37 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             .Take(100)
             .Select(item => item.ProductId)
             .ToArray();
-        return new AmazingProductCandidatesResponse(ids);
+        AmazingComboCandidateResponse[] comboCandidates = candidates
+            .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
+            .Where(candidate => candidate.Scheme.Category == DiscountCategory.Combo)
+            .Where(candidate => DiscountEngine.AudienceMatches(candidate, audience))
+            .Select(candidate => new AmazingComboCandidateResponse(
+                candidate.Scheme.Id,
+                candidate.Scheme.Name,
+                candidate.ProductIds
+                    .Select(productId => new AmazingComboProductResponse(
+                        productId,
+                        Math.Max(0, candidate.ProductQuantities?.GetValueOrDefault(productId) ?? 0)))
+                    .ToArray()))
+            .Where(candidate => candidate.Products.Count > 0)
+            .ToArray();
+        return new AmazingProductCandidatesResponse(ids, comboCandidates);
     }
+}
+
+internal static class CouponCodePolicy
+{
+    internal static HashSet<string> Normalize(IReadOnlyList<string>? couponCodes) =>
+        (couponCodes ?? [])
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim().ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+
+    internal static bool IsAvailable(
+        DiscountCandidate candidate,
+        IReadOnlySet<string> couponCodes) =>
+        !candidate.Scheme.RequiresCode
+        || couponCodes.Contains(candidate.Scheme.Code.Trim().ToUpperInvariant());
 }
 
 internal sealed class ValidateCouponQueryHandler(
