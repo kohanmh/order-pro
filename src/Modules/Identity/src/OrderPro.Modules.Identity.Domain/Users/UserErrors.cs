@@ -5,13 +5,16 @@ namespace OrderPro.Modules.Identity.Domain.Users;
 public static class UserErrors
 {
     public static Error NotFound(Guid userId) =>
-    Error.NotFound("Users.NotFound", $"The user with the identifier {userId} not found");
+        Error.NotFound("Users.NotFound", $"The user with the identifier {userId} not found");
+
+    public static Error AccountNotActive =>
+        Error.Problem("Users.AccountNotActive", "حساب کاربری شما فعال نیست. لطفاً با پشتیبانی تماس بگیرید.");
 
     public static Error NotFound(string identityId) =>
         Error.NotFound("Users.NotFound", $"The user with the IDP identifier {identityId} not found");
 
-    public static Error NotFoundByMobile(string mobile) =>
-        Error.NotFound("Users.NotFound", $"The user with the mobile '{mobile}' was not found");
+    public static Error NotFoundByMobile =>
+        Error.NotFound("Users.NotFound","این شماره موبایل در سیستم ثبت نشده است.");
 
     public static Error EmailAlreadyExists(string email) =>
         Error.Conflict("Users.EmailAlreadyExists", $"The user with the email '{email}' already exists");
@@ -26,7 +29,7 @@ public static class UserErrors
         Error.NotFound("Authentication.EmptyCredentials", "Username or password nannot be empty");
 
     public static Error InvalidCredentials =>
-        Error.NotFound("Authentication.InvalidCredentials", "Username or password is incorrect.");
+        Error.NotFound("Authentication.InvalidCredentials", "نام کاربری یا کلمه عبور اشتباه است.");
 
     public static Error RoleIsRequired => Error.Problem("Users.RoleIsRequired", "At least one role must be assigned to the user");
     public static Error RolesNotFound(List<int> roleIds) => Error.NotFound("Users.RolesNotFound", $"The following roles were not found: {string.Join(", ", roleIds)}");
