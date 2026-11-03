@@ -38,17 +38,38 @@ public sealed class UserTests
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
 
-        user.Update("Ali", "Rezaei", "ali@example.com", "ali@example.com", "09123456789", null, UserStatus.Pending, false, false, false, now);
+        user.Update("Ali", "Rezaei", "ali@example.com", "ali@example.com", "09123456789", null, false, false, false, now);
         Assert.Equal(now, user.UpdatedAt);
 
         DateTime later = now.AddMinutes(1);
-        user.Update("Sara", "Karimi", "sara", "sara@example.com", "09987654321", "buyer", UserStatus.Active, true, true, false, later);
+        user.Update("Sara", "Karimi", "sara", "sara@example.com", "09987654321", "buyer", true, true, false, later);
 
         Assert.Equal("Sara", user.FirstName);
         Assert.Equal("Karimi", user.LastName);
-        Assert.Equal(UserStatus.Active, user.Status);
         Assert.True(user.IsApprover);
         Assert.Equal(later, user.UpdatedAt);
+    }
+
+    [Fact]
+    public void SetStatus_updates_when_changed_and_is_idempotent()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
+        user.Update("Ali", "Rezaei", "ali", "ali@example.com", "09123456789", null, false, false, false, now);
+
+        DateTime later = now.AddMinutes(1);
+        Assert.True(user.SetStatus(UserStatus.Active, later).IsSuccess);
+        Assert.Equal(UserStatus.Active, user.Status);
+        Assert.Equal(later, user.UpdatedAt);
+
+        DateTime same = later.AddMinutes(1);
+        Assert.True(user.SetStatus(UserStatus.Active, same).IsSuccess);
+        Assert.Equal(later, user.UpdatedAt);
+
+        DateTime suspendedAt = same.AddMinutes(1);
+        Assert.True(user.SetStatus(UserStatus.Suspended, suspendedAt).IsSuccess);
+        Assert.Equal(UserStatus.Suspended, user.Status);
+        Assert.Equal(suspendedAt, user.UpdatedAt);
     }
 
     [Fact]

@@ -1,7 +1,6 @@
+using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Users.Commands.UpdateUser;
-using OrderPro.Modules.Identity.Domain.Users;
-using MediatR;
 
 namespace OrderPro.Modules.Identity.Presentation.Users;
 
@@ -23,7 +22,6 @@ internal sealed class UpdateUser : IEndpoint
                 request.Email,
                 request.Mobile,
                 request.Position,
-                request.Status,
                 request.IsApprover,
                 request.IsAdmin,
                 request.IsSuperuser);
@@ -40,7 +38,6 @@ internal sealed class UpdateUser : IEndpoint
         string Email,
         string Mobile,
         string? Position,
-        UserStatus Status,
         bool IsApprover,
         bool IsAdmin,
         bool IsSuperuser);

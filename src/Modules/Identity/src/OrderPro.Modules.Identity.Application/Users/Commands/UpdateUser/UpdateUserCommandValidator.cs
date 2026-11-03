@@ -1,5 +1,4 @@
 using FluentValidation;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.UpdateUser;
 
@@ -14,6 +13,5 @@ internal sealed class UpdateUserCommandValidator : AbstractValidator<UpdateUserC
         RuleFor(command => command.Email).NotEmpty().MaximumLength(250).EmailAddress();
         RuleFor(command => command.Mobile).NotEmpty().MaximumLength(20);
         RuleFor(command => command.Position).MaximumLength(100);
-        RuleFor(command => command.Status).IsInEnum();
     }
 }
