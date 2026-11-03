@@ -113,7 +113,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
         }
 
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Where(id => id != Guid.Empty).Distinct()];
-        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(productIds, cancellationToken);
+        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(productIds, cancellationToken: cancellationToken);
         var names = products
             .Where(p => p.Id != Guid.Empty && !string.IsNullOrWhiteSpace(p.Name))
             .GroupBy(p => p.Id)

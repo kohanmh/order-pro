@@ -39,7 +39,7 @@ internal sealed class GetAdminVendorProductQueryHandler(
         }
 
         IReadOnlyList<ProductLookupDto> products =
-            await catalogClient.GetProductsAsync([row.ProductId], cancellationToken);
+            await catalogClient.GetProductsAsync([row.ProductId], cancellationToken: cancellationToken);
         string? productName = products.FirstOrDefault(p => p.Id == row.ProductId)?.Name;
 
         return VendorProductAdminMapping.ToResponse(row, productName);

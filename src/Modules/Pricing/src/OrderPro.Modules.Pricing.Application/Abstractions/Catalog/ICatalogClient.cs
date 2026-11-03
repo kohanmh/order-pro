@@ -4,6 +4,8 @@ public interface ICatalogClient
 {
     Task<IReadOnlyList<ProductLookupDto>> GetProductsAsync(
         IReadOnlyCollection<Guid> productIds,
+        Guid? customerId = null,
+        Guid? storeId = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ProductLookupDto>> SearchProductsAsync(

@@ -135,6 +135,14 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
         Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));
 
+        IReadOnlyList<ProductLookupDto> catalogProducts = await catalogClient.GetProductsAsync(
+            [offer.ProductId],
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+        ProductLookupDto? catalogProduct = catalogProducts.FirstOrDefault(x => x.Id == offer.ProductId);
+        OfferPriceResponse displayPrice = OfferPriceBreakdown.FromListed(sellPrice, catalogProduct);
+
         return new VerifiedOfferQuoteResponse(
             offer.Id,
             offer.ProductId,
@@ -153,7 +161,8 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             validUntilUtc,
             offer.MinimumQuantity,
             payments.Length == 0 ? null : payments,
-            deliveries.Length == 0 ? null : deliveries);
+            deliveries.Length == 0 ? null : deliveries,
+            displayPrice);
     }
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>

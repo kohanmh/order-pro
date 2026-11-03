@@ -10,6 +10,8 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
 
     public async Task<IReadOnlyList<ProductLookupDto>> GetProductsAsync(
         IReadOnlyCollection<Guid> productIds,
+        Guid? customerId = null,
+        Guid? storeId = null,
         CancellationToken cancellationToken = default)
     {
         Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
@@ -20,8 +22,25 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
 
         try
         {
+            string path = "v1/catalog/products/by-ids";
+            List<string> query = [];
+            if (customerId is Guid cid && cid != Guid.Empty)
+            {
+                query.Add($"customerId={cid:D}");
+            }
+
+            if (storeId is Guid sid && sid != Guid.Empty)
+            {
+                query.Add($"storeId={sid:D}");
+            }
+
+            if (query.Count > 0)
+            {
+                path = $"{path}?{string.Join('&', query)}";
+            }
+
             using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
-                "v1/catalog/products/by-ids",
+                path,
                 new { productIds = ids },
                 Json,
                 cancellationToken);
@@ -48,7 +67,10 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
                     x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
                     x.MaxOrderQuantity,
                     x.PackSize <= 0 ? 1 : x.PackSize,
-                    x.BasePrice))
+                    x.BasePrice,
+                    x.TaxPercent,
+                    x.DiscountPercent,
+                    x.MaxMarginPercent))
                 .ToList();
         }
         catch (HttpRequestException)
@@ -132,7 +154,10 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
         int MinOrderQuantity,
         int MaxOrderQuantity,
         int PackSize,
-        decimal BasePrice);
+        decimal BasePrice,
+        decimal TaxPercent = 0m,
+        decimal DiscountPercent = 0m,
+        decimal MaxMarginPercent = 0m);
 
     private sealed record CatalogSearchItemDto(Guid Id, string? Name);
 

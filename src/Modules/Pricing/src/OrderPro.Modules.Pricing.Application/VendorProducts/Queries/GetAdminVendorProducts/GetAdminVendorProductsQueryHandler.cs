@@ -101,7 +101,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         }
 
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
-        IReadOnlyList<ProductLookupDto> products = await catalogClient.GetProductsAsync(productIds, cancellationToken);
+        IReadOnlyList<ProductLookupDto> products = await catalogClient.GetProductsAsync(productIds, cancellationToken: cancellationToken);
         var productNames = products.ToDictionary(p => p.Id, p => p.Name);
 
         var items = rows

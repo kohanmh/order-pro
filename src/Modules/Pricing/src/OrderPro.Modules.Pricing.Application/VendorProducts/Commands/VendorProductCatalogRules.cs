@@ -13,7 +13,7 @@ internal static class VendorProductCatalogRules
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProductLookupDto> products =
-            await catalogClient.GetProductsAsync([productId], cancellationToken);
+            await catalogClient.GetProductsAsync([productId], cancellationToken: cancellationToken);
 
         ProductLookupDto? product = products.FirstOrDefault(x => x.Id == productId);
         if (product is null)
