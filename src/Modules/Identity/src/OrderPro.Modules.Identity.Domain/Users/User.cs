@@ -64,7 +64,6 @@ public sealed class User : Entity
         string? email,
         string mobile,
         string? position,
-        UserStatus status,
         bool isApprover,
         bool isAdmin,
         bool isSuperuser,
@@ -82,7 +81,6 @@ public sealed class User : Entity
             && Email == normalizedEmail
             && Mobile == normalizedMobile
             && Position == normalizedPosition
-            && Status == status
             && IsApprover == isApprover
             && IsAdmin == isAdmin
             && IsSuperuser == isSuperuser;
@@ -97,7 +95,6 @@ public sealed class User : Entity
         Email = normalizedEmail;
         Mobile = normalizedMobile;
         Position = normalizedPosition;
-        Status = status;
         IsApprover = isApprover;
         IsAdmin = isAdmin;
         IsSuperuser = isSuperuser;
@@ -124,6 +121,18 @@ public sealed class User : Entity
 
         Position = normalizedPosition;
         UpdatedAt = now;
+    }
+
+    public Result SetStatus(UserStatus status, DateTime now)
+    {
+        if (Status == status)
+        {
+            return Result.Success();
+        }
+
+        Status = status;
+        UpdatedAt = now;
+        return Result.Success();
     }
 
     private static string? NormalizeOptional(string? value, int maxLength)

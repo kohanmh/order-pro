@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.UpdateUser;
 
@@ -11,7 +10,6 @@ public sealed record UpdateUserCommand(
     string Email,
     string Mobile,
     string? Position,
-    UserStatus Status,
     bool IsApprover,
     bool IsAdmin,
     bool IsSuperuser) : ICommand;

@@ -43,7 +43,6 @@ internal sealed class UpdateUserCommandHandler(
             request.Email,
             request.Mobile,
             request.Position,
-            request.Status,
             request.IsApprover,
             request.IsAdmin,
             request.IsSuperuser,
