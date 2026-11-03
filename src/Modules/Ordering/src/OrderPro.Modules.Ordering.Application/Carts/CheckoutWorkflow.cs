@@ -160,12 +160,14 @@ internal static class CheckoutWorkflow
         DiscountQuoteLine[] quoteLines = items.Select(x =>
         {
             CatalogDiscountFacts fact = facts.Value[x.ProductId];
+            // List/cart unit is tax-inclusive when TaxPercent > 0; Engagement discounts on net.
+            long unitForQuote = TaxInclusivePricing.NetMinorUnits(x.UnitPriceMinorUnits, fact.TaxPercent);
             return new DiscountQuoteLine(
                 x.Id,
                 x.ProductId,
                 x.VendorId,
                 x.Quantity,
-                x.UnitPriceMinorUnits,
+                unitForQuote,
                 fact.PiecesPerCarton,
                 fact.CategoryIds,
                 x.VendorBranchId);

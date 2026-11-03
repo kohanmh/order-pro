@@ -121,7 +121,10 @@ internal sealed class PreviewCheckoutCommandHandler(
         for (int i = 0; i < scoped.Value.Count; i++)
         {
             CartItem item = scoped.Value[i];
-            long subtotal = checked(item.UnitPriceMinorUnits * item.Quantity);
+            decimal taxPercent = context.Value.Facts[item.ProductId].TaxPercent;
+            // Quote lines used tax-exclusive units; mirror that for subtotal/tax/total.
+            long unitNet = TaxInclusivePricing.NetMinorUnits(item.UnitPriceMinorUnits, taxPercent);
+            long subtotal = checked(unitNet * item.Quantity);
             long discount = allocation.GetValueOrDefault(item.Id);
             if (discount < 0 || discount > subtotal)
             {
@@ -133,10 +136,7 @@ internal sealed class PreviewCheckoutCommandHandler(
                 return Result.Failure<CheckoutPreviewResponse>(CartErrors.OfferSnapshotIncomplete);
             }
 
-            Result<long> tax = CheckoutTaxCalculator.Calculate(
-                subtotal,
-                discount,
-                context.Value.Facts[item.ProductId].TaxPercent);
+            Result<long> tax = CheckoutTaxCalculator.Calculate(subtotal, discount, taxPercent);
 
             if (tax.IsFailure)
             {
@@ -158,7 +158,7 @@ internal sealed class PreviewCheckoutCommandHandler(
                 item.VendorId,
                 item.VendorBranchId.Value,
                 item.Quantity,
-                item.UnitPriceMinorUnits,
+                unitNet,
                 subtotal,
                 discount,
                 tax.Value,

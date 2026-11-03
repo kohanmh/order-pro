@@ -392,7 +392,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             audience.StoreCategoryIds,
             candidates.Select(candidate => new CartPricePreviewLine(
                 candidate.Offer.ProductId,
-                candidate.UnitPriceMinorUnits,
+                TaxInclusivePricing.NetMinorUnits(
+                    candidate.UnitPriceMinorUnits,
+                    candidate.Facts.TaxPercent),
                 candidate.Quantity,
                 Math.Max(1, candidate.Facts.PiecesPerCarton),
                 candidate.Facts.CategoryIds,
@@ -413,7 +415,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             audience.StoreCategoryIds,
             targets.Select(target => new CartPricePreviewLine(
                 target.Offer.ProductId,
-                target.UnitPriceMinorUnits,
+                TaxInclusivePricing.NetMinorUnits(
+                    target.UnitPriceMinorUnits,
+                    target.Candidate.Facts.TaxPercent),
                 target.TargetQuantity,
                 Math.Max(1, target.Candidate.Facts.PiecesPerCarton),
                 target.Candidate.Facts.CategoryIds,
@@ -498,7 +502,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             candidate.Offer.ProductId,
             candidate.Offer.VendorId,
             quantity,
-            candidate.UnitPriceMinorUnits,
+            TaxInclusivePricing.NetMinorUnits(
+                candidate.UnitPriceMinorUnits,
+                candidate.Facts.TaxPercent),
             Math.Max(1, candidate.Facts.PiecesPerCarton),
             candidate.Facts.CategoryIds,
             candidate.Offer.VendorBranchId);
@@ -509,7 +515,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             target.Offer.ProductId,
             target.Offer.VendorId,
             target.TargetQuantity,
-            target.UnitPriceMinorUnits,
+            TaxInclusivePricing.NetMinorUnits(
+                target.UnitPriceMinorUnits,
+                target.Candidate.Facts.TaxPercent),
             Math.Max(1, target.Candidate.Facts.PiecesPerCarton),
             target.Candidate.Facts.CategoryIds,
             target.Offer.VendorBranchId);
@@ -593,9 +601,13 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 ? Math.Clamp(currentPreview?.DiscountPercent ?? 0m, 0m, 100m)
                 : 0m;
             decimal targetPercent = Math.Clamp(targetPreview?.DiscountPercent ?? 0m, 0m, 100m);
+            decimal taxPercent = target.Candidate.Facts.TaxPercent;
             long currentSubtotal = checked(
-                target.Candidate.UnitPriceMinorUnits * target.Candidate.CurrentQuantity);
-            long targetSubtotal = checked(target.UnitPriceMinorUnits * target.TargetQuantity);
+                TaxInclusivePricing.NetMinorUnits(target.Candidate.UnitPriceMinorUnits, taxPercent)
+                * target.Candidate.CurrentQuantity);
+            long targetSubtotal = checked(
+                TaxInclusivePricing.NetMinorUnits(target.UnitPriceMinorUnits, taxPercent)
+                * target.TargetQuantity);
             long currentSaving = CalculateSaving(currentSubtotal, currentPercent);
             long targetSaving = CalculateSaving(targetSubtotal, targetPercent);
             return new CandidateSaving(
@@ -618,7 +630,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 .SelectMany(discount => discount.Allocations)
                 .Where(allocation => allocation.ItemId == Candidate.ItemId)
                 .Sum(allocation => allocation.AmountMinorUnits);
-            long targetSubtotal = checked(Target.UnitPriceMinorUnits * TargetQuantity);
+            long targetSubtotal = checked(
+                TaxInclusivePricing.NetMinorUnits(
+                    Target.UnitPriceMinorUnits,
+                    Candidate.Facts.TaxPercent)
+                * TargetQuantity);
             return this with
             {
                 IncrementalSavingsMinorUnits = benefit.IncrementalSavingsMinorUnits,

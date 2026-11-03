@@ -225,7 +225,7 @@ internal sealed class GetHomepageQueryHandler(
                         continue;
                     }
 
-                    bool priced = card.BasePrice > 0 || card.DiscountedPrice is > 0;
+                    bool priced = card.BasePrice > 0 || card.FinalPrice > 0;
                     if (!priced)
                     {
                         continue;

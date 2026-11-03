@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -19,16 +20,17 @@ internal static class ProductCardDiscounts
         }
 
         Guid? pageVendor = vendorId is { } id && id != Guid.Empty ? id : null;
+        // List Price is tax-inclusive when TaxPercent > 0; Engagement discounts on net.
         CatalogPricePreviewItem[] inputs = cards
             .Select(card => new CatalogPricePreviewItem(
                 card.Id,
-                card.Price,
+                TaxPolicy.NetFromGross(card.Price, card.TaxPercent),
                 Math.Max(1, card.FirstValidOrderQuantity),
                 Math.Max(1, card.PiecesPerCarton),
                 card.Categories.Select(category => category.Id).ToArray(),
                 pageVendor ?? card.ListedVendorId))
             .ToArray();
-        var percents = new Dictionary<Guid, decimal>();
+        var previews = new Dictionary<Guid, CatalogPricePreviewResult>();
         foreach (CatalogPricePreviewItem[] batch in inputs.Chunk(100))
         {
             Result<IReadOnlyList<CatalogPricePreviewResult>> preview = await pricePreview.PreviewManyAsync(
@@ -45,14 +47,27 @@ internal static class ProductCardDiscounts
 
             foreach (CatalogPricePreviewResult item in preview.Value)
             {
-                percents[item.ProductId] = item.HasDiscount ? item.DiscountPercent : 0m;
+                previews[item.ProductId] = item;
             }
         }
 
         return cards.Select(card =>
         {
-            decimal percent = percents.TryGetValue(card.Id, out decimal value) ? value : 0m;
-            return ProductCardPricing.WithListedPrice(card, card.Price, percent);
+            if (!previews.TryGetValue(card.Id, out CatalogPricePreviewResult? preview)
+                || !preview.HasDiscount
+                || preview.DiscountPercent <= 0)
+            {
+                return ProductCardPricing.WithListedPrice(card, card.Price);
+            }
+
+            return ProductCardPricing.WithEngagementPreview(
+                card,
+                card.Price,
+                preview.FinalUnitPrice,
+                preview.DiscountPercent,
+                maxMarginPercent: preview.MaxMarginPercent > 0
+                    ? preview.MaxMarginPercent
+                    : preview.DiscountPercent);
         }).ToArray();
     }
 }

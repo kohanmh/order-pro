@@ -31,6 +31,7 @@ public sealed class TaxRateTests
         Assert.True(withProductTax.Configure(
             "Milk",
             "milk",
+            "SKU1",
             null,
             null,
             productRate.Id,
@@ -66,5 +67,7 @@ public sealed class TaxRateTests
         Assert.Equal(10m, TaxPolicy.ResolvePercent(withoutProductTax, [], categories, rates));
         Assert.Equal(9m, TaxPolicy.CalculateLineTax(100m, 9m));
         Assert.Equal(0m, TaxPolicy.CalculateLineTax(0m, 9m));
+        Assert.Equal(7_619_047.62m, TaxPolicy.NetFromGross(8_000_000m, 5m));
+        Assert.Equal(8_000_000m, TaxPolicy.NetFromGross(8_000_000m, 0m));
     }
 }

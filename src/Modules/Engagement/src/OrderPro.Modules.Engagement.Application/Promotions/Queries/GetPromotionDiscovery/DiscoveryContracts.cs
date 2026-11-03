@@ -82,7 +82,9 @@ public sealed record ProductPricePreviewResponse(
     bool HasTimedDiscount,
     DateTime? ExpiresAtUtc,
     IReadOnlyList<string> AppliedDiscountNames,
-    int SuggestedQuantity = 0);
+    int SuggestedQuantity = 0,
+    long LineDiscountAmountMinorUnits = 0,
+    decimal MaxMarginPercent = 0);
 
 public sealed record PreviewProductPriceItem(
     Guid ProductId,
@@ -113,7 +115,9 @@ public sealed record ProductPricePreviewItemResponse(
     DateTime? ExpiresAtUtc,
     IReadOnlyList<string> AppliedDiscountNames,
     int SuggestedQuantity = 0,
-    Guid ItemId = default);
+    Guid ItemId = default,
+    long LineDiscountAmountMinorUnits = 0,
+    decimal MaxMarginPercent = 0);
 
 public sealed record GetAmazingProductCandidatesQuery(
     Guid CustomerId,

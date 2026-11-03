@@ -7,7 +7,9 @@ public sealed record CartPriceRef(
     long Price,
     decimal BasePrice = 0,
     decimal DiscountPrice = 0,
-    decimal FinalPrice = 0);
+    decimal FinalPrice = 0,
+    decimal MaxMarginPercent = 0,
+    decimal CurrentMarginPercent = 0);
 
 public sealed record CartItemResponse(
     Guid Id,

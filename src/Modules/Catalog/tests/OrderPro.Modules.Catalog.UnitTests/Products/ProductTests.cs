@@ -218,6 +218,7 @@ public sealed class ProductTests
         product.Configure(
             "Milk",
             "milk",
+            "sku-1",
             null,
             null,
             null,

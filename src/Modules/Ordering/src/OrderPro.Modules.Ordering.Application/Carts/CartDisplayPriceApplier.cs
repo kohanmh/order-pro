@@ -46,12 +46,12 @@ internal static class CartDisplayPriceApplier
     {
         if (cart.VendorBranches.Count == 0)
         {
-            return WithTotals(cart, []);
+            return WithTotals(cart, [], new Dictionary<Guid, CartDisplayPrices>());
         }
 
         if (string.IsNullOrWhiteSpace(bearer))
         {
-            return WithTotals(cart, cart.VendorBranches);
+            return WithTotals(cart, cart.VendorBranches, new Dictionary<Guid, CartDisplayPrices>());
         }
 
         Guid[] productIds = [.. cart.VendorBranches
@@ -104,9 +104,12 @@ internal static class CartDisplayPriceApplier
 
                 int quantity = item.Quantity > 0 ? item.Quantity : 1;
                 int pieces = fact.PiecesPerCarton > 0 ? fact.PiecesPerCarton : 1;
+                long unitForPreview = TaxInclusivePricing.NetMinorUnits(
+                    item.UnitPriceMinorUnits,
+                    fact.TaxPercent);
                 previewLines.Add(new CartPricePreviewLine(
                     item.Product.Id,
-                    item.UnitPriceMinorUnits,
+                    unitForPreview,
                     quantity,
                     pieces,
                     fact.CategoryIds,
@@ -115,7 +118,7 @@ internal static class CartDisplayPriceApplier
             }
         }
 
-        Dictionary<Guid, decimal> discountPercents = [];
+        Dictionary<Guid, CartPricePreviewResult> previewsByItem = [];
         if (previewLines.Count > 0)
         {
             Result<IReadOnlyList<CartPricePreviewResult>> preview = await discounts.PreviewPricesAsync(
@@ -131,11 +134,12 @@ internal static class CartDisplayPriceApplier
                 int count = Math.Min(results.Count, previewItemIds.Count);
                 for (int i = 0; i < count; i++)
                 {
-                    discountPercents[previewItemIds[i]] = results[i].DiscountPercent;
+                    previewsByItem[previewItemIds[i]] = results[i];
                 }
             }
         }
 
+        var linePrices = new Dictionary<Guid, CartDisplayPrices>();
         CartVendorBranchResponse[] branches = [.. cart.VendorBranches.Select(branch =>
         {
             CartItemResponse[] items = [.. branch.Items.Select(item =>
@@ -143,27 +147,88 @@ internal static class CartDisplayPriceApplier
                 decimal taxPercent = facts.TryGetValue(item.Product.Id, out CatalogDiscountFacts? fact)
                     ? fact.TaxPercent
                     : 0m;
-                decimal discountPercent = discountPercents.GetValueOrDefault(item.Id);
+                int quantity = item.Quantity > 0 ? item.Quantity : 1;
+                CartPricePreviewResult? preview = previewsByItem.GetValueOrDefault(item.Id);
+                decimal lineDiscount = ResolveLineDiscount(
+                    item.UnitPriceMinorUnits,
+                    quantity,
+                    taxPercent,
+                    preview);
+                CartDisplayPrices line = CartDisplayPricing.ComputeLine(
+                    item.UnitPriceMinorUnits,
+                    quantity,
+                    taxPercent,
+                    lineDiscount);
+                linePrices[item.Id] = line;
+                decimal maxMargin = 0m;
+                if (preview is not null && preview.MaxMarginPercent > 0)
+                {
+                    maxMargin = preview.MaxMarginPercent;
+                }
+                else if (preview is not null)
+                {
+                    maxMargin = preview.DiscountPercent;
+                }
                 return item with
                 {
-                    Price = CartPriceRefs.FromListed(
+                    Price = CartPriceRefs.FromLineDiscount(
                         item.Price.Id,
                         item.UnitPriceMinorUnits,
+                        quantity,
                         taxPercent,
-                        discountPercent)
+                        lineDiscount,
+                        maxMargin)
                 };
             })];
             return branch with { Items = items };
         })];
 
-        return WithTotals(cart, branches);
+        return WithTotals(cart, branches, linePrices);
     }
 
-    private static CartResponse WithTotals(CartResponse cart, IReadOnlyList<CartVendorBranchResponse> branches)
+    private static decimal ResolveLineDiscount(
+        long listedUnitMinorUnits,
+        int quantity,
+        decimal taxPercent,
+        CartPricePreviewResult? preview)
+    {
+        if (preview is null)
+        {
+            return 0m;
+        }
+
+        if (preview.LineDiscountAmountMinorUnits > 0)
+        {
+            return preview.LineDiscountAmountMinorUnits;
+        }
+
+        if (preview.DiscountPercent <= 0)
+        {
+            return 0m;
+        }
+
+        // Fallback when older Engagement builds omit line discount: percent of exclusive line base.
+        CartDisplayPrices line = CartDisplayPricing.ComputeLine(listedUnitMinorUnits, quantity, taxPercent, 0m);
+        return decimal.Round(
+            line.BasePrice * Math.Min(100m, preview.DiscountPercent) / 100m,
+            2,
+            MidpointRounding.AwayFromZero);
+    }
+
+    private static CartResponse WithTotals(
+        CartResponse cart,
+        IReadOnlyList<CartVendorBranchResponse> branches,
+        IReadOnlyDictionary<Guid, CartDisplayPrices> linePrices)
     {
         CartVendorBranchResponse[] priced = [.. branches.Select(branch =>
         {
-            CartDisplayPrices totals = CartDisplayTotals.Sum(branch.Items);
+            CartDisplayPrices totals = linePrices.Count == 0
+                ? CartDisplayTotals.Sum(branch.Items)
+                : CartDisplayTotals.SumLines(
+                    branch.Items.Select(item =>
+                        linePrices.TryGetValue(item.Id, out CartDisplayPrices? line)
+                            ? line
+                            : CartDisplayPricing.ComputeLine(item.UnitPriceMinorUnits, item.Quantity, 0m, 0m)));
             return branch with
             {
                 Price = totals.Price,
@@ -172,7 +237,9 @@ internal static class CartDisplayPriceApplier
                 FinalPrice = totals.FinalPrice
             };
         })];
-        CartDisplayPrices cartTotals = CartDisplayTotals.Sum(priced.SelectMany(branch => branch.Items));
+        CartDisplayPrices cartTotals = linePrices.Count == 0
+            ? CartDisplayTotals.Sum(priced.SelectMany(branch => branch.Items))
+            : CartDisplayTotals.SumLines(linePrices.Values);
         return cart with
         {
             VendorBranches = priced,

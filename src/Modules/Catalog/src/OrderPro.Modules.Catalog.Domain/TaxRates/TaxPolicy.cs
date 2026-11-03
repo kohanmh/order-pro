@@ -66,6 +66,20 @@ public static class TaxPolicy
         return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>
+    /// Catalog list prices are tax-inclusive when <paramref name="percent"/> &gt; 0.
+    /// Strip tax to get the exclusive base used for discounts and Engagement previews.
+    /// </summary>
+    public static decimal NetFromGross(decimal grossAmount, decimal percent)
+    {
+        if (grossAmount <= 0 || percent <= 0)
+        {
+            return grossAmount < 0 ? 0m : grossAmount;
+        }
+
+        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
+    }
+
     private static EffectiveTaxRate? ResolveFromCategories(
         IEnumerable<Guid> assignedCategoryIds,
         IReadOnlyDictionary<Guid, TaxCategoryNode> categories,

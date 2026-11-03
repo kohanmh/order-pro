@@ -35,13 +35,16 @@ internal sealed class EngagementPricePreviewClient(
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             "v1/engagement/internal/promotions/price-previews");
+        // Catalog list prices are IRR Rial amounts (same as Ordering cart unit prices).
+        // Engagement treats unitPriceMinorUnits / MaximumDiscountAmount in that same
+        // scale — do not ×100 here or سقف تخفیف (Rial) binds against an inflated line.
         request.Content = JsonContent.Create(
             new
             {
                 items = items.Select(item => new
                 {
                     item.ProductId,
-                    unitPriceMinorUnits = (long)Math.Round(item.UnitPrice * 100m, MidpointRounding.AwayFromZero),
+                    unitPriceMinorUnits = (long)Math.Round(item.UnitPrice, MidpointRounding.AwayFromZero),
                     item.Quantity,
                     item.PiecesPerCarton,
                     item.CategoryIds,
@@ -72,8 +75,9 @@ internal sealed class EngagementPricePreviewClient(
             .Select(item => new CatalogPricePreviewResult(
                 item.ProductId,
                 item.HasDiscount,
-                item.FinalPriceMinorUnits / 100m,
-                item.DiscountPercent))
+                item.FinalPriceMinorUnits,
+                item.DiscountPercent,
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
             .ToArray();
     }
 
@@ -81,5 +85,6 @@ internal sealed class EngagementPricePreviewClient(
         Guid ProductId,
         bool HasDiscount,
         long FinalPriceMinorUnits,
-        decimal DiscountPercent);
+        decimal DiscountPercent,
+        decimal MaxMarginPercent = 0);
 }

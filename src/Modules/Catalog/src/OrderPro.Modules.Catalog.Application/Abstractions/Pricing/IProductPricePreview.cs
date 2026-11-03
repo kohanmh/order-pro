@@ -14,7 +14,8 @@ public sealed record CatalogPricePreviewResult(
     Guid ProductId,
     bool HasDiscount,
     decimal FinalUnitPrice,
-    decimal DiscountPercent);
+    decimal DiscountPercent,
+    decimal MaxMarginPercent = 0);
 
 public interface IProductPricePreview
 {

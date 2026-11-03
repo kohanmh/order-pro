@@ -103,7 +103,9 @@ public sealed record ProductPricePreview(
     bool HasTimedDiscount,
     DateTime? ExpiresAtUtc,
     IReadOnlyList<string> AppliedDiscountNames,
-    int SuggestedQuantity = 0);
+    int SuggestedQuantity = 0,
+    long LineDiscountAmountMinorUnits = 0,
+    decimal MaxMarginPercent = 0);
 
 public static class ProductPricePreviewPolicy
 {
@@ -166,8 +168,15 @@ public static class ProductPricePreviewPolicy
             ? 0
             : decimal.Round(discount * 100m / unitPriceMinorUnits, 2, MidpointRounding.AwayFromZero);
         var appliedIds = result.Value.Applied.Select(x => x.DiscountId).ToHashSet();
-        Discount[] applied = candidates.Where(x => appliedIds.Contains(x.Scheme.Id)).Select(x => x.Scheme).ToArray();
+        DiscountCandidate[] appliedCandidates =
+            [.. candidates.Where(x => appliedIds.Contains(x.Scheme.Id))];
+        Discount[] applied = appliedCandidates.Select(x => x.Scheme).ToArray();
         DateTime[] expiries = applied.Where(x => x.EndsAtUtc.HasValue).Select(x => x.EndsAtUtc!.Value).ToArray();
+        decimal maxMargin = MaxMarginPercent(
+            appliedCandidates,
+            quantity,
+            checked(unitPriceMinorUnits * quantity),
+            percent);
         return new ProductPricePreview(
             result.Value.DiscountMinorUnits > 0,
             unitPriceMinorUnits,
@@ -178,7 +187,48 @@ public static class ProductPricePreviewPolicy
             expiries.Length > 0,
             expiries.Length == 0 ? null : expiries.Min(),
             applied.Select(x => x.Name).ToArray(),
-            suggestedQuantity);
+            suggestedQuantity,
+            result.Value.DiscountMinorUnits,
+            maxMargin);
+    }
+
+    private static decimal MaxMarginPercent(
+        IReadOnlyList<DiscountCandidate> applied,
+        int quantity,
+        long lineSubtotalMinorUnits,
+        decimal effectivePercent)
+    {
+        decimal max = 0m;
+        foreach (DiscountCandidate candidate in applied)
+        {
+            Discount scheme = candidate.Scheme;
+            if (scheme.ValueKind != PromotionValueKind.Percent)
+            {
+                continue;
+            }
+
+            decimal value = scheme.Value;
+            if (scheme.Category == DiscountCategory.Volume && candidate.Tiers.Count > 0)
+            {
+                DiscountTier? tier = VolumeQuantityPolicy.SelectTier(
+                    candidate.Tiers,
+                    quantity,
+                    lineSubtotalMinorUnits);
+                if (tier is not null)
+                {
+                    value = tier.Value;
+                }
+            }
+
+            max = Math.Max(max, Math.Min(100m, value));
+        }
+
+        if (max <= 0 && effectivePercent > 0)
+        {
+            max = Math.Min(100m, effectivePercent);
+        }
+
+        return decimal.Round(max, 2, MidpointRounding.AwayFromZero);
     }
 
     private static bool MatchesVolumeProduct(
