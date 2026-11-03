@@ -9,6 +9,7 @@ public sealed record GetCartDiscountSuggestionsQuery(
     Guid? PaymentMethodId = null) : IQuery<IReadOnlyList<CartDiscountSuggestionResponse>>;
 
 public sealed record CartDiscountSuggestionResponse(
+    Guid SuggestionId,
     Guid CartItemId,
     Guid VendorProductId,
     Guid ProductId,
@@ -25,4 +26,21 @@ public sealed record CartDiscountSuggestionResponse(
     long FinalPriceMinorUnits,
     long AdditionalSpendMinorUnits,
     int PiecesPerCarton,
-    string CartRowVersion);
+    string CartRowVersion,
+    IReadOnlyList<CartDiscountSuggestionBenefitResponse> Benefits,
+    IReadOnlyList<CartDiscountSuggestionActionResponse> Actions);
+
+public sealed record CartDiscountSuggestionBenefitResponse(
+    Guid ProductId,
+    string ProductName,
+    decimal DiscountPercent,
+    long DiscountAmountMinorUnits,
+    IReadOnlyList<string> DiscountNames);
+
+public sealed record CartDiscountSuggestionActionResponse(
+    Guid ProductId,
+    string ProductName,
+    Guid VendorProductId,
+    int CurrentQuantity,
+    int TargetQuantity,
+    int SuggestedQuantity);

@@ -32,5 +32,6 @@ public sealed record UpdateDiscountCommand(
     IReadOnlyList<Guid>? StoreCategoryIds,
     IReadOnlyList<Guid>? VendorIds,
     IReadOnlyList<DiscountTierInput>? Tiers,
+    IReadOnlyList<DiscountProductRequirementInput>? ProductRequirements = null,
     decimal? OutsourceId = null,
     decimal? OutsourceProductDiscountGroupId = null) : ICommand;

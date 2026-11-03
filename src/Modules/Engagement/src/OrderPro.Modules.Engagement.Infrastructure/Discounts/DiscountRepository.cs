@@ -70,7 +70,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 .Select(entry => entry.Entity)
         ];
 
-        Guid[] productIds = [.. discount.Products.Select(x => x.ProductId)];
+        DiscountProduct[] products = [.. discount.Products];
         Guid[] categoryIds = [.. discount.CatalogCategories.Select(x => x.CategoryId)];
         Guid[] customerIds = [.. discount.Customers.Select(x => x.CustomerId)];
         Guid[] customerCategoryIds = [.. discount.CustomerCategories.Select(x => x.CustomerCategoryId)];
@@ -86,7 +86,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             return Result.Failure(DiscountErrors.NotFound(discount.Id));
         }
 
-        await SyncProductsAsync(discount.Id, productIds, cancellationToken);
+        await SyncProductsAsync(discount.Id, products, cancellationToken);
         await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
         await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
         await SyncCustomerCategoriesAsync(discount.Id, customerCategoryIds, cancellationToken);
@@ -148,8 +148,12 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .SetProperty(x => x.OutsourceProductId, discount.OutsourceProductId),
                 cancellationToken);
 
-    private async Task SyncProductsAsync(Guid discountId, Guid[] keepIds, CancellationToken cancellationToken)
+    private async Task SyncProductsAsync(
+        Guid discountId,
+        IReadOnlyList<DiscountProduct> products,
+        CancellationToken cancellationToken)
     {
+        Guid[] keepIds = [.. products.Select(x => x.ProductId)];
         await context.DiscountProducts
             .Where(x => x.DiscountId == discountId && !keepIds.Contains(x.ProductId))
             .ExecuteDeleteAsync(cancellationToken);
@@ -159,12 +163,23 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
             .Select(x => x.ProductId)
             .ToListAsync(cancellationToken)];
 
-        foreach (Guid productId in keepIds)
+        foreach (DiscountProduct product in products)
         {
-            if (!existing.Contains(productId))
+            if (!existing.Contains(product.ProductId))
             {
-                context.DiscountProducts.Add(DiscountProduct.Rehydrate(Guid.NewGuid(), discountId, productId));
+                context.DiscountProducts.Add(DiscountProduct.Rehydrate(
+                    Guid.NewGuid(),
+                    discountId,
+                    product.ProductId,
+                    product.Quantity));
+                continue;
             }
+
+            await context.DiscountProducts
+                .Where(x => x.DiscountId == discountId && x.ProductId == product.ProductId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(x => x.Quantity, product.Quantity),
+                    cancellationToken);
         }
     }
 

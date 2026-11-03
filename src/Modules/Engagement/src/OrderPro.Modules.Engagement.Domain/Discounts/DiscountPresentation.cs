@@ -5,13 +5,103 @@ namespace OrderPro.Modules.Engagement.Domain.Discounts;
 public sealed record LadderProgress(
     bool ShowProgress,
     bool IsActive,
-    int CountedQuantity,
+    string Metric,
+    long CountedQuantity,
     string UnitLabel,
-    int? TargetQuantity,
+    long? TargetQuantity,
     string TargetLabel,
-    int RemainingQuantity,
+    long RemainingQuantity,
     int ProgressPercent,
     string ActiveLabel);
+
+public static class DiscountProgressMetrics
+{
+    public const string None = "none";
+    public const string Quantity = "quantity";
+    public const string Amount = "amount";
+    public const string Items = "items";
+}
+
+public static class DiscountProgressPolicy
+{
+    public static LadderProgress? Calculate(
+        DiscountCandidate candidate,
+        int productQuantity,
+        int piecesPerCarton,
+        long cartSubtotalMinorUnits,
+        IReadOnlySet<Guid> cartProductIds) =>
+        candidate.Scheme.Category switch
+        {
+            DiscountCategory.Volume => LadderProgressPolicy.Calculate(
+                candidate.Scheme,
+                candidate.Tiers,
+                productQuantity,
+                piecesPerCarton),
+            DiscountCategory.Cart => Cart(candidate.Scheme, cartSubtotalMinorUnits),
+            DiscountCategory.Combo => Combo(candidate.Scheme, candidate.ProductIds, cartProductIds),
+            _ => null
+        };
+
+    private static LadderProgress Cart(Discount discount, long subtotal)
+    {
+        long current = Math.Max(0, subtotal);
+        long target = decimal.ToInt64(decimal.Ceiling(Math.Max(0, discount.MinimumCartAmount)));
+        string reward = Reward(discount);
+        if (target == 0)
+        {
+            return new LadderProgress(false, true, DiscountProgressMetrics.None, current, "ریال", null, reward, 0, 100, reward);
+        }
+
+        bool active = current >= target;
+        long remaining = Math.Max(0, target - current);
+        return new LadderProgress(
+            true,
+            active,
+            DiscountProgressMetrics.Amount,
+            current,
+            "ریال",
+            target,
+            reward,
+            remaining,
+            active ? 100 : Percent(current, target),
+            active ? reward : string.Empty);
+    }
+
+    private static LadderProgress Combo(
+        Discount discount,
+        IReadOnlySet<Guid> requiredProductIds,
+        IReadOnlySet<Guid> cartProductIds)
+    {
+        string reward = Reward(discount);
+        if (requiredProductIds.Count == 0)
+        {
+            return new LadderProgress(false, true, DiscountProgressMetrics.None, 0, "کالا", null, reward, 0, 100, reward);
+        }
+
+        int current = requiredProductIds.Count(cartProductIds.Contains);
+        int target = requiredProductIds.Count;
+        bool active = current >= target;
+        return new LadderProgress(
+            true,
+            active,
+            DiscountProgressMetrics.Items,
+            current,
+            "کالا",
+            target,
+            reward,
+            Math.Max(0, target - current),
+            active ? 100 : Percent(current, target),
+            active ? reward : string.Empty);
+    }
+
+    private static int Percent(long current, long target) =>
+        target <= 0
+            ? 100
+            : Math.Min(99, (int)decimal.Floor(Math.Max(0, current) * 100m / target));
+
+    private static string Reward(Discount discount) =>
+        $"{discount.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+}
 
 public static class LadderProgressPolicy
 {
@@ -28,7 +118,7 @@ public static class LadderProgressPolicy
 
         if (discount.QuantityUnit == DiscountQuantityUnit.Box && piecesPerCarton <= 0)
         {
-            return new LadderProgress(false, false, 0, "باکس", null, string.Empty, 0, 0, string.Empty);
+            return new LadderProgress(false, false, DiscountProgressMetrics.None, 0, "باکس", null, string.Empty, 0, 0, string.Empty);
         }
 
         int counted = discount.QuantityUnit == DiscountQuantityUnit.Box
@@ -39,7 +129,8 @@ public static class LadderProgressPolicy
         {
             if (discount.MinimumQuantity <= 0)
             {
-                return new LadderProgress(false, false, counted, unit, null, string.Empty, 0, 0, string.Empty);
+                string reward = Reward(discount, discount.Value);
+                return new LadderProgress(false, true, DiscountProgressMetrics.None, counted, unit, null, reward, 0, 100, reward);
             }
 
             bool active = counted >= discount.MinimumQuantity;
@@ -47,6 +138,7 @@ public static class LadderProgressPolicy
             return new LadderProgress(
                 true,
                 active,
+                DiscountProgressMetrics.Quantity,
                 counted,
                 unit,
                 discount.MinimumQuantity,
@@ -67,6 +159,7 @@ public static class LadderProgressPolicy
             return new LadderProgress(
                 true,
                 activeTier is not null,
+                DiscountProgressMetrics.Quantity,
                 counted,
                 unit,
                 activeTier?.MinQuantity,
@@ -80,6 +173,7 @@ public static class LadderProgressPolicy
         return new LadderProgress(
             true,
             activeTier is not null,
+            DiscountProgressMetrics.Quantity,
             counted,
             unit,
             target.MinQuantity,
@@ -135,6 +229,7 @@ public static class ProductPricePreviewPolicy
 
         long final = UnitPrice(result.Value.TotalMinorUnits, quantity);
         int suggestedQuantity = quantity;
+        decimal suggestedMarginPercent = 0m;
         DiscountCandidate[] volumeCandidates =
             [.. candidates.Where(x => MatchesVolumeProduct(x, productId, categoryIds, vendor))];
         int volumeQuantity = VolumePreviewQuantity(
@@ -157,10 +252,44 @@ public static class ProductPricePreviewPolicy
             long volumeUnit = UnitPrice(volume.Value.TotalMinorUnits, volumeQuantity);
             if (volume.Value.DiscountMinorUnits > 0 && volumeUnit < final)
             {
-                result = volume;
-                final = volumeUnit;
                 suggestedQuantity = volumeQuantity;
+                suggestedMarginPercent = decimal.Round(
+                    (unitPriceMinorUnits - volumeUnit) * 100m / unitPriceMinorUnits,
+                    2,
+                    MidpointRounding.AwayFromZero);
             }
+        }
+
+        DiscountCandidate[] comboCandidates =
+            [.. candidates.Where(x => MatchesComboProduct(
+                x,
+                productId,
+                categoryIds,
+                audience,
+                vendor,
+                atUtc))];
+        foreach (IGrouping<int, DiscountCandidate> group in comboCandidates
+            .Select(candidate => new
+            {
+                Candidate = candidate,
+                RequiredQuantity = candidate.ProductQuantities?.GetValueOrDefault(productId) ?? 0
+            })
+            .Where(item => item.RequiredQuantity > quantity)
+            .GroupBy(item => item.RequiredQuantity, item => item.Candidate)
+            .OrderBy(group => group.Key))
+        {
+            decimal comboMargin = group.Max(candidate => PotentialMarginPercent(
+                candidate.Scheme,
+                unitPriceMinorUnits,
+                group.Key));
+            if (suggestedQuantity <= quantity
+                || comboMargin > suggestedMarginPercent
+                || comboMargin == suggestedMarginPercent && group.Key < suggestedQuantity)
+            {
+                suggestedQuantity = group.Key;
+            }
+
+            suggestedMarginPercent = Math.Max(suggestedMarginPercent, comboMargin);
         }
 
         long discount = unitPriceMinorUnits - final;
@@ -172,11 +301,13 @@ public static class ProductPricePreviewPolicy
             [.. candidates.Where(x => appliedIds.Contains(x.Scheme.Id))];
         Discount[] applied = appliedCandidates.Select(x => x.Scheme).ToArray();
         DateTime[] expiries = applied.Where(x => x.EndsAtUtc.HasValue).Select(x => x.EndsAtUtc!.Value).ToArray();
-        decimal maxMargin = MaxMarginPercent(
-            appliedCandidates,
-            quantity,
-            checked(unitPriceMinorUnits * quantity),
-            percent);
+        decimal maxMargin = Math.Max(
+            MaxMarginPercent(
+                appliedCandidates,
+                quantity,
+                checked(unitPriceMinorUnits * quantity),
+                percent),
+            suggestedMarginPercent);
         return new ProductPricePreview(
             result.Value.DiscountMinorUnits > 0,
             unitPriceMinorUnits,
@@ -240,6 +371,46 @@ public static class ProductPricePreviewPolicy
         && DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categoryIds)
         && (candidate.VendorIds.Count == 0
             || vendorId.HasValue && candidate.VendorIds.Contains(vendorId.Value));
+
+    private static bool MatchesComboProduct(
+        DiscountCandidate candidate,
+        Guid productId,
+        IReadOnlySet<Guid> categoryIds,
+        DiscountAudience audience,
+        Guid? vendorId,
+        DateTime atUtc) =>
+        candidate.Scheme.Category == DiscountCategory.Combo
+        && candidate.ProductIds.Contains(productId)
+        && (candidate.CategoryIds.Count == 0 || categoryIds.Overlaps(candidate.CategoryIds))
+        && candidate.Scheme.IsRunning(atUtc)
+        && DiscountEngine.AudienceMatches(candidate, audience)
+        && (candidate.VendorIds.Count == 0
+            || vendorId.HasValue && candidate.VendorIds.Contains(vendorId.Value));
+
+    private static decimal PotentialMarginPercent(
+        Discount discount,
+        long unitPriceMinorUnits,
+        int targetQuantity)
+    {
+        if (discount.ValueKind == PromotionValueKind.Percent)
+        {
+            return Math.Clamp(discount.Value, 0m, 100m);
+        }
+
+        long subtotal = checked(unitPriceMinorUnits * targetQuantity);
+        if (subtotal <= 0)
+        {
+            return 0m;
+        }
+
+        decimal amount = discount.MaximumDiscountAmount > 0
+            ? Math.Min(discount.Value, discount.MaximumDiscountAmount)
+            : discount.Value;
+        return decimal.Round(
+            Math.Clamp(amount * 100m / subtotal, 0m, 100m),
+            2,
+            MidpointRounding.AwayFromZero);
+    }
 
     private static int VolumePreviewQuantity(
         int quantity,

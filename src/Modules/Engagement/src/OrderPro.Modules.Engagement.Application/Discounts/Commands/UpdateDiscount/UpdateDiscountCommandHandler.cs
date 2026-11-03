@@ -7,6 +7,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -21,6 +22,11 @@ internal sealed class UpdateDiscountCommandHandler(
 {
     public async Task<Result> Handle(UpdateDiscountCommand request, CancellationToken cancellationToken)
     {
+        IReadOnlyList<DiscountProductRequirementInput> productRequirements =
+            DiscountProductRequirementInputs.Resolve(
+                request.ProductIds,
+                request.ProductRequirements);
+        Guid[] productIds = [.. productRequirements.Select(x => x.ProductId)];
         if (!Enum.TryParse(request.Category, true, out DiscountCategory category)
             || !Enum.TryParse(request.ValueKind, true, out PromotionValueKind valueKind)
             || !DiscountQuantityUnits.TryParse(request.QuantityUnit, out DiscountQuantityUnit unit))
@@ -57,12 +63,13 @@ internal sealed class UpdateDiscountCommandHandler(
             request.StartsAtUtc,
             request.EndsAtUtc,
             CanonicalTargeting.Fingerprint(
-                request.ProductIds,
+                productIds,
                 request.CategoryIds,
                 request.CustomerIds,
                 request.CustomerCategoryIds,
                 request.StoreCategoryIds,
                 request.VendorIds),
+            JsonSerializer.Serialize(productRequirements.OrderBy(x => x.ProductId)),
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.OutsourceId,
@@ -125,7 +132,7 @@ internal sealed class UpdateDiscountCommandHandler(
 
         Result targets = CanonicalTargeting.Apply(
             discount,
-            request.ProductIds,
+            productIds,
             request.CategoryIds,
             request.CustomerIds,
             request.CustomerCategoryIds,
@@ -134,6 +141,13 @@ internal sealed class UpdateDiscountCommandHandler(
         if (targets.IsFailure)
         {
             return targets;
+        }
+
+        Result productQuantities = discount.ConfigureProductQuantities(
+            productRequirements.ToDictionary(x => x.ProductId, x => x.Quantity));
+        if (productQuantities.IsFailure)
+        {
+            return productQuantities;
         }
 
         Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);

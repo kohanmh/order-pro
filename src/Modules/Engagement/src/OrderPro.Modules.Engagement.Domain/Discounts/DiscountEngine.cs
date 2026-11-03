@@ -31,7 +31,8 @@ public sealed record DiscountCandidate(
     IReadOnlySet<Guid> CustomerCategoryIds,
     IReadOnlySet<Guid> StoreCategoryIds,
     IReadOnlySet<Guid> VendorIds,
-    IReadOnlyList<DiscountTier> Tiers);
+    IReadOnlyList<DiscountTier> Tiers,
+    IReadOnlyDictionary<Guid, int>? ProductQuantities = null);
 
 public sealed record DiscountAllocation(Guid ItemId, long AmountMinorUnits);
 
@@ -91,6 +92,56 @@ public static class DiscountAmountAllocator
 
         return parts;
     }
+
+    public static Result<long[]> AllocateCapped(
+        long amount,
+        IReadOnlyList<long> weights,
+        IReadOnlyList<long> capacities)
+    {
+        if (amount < 0
+            || weights.Count != capacities.Count
+            || weights.Any(x => x < 0)
+            || capacities.Any(x => x < 0))
+        {
+            return Result.Failure<long[]>(DiscountErrors.InvalidUsageAmount);
+        }
+
+        long[] allocated = new long[weights.Count];
+        long[] remainingCapacities = capacities.ToArray();
+        long eligibleCapacity = weights
+            .Select((weight, index) => weight > 0 ? capacities[index] : 0)
+            .Sum();
+        long remaining = Math.Min(amount, eligibleCapacity);
+        while (remaining > 0)
+        {
+            long[] effectiveWeights = weights
+                .Select((weight, index) => remainingCapacities[index] > 0 ? weight : 0)
+                .ToArray();
+            Result<long[]> proposed = Allocate(remaining, effectiveWeights);
+            if (proposed.IsFailure)
+            {
+                return proposed;
+            }
+
+            long granted = 0;
+            for (int index = 0; index < proposed.Value.Length; index++)
+            {
+                long part = Math.Min(proposed.Value[index], remainingCapacities[index]);
+                allocated[index] = checked(allocated[index] + part);
+                remainingCapacities[index] -= part;
+                granted = checked(granted + part);
+            }
+
+            if (granted <= 0)
+            {
+                return Result.Failure<long[]>(DiscountErrors.InvalidUsageAmount);
+            }
+
+            remaining -= granted;
+        }
+
+        return allocated;
+    }
 }
 
 public static class DiscountEngine
@@ -109,14 +160,19 @@ public static class DiscountEngine
         IGrouping<Guid, DiscountLine>[] groups = [.. lines.GroupBy(x => x.VendorBranchId ?? Guid.Empty)];
         if (groups.Length == 1)
         {
-            return EvaluateGroup(groups[0].ToArray(), audience, candidates, at);
+            return EvaluateGroup(groups[0].ToArray(), lines, audience, candidates, at);
         }
 
         var merged = new Dictionary<Guid, AppliedDiscount>();
         long subtotal = 0;
         foreach (IGrouping<Guid, DiscountLine> group in groups)
         {
-            Result<DiscountEvaluation> part = EvaluateGroup(group.ToArray(), audience, candidates, at);
+            Result<DiscountEvaluation> part = EvaluateGroup(
+                group.ToArray(),
+                lines,
+                audience,
+                candidates,
+                at);
             if (part.IsFailure)
             {
                 return part;
@@ -142,6 +198,7 @@ public static class DiscountEngine
 
     private static Result<DiscountEvaluation> EvaluateGroup(
         DiscountLine[] lines,
+        IReadOnlyList<DiscountLine> allLines,
         DiscountAudience audience,
         IReadOnlyList<DiscountCandidate> candidates,
         DateTime at)
@@ -176,9 +233,18 @@ public static class DiscountEngine
             DiscountLine[] scope = candidate.VendorIds.Count == 0
                 ? lines.ToArray()
                 : lines.Where(x => x.VendorId.HasValue && candidate.VendorIds.Contains(x.VendorId.Value)).ToArray();
+            DiscountLine[] qualificationScope = candidate.VendorIds.Count == 0
+                ? allLines.ToArray()
+                : allLines
+                    .Where(x => x.VendorId.HasValue && candidate.VendorIds.Contains(x.VendorId.Value))
+                    .ToArray();
             long scopeSubtotal = scope.Sum(x => x.TotalMinorUnits);
+            long qualificationSubtotal = discount.Category == DiscountCategory.Combo
+                ? qualificationScope.Sum(x => x.TotalMinorUnits)
+                : scopeSubtotal;
             if (scope.Length == 0
-                || discount.Category != DiscountCategory.Volume && discount.MinimumCartAmount > scopeSubtotal
+                || discount.Category != DiscountCategory.Volume
+                    && discount.MinimumCartAmount > qualificationSubtotal
                 || !AudienceMatches(candidate, audience)
                 || discount.Category == DiscountCategory.Payment && audience.PaymentMethodId != discount.PaymentMethodId)
             {
@@ -194,7 +260,14 @@ public static class DiscountEngine
 
             if (discount.Category == DiscountCategory.Combo
                 && candidate.ProductIds.Count > 0
-                && !candidate.ProductIds.All(id => scope.Any(x => x.ProductId == id)))
+                && !ComboQuantitiesMatch(candidate, qualificationScope))
+            {
+                continue;
+            }
+
+            if (discount.Category == DiscountCategory.Combo
+                && discount.ValueKind == PromotionValueKind.Fixed
+                && !ContainsFixedComboAnchor(candidate, scope, qualificationScope))
             {
                 continue;
             }
@@ -213,17 +286,20 @@ public static class DiscountEngine
         long granted = 0;
         foreach (Calculated entry in chosen)
         {
-            long[] remainingWeights = entry.Weights
+            long[] remainingCapacities = entry.Weights
                 .Select((weight, index) => weight <= 0 ? 0 : Math.Max(0, lines[index].TotalMinorUnits - allocatedByLine[index]))
                 .ToArray();
-            long remainingEligible = remainingWeights.Sum();
+            long remainingEligible = remainingCapacities.Sum();
             long amount = Math.Min(entry.Amount, Math.Min(subtotal - granted, remainingEligible));
             if (amount <= 0)
             {
                 continue;
             }
 
-            Result<long[]> parts = DiscountAmountAllocator.Allocate(amount, remainingWeights);
+            Result<long[]> parts = DiscountAmountAllocator.AllocateCapped(
+                amount,
+                entry.Weights,
+                remainingCapacities);
             if (parts.IsFailure)
             {
                 return Result.Failure<DiscountEvaluation>(parts.Error);
@@ -242,6 +318,28 @@ public static class DiscountEngine
         }
 
         return new DiscountEvaluation(subtotal, granted, subtotal - granted, applied);
+    }
+
+    private static bool ComboQuantitiesMatch(DiscountCandidate candidate, IReadOnlyList<DiscountLine> scope) =>
+        candidate.ProductIds.All(productId =>
+        {
+            int actual = scope.Where(x => x.ProductId == productId).Sum(x => x.Quantity);
+            int required = candidate.ProductQuantities?.GetValueOrDefault(productId) ?? 0;
+            return actual > 0 && (required == 0 || actual == required);
+        });
+
+    private static bool ContainsFixedComboAnchor(
+        DiscountCandidate candidate,
+        IReadOnlyList<DiscountLine> branchScope,
+        IReadOnlyList<DiscountLine> qualificationScope)
+    {
+        Guid? anchorItemId = qualificationScope
+            .Where(line => candidate.ProductIds.Contains(line.ProductId))
+            .Select(line => (Guid?)line.ItemId)
+            .OrderBy(itemId => itemId)
+            .FirstOrDefault();
+        return anchorItemId.HasValue
+            && branchScope.Any(line => line.ItemId == anchorItemId.Value);
     }
 
     private static DiscountLine[] EligibleLines(

@@ -34,6 +34,7 @@ public sealed class ApiContractTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
+            Guid.NewGuid(),
             "Product",
             "SKU-1",
             Guid.NewGuid(),
@@ -47,10 +48,24 @@ public sealed class ApiContractTests
             255_000,
             300_000,
             12,
-            "row-version");
+            "row-version",
+            [new CartDiscountSuggestionBenefitResponse(
+                Guid.NewGuid(),
+                "Second product",
+                15m,
+                90_000,
+                ["Combo discount"])],
+            [new CartDiscountSuggestionActionResponse(
+                Guid.NewGuid(),
+                "Second product",
+                Guid.NewGuid(),
+                0,
+                2,
+                2)]);
 
         string json = JsonSerializer.Serialize(response, SerializerOptions);
 
+        Assert.Contains("\"suggestionId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"productId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"suggestedQuantity\":3", json, StringComparison.Ordinal);
@@ -60,6 +75,13 @@ public sealed class ApiContractTests
         Assert.Contains("\"savingsMinorUnits\":45000", json, StringComparison.Ordinal);
         Assert.Contains("\"finalPriceMinorUnits\":255000", json, StringComparison.Ordinal);
         Assert.Contains("\"additionalSpendMinorUnits\":300000", json, StringComparison.Ordinal);
+        Assert.Contains("\"benefits\":[", json, StringComparison.Ordinal);
+        Assert.Contains("\"productName\":\"Second product\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountPercent\":15", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountAmountMinorUnits\":90000", json, StringComparison.Ordinal);
+        Assert.Contains("\"discountNames\":[\"Combo discount\"]", json, StringComparison.Ordinal);
+        Assert.Contains("\"actions\":[", json, StringComparison.Ordinal);
+        Assert.Contains("\"suggestedQuantity\":2", json, StringComparison.Ordinal);
         Assert.DoesNotContain("customerId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("storeId", json, StringComparison.OrdinalIgnoreCase);
     }
@@ -144,7 +166,13 @@ public sealed class ApiContractTests
             pricedAt,
             pricedAt.AddMinutes(-5),
             pricedAt.AddMinutes(5),
-            "AQID");
+            "AQID",
+            [new CartLineAppliedDiscountResponse(
+                Guid.NewGuid(),
+                "تخفیف ترکیبی",
+                "D023",
+                15m,
+                75_000)]);
 
         string json = JsonSerializer.Serialize(line, SerializerOptions);
 
@@ -157,6 +185,10 @@ public sealed class ApiContractTests
         Assert.DoesNotContain("\"productId\":", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"priceId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"pricedAtUtc\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"appliedDiscounts\":[", json, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"تخفیف ترکیبی\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"percent\":15", json, StringComparison.Ordinal);
+        Assert.Contains("\"amountMinorUnits\":75000", json, StringComparison.Ordinal);
         Assert.DoesNotContain("stockId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("reservationId", json, StringComparison.OrdinalIgnoreCase);
     }

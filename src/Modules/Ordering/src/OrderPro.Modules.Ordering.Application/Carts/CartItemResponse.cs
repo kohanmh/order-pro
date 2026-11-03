@@ -11,6 +11,13 @@ public sealed record CartPriceRef(
     decimal MaxMarginPercent = 0,
     decimal CurrentMarginPercent = 0);
 
+public sealed record CartLineAppliedDiscountResponse(
+    Guid DiscountId,
+    string Name,
+    string Code,
+    decimal Percent,
+    long AmountMinorUnits);
+
 public sealed record CartItemResponse(
     Guid Id,
     CartProductRef Product,
@@ -27,4 +34,5 @@ public sealed record CartItemResponse(
     DateTime PricedAtUtc,
     DateTime PriceValidFromUtc,
     DateTime? PriceValidUntilUtc,
-    string RowVersion);
+    string RowVersion,
+    IReadOnlyList<CartLineAppliedDiscountResponse>? AppliedDiscounts = null);

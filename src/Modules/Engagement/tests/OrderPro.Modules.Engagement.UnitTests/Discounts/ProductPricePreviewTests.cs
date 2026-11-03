@@ -8,7 +8,7 @@ public sealed class ProductPricePreviewTests
     private static readonly DateTime At = new(2026, 9, 29, 4, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Preview_applies_volume_tier_for_the_selected_product_below_min_quantity()
+    public void Preview_suggests_volume_tier_without_applying_it_below_min_quantity()
     {
         var productId = Guid.NewGuid();
         Discount scheme = Volume(headerValue: 50m, minCart: 1_000_000m, minQty: 5, tierValue: 10m);
@@ -25,9 +25,62 @@ public sealed class ProductPricePreviewTests
             At);
 
         Assert.True(preview.IsSuccess);
-        Assert.True(preview.Value.HasDiscount);
-        Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
+        Assert.False(preview.Value.HasDiscount);
+        Assert.Equal(1_000, preview.Value.FinalPriceMinorUnits);
+        Assert.Equal(0, preview.Value.DiscountAmountMinorUnits);
+        Assert.Equal(0, preview.Value.LineDiscountAmountMinorUnits);
+        Assert.Equal(0m, preview.Value.DiscountPercent);
+        Assert.Equal(10m, preview.Value.MaxMarginPercent);
         Assert.Equal(1, preview.Value.Quantity);
+        Assert.Equal(5, preview.Value.SuggestedQuantity);
+    }
+
+    [Fact]
+    public void Preview_does_not_apply_next_volume_tier_to_quantity_in_a_tier_gap()
+    {
+        var productId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create(
+            "volume-gap",
+            "VOL-GAP",
+            DiscountCategory.Volume,
+            PromotionValueKind.Percent,
+            7m,
+            0,
+            0,
+            100,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        Result<DiscountTier> firstTier = DiscountTier.Create(created.Value.Id, 1, 3, 0, 0, 7m);
+        Result<DiscountTier> secondTier = DiscountTier.Create(created.Value.Id, 5, 0, 0, 0, 10m);
+        Assert.True(firstTier.IsSuccess);
+        Assert.True(secondTier.IsSuccess);
+        Assert.True(created.Value.ReplaceTiers([firstTier.Value, secondTier.Value]).IsSuccess);
+
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            productId,
+            7_000_000,
+            4,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [Candidate(created.Value, new HashSet<Guid> { productId })],
+            At);
+
+        Assert.True(preview.IsSuccess);
+        Assert.False(preview.Value.HasDiscount);
+        Assert.Equal(7_000_000, preview.Value.OriginalPriceMinorUnits);
+        Assert.Equal(7_000_000, preview.Value.FinalPriceMinorUnits);
+        Assert.Equal(0, preview.Value.DiscountAmountMinorUnits);
+        Assert.Equal(0, preview.Value.LineDiscountAmountMinorUnits);
+        Assert.Equal(0m, preview.Value.DiscountPercent);
+        Assert.Equal(10m, preview.Value.MaxMarginPercent);
+        Assert.Equal(4, preview.Value.Quantity);
         Assert.Equal(5, preview.Value.SuggestedQuantity);
     }
 
@@ -185,13 +238,105 @@ public sealed class ProductPricePreviewTests
         Assert.Equal(900, preview.Value.FinalPriceMinorUnits);
     }
 
+    [Fact]
+    public void Preview_suggests_exact_quantity_for_single_product_combo()
+    {
+        var productId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create(
+            "combo",
+            "COMBO",
+            DiscountCategory.Combo,
+            PromotionValueKind.Percent,
+            1m,
+            0,
+            0,
+            0,
+            true,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        DiscountCandidate candidate = Candidate(
+            created.Value,
+            new HashSet<Guid> { productId },
+            productQuantities: new Dictionary<Guid, int> { [productId] = 3 });
+
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            productId,
+            1_000,
+            1,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [candidate],
+            At);
+
+        Assert.True(preview.IsSuccess);
+        Assert.False(preview.Value.HasDiscount);
+        Assert.Equal(1_000, preview.Value.FinalPriceMinorUnits);
+        Assert.Equal(0, preview.Value.DiscountAmountMinorUnits);
+        Assert.Equal(1m, preview.Value.MaxMarginPercent);
+        Assert.Equal(3, preview.Value.SuggestedQuantity);
+    }
+
+    [Fact]
+    public void Preview_exposes_exact_target_for_a_product_in_multi_product_combo()
+    {
+        var productId = Guid.NewGuid();
+        var companionProductId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create(
+            "multi combo",
+            "MULTI-COMBO",
+            DiscountCategory.Combo,
+            PromotionValueKind.Percent,
+            5m,
+            0,
+            0,
+            0,
+            true,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        DiscountCandidate candidate = Candidate(
+            created.Value,
+            new HashSet<Guid> { productId, companionProductId },
+            productQuantities: new Dictionary<Guid, int>
+            {
+                [productId] = 3,
+                [companionProductId] = 2
+            });
+
+        Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
+            productId,
+            1_000,
+            1,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [candidate],
+            At);
+
+        Assert.True(preview.IsSuccess);
+        Assert.False(preview.Value.HasDiscount);
+        Assert.Equal(3, preview.Value.SuggestedQuantity);
+        Assert.Equal(5m, preview.Value.MaxMarginPercent);
+    }
+
     private static DiscountAudience Audience() =>
         new(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
 
     private static DiscountCandidate Candidate(
         Discount scheme,
         IReadOnlySet<Guid> productIds,
-        IReadOnlySet<Guid>? vendorIds = null) =>
+        IReadOnlySet<Guid>? vendorIds = null,
+        IReadOnlyDictionary<Guid, int>? productQuantities = null) =>
         new(
             scheme,
             productIds,
@@ -200,7 +345,8 @@ public sealed class ProductPricePreviewTests
             new HashSet<Guid>(),
             new HashSet<Guid>(),
             vendorIds ?? new HashSet<Guid>(),
-            [.. scheme.Tiers]);
+            [.. scheme.Tiers],
+            productQuantities);
 
     private static Discount Volume(decimal headerValue, decimal minCart, int minQty, decimal tierValue)
     {

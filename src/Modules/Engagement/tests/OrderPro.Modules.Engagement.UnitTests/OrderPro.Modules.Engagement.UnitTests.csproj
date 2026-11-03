@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Application\OrderPro.Modules.Engagement.Application.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Engagement.Domain\OrderPro.Modules.Engagement.Domain.csproj" />
   </ItemGroup>
 </Project>

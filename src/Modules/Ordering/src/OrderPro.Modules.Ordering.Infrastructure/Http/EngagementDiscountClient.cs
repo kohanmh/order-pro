@@ -11,16 +11,17 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<Result<IReadOnlyList<Guid>>> GetProductCandidatesAsync(
+    public async Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
         string bearer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null)
     {
         if (customerId == Guid.Empty || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
-            return Array.Empty<Guid>();
+            return new DiscountProductCandidates([], []);
         }
 
         using HttpRequestMessage request = Authorized(
@@ -32,7 +33,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             {
                 CustomerId = customerId,
                 CustomerCategoryIds = customerCategories,
-                StoreCategoryIds = storeCategories
+                StoreCategoryIds = storeCategories,
+                CouponCodes = couponCodes ?? []
             },
             options: Json);
 
@@ -42,8 +44,22 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             cancellationToken);
         CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
         return !response.IsSuccessStatusCode || body?.ProductIds is null
-            ? Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.DiscountQuoteFailed)
-            : body.ProductIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+            ? Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed)
+            : new DiscountProductCandidates(
+                body.ProductIds.Where(id => id != Guid.Empty).Distinct().ToArray(),
+                (body.ComboCandidates ?? [])
+                    .Where(candidate => candidate.DiscountId != Guid.Empty)
+                    .Select(candidate => new DiscountComboCandidate(
+                        candidate.DiscountId,
+                        candidate.Name,
+                        candidate.Products
+                            .Where(product => product.ProductId != Guid.Empty && product.Quantity >= 0)
+                            .Select(product => new DiscountComboProductRequirement(
+                                product.ProductId,
+                                product.Quantity))
+                            .ToArray()))
+                    .Where(candidate => candidate.Products.Count > 0)
+                    .ToArray());
     }
 
     public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
@@ -52,7 +68,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<Guid> storeCategories,
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null)
     {
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -81,7 +98,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                     }),
                     customerId,
                     customerCategoryIds = customerCategories,
-                    storeCategoryIds = storeCategories
+                    storeCategoryIds = storeCategories,
+                    couponCodes = couponCodes ?? []
                 },
                 options: Json);
 
@@ -278,5 +296,12 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         long LineDiscountAmountMinorUnits = 0,
         long FinalPriceMinorUnits = 0,
         decimal MaxMarginPercent = 0);
-    private sealed record CandidateBody(IReadOnlyList<Guid> ProductIds);
+    private sealed record CandidateBody(
+        IReadOnlyList<Guid> ProductIds,
+        IReadOnlyList<ComboCandidateBody>? ComboCandidates = null);
+    private sealed record ComboCandidateBody(
+        Guid DiscountId,
+        string Name,
+        IReadOnlyList<ComboProductBody> Products);
+    private sealed record ComboProductBody(Guid ProductId, int Quantity);
 }
