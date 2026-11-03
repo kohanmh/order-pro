@@ -108,7 +108,10 @@ internal sealed class CreateCustomerCommandHandler(
             fingerprint,
             customer.Id,
             dateTimeProvider.UtcNow));
-
+        if (!request.IsActive)
+        {
+            return Guid.Empty;
+        }
         Result saveResult = await unitOfWork.SaveAsync(
             CustomerErrors.ConcurrencyConflict,
             CustomerErrors.CodeAlreadyExists(customer.Code),

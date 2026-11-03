@@ -292,8 +292,11 @@ internal sealed class CheckoutCartCommandHandler(
                 return Result.Failure<CheckoutResponse>(unitCost.Error);
             }
 
+            // Cart unit is tax-inclusive when TaxPercent > 0; order/quote math is exclusive.
+            long unitNet = TaxInclusivePricing.NetMinorUnits(item.UnitPriceMinorUnits, fact.TaxPercent);
+            long netSubtotal = checked(unitNet * item.Quantity);
             Result<long> tax = CheckoutTaxCalculator.Calculate(
-                checked(item.UnitPriceMinorUnits * item.Quantity),
+                netSubtotal,
                 lineDiscount,
                 fact.TaxPercent);
 
@@ -307,7 +310,7 @@ internal sealed class CheckoutCartCommandHandler(
                 item.VendorProductId,
                 item.PriceId,
                 item.Quantity,
-                item.UnitPriceMinorUnits,
+                unitNet,
                 item.Currency,
                 item.PricedAtUtc,
                 item.PriceValidFromUtc,

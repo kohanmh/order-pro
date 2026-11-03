@@ -135,12 +135,13 @@ internal sealed class ValidateCartCouponCommandHandler(
         DiscountQuoteLine[] lines = items.Select(x =>
         {
             CatalogDiscountFacts fact = factMap[x.ProductId];
+            long unitForQuote = TaxInclusivePricing.NetMinorUnits(x.UnitPriceMinorUnits, fact.TaxPercent);
             return new DiscountQuoteLine(
                 x.Id,
                 x.ProductId,
                 x.VendorId,
                 x.Quantity,
-                x.UnitPriceMinorUnits,
+                unitForQuote,
                 fact.PiecesPerCarton,
                 fact.CategoryIds);
         }).ToArray();

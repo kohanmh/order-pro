@@ -1,4 +1,4 @@
-﻿namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
+namespace OrderPro.Modules.Identity.Application.Permissions.Queries.All;
 
 public sealed record PermissionModuleResponse(
     string Resource,

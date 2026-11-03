@@ -99,7 +99,10 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                 item.ProductId,
                 item.DiscountPercent,
                 item.SuggestedQuantity,
-                item.ItemId)));
+                item.ItemId,
+                item.LineDiscountAmountMinorUnits,
+                item.FinalPriceMinorUnits,
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent)));
         }
 
         return results;
@@ -271,6 +274,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         Guid ProductId,
         decimal DiscountPercent,
         int SuggestedQuantity,
-        Guid ItemId);
+        Guid ItemId,
+        long LineDiscountAmountMinorUnits = 0,
+        long FinalPriceMinorUnits = 0,
+        decimal MaxMarginPercent = 0);
     private sealed record CandidateBody(IReadOnlyList<Guid> ProductIds);
 }

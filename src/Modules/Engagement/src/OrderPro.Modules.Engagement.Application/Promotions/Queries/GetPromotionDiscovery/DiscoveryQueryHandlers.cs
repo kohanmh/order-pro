@@ -232,7 +232,9 @@ internal sealed class PreviewProductPriceQueryHandler(
             value.HasTimedDiscount,
             value.ExpiresAtUtc,
             value.AppliedDiscountNames,
-            value.SuggestedQuantity);
+            value.SuggestedQuantity,
+            value.LineDiscountAmountMinorUnits,
+            value.MaxMarginPercent);
     }
 }
 
@@ -302,7 +304,9 @@ internal sealed class PreviewProductPricesQueryHandler(
                 value.ExpiresAtUtc,
                 value.AppliedDiscountNames,
                 value.SuggestedQuantity,
-                item.ItemId));
+                item.ItemId,
+                value.LineDiscountAmountMinorUnits,
+                value.MaxMarginPercent));
         }
 
         return results;

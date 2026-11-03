@@ -39,13 +39,15 @@ public sealed record ProductCardResponse
     public decimal TaxPercent { get; init; }
     [JsonPropertyName("discountPercent")]
     public decimal DiscountPercent { get; init; }
+    /// <summary>Maximum scheme discount % (top card badge).</summary>
+    [JsonPropertyName("maxMarginPercent")]
+    public decimal MaxMarginPercent { get; init; }
+    /// <summary>Realized margin % vs list price for this purchase (bottom card badge).</summary>
+    [JsonPropertyName("currentMarginPercent")]
+    public decimal CurrentMarginPercent { get; init; }
     public bool IsActive { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public decimal? DiscountedPrice { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public decimal? DiscountedPackPrice { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     [JsonIgnore]
@@ -261,9 +263,7 @@ internal static class CatalogProductComposer
                 DiscountPercent = 0m,
                 IsActive = row.IsActive,
                 IsFeatured = row.IsFeatured,
-                IsWishlisted = wished.Contains(row.Id),
-                DiscountedPrice = prices.FinalPrice,
-                DiscountedPackPrice = prices.FinalPrice * row.PackSize
+                IsWishlisted = wished.Contains(row.Id)
             };
         }).ToArray();
     }

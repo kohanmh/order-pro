@@ -57,7 +57,10 @@ public sealed record CartPricePreviewResult(
     Guid ProductId,
     decimal DiscountPercent,
     int SuggestedQuantity = 0,
-    Guid ItemId = default);
+    Guid ItemId = default,
+    long LineDiscountAmountMinorUnits = 0,
+    long FinalPriceMinorUnits = 0,
+    decimal MaxMarginPercent = 0);
 
 public interface IEngagementDiscountClient
 {
