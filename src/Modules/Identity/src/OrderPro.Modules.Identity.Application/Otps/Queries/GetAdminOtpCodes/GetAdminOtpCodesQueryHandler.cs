@@ -14,7 +14,7 @@ internal sealed class GetAdminOtpCodesQueryHandler(IDbConnectionFactory dbConnec
         GetAdminOtpCodesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = AdminPaging.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """

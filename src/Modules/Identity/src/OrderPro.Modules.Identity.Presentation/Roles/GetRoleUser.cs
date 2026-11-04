@@ -1,6 +1,6 @@
 using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUser;
+using OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUsers;
 
 namespace OrderPro.Modules.Identity.Presentation.Roles;
 

@@ -14,7 +14,7 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        const string sql =
+        const string roleSql =
             """
             SELECT
                 r.Id,
@@ -22,7 +22,17 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
                 r.Application
             FROM [identity].Roles AS r
             WHERE r.Id = @Id;
+            """;
 
+        RoleRow? role = await connection.QuerySingleOrDefaultAsync<RoleRow>(
+            new CommandDefinition(roleSql, new { request.Id }, cancellationToken: cancellationToken));
+        if (role is null)
+        {
+            return Result.Failure<RoleDetailResponse>(RoleErrors.NotFound(request.Id));
+        }
+
+        const string permissionsSql =
+            """
             SELECT
                 rp.PermissionId
             FROM [identity].RolePermissions AS rp
@@ -33,19 +43,15 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
                 p.Id,
                 p.Name
             FROM [identity].Permissions AS p
-            INNER JOIN [identity].Roles AS r ON r.Application = p.Application
-            WHERE r.Id = @Id
+            WHERE p.Application = @Application
             ORDER BY p.Id;
             """;
 
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
-
-        RoleRow? role = await grid.ReadSingleOrDefaultAsync<RoleRow>();
-        if (role is null)
-        {
-            return Result.Failure<RoleDetailResponse>(RoleErrors.NotFound(request.Id));
-        }
+            new CommandDefinition(
+                permissionsSql,
+                new { request.Id, role.Application },
+                cancellationToken: cancellationToken));
 
         int[] permissionIds = (await grid.ReadAsync<int>()).ToArray();
         RolePermissionResponse[] permissions = (await grid.ReadAsync<RolePermissionResponse>()).ToArray();
