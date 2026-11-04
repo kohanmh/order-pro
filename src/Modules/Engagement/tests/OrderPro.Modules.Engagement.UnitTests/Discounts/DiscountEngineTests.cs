@@ -68,19 +68,22 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
-    public void Box_quantity_uses_floor_division()
+    public void Legacy_box_wire_value_is_normalized_to_base_units()
     {
+        DiscountQuantityUnit unit = DiscountQuantityUnits.Parse("Box");
         Discount scheme = Scheme(
             "vol",
             DiscountCategory.Volume,
             10m,
-            minQuantity: 1,
-            unit: DiscountQuantityUnit.Box);
+            minQuantity: 12,
+            unit: unit);
         DiscountLine shortOfBox = Line(quantity: 10, piecesPerCarton: 12);
         DiscountLine twoBoxes = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfBox]).DiscountMinorUnits);
         Assert.Equal(2_400, Evaluate(scheme, Audience(), [twoBoxes]).DiscountMinorUnits);
+        Assert.False(DiscountQuantityUnits.TryParse("Carton", out _));
+        Assert.Equal(DiscountQuantityUnit.Piece, unit);
     }
 
     [Fact]

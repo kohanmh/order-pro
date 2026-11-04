@@ -125,7 +125,7 @@ public sealed class CartItem : Entity
     public Result<bool> DecrementOnePack()
     {
         int next = Quantity - PackSize;
-        if (next < Math.Max(ProductMinimumQuantity, OfferMinimumQuantity))
+        if (next < OfferMinimumQuantity)
         {
             return false;
         }
@@ -150,7 +150,7 @@ public sealed class CartItem : Entity
             return Result.Failure(CartErrors.InvalidQuantityRules);
         }
 
-        int minimum = Math.Max(ProductMinimumQuantity, OfferMinimumQuantity);
+        int minimum = OfferMinimumQuantity;
         if (quantity < minimum || ProductMaximumQuantity > 0 && quantity > ProductMaximumQuantity || quantity % PackSize != 0)
         {
             return Result.Failure(CartErrors.InvalidQuantity);

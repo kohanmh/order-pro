@@ -111,7 +111,7 @@ public static class DiscountDiscoveryPolicy
             }
 
             DiscountLine seed = eligible[0];
-            int addedPieces = AddedPieces(discount, seed, missing);
+            int addedPieces = AddedPieces(missing);
             if (addedPieces <= 0)
             {
                 continue;
@@ -148,15 +148,7 @@ public static class DiscountDiscoveryPolicy
         return Result.Success();
     }
 
-    private static int AddedPieces(Discount discount, DiscountLine seed, int missing)
-    {
-        if (discount.QuantityUnit != DiscountQuantityUnit.Box)
-        {
-            return missing;
-        }
-
-        return seed.PiecesPerCarton > 0 ? missing * seed.PiecesPerCarton : 0;
-    }
+    private static int AddedPieces(int missing) => missing;
 }
 
 public sealed record DiscountValuePresentation(string Text, string Tooltip);

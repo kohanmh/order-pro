@@ -114,6 +114,32 @@ public sealed class CartTests
     }
 
     [Fact]
+    public void Effective_supplier_minimum_overrides_product_minimum()
+    {
+        DateTime now = DateTime.UtcNow;
+        Result<CartItem> result = CartItem.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            3,
+            100,
+            "IRR",
+            now,
+            now.AddMinutes(-1),
+            null,
+            6,
+            0,
+            3,
+            3);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, result.Value.Quantity);
+    }
+
+    [Fact]
     public void RemoveOnePackDeletesAtEffectiveMinimum()
     {
         DateTime now = DateTime.UtcNow;

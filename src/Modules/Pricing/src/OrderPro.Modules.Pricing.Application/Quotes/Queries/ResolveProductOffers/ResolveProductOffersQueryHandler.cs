@@ -115,10 +115,13 @@ internal sealed class ResolveProductOffersQueryHandler(
             var candidates = new List<(OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil)>();
             foreach (OfferRow offer in offers.Where(x => x.ProductId == line.ProductId))
             {
+                int effectiveMinimum = offer.MinimumQuantity
+                    ?? catalogById.GetValueOrDefault(offer.ProductId)?.MinOrderQuantity
+                    ?? 1;
                 EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
                     connection,
                     offer.Id,
-                    Math.Max(line.Quantity, offer.MinimumQuantity),
+                    Math.Max(line.Quantity, effectiveMinimum),
                     request.CustomerId,
                     request.StoreId,
                     atUtc);
@@ -156,7 +159,9 @@ internal sealed class ResolveProductOffersQueryHandler(
             (OfferRow Offer, decimal SellPrice, decimal UnitCost, Guid PriceId, string Source, string Reference, DateTime ValidFrom, DateTime? ValidUntil) selected =
                 candidates
                     .OrderBy(x => x.SellPrice)
-                    .ThenBy(x => x.Offer.MinimumQuantity)
+                    .ThenBy(x => x.Offer.MinimumQuantity
+                        ?? catalogById.GetValueOrDefault(x.Offer.ProductId)?.MinOrderQuantity
+                        ?? 1)
                     .ThenBy(x => x.Offer.VendorBranchId)
                     .ThenBy(x => x.Offer.Id)
                     .FirstOrDefault();
@@ -208,7 +213,7 @@ internal sealed class ResolveProductOffersQueryHandler(
         Guid Id,
         Guid ProductId,
         Guid VendorBranchId,
-        int MinimumQuantity,
+        int? MinimumQuantity,
         Guid VendorId,
         string VendorBranchName,
         string VendorName);

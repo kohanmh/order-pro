@@ -16,7 +16,7 @@ public sealed class VendorProduct : Entity
     public Guid VendorBranchId { get; private set; }
     public Guid ProductId { get; private set; }
     public string VendorSku { get; private set; } = null!;
-    public int MinimumQuantity { get; private set; }
+    public int? MinimumQuantity { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
@@ -29,7 +29,7 @@ public sealed class VendorProduct : Entity
         Guid vendorBranchId,
         Guid productId,
         string? vendorSku,
-        int minimumQuantity,
+        int? minimumQuantity,
         DateTime now)
     {
         if (vendorBranchId == Guid.Empty || productId == Guid.Empty)
@@ -58,7 +58,7 @@ public sealed class VendorProduct : Entity
         Guid vendorBranchId,
         Guid productId,
         string? sku,
-        int minimum,
+        int? minimum,
         bool isActive,
         DateTime now)
     {
@@ -67,7 +67,7 @@ public sealed class VendorProduct : Entity
             return Result.Failure(VendorProductErrors.IdentifiersRequired);
         }
 
-        if (minimum < 1)
+        if (minimum is < 1)
         {
             return Result.Failure(VendorProductErrors.InvalidMinimumQuantity);
         }
@@ -81,7 +81,7 @@ public sealed class VendorProduct : Entity
         return Result.Success();
     }
 
-    public Result Configure(string? sku, int minimum, bool isActive, DateTime now) =>
+    public Result Configure(string? sku, int? minimum, bool isActive, DateTime now) =>
         Configure(VendorBranchId, ProductId, sku, minimum, isActive, now);
 
     public Result<int> FirstValidOrderQuantity(int productMinimum, int productMaximum, int packSize)
@@ -96,7 +96,7 @@ public sealed class VendorProduct : Entity
             return Result.Failure<int>(VendorProductErrors.InvalidPackSize);
         }
 
-        int minimum = Math.Max(MinimumQuantity, productMinimum);
+        int minimum = MinimumQuantity ?? productMinimum;
         int first = checked((minimum + packSize - 1) / packSize * packSize);
         if (productMaximum > 0 && first > productMaximum)
         {

@@ -19,7 +19,7 @@ public sealed record VerifiedQuote(
     DateTime PricedAtUtc,
     DateTime ValidFromUtc,
     DateTime? ValidUntilUtc,
-    int OfferMinimumQuantity,
+    int? OfferMinimumQuantity,
     IReadOnlyList<Guid>? SupportedPaymentMethodIds,
     IReadOnlyList<Guid>? SupportedDeliveryMethodIds);
 

@@ -143,7 +143,7 @@ internal sealed class AddProductsToCartCommandHandler(
             }
 
             Result<int> rounded = CartPricing.RoundToPack(
-                Math.Max(result.RequestedQuantity, Math.Max(facts.Value.MinOrderQuantity, result.Offer.OfferMinimumQuantity)),
+                Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts.Value, result.Offer)),
                 facts.Value.PackSize);
 
             if (rounded.IsFailure)

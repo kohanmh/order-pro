@@ -79,7 +79,7 @@ internal sealed class GetVendorListPricesQueryHandler(
                 EffectivePriceRow? row = await EffectivePriceSql.ResolveAsync(
                     connection,
                     offer.Id,
-                    Math.Max(item.Quantity, offer.MinimumQuantity),
+                    Math.Max(item.Quantity, offer.MinimumQuantity ?? 1),
                     customerId,
                     storeId,
                     atUtc);
@@ -107,5 +107,5 @@ internal sealed class GetVendorListPricesQueryHandler(
         return prices.Values.ToArray();
     }
 
-    private sealed record OfferRow(Guid Id, Guid ProductId, int MinimumQuantity, Guid VendorBranchId, Guid VendorId);
+    private sealed record OfferRow(Guid Id, Guid ProductId, int? MinimumQuantity, Guid VendorBranchId, Guid VendorId);
 }

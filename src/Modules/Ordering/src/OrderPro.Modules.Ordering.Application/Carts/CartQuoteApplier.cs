@@ -39,7 +39,7 @@ internal static class CartQuoteApplier
                 facts.MinOrderQuantity,
                 facts.MaxOrderQuantity,
                 facts.PackSize,
-                quote.OfferMinimumQuantity);
+                CartPricing.EffectiveMinimumQuantity(facts, quote));
 
             if (created.IsFailure)
             {
@@ -67,7 +67,7 @@ internal static class CartQuoteApplier
             facts.MinOrderQuantity,
             facts.MaxOrderQuantity,
             facts.PackSize,
-            quote.OfferMinimumQuantity);
+            CartPricing.EffectiveMinimumQuantity(facts, quote));
 
         return replaced.IsFailure ? Result.Failure<CartItem>(replaced.Error) : existing;
     }

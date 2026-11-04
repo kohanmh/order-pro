@@ -109,21 +109,14 @@ public static class LadderProgressPolicy
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int piecesPerCarton)
+        int _)
     {
         if (discount.Category != DiscountCategory.Volume)
         {
             return null;
         }
 
-        if (discount.QuantityUnit == DiscountQuantityUnit.Box && piecesPerCarton <= 0)
-        {
-            return new LadderProgress(false, false, DiscountProgressMetrics.None, 0, "باکس", null, string.Empty, 0, 0, string.Empty);
-        }
-
-        int counted = discount.QuantityUnit == DiscountQuantityUnit.Box
-            ? cartPieces / piecesPerCarton
-            : cartPieces;
+        int counted = cartPieces;
         string unit = VolumeQuantityPolicy.PersianUnit(discount);
         if (tiers.Count == 0)
         {
@@ -424,7 +417,7 @@ public static class ProductPricePreviewPolicy
             Discount discount = candidate.Scheme;
             if (candidate.Tiers.Count == 0)
             {
-                needed = Math.Max(needed, PiecesForCounted(discount, discount.MinimumQuantity, piecesPerCarton));
+                needed = Math.Max(needed, PiecesForCounted(discount.MinimumQuantity));
                 continue;
             }
 
@@ -453,7 +446,7 @@ public static class ProductPricePreviewPolicy
         int piecesPerCarton)
     {
         int minCounted = Math.Max(1, tier.MinQuantity);
-        int pieces = Math.Max(currentPieces, PiecesForCounted(discount, minCounted, piecesPerCarton));
+        int pieces = Math.Max(currentPieces, PiecesForCounted(minCounted));
         if (pieces <= 0)
         {
             return null;
@@ -483,19 +476,14 @@ public static class ProductPricePreviewPolicy
         return tier.Qualifies(counted, amount) ? pieces : null;
     }
 
-    private static int PiecesForCounted(Discount discount, int counted, int piecesPerCarton)
+    private static int PiecesForCounted(int counted)
     {
         if (counted <= 0)
         {
             return 1;
         }
 
-        if (discount.QuantityUnit != DiscountQuantityUnit.Box)
-        {
-            return counted;
-        }
-
-        return piecesPerCarton > 0 ? checked(counted * piecesPerCarton) : 0;
+        return counted;
     }
 
     private static long UnitPrice(long totalMinorUnits, int quantity) =>

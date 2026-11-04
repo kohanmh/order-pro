@@ -7,5 +7,5 @@ public sealed record CreateVendorProductCommand(
     Guid ProductId,
     string IdempotencyKey,
     string? VendorSku = null,
-    int MinimumQuantity = 1,
+    int? MinimumQuantity = null,
     bool IsActive = true) : ICommand<Guid>;

@@ -117,7 +117,7 @@ internal sealed record VendorProductRow(
     Guid VendorBranchId,
     Guid ProductId,
     string VendorSku,
-    int MinimumQuantity,
+    int? MinimumQuantity,
     bool IsActive,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,

@@ -24,8 +24,7 @@ public enum DiscountCategory
 
 public enum DiscountQuantityUnit
 {
-    Piece,
-    Box
+    Piece
 }
 
 public static class DiscountQuantityUnits
@@ -33,14 +32,9 @@ public static class DiscountQuantityUnits
     public static bool TryParse(string? value, out DiscountQuantityUnit unit)
     {
         string text = (value ?? string.Empty).Trim();
-        if (text.Equals("Carton", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(nameof(DiscountQuantityUnit.Piece), StringComparison.OrdinalIgnoreCase))
         {
-            unit = DiscountQuantityUnit.Box;
-            return true;
-        }
-
-        if (Enum.TryParse(text, true, out unit) && Enum.IsDefined(unit))
-        {
+            unit = DiscountQuantityUnit.Piece;
             return true;
         }
 

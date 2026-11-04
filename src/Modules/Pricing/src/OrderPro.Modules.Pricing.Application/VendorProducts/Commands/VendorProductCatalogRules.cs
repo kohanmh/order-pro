@@ -9,7 +9,7 @@ internal static class VendorProductCatalogRules
     public static async Task<Result> EnsureOrderQuantityAsync(
         ICatalogClient catalogClient,
         Guid productId,
-        int minimumQuantity,
+        int? minimumQuantity,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProductLookupDto> products =

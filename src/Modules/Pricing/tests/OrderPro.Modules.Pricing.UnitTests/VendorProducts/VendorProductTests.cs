@@ -10,7 +10,36 @@ public sealed class VendorProductTests
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         Assert.True(VendorProduct.Create(Guid.Empty, Guid.NewGuid(), "sku", 1, now).IsFailure);
         Assert.True(VendorProduct.Create(Guid.NewGuid(), Guid.NewGuid(), "sku", 0, now).IsFailure);
+        Assert.True(VendorProduct.Create(Guid.NewGuid(), Guid.NewGuid(), "sku", null, now).IsSuccess);
         Assert.True(VendorProduct.Create(Guid.NewGuid(), Guid.NewGuid(), " sku ", 2, now).IsSuccess);
+    }
+
+    [Fact]
+    public void Supplier_minimum_overrides_product_minimum_when_present()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        VendorProduct product = VendorProduct.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            2,
+            now).Value;
+
+        Assert.Equal(2, product.FirstValidOrderQuantity(5, 10, 1).Value);
+    }
+
+    [Fact]
+    public void Product_minimum_is_used_when_supplier_minimum_is_empty()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        VendorProduct product = VendorProduct.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            null,
+            now).Value;
+
+        Assert.Equal(5, product.FirstValidOrderQuantity(5, 10, 1).Value);
     }
 
     [Fact]

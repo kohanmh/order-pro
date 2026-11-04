@@ -165,7 +165,7 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         DateTime PricedAtUtc,
         DateTime ValidFromUtc,
         DateTime? ValidUntilUtc,
-        int OfferMinimumQuantity,
+        int? OfferMinimumQuantity,
         IReadOnlyList<Guid>? SupportedPaymentMethodIds,
         IReadOnlyList<Guid>? SupportedDeliveryMethodIds);
 
