@@ -8,4 +8,5 @@ public sealed record CreateVisitorProfileCommand(
     Guid? SupervisorId,
     Guid? SalesLineId,
     Guid? VendorBranchId,
+    decimal? OutSourceId,
     bool IsActive) : ICommand<VisitorProfileResponse>;

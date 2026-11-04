@@ -22,10 +22,8 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
         }
         catch (Exception e)
         {
-          throw new Exception(e.Message);
-            
+            throw new Exception(e.Message);
         }
-     
     }
 
     internal async Task<KeycloakTokenResponse> LoginUserAsync(

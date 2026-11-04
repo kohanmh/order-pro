@@ -8,5 +8,6 @@ public sealed record UpdateSalesLineCommand(
     string Name,
     string Code,
     Guid? VendorBranchId,
+    decimal? OutSourceId,
     bool IsActive,
     string RowVersion) : ICommand<SalesLineResponse>;

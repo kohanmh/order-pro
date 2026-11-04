@@ -4,15 +4,15 @@ namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Moldes;
 
 public sealed record ReplaceSalesLineProductsResponse(Guid SalesLineId, int ProductCount);
 public sealed record SalesLineResponse(
-Guid Id,
-string Name,
-string Code,
-Guid? VendorBranchId,
-bool IsActive,
-DateTime CreatedAtUtc,
-DateTime UpdatedAtUtc,
-string RowVersion);
-
+    Guid Id,
+    string Name,
+    string Code,
+    Guid? VendorBranchId,
+    decimal? OutSourceId,
+    bool IsActive,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    string RowVersion);
 
 internal static class SalesLineMapper
 {
@@ -22,6 +22,7 @@ internal static class SalesLineMapper
             line.Name,
             line.Code,
             line.VendorBranchId,
+            line.OutSourceId,
             line.IsActive,
             line.CreatedAtUtc,
             line.UpdatedAtUtc,
@@ -33,6 +34,7 @@ internal static class SalesLineMapper
             row.Name,
             row.Code,
             row.VendorBranchId,
+            row.OutSourceId,
             row.IsActive,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
@@ -43,6 +45,7 @@ internal static class SalesLineMapper
         string Name,
         string Code,
         Guid? VendorBranchId,
+        decimal? OutSourceId,
         bool IsActive,
         DateTime CreatedAtUtc,
         DateTime UpdatedAtUtc,

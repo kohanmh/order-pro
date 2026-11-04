@@ -35,7 +35,8 @@ internal sealed class UpdateSalesLineCommandHandler(
             request.Code,
             request.VendorBranchId,
             request.IsActive,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.OutSourceId);
         if (configured.IsFailure)
         {
             return Result.Failure<SalesLineResponse>(configured.Error);

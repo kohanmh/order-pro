@@ -36,7 +36,8 @@ internal sealed class CreateVisitorProfileCommandHandler(
             request.SupervisorId,
             request.SalesLineId,
             request.VendorBranchId,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.OutSourceId);
         if (create.IsFailure)
         {
             return Result.Failure<VisitorProfileResponse>(create.Error);
@@ -49,7 +50,8 @@ internal sealed class CreateVisitorProfileCommandHandler(
             request.SupervisorId,
             request.SalesLineId,
             request.VendorBranchId,
-            request.IsActive);
+            request.IsActive,
+            request.OutSourceId);
         if (configured.IsFailure)
         {
             return Result.Failure<VisitorProfileResponse>(configured.Error);
@@ -84,6 +86,7 @@ internal sealed class CreateVisitorProfileCommandHandler(
             profile.SupervisorId,
             profile.SalesLineId,
             profile.VendorBranchId,
+            profile.OutSourceId,
             profile.IsActive,
             profile.CreatedAtUtc,
             Convert.ToBase64String(profile.RowVersion ?? []));

@@ -41,7 +41,12 @@ internal sealed class CreateSalesLine : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<SalesLineResponse> result = await sender.Send(
-                new CreateSalesLineCommand(request.Name, request.Code, request.VendorBranchId, request.IsActive),
+                new CreateSalesLineCommand(
+                    request.Name,
+                    request.Code,
+                    request.VendorBranchId,
+                    request.OutSourceId,
+                    request.IsActive),
                 cancellationToken);
             return result.Match(
                 line => Results.Created($"/fieldsales/admin/sales-lines/{line.Id}", line),
@@ -57,6 +62,7 @@ internal sealed class CreateSalesLine : IEndpoint
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
         public Guid? VendorBranchId { get; init; }
+        public decimal? OutSourceId { get; init; }
         public bool IsActive { get; init; } = true;
     }
 }
@@ -77,6 +83,7 @@ internal sealed class UpdateSalesLine : IEndpoint
                     request.Name,
                     request.Code,
                     request.VendorBranchId,
+                    request.OutSourceId,
                     request.IsActive,
                     request.RowVersion),
                 cancellationToken);
@@ -92,6 +99,7 @@ internal sealed class UpdateSalesLine : IEndpoint
         public string Name { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
         public Guid? VendorBranchId { get; init; }
+        public decimal? OutSourceId { get; init; }
         public bool IsActive { get; init; } = true;
         public string RowVersion { get; init; } = string.Empty;
     }
