@@ -16,7 +16,7 @@ internal sealed class GetAdminCartItemsQueryHandler(IDbConnectionFactory dbConne
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
         Guid? cartId = request.CartId is Guid id && id != Guid.Empty ? id : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
