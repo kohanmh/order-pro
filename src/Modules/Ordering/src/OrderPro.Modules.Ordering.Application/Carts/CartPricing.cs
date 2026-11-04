@@ -27,7 +27,7 @@ internal static class CartPricing
 
     public static Result ValidateQuantity(CatalogDiscountFacts facts, VerifiedQuote quote, int quantity)
     {
-        int minimum = Math.Max(facts.MinOrderQuantity, quote.OfferMinimumQuantity);
+        int minimum = EffectiveMinimumQuantity(facts, quote);
         string? error = CartQuantityPolicy.Error(quantity, minimum, facts.MaxOrderQuantity, facts.PackSize);
         if (error is null)
         {
@@ -36,6 +36,9 @@ internal static class CartPricing
 
         return Result.Failure(Error.Problem("Carts.InvalidQuantity", error));
     }
+
+    public static int EffectiveMinimumQuantity(CatalogDiscountFacts facts, VerifiedQuote quote) =>
+        quote.OfferMinimumQuantity ?? facts.MinOrderQuantity;
 
     public static Result<int> RoundToPack(int quantity, int pack)
     {

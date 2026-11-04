@@ -68,13 +68,10 @@ public static class CouponValidationPolicy
 
 public static class VolumeQuantityPolicy
 {
-    public static int Count(Discount discount, IEnumerable<DiscountLine> lines) =>
-        discount.QuantityUnit == DiscountQuantityUnit.Box
-            ? lines.Sum(x => x.PiecesPerCarton > 0 ? x.Quantity / x.PiecesPerCarton : 0)
-            : lines.Sum(x => x.Quantity);
+    public static int Count(Discount _, IEnumerable<DiscountLine> lines) =>
+        lines.Sum(x => x.Quantity);
 
-    public static string PersianUnit(Discount discount) =>
-        discount.QuantityUnit == DiscountQuantityUnit.Box ? "باکس" : "عدد";
+    public static string PersianUnit(Discount _) => "قوطی";
 
     public static DiscountTier? SelectTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>
         tiers
@@ -110,7 +107,7 @@ public static class VolumeQuantityPolicy
     public static string Describe(Discount discount, IReadOnlyList<DiscountTier> tiers)
     {
         string unit = PersianUnit(discount);
-        string english = discount.QuantityUnit == DiscountQuantityUnit.Box ? "boxes" : "units";
+        const string english = "units";
         if (tiers.Count == 0)
         {
             return $"Buy at least {discount.MinimumQuantity} {english} ({unit}) and receive {discount.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "%" : " IRR")} off";

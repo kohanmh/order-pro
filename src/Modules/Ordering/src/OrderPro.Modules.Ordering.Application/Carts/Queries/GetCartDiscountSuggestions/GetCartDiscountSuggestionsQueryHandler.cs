@@ -426,7 +426,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     {
         Result<int> quantity = CartPricing.RoundToPack(
             Math.Max(currentQuantity,
-                Math.Max(1, Math.Max(facts.MinOrderQuantity, offer.OfferMinimumQuantity))),
+                Math.Max(1, CartPricing.EffectiveMinimumQuantity(facts, offer))),
             facts.PackSize);
         Result<long> unitPrice = CartPricing.ToMinorUnits(offer.SellPrice, offer.Currency);
         if (quantity.IsFailure

@@ -51,7 +51,7 @@ public sealed record VerifiedOfferQuoteResponse(
     DateTime PricedAtUtc,
     DateTime ValidFromUtc,
     DateTime? ValidUntilUtc,
-    int OfferMinimumQuantity,
+    int? OfferMinimumQuantity,
     IReadOnlyList<Guid>? SupportedPaymentMethodIds,
     IReadOnlyList<Guid>? SupportedDeliveryMethodIds,
     [property: JsonPropertyName("price")] OfferPriceResponse? Price = null);

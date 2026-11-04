@@ -172,7 +172,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         Guid Id,
         Guid ProductId,
         Guid VendorBranchId,
-        int MinimumQuantity,
+        int? MinimumQuantity,
         Guid VendorId,
         string VendorBranchName,
         string VendorName);

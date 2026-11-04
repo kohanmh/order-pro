@@ -7,7 +7,7 @@ public sealed record UpdateVendorProductCommand(
     Guid VendorBranchId,
     Guid ProductId,
     bool IsActive,
-    int MinimumQuantity,
+    int? MinimumQuantity,
     string RowVersion,
     string IdempotencyKey,
     string? VendorSku = null) : ICommand;

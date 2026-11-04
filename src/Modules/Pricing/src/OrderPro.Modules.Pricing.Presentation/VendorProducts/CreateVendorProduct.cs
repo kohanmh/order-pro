@@ -42,7 +42,7 @@ internal sealed class CreateVendorProduct : IEndpoint
         public Guid VendorBranchId { get; init; }
         public Guid ProductId { get; init; }
         public string? VendorSku { get; init; }
-        public int MinimumQuantity { get; init; } = 1;
+        public int? MinimumQuantity { get; init; }
         public bool IsActive { get; init; } = true;
         public string IdempotencyKey { get; init; } = string.Empty;
     }

@@ -7,7 +7,7 @@ public sealed record VendorProductAdminResponse(
     VendorProductNamedRef VendorBranch,
     VendorProductNamedRef Product,
     string? VendorSku,
-    int MinimumQuantity,
+    int? MinimumQuantity,
     bool IsActive,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
