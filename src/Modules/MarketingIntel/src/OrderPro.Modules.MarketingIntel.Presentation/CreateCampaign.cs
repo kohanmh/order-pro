@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.MarketingIntel.Domain;
 using System.Text.Json.Serialization;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands.Create;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

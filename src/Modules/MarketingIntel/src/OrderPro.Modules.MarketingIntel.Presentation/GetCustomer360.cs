@@ -1,5 +1,6 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Customer360.Queries.Customers360;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 
