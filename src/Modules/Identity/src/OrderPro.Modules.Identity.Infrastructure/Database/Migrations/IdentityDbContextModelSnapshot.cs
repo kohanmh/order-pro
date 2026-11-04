@@ -522,7 +522,7 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("IdentityId")
-                        .IsRequired()
+                        .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<bool>("IsAdmin")
@@ -580,7 +580,8 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
 
                     b.HasIndex("IdentityId")
                         .IsUnique()
-                        .HasDatabaseName("IX_Users_IdentityId");
+                        .HasDatabaseName("IX_Users_IdentityId")
+                        .HasFilter("[IdentityId] IS NOT NULL");
 
                     b.HasIndex("Mobile")
                         .IsUnique()
