@@ -17,7 +17,7 @@ internal sealed class ProposeAdminMemory : IEndpoint
         {
             Result<Guid> result = await sender.Send(
                 new ProposeMemoryCommand(
-                    request.UserId == Guid.Empty ? claims.GetUserId() : request.UserId,
+                    ResolveUserId(request.UserId, claims),
                     request.CustomerId,
                     request.StoreId,
                     request.Category ?? "PreferredBrand",
@@ -31,9 +31,23 @@ internal sealed class ProposeAdminMemory : IEndpoint
         .WithTags(Tags.Assistant);
     }
 
+    /// <summary>
+    /// Admin UI may send <c>userId</c> as <c>""</c> when omitted; bind as string so empty
+    /// does not 400 on Guid JSON conversion, then fall back to the caller claim.
+    /// </summary>
+    private static Guid ResolveUserId(string? userId, ClaimsPrincipal claims)
+    {
+        if (Guid.TryParse(userId, out Guid parsed) && parsed != Guid.Empty)
+        {
+            return parsed;
+        }
+
+        return claims.GetUserId();
+    }
+
     internal sealed class Request
     {
-        public Guid UserId { get; init; }
+        public string? UserId { get; init; }
         public Guid CustomerId { get; init; }
         public Guid StoreId { get; init; }
         public string? Category { get; init; }

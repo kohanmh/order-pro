@@ -47,14 +47,16 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
         [
             .. rows.Select(item =>
             {
-                (string vendorName, string vendorBranchName) = StoreVendorBranchNameComposer.Names(names, item.VendorBranchId);
+                (string vendorName, string vendorBranchName, string vendorBranchCode) =
+                    StoreVendorBranchNameComposer.Names(names, item.VendorBranchId);
                 return new StoreVendorBranchResponse(
                     item.Id,
                     item.StoreId,
                     item.VendorId,
                     item.VendorBranchId,
                     vendorName,
-                    vendorBranchName);
+                    vendorBranchName,
+                    vendorBranchCode);
             })
         ];
 

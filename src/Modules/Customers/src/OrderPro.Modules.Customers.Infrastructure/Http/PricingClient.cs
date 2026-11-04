@@ -61,4 +61,36 @@ internal sealed class PricingClient : IPricingClient
             return [];
         }
     }
+
+    public async Task<IReadOnlyList<ActiveVendorCatalogItem>> ListActiveVendorsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_httpClient.BaseAddress is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await _httpClient.GetAsync(
+                "v1/pricing/vendors/active",
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            return await response.Content.ReadFromJsonAsync<ActiveVendorCatalogItem[]>(Json, cancellationToken)
+                ?? [];
+        }
+        catch (HttpRequestException)
+        {
+            return [];
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
 }

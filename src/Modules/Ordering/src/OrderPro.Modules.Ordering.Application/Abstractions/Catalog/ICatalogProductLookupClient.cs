@@ -1,6 +1,11 @@
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 
-public sealed record CatalogProductLookupItem(Guid Id, string Name, string Sku);
+public sealed record CatalogProductLookupItem(
+    Guid Id,
+    string Name,
+    string Sku,
+    string Unit = "",
+    string DisplayUnit = "");
 
 public interface ICatalogProductLookupClient
 {

@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 
@@ -30,18 +31,43 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
                 p.[Name]      AS Name,
                 p.[Sku]       AS Sku,
                 p.[Barcode]   AS Barcode,
-                p.[BasePrice] AS BasePrice
+                p.[BasePrice] AS BasePrice,
+                p.[Unit]      AS Unit
             FROM [catalog].[Products] AS p
             WHERE p.[Id] IN @Ids;
             """;
 
-        List<ProductLookupResponse> items = (await connection.QueryAsync<ProductLookupResponse>(
+        List<ProductLookupRow> rows = (await connection.QueryAsync<ProductLookupRow>(
             new CommandDefinition(
                 sql,
                 new { Ids = distinctIds },
                 cancellationToken: cancellationToken)))
             .AsList();
 
+        ProductLookupResponse[] items =
+        [
+            .. rows.Select(row =>
+            {
+                string unit = row.Unit ?? string.Empty;
+                return new ProductLookupResponse(
+                    row.Id,
+                    row.Name,
+                    row.Sku,
+                    row.Barcode,
+                    row.BasePrice,
+                    unit,
+                    ProductUnitDisplay.ToFa(unit));
+            })
+        ];
+
         return Result.Success<IReadOnlyList<ProductLookupResponse>>(items);
     }
+
+    private sealed record ProductLookupRow(
+        Guid Id,
+        string Name,
+        string Sku,
+        string Barcode,
+        decimal BasePrice,
+        string? Unit);
 }

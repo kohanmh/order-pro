@@ -1,6 +1,10 @@
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
-public sealed record CartProductRef(Guid Id, string Name);
+public sealed record CartProductRef(
+    Guid Id,
+    string Name,
+    string Unit = "",
+    string DisplayUnit = "");
 
 public sealed record CartPriceRef(
     Guid Id,

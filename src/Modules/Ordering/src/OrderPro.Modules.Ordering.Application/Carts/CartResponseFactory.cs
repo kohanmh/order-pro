@@ -115,10 +115,19 @@ internal static class CartResponseFactory
         IReadOnlyDictionary<Guid, CatalogProductLookupItem>? products = null,
         IReadOnlyDictionary<Guid, VendorBranchLookupItem>? branches = null)
     {
-        string productName = products is not null
-            && products.TryGetValue(item.ProductId, out CatalogProductLookupItem? product)
-            ? product.Name
-            : string.Empty;
+        string productName = string.Empty;
+        string productUnit = string.Empty;
+        string productDisplayUnit = string.Empty;
+        if (products is not null
+            && products.TryGetValue(item.ProductId, out CatalogProductLookupItem? product))
+        {
+            productName = product.Name;
+            productUnit = product.Unit ?? string.Empty;
+            productDisplayUnit = string.IsNullOrWhiteSpace(product.DisplayUnit)
+                ? productUnit
+                : product.DisplayUnit;
+        }
+
         Guid branchId = item.VendorBranchId ?? Guid.Empty;
         string vendorName = string.Empty;
         string vendorBranchName = string.Empty;
@@ -134,17 +143,21 @@ internal static class CartResponseFactory
         }
 
         return new CartLineDraft(
-            MapItem(item, productName),
+            MapItem(item, productName, productUnit, productDisplayUnit),
             vendorId,
             vendorName,
             branchId,
             vendorBranchName);
     }
 
-    public static CartItemResponse MapItem(CartItem item, string productName = "") =>
+    public static CartItemResponse MapItem(
+        CartItem item,
+        string productName = "",
+        string productUnit = "",
+        string productDisplayUnit = "") =>
         new(
             item.Id,
-            new CartProductRef(item.ProductId, productName),
+            new CartProductRef(item.ProductId, productName, productUnit, productDisplayUnit),
             item.VendorProductId,
             CartPriceRefs.FromListed(item.PriceId, item.UnitPriceMinorUnits),
             item.Quantity,

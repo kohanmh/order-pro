@@ -152,7 +152,7 @@ public sealed class ApiContractTests
         var priceId = Guid.NewGuid();
         var line = new CartItemResponse(
             Guid.NewGuid(),
-            new CartProductRef(Guid.NewGuid(), "آبمیوه"),
+            new CartProductRef(Guid.NewGuid(), "آبمیوه", "Piece", "عدد"),
             Guid.NewGuid(),
             new CartPriceRef(priceId, 125_000),
             4,
@@ -178,6 +178,8 @@ public sealed class ApiContractTests
 
         Assert.Contains("\"vendorProductId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"product\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"unit\":\"Piece\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"displayUnit\":\"عدد\"", json, StringComparison.Ordinal);
         Assert.Contains("\"price\":", json, StringComparison.Ordinal);
         Assert.Contains("\"basePrice\":", json, StringComparison.Ordinal);
         Assert.Contains("\"discountPrice\":", json, StringComparison.Ordinal);
