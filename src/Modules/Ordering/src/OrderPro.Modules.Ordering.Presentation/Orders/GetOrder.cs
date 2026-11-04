@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
-using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
 namespace OrderPro.Modules.Ordering.Presentation.Orders;
 

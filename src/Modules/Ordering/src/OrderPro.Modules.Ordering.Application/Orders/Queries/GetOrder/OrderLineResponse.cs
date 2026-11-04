@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
+namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 public sealed record OrderLineResponse(
     Guid Id,
@@ -14,6 +14,7 @@ public sealed record OrderLineResponse(
     string ProductName,
     string ProductSku,
     string Unit,
+    string DisplayUnit,
     string VendorName,
     long DiscountMinorUnits,
     decimal TaxPercent,
