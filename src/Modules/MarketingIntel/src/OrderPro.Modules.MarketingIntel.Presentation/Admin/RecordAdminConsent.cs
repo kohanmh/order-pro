@@ -1,6 +1,7 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.MarketingIntel.Domain;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.RecordConsents;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;
 

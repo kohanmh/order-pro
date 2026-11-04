@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Security;
+using OrderPro.Modules.MarketingIntel.Application.KillSwitches.Queries.EvaluateSendGate;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

@@ -1,5 +1,6 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Campaigns.Commands.RecordCampaignClick;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

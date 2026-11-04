@@ -2,6 +2,7 @@
 using OrderPro.Modules.MarketingIntel.Domain;
 using System.Text.Json.Serialization;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Events.Commands.TrackCustomerEvents;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

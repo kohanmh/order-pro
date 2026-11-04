@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.MarketingIntel.Application.HostReads;
+using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Responses;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
 

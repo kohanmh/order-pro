@@ -1,5 +1,6 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Dashboard.Queries.IntelDashboards;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Admin;
 

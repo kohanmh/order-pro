@@ -1,5 +1,6 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Campaigns.Queries.CampaignLandings;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

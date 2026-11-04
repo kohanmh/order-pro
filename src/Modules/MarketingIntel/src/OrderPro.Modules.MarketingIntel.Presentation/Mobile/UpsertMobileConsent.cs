@@ -2,6 +2,7 @@
 using MediatR;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.MarketingIntel.Application.Consents.Commands.MobileConsent;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation.Mobile;
 

@@ -1,5 +1,7 @@
 ﻿using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using OrderPro.Modules.MarketingIntel.Application.Webhooks.Queries.ListWebhooks;
+using OrderPro.Modules.MarketingIntel.Application.Webhooks.Queries.GetWebhook;
 
 namespace OrderPro.Modules.MarketingIntel.Presentation;
 

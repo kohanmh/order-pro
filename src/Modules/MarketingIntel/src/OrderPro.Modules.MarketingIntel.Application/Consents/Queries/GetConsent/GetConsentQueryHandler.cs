@@ -6,7 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.HostReads;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 using OrderPro.Modules.MarketingIntel.Application.Consents.Queries.ListConsents;
-using OrderPro.Modules.MarketingIntel.Application.HostReads;
+using OrderPro.Modules.MarketingIntel.Application.HostReads.Queries.ListHosts.Responses;
 using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Application.Consents.Queries.GetConsent;
