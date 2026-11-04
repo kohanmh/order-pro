@@ -11,6 +11,9 @@ public interface IPricingClient
     Task<IReadOnlyList<VendorBranchLookup>> GetVendorBranchesAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ActiveVendorCatalogItem>> ListActiveVendorsAsync(
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record VendorResponse(
@@ -19,4 +22,14 @@ public sealed record VendorResponse(
     Guid BranchId,
     string BranchName);
 
-public sealed record VendorBranchLookup(Guid Id, string Name, Guid VendorId, string VendorName);
+public sealed record VendorBranchLookup(
+    Guid Id,
+    string Name,
+    string Code,
+    Guid VendorId,
+    string VendorName);
+
+public sealed record ActiveVendorCatalogItem(
+    Guid Id,
+    string Name,
+    string? ImagePath);

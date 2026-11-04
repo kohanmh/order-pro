@@ -401,6 +401,31 @@ public sealed class Discount : Entity
         return Result.Success();
     }
 
+    public Result ConfigureProductQuantities(IReadOnlyDictionary<Guid, int>? quantities)
+    {
+        if (quantities is null)
+        {
+            return Result.Success();
+        }
+
+        if (quantities.Any(x => x.Key == Guid.Empty || x.Value < 0)
+            || quantities.Keys.Except(_products.Select(x => x.ProductId)).Any())
+        {
+            return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
+        foreach (DiscountProduct product in _products)
+        {
+            Result updated = product.SetQuantity(quantities.GetValueOrDefault(product.ProductId));
+            if (updated.IsFailure)
+            {
+                return updated;
+            }
+        }
+
+        return Result.Success();
+    }
+
     public bool IsRunning(DateTime now) =>
         IsActive
         && (!StartsAtUtc.HasValue || StartsAtUtc <= now)

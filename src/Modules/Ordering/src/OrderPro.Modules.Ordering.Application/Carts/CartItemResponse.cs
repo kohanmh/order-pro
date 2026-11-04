@@ -1,6 +1,10 @@
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
-public sealed record CartProductRef(Guid Id, string Name);
+public sealed record CartProductRef(
+    Guid Id,
+    string Name,
+    string Unit = "",
+    string DisplayUnit = "");
 
 public sealed record CartPriceRef(
     Guid Id,
@@ -10,6 +14,13 @@ public sealed record CartPriceRef(
     decimal FinalPrice = 0,
     decimal MaxMarginPercent = 0,
     decimal CurrentMarginPercent = 0);
+
+public sealed record CartLineAppliedDiscountResponse(
+    Guid DiscountId,
+    string Name,
+    string Code,
+    decimal Percent,
+    long AmountMinorUnits);
 
 public sealed record CartItemResponse(
     Guid Id,
@@ -27,4 +38,5 @@ public sealed record CartItemResponse(
     DateTime PricedAtUtc,
     DateTime PriceValidFromUtc,
     DateTime? PriceValidUntilUtc,
-    string RowVersion);
+    string RowVersion,
+    IReadOnlyList<CartLineAppliedDiscountResponse>? AppliedDiscounts = null);

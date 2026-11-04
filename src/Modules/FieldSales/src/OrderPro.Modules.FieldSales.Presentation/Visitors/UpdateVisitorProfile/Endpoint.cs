@@ -28,6 +28,7 @@ internal sealed class Endpoint : IEndpoint
                     request.SupervisorId,
                     request.SalesLineId,
                     request.VendorBranchId,
+                    request.OutSourceId,
                     request.IsActive,
                     request.RowVersion),
                 cancellationToken);

@@ -9,5 +9,6 @@ public sealed record UpdateVisitorProfileCommand(
     Guid? SupervisorId,
     Guid? SalesLineId,
     Guid? VendorBranchId,
+    decimal? OutSourceId,
     bool IsActive,
     string RowVersion) : ICommand<VisitorProfileResponse>;

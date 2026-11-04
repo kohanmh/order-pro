@@ -28,6 +28,7 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 p.SalesLineId,
                 line.Name AS SalesLineName,
                 p.VendorBranchId,
+                p.OutSourceId,
                 p.IsActive,
                 p.CreatedAtUtc,
                 p.RowVersion
@@ -69,6 +70,7 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 ? new VisitorNamedRef(salesLineId, row.SalesLineName ?? string.Empty)
                 : null,
             row.VendorBranchId,
+            row.OutSourceId,
             row.IsActive,
             row.CreatedAtUtc,
             Convert.ToBase64String(row.RowVersion ?? []));
@@ -83,6 +85,7 @@ internal sealed class GetVisitorProfilesQueryHandler(
         Guid? SalesLineId,
         string? SalesLineName,
         Guid? VendorBranchId,
+        decimal? OutSourceId,
         bool IsActive,
         DateTime CreatedAtUtc,
         byte[] RowVersion);

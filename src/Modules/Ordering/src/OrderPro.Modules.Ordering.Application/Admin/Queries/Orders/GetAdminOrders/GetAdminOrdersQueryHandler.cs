@@ -17,7 +17,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
         string[] statuses = ParseStatuses(request.Status);
         Guid[] paymentMethodIds = ParseGuids(request.PaymentMethodId);
         Guid[] deliveryMethodIds = ParseGuids(request.DeliveryMethodId);

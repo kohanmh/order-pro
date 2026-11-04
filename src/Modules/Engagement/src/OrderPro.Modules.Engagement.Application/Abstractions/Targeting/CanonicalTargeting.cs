@@ -10,7 +10,10 @@ internal sealed record DiscountTargetSets(
     HashSet<Guid> CustomerIds,
     HashSet<Guid> CustomerCategoryIds,
     HashSet<Guid> StoreCategoryIds,
-    HashSet<Guid> VendorIds);
+    HashSet<Guid> VendorIds)
+{
+    public Dictionary<Guid, int> ProductQuantities { get; init; } = [];
+}
 
 internal static class CanonicalTargeting
 {
@@ -47,13 +50,16 @@ internal static class CanonicalTargeting
             Join(vendorIds));
 
     public static DiscountTargetSets From(Discount discount) =>
-        new(
+        new DiscountTargetSets(
             discount.Products.Select(x => x.ProductId).ToHashSet(),
             discount.CatalogCategories.Select(x => x.CategoryId).ToHashSet(),
             discount.Customers.Select(x => x.CustomerId).ToHashSet(),
             discount.CustomerCategories.Select(x => x.CustomerCategoryId).ToHashSet(),
             discount.StoreCategories.Select(x => x.StoreCategoryId).ToHashSet(),
-            discount.Vendors.Select(x => x.VendorId).ToHashSet());
+            discount.Vendors.Select(x => x.VendorId).ToHashSet())
+        {
+            ProductQuantities = discount.Products.ToDictionary(x => x.ProductId, x => x.Quantity)
+        };
 
     public static bool HasUniversalAudience(DiscountCandidate candidate) =>
         candidate.CustomerIds.Count == 0
@@ -74,7 +80,8 @@ internal static class CanonicalTargeting
             targets.CustomerCategoryIds,
             targets.StoreCategoryIds,
             targets.VendorIds,
-            tiers);
+            tiers,
+            targets.ProductQuantities);
     }
 
     private static string Join(IReadOnlyList<Guid>? ids) =>

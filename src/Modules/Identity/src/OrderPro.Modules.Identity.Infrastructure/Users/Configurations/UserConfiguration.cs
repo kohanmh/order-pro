@@ -21,8 +21,12 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IsApprover).IsRequired();
         builder.Property(u => u.IsAdmin).IsRequired();
         builder.Property(u => u.IsSuperuser).IsRequired();
+        builder.Property(u => u.IdentityId).IsRequired(false).HasMaxLength(450);
 
-        builder.HasIndex(u => u.IdentityId).IsUnique().HasDatabaseName("IX_Users_IdentityId");
+        builder.HasIndex(u => u.IdentityId)
+            .IsUnique()
+            .HasFilter("[IdentityId] IS NOT NULL")
+            .HasDatabaseName("IX_Users_IdentityId");
         builder.HasIndex(u => u.Mobile).IsUnique().HasDatabaseName("IX_Users_Mobile");
         builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("IX_Users_Email");
         builder.HasIndex(u => u.Username).IsUnique().HasDatabaseName("IX_Users_Username");

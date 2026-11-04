@@ -47,6 +47,7 @@ public sealed class VisitorProfile : Entity
     public Guid? SupervisorId { get; private set; }
     public Guid? SalesLineId { get; private set; }
     public Guid? VendorBranchId { get; private set; }
+    public decimal? OutSourceId { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -60,7 +61,8 @@ public sealed class VisitorProfile : Entity
         Guid? supervisorId,
         Guid? lineId,
         Guid? branchId,
-        DateTime now)
+        DateTime now,
+        decimal? outSourceId = null)
     {
         var profile = new VisitorProfile
         {
@@ -68,11 +70,18 @@ public sealed class VisitorProfile : Entity
             CreatedAtUtc = now
         };
 
-        Result configured = profile.Configure(userId, code, supervisorId, lineId, branchId, true);
+        Result configured = profile.Configure(userId, code, supervisorId, lineId, branchId, true, outSourceId);
         return configured.IsFailure ? Result.Failure<VisitorProfile>(configured.Error) : profile;
     }
 
-    public Result Configure(Guid userId, string code, Guid? supervisorId, Guid? lineId, Guid? branchId, bool isActive)
+    public Result Configure(
+        Guid userId,
+        string code,
+        Guid? supervisorId,
+        Guid? lineId,
+        Guid? branchId,
+        bool isActive,
+        decimal? outSourceId = null)
     {
         if (userId == Guid.Empty || supervisorId == Id)
         {
@@ -90,6 +99,7 @@ public sealed class VisitorProfile : Entity
         SupervisorId = supervisorId;
         SalesLineId = lineId;
         VendorBranchId = branchId;
+        OutSourceId = outSourceId;
         IsActive = isActive;
         return Result.Success();
     }

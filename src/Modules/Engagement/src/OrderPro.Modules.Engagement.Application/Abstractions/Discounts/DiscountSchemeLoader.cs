@@ -62,6 +62,13 @@ internal sealed class DiscountTargetDataRow
     public Guid TargetId { get; init; }
 }
 
+internal sealed class DiscountProductTargetDataRow
+{
+    public Guid DiscountId { get; init; }
+    public Guid ProductId { get; init; }
+    public int Quantity { get; init; }
+}
+
 internal static class DiscountSchemeLoader
 {
     private const int InClauseBatchSize = 2000;
@@ -172,7 +179,8 @@ internal static class DiscountSchemeLoader
                     set.CustomerCategoryIds,
                     set.StoreCategoryIds,
                     set.VendorIds,
-                    rowTiers);
+                    rowTiers,
+                    set.ProductQuantities);
             })
             .ToArray();
     }
@@ -204,7 +212,19 @@ internal static class DiscountSchemeLoader
             return sets;
         }
 
-        await FillAsync(connection, sets, discountIds, "DiscountProducts", "ProductId", (set, id) => set.ProductIds.Add(id));
+        const string productsSql =
+            """
+            SELECT t.DiscountId, t.ProductId, t.Quantity
+            FROM [engagement].[DiscountProducts] AS t
+            WHERE t.DiscountId IN @Ids
+            """;
+        foreach (DiscountProductTargetDataRow row in
+            await QueryBatchesAsync<DiscountProductTargetDataRow>(connection, productsSql, discountIds))
+        {
+            DiscountTargetSets target = sets[row.DiscountId];
+            target.ProductIds.Add(row.ProductId);
+            target.ProductQuantities[row.ProductId] = row.Quantity;
+        }
         await FillAsync(
             connection,
             sets,

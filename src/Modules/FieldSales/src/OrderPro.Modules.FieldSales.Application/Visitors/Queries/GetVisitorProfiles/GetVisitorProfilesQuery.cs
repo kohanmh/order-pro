@@ -11,6 +11,7 @@ public sealed record VisitorProfileListItemResponse(
     VisitorNamedRef? Supervisor,
     VisitorNamedRef? SalesLine,
     Guid? VendorBranchId,
+    decimal? OutSourceId,
     bool IsActive,
     DateTime CreatedAtUtc,
     string RowVersion);

@@ -62,14 +62,26 @@ public sealed record CartPricePreviewResult(
     long FinalPriceMinorUnits = 0,
     decimal MaxMarginPercent = 0);
 
+public sealed record DiscountComboProductRequirement(Guid ProductId, int Quantity);
+
+public sealed record DiscountComboCandidate(
+    Guid DiscountId,
+    string Name,
+    IReadOnlyList<DiscountComboProductRequirement> Products);
+
+public sealed record DiscountProductCandidates(
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<DiscountComboCandidate> ComboCandidates);
+
 public interface IEngagementDiscountClient
 {
-    Task<Result<IReadOnlyList<Guid>>> GetProductCandidatesAsync(
+    Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
         string bearer,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null);
 
     Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
@@ -77,7 +89,8 @@ public interface IEngagementDiscountClient
         IReadOnlyList<Guid> storeCategories,
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null);
 
     Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,

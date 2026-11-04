@@ -30,15 +30,18 @@ internal static class StoreVendorBranchNameComposer
             .ToDictionary(group => group.Key, group => group.First());
     }
 
-    public static (string VendorName, string VendorBranchName) Names(
+    public static (string VendorName, string VendorBranchName, string VendorBranchCode) Names(
         IReadOnlyDictionary<Guid, VendorBranchLookup> lookups,
         Guid vendorBranchId)
     {
         if (lookups.TryGetValue(vendorBranchId, out VendorBranchLookup? lookup) && lookup is not null)
         {
-            return (lookup.VendorName ?? string.Empty, lookup.Name ?? string.Empty);
+            return (
+                lookup.VendorName ?? string.Empty,
+                lookup.Name ?? string.Empty,
+                lookup.Code ?? string.Empty);
         }
 
-        return (string.Empty, string.Empty);
+        return (string.Empty, string.Empty, string.Empty);
     }
 }

@@ -16,7 +16,7 @@ internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConn
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize) = AdminPaging.Normalize(request.Page, request.PageSize);
+        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         int totalCount = await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM [ordering].OrderExceptions;");

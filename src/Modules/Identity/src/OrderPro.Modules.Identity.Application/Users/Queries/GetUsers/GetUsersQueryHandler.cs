@@ -29,8 +29,11 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
             WHERE
                 @Search IS NULL 
                 OR @Search = '' 
+                OR LOWER(u.Username) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(u.Mobile) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(u.FirstName) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(u.LastName) LIKE '%' + LOWER(@Search) + '%'
+
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";

@@ -132,6 +132,10 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<decimal?>("OutSourceId")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -669,6 +673,10 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("OutSourceId")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -690,14 +698,20 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_VisitorProfiles_Code");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Code"), new[] { "VendorBranchId", "OutSourceId" });
 
                     b.HasIndex("SalesLineId");
 
                     b.HasIndex("SupervisorId");
 
                     b.HasIndex("UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_VisitorProfiles_UserId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("UserId"), new[] { "OutSourceId", "Code" });
 
                     b.ToTable("VisitorProfiles", "fieldsales");
                 });

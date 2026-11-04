@@ -33,13 +33,16 @@ internal sealed class ChangePasswordCommandHandler(
             return verified;
         }
 
-        Result changed = await identityProviderService.ChangePasswordAsync(
-            user.IdentityId,
-            request.NewPassword,
-            cancellationToken);
-        if (changed.IsFailure)
+        if (!string.IsNullOrWhiteSpace(user.IdentityId))
         {
-            return changed;
+            Result changed = await identityProviderService.ChangePasswordAsync(
+                user.IdentityId,
+                request.NewPassword,
+                cancellationToken);
+            if (changed.IsFailure)
+            {
+                return changed;
+            }
         }
 
         user.SetPasswordHash(encryptionService.Encrypt(request.NewPassword), dateTimeProvider.UtcNow);
