@@ -78,21 +78,10 @@ internal sealed class GetOrdersQueryHandler(
             """
             SELECT TOP (@Take)
                 o.Id,
-                o.CustomerId,
-                o.StoreId,
                 o.Status,
-                o.TotalMinorUnits,
-                o.Currency,
                 o.CreatedAtUtc,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.CustomerNameSnapshot,
-                o.StoreNameSnapshot,
-                o.VendorNameSnapshot,
-                o.DeliveryAddressSnapshot,
-                o.RecipientNameSnapshot,
-                o.RecipientPhoneSnapshot
+                o.TotalMinorUnits AS TotalAmount,
+                o.VendorNameSnapshot AS Vendor
             FROM [ordering].Orders AS o
             WHERE (@FilterByCreator = 0 OR (
                     o.CreatedByUserId = @ActorUserId
@@ -140,7 +129,7 @@ internal sealed class GetOrdersQueryHandler(
         parameters.Add("Id", cursor?.Id);
         parameters.Add("Take", limit + 1, DbType.Int32);
 
-        List<OrderRow> orders = (await connection.QueryAsync<OrderRow>(
+        List<OrderListRow> orders = (await connection.QueryAsync<OrderListRow>(
             new CommandDefinition(
                 sql,
                 parameters,
@@ -159,46 +148,17 @@ internal sealed class GetOrdersQueryHandler(
             return new GetOrdersPageResponse([], null, false, statusCounts);
         }
 
-        Guid[] orderIds = orders.Select(x => x.Id).ToArray();
-        const string lineSql =
-            """
-            SELECT
-                l.Id,
-                l.OrderId,
-                l.ProductId,
-                l.VendorProductId,
-                l.PriceId,
-                l.Quantity,
-                l.UnitPriceMinorUnits,
-                l.Currency,
-                l.PricedAtUtc,
-                l.PriceValidFromUtc,
-                l.PriceValidUntilUtc,
-                l.ProductNameSnapshot,
-                l.ProductSkuSnapshot,
-                l.UnitSnapshot,
-                l.VendorNameSnapshot,
-                l.DiscountMinorUnits,
-                l.TaxPercent,
-                l.TaxMinorUnits
-            FROM [ordering].OrderLines AS l
-            WHERE l.OrderId IN @OrderIds
-            ORDER BY l.Id;
-            """;
+        OrderListItemResponse[] items =
+        [
+            .. orders.Select(order => new OrderListItemResponse(
+                order.Id,
+                order.Status,
+                order.CreatedAtUtc,
+                order.TotalAmount,
+                order.Vendor ?? string.Empty))
+        ];
 
-        List<OrderLineRow> lines =
-            (await connection.QueryAsync<OrderLineRow>(
-                new CommandDefinition(
-                    lineSql,
-                    new { OrderIds = orderIds },
-                    cancellationToken: cancellationToken))).AsList();
-        ILookup<Guid, OrderLineRow> grouped = lines.ToLookup(x => x.OrderId);
-
-        var items = orders.Select(order => OrderResponseFactory.Create(
-            order,
-            grouped[order.Id].Select(OrderResponseFactory.MapLine).ToArray())).ToList();
-
-        OrderRow last = orders[^1];
+        OrderListRow last = orders[^1];
         string? nextCursor = hasNextPage
             ? new OrderSearchCursor(last.CreatedAtUtc, last.Id).Encode()
             : null;
@@ -259,6 +219,13 @@ internal sealed class GetOrdersQueryHandler(
             .Select(row => new OrderStatusCountResponse(row.Status, row.Total))
             .ToArray();
     }
+
+    private sealed record OrderListRow(
+        Guid Id,
+        string Status,
+        DateTime CreatedAtUtc,
+        long TotalAmount,
+        string? Vendor);
 
     private sealed record StatusCountRow(string Status, int Total);
 

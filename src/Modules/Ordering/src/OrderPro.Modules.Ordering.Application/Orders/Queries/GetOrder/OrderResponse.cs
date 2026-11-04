@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
+namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 public sealed record OrderResponse(
     Guid Id,
@@ -22,4 +22,5 @@ public sealed record OrderResponse(
     string PaymentMethodName,
     string DeliveryMethodName,
     string Notes,
-    IReadOnlyList<OrderStatusLogResponse> Logs);
+    IReadOnlyList<OrderStatusLogResponse> Logs,
+    OrderCreatorResponse? Creator);

@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
+namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal static class OrderResponseFactory
 {
@@ -8,10 +8,11 @@ internal static class OrderResponseFactory
     public static OrderResponse Create(
         OrderRow order,
         IReadOnlyList<OrderLineResponse> lines,
-        string paymentMethodName = "",
-        string deliveryMethodName = "",
-        string notes = "",
-        IReadOnlyList<OrderStatusLogResponse>? logs = null) =>
+        string paymentMethodName,
+        string deliveryMethodName,
+        string notes,
+        IReadOnlyList<OrderStatusLogResponse> logs,
+        OrderCreatorResponse? creator) =>
         new(
             order.Id,
             order.CustomerId,
@@ -34,10 +35,13 @@ internal static class OrderResponseFactory
             paymentMethodName,
             deliveryMethodName,
             notes,
-            logs ?? []);
+            logs,
+            creator);
 
-    public static OrderLineResponse MapLine(OrderLineRow line) =>
-        new(
+    public static OrderLineResponse MapLine(OrderLineRow line)
+    {
+        string unit = line.UnitSnapshot ?? string.Empty;
+        return new(
             line.Id,
             line.ProductId,
             line.VendorProductId,
@@ -50,10 +54,22 @@ internal static class OrderResponseFactory
             line.PriceValidUntilUtc,
             line.ProductNameSnapshot,
             line.ProductSkuSnapshot,
-            line.UnitSnapshot,
+            unit,
+            OrderUnitDisplay.ToFa(unit),
             line.VendorNameSnapshot,
             line.DiscountMinorUnits,
             line.TaxPercent,
             line.TaxMinorUnits,
             checked(line.UnitPriceMinorUnits * line.Quantity - line.DiscountMinorUnits + line.TaxMinorUnits));
+    }
+
+    public static Guid ResolveCreatorUserId(OrderRow order)
+    {
+        if (order.CreatedByUserId is Guid createdBy && createdBy != Guid.Empty)
+        {
+            return createdBy;
+        }
+
+        return order.UserId;
+    }
 }

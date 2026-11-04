@@ -3,8 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
+using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 
@@ -12,7 +11,7 @@ namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal sealed class GetOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerRuleClient customerRules)
+    IUserDirectoryClient users)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderQuery request, CancellationToken cancellationToken)
@@ -37,16 +36,6 @@ internal sealed class GetOrderQueryHandler(
             return Result.Failure<OrderResponse>(OrderErrors.StoreRequired);
         }
 
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
-            request.CustomerId.Value,
-            request.StoreId.Value,
-            request.BearerToken,
-            cancellationToken);
-        if (audience.IsFailure)
-        {
-            return Result.Failure<OrderResponse>(audience.Error);
-        }
-
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         const string sql =
@@ -67,7 +56,9 @@ internal sealed class GetOrderQueryHandler(
                 o.VendorNameSnapshot,
                 o.DeliveryAddressSnapshot,
                 o.RecipientNameSnapshot,
-                o.RecipientPhoneSnapshot
+                o.RecipientPhoneSnapshot,
+                o.CreatedByUserId,
+                o.UserId
             FROM [ordering].Orders AS o
             WHERE o.Id = @OrderId
               AND (@FilterByCreator = 0 OR (
@@ -132,7 +123,8 @@ internal sealed class GetOrderQueryHandler(
             FilterByCreator = request.FilterByCreator ? 1 : 0
         };
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, parameters);
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
         OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
         if (order is null)
         {
@@ -143,13 +135,38 @@ internal sealed class GetOrderQueryHandler(
         VendorNamesRow? vendor = await grid.ReadSingleOrDefaultAsync<VendorNamesRow>();
         List<OrderStatusLogResponse> logs = (await grid.ReadAsync<OrderStatusLogResponse>()).AsList();
 
+        OrderCreatorResponse? creator = await LoadCreatorAsync(order, request.BearerToken, cancellationToken);
+
         return OrderResponseFactory.Create(
             order,
             lines.Select(OrderResponseFactory.MapLine).ToArray(),
             vendor?.PaymentMethodName ?? string.Empty,
             vendor?.DeliveryMethodName ?? string.Empty,
             vendor?.Notes ?? string.Empty,
-            logs);
+            logs,
+            creator);
+    }
+
+    private async Task<OrderCreatorResponse?> LoadCreatorAsync(
+        OrderRow order,
+        string bearerToken,
+        CancellationToken cancellationToken)
+    {
+        Guid creatorId = OrderResponseFactory.ResolveCreatorUserId(order);
+        if (creatorId == Guid.Empty)
+        {
+            return null;
+        }
+
+        IReadOnlyDictionary<Guid, UserDirectoryItem> usersMap =
+            await users.GetByIdsAsync([creatorId], bearerToken, cancellationToken);
+        if (!usersMap.TryGetValue(creatorId, out UserDirectoryItem? user))
+        {
+            return new OrderCreatorResponse(creatorId, string.Empty);
+        }
+
+        string fullName = $"{user.FirstName} {user.LastName}".Trim();
+        return new OrderCreatorResponse(creatorId, fullName);
     }
 
     private sealed record VendorNamesRow(string PaymentMethodName, string DeliveryMethodName, string Notes);
