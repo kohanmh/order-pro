@@ -38,7 +38,9 @@ internal static class CartPricing
     }
 
     public static int EffectiveMinimumQuantity(CatalogDiscountFacts facts, VerifiedQuote quote) =>
-        quote.OfferMinimumQuantity ?? facts.MinOrderQuantity;
+        quote.OfferMinimumQuantity is > 0
+            ? quote.OfferMinimumQuantity.Value
+            : facts.MinOrderQuantity;
 
     public static Result<int> RoundToPack(int quantity, int pack)
     {

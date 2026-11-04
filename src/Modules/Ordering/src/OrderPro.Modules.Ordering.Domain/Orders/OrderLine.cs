@@ -60,7 +60,15 @@ public sealed class OrderLine : Entity
         decimal taxPercent = 0,
         long taxMinorUnits = 0)
     {
-        if (productId == Guid.Empty || vendorProductId == Guid.Empty || priceId == Guid.Empty)
+        string normalizedPricingSource = (pricingSource ?? string.Empty).Trim();
+        bool usesCatalogBasePrice = string.Equals(
+            normalizedPricingSource,
+            "base_price",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (productId == Guid.Empty
+            || vendorProductId == Guid.Empty
+            || priceId == Guid.Empty && !usesCatalogBasePrice)
         {
             return Result.Failure<OrderLine>(OrderErrors.LineIdentifiersRequired);
         }
@@ -91,7 +99,7 @@ public sealed class OrderLine : Entity
             Quantity = quantity,
             UnitPriceMinorUnits = unitPriceMinorUnits,
             UnitCostMinorUnits = unitCostMinorUnits,
-            PricingSource = (pricingSource ?? string.Empty).Trim(),
+            PricingSource = normalizedPricingSource,
             PricingReference = (pricingReference ?? string.Empty).Trim(),
             ProductNameSnapshot = (productNameSnapshot ?? string.Empty).Trim(),
             ProductSkuSnapshot = (productSkuSnapshot ?? string.Empty).Trim(),

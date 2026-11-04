@@ -96,7 +96,7 @@ public sealed class VendorProduct : Entity
             return Result.Failure<int>(VendorProductErrors.InvalidPackSize);
         }
 
-        int minimum = MinimumQuantity ?? productMinimum;
+        int minimum = MinimumQuantity is > 0 ? MinimumQuantity.Value : productMinimum;
         int first = checked((minimum + packSize - 1) / packSize * packSize);
         if (productMaximum > 0 && first > productMaximum)
         {
