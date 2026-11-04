@@ -45,4 +45,51 @@ internal sealed class CatalogHttpClient(HttpClient httpClient) : ICatalogClient
             return [];
         }
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetCategoryNamesAsync(
+        IReadOnlyCollection<Guid> categoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0 || httpClient.BaseAddress is null)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+                "v1/catalog/categories/by-ids",
+                new { ids },
+                Json,
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new Dictionary<Guid, string>();
+            }
+
+            CategoryNameDto[] items =
+                await response.Content.ReadFromJsonAsync<CategoryNameDto[]>(Json, cancellationToken) ?? [];
+
+            return items
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+        }
+        catch (HttpRequestException)
+        {
+            return new Dictionary<Guid, string>();
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new Dictionary<Guid, string>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<Guid, string>();
+        }
+    }
+
+    private sealed record CategoryNameDto(Guid Id, string? Name);
 }

@@ -148,20 +148,39 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
         }
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+    public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
         IReadOnlyList<Guid> customerIds,
         string accessToken,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetNamesByIdsAsync("v1/customers/by-ids", customerIds, accessToken, cancellationToken);
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+        IReadOnlyList<Guid> storeCategoryIds,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        GetNamesByIdsAsync("v1/store-categories/by-ids", storeCategoryIds, accessToken, cancellationToken);
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        GetNamesByIdsAsync("v1/customer-categories/by-ids", customerCategoryIds, accessToken, cancellationToken);
+
+    private async Task<IReadOnlyDictionary<Guid, string>> GetNamesByIdsAsync(
+        string relativeUrl,
+        IReadOnlyList<Guid> ids,
+        string accessToken,
+        CancellationToken cancellationToken)
     {
-        Guid[] ids = customerIds.Where(id => id != Guid.Empty).Distinct().ToArray();
-        if (ids.Length == 0 || string.IsNullOrWhiteSpace(accessToken) || httpClient.BaseAddress is null)
+        Guid[] distinct = ids.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinct.Length == 0 || string.IsNullOrWhiteSpace(accessToken) || httpClient.BaseAddress is null)
         {
             return new Dictionary<Guid, string>();
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/customers/by-ids")
+        using var request = new HttpRequestMessage(HttpMethod.Post, relativeUrl)
         {
-            Content = JsonContent.Create(new { ids }, options: JsonOptions)
+            Content = JsonContent.Create(new { ids = distinct }, options: JsonOptions)
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
@@ -173,8 +192,8 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
                 return new Dictionary<Guid, string>();
             }
 
-            CustomerNameDto[] items =
-                await response.Content.ReadFromJsonAsync<CustomerNameDto[]>(JsonOptions, cancellationToken) ?? [];
+            NamedIdDto[] items =
+                await response.Content.ReadFromJsonAsync<NamedIdDto[]>(JsonOptions, cancellationToken) ?? [];
             return items
                 .Where(item => item.Id != Guid.Empty)
                 .GroupBy(item => item.Id)
@@ -196,5 +215,5 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
 
     private sealed record UserIdsBody(Guid[]? UserIds);
 
-    private sealed record CustomerNameDto(Guid Id, string? Name);
+    private sealed record NamedIdDto(Guid Id, string? Name);
 }

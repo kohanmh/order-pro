@@ -12,6 +12,10 @@ internal static class DiscountAdminMapping
         IReadOnlyList<DiscountTierDataRow> tiers,
         DiscountTargetSets targets,
         IReadOnlyDictionary<Guid, string> productNames,
+        IReadOnlyDictionary<Guid, string> categoryNames,
+        IReadOnlyDictionary<Guid, string> customerNames,
+        IReadOnlyDictionary<Guid, string> customerCategoryNames,
+        IReadOnlyDictionary<Guid, string> storeCategoryNames,
         IReadOnlyDictionary<Guid, string> vendorNames)
     {
         PromotionValueKind valueKind = row.ReadValueKind();
@@ -55,10 +59,30 @@ internal static class DiscountAdminMapping
                         productNames.GetValueOrDefault(id) ?? string.Empty,
                         targets.ProductQuantities.GetValueOrDefault(id)))
             ],
-            [.. targets.CategoryIds],
-            [.. targets.CustomerIds],
-            [.. targets.CustomerCategoryIds],
-            [.. targets.StoreCategoryIds],
+            [
+                .. targets.CategoryIds.Select(id =>
+                    new DiscountCategoryAdminResponse(
+                        id,
+                        categoryNames.GetValueOrDefault(id) ?? string.Empty))
+            ],
+            [
+                .. targets.CustomerIds.Select(id =>
+                    new DiscountCustomerAdminResponse(
+                        id,
+                        customerNames.GetValueOrDefault(id) ?? string.Empty))
+            ],
+            [
+                .. targets.CustomerCategoryIds.Select(id =>
+                    new DiscountCustomerCategoryAdminResponse(
+                        id,
+                        customerCategoryNames.GetValueOrDefault(id) ?? string.Empty))
+            ],
+            [
+                .. targets.StoreCategoryIds.Select(id =>
+                    new DiscountStoreCategoryAdminResponse(
+                        id,
+                        storeCategoryNames.GetValueOrDefault(id) ?? string.Empty))
+            ],
             [
                 .. targets.VendorIds.Select(id =>
                     new DiscountVendorAdminResponse(id, vendorNames.GetValueOrDefault(id) ?? string.Empty))
