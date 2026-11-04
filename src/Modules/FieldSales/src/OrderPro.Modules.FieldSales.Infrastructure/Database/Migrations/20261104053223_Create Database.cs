@@ -83,6 +83,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     Name = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
                     Code = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
                     VendorBranchId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    OutSourceId = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -110,6 +111,44 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_ScheduleExceptions", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "VisitActivities",
+                schema: "fieldsales",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    VisitId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ActorUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Action = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    MetadataJson = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: false),
+                    OccurredAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_VisitActivities", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "VisitorLocations",
+                schema: "fieldsales",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    VisitorId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Latitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: false),
+                    Longitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: false),
+                    AccuracyMeters = table.Column<decimal>(type: "decimal(9,2)", precision: 9, scale: 2, nullable: true),
+                    AltitudeMeters = table.Column<decimal>(type: "decimal(10,2)", precision: 10, scale: 2, nullable: true),
+                    SpeedMetersPerSecond = table.Column<decimal>(type: "decimal(7,2)", precision: 7, scale: 2, nullable: true),
+                    HeadingDegrees = table.Column<decimal>(type: "decimal(6,2)", precision: 6, scale: 2, nullable: true),
+                    CapturedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ReceivedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_VisitorLocations", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -167,6 +206,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     SupervisorId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     SalesLineId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     VendorBranchId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    OutSourceId = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
@@ -467,11 +507,30 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 columns: new[] { "Date", "RouteId", "VisitorId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_VisitActivities_ActorUserId_OccurredAtUtc",
+                schema: "fieldsales",
+                table: "VisitActivities",
+                columns: new[] { "ActorUserId", "OccurredAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_VisitActivities_VisitId_OccurredAtUtc_Id",
+                schema: "fieldsales",
+                table: "VisitActivities",
+                columns: new[] { "VisitId", "OccurredAtUtc", "Id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_VisitorLocations_VisitorId_CapturedAtUtc",
+                schema: "fieldsales",
+                table: "VisitorLocations",
+                columns: new[] { "VisitorId", "CapturedAtUtc" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_VisitorProfiles_Code",
                 schema: "fieldsales",
                 table: "VisitorProfiles",
                 column: "Code",
-                unique: true);
+                unique: true)
+                .Annotation("SqlServer:Include", new[] { "VendorBranchId", "OutSourceId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_VisitorProfiles_SalesLineId",
@@ -490,7 +549,8 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                 schema: "fieldsales",
                 table: "VisitorProfiles",
                 column: "UserId",
-                unique: true);
+                unique: true)
+                .Annotation("SqlServer:Include", new[] { "OutSourceId", "Code" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_VisitVerificationPolicies_IsDefault",
@@ -545,6 +605,14 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
             migrationBuilder.DropTable(
                 name: "ScheduleExceptions",
+                schema: "fieldsales");
+
+            migrationBuilder.DropTable(
+                name: "VisitActivities",
+                schema: "fieldsales");
+
+            migrationBuilder.DropTable(
+                name: "VisitorLocations",
                 schema: "fieldsales");
 
             migrationBuilder.DropTable(

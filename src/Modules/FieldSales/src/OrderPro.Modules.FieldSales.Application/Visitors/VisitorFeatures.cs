@@ -7,6 +7,7 @@ public sealed record VisitorProfileResponse(
     Guid? SupervisorId,
     Guid? SalesLineId,
     Guid? VendorBranchId,
+    decimal? OutSourceId,
     bool IsActive,
     DateTime CreatedAtUtc,
     string RowVersion);

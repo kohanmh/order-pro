@@ -26,6 +26,7 @@ internal sealed class Endpoint : IEndpoint
                     request.SupervisorId,
                     request.SalesLineId,
                     request.VendorBranchId,
+                    request.OutSourceId,
                     request.IsActive),
                 cancellationToken);
             return result.Match(

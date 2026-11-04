@@ -17,7 +17,16 @@ internal sealed class GetSalesLinesQueryHandler(IDbConnectionFactory dbConnectio
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT l.Id, l.Name, l.Code, l.VendorBranchId, l.IsActive, l.CreatedAtUtc, l.UpdatedAtUtc, l.RowVersion
+            SELECT
+                l.Id,
+                l.Name,
+                l.Code,
+                l.VendorBranchId,
+                l.OutSourceId,
+                l.IsActive,
+                l.CreatedAtUtc,
+                l.UpdatedAtUtc,
+                l.RowVersion
             FROM [fieldsales].SalesLines AS l
             ORDER BY l.Code;
             """;

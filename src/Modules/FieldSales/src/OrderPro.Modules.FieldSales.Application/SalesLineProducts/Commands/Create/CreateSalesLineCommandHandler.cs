@@ -17,7 +17,12 @@ internal sealed class CreateSalesLineCommandHandler(
         CreateSalesLineCommand request,
         CancellationToken cancellationToken)
     {
-        Result<SalesLine> create = SalesLine.Create(request.Name, request.Code, request.VendorBranchId, clock.UtcNow);
+        Result<SalesLine> create = SalesLine.Create(
+            request.Name,
+            request.Code,
+            request.VendorBranchId,
+            clock.UtcNow,
+            request.OutSourceId);
         if (create.IsFailure)
         {
             return Result.Failure<SalesLineResponse>(create.Error);
@@ -29,7 +34,8 @@ internal sealed class CreateSalesLineCommandHandler(
             request.Code,
             request.VendorBranchId,
             request.IsActive,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.OutSourceId);
         if (configured.IsFailure)
         {
             return Result.Failure<SalesLineResponse>(configured.Error);

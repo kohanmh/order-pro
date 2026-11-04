@@ -20,7 +20,7 @@ public sealed class User : Entity
     public bool EmailVerified { get; private set; }
     public bool MobileVerified { get; private set; }
     public UserStatus Status { get; private set; }
-    public string IdentityId { get; private set; }
+    public string? IdentityId { get; private set; }
     public bool IsApprover { get; private set; }
     public bool IsAdmin { get; private set; }
     public bool IsSuperuser { get; private set; }
@@ -34,11 +34,14 @@ public sealed class User : Entity
         string lastName,
         string email,
         string mobile,
-        string identityId,
+        string? identityId,
         DateTime now,
         string? passwordHash = null)
     {
-        Guid identityGuid = !string.IsNullOrEmpty(identityId) ? Guid.Parse(identityId) : Guid.NewGuid();
+        string? normalizedIdentityId = string.IsNullOrWhiteSpace(identityId) ? null : identityId.Trim();
+        Guid identityGuid = normalizedIdentityId is not null
+            ? Guid.Parse(normalizedIdentityId)
+            : Guid.NewGuid();
         var user = new User()
         {
             Id = identityGuid,
@@ -48,7 +51,7 @@ public sealed class User : Entity
             PasswordHash = passwordHash,
             Email = email,
             Mobile = mobile,
-            IdentityId = identityId,
+            IdentityId = normalizedIdentityId,
             CreatedAt = now,
             UpdatedAt = now
         };

@@ -12,8 +12,8 @@ using OrderPro.Modules.FieldSales.Infrastructure.Database;
 namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 {
     [DbContext(typeof(FieldSalesDbContext))]
-    [Migration("20261101055613_Add VisitorLocations")]
-    partial class AddVisitorLocations
+    [Migration("20261104053223_Create Database")]
+    partial class CreateDatabase
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -134,6 +134,10 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<decimal?>("OutSourceId")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -517,6 +521,40 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.ToTable("ScheduleExceptions", "fieldsales");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.SalesRoutes.VisitActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MetadataJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId", "OccurredAtUtc");
+
+                    b.HasIndex("VisitId", "OccurredAtUtc", "Id");
+
+                    b.ToTable("VisitActivities", "fieldsales");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.FieldSales.Domain.Verification.VisitVerificationPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -638,6 +676,10 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("OutSourceId")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -659,14 +701,20 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_VisitorProfiles_Code");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Code"), new[] { "VendorBranchId", "OutSourceId" });
 
                     b.HasIndex("SalesLineId");
 
                     b.HasIndex("SupervisorId");
 
                     b.HasIndex("UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_VisitorProfiles_UserId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("UserId"), new[] { "OutSourceId", "Code" });
 
                     b.ToTable("VisitorProfiles", "fieldsales");
                 });

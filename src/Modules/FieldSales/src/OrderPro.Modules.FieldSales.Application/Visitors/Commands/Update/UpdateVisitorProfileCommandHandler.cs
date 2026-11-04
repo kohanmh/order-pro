@@ -47,7 +47,8 @@ internal sealed class UpdateVisitorProfileCommandHandler(
             request.SupervisorId,
             request.SalesLineId,
             request.VendorBranchId,
-            request.IsActive);
+            request.IsActive,
+            request.OutSourceId);
         if (configured.IsFailure)
         {
             return Result.Failure<VisitorProfileResponse>(configured.Error);
@@ -82,6 +83,7 @@ internal sealed class UpdateVisitorProfileCommandHandler(
             profile.SupervisorId,
             profile.SalesLineId,
             profile.VendorBranchId,
+            profile.OutSourceId,
             profile.IsActive,
             profile.CreatedAtUtc,
             Convert.ToBase64String(profile.RowVersion ?? []));
