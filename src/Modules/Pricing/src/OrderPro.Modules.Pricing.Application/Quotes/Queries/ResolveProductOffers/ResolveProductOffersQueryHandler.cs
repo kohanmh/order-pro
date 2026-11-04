@@ -63,7 +63,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                     vp.Id,
                     vp.ProductId,
                     vp.VendorBranchId,
-                    vp.MinimumQuantity,
+                    NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
                     vb.VendorId,
                     vb.Name AS VendorBranchName,
                     v.Name AS VendorName

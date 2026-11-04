@@ -105,7 +105,7 @@ public sealed class CartItem : Entity
         ProductMinimumQuantity = productMinimum;
         ProductMaximumQuantity = productMaximum;
         PackSize = packSize;
-        OfferMinimumQuantity = offerMinimum;
+        OfferMinimumQuantity = offerMinimum > 0 ? offerMinimum : productMinimum;
         Result quantityResult = ValidateQuantity(quantity);
         if (quantityResult.IsFailure)
         {

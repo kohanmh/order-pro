@@ -11,4 +11,5 @@ public interface ICatalogClient
     Task<IReadOnlyList<ProductLookupDto>> SearchProductsAsync(
         string searchTerm,
         CancellationToken cancellationToken = default);
+
 }

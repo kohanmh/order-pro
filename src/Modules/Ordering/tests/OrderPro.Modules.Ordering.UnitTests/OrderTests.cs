@@ -146,6 +146,70 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public void CatalogBasePriceDoesNotRequireVendorPriceIdentifier()
+    {
+        Order order = OrderingFactory.Value(Order.Create(Guid.NewGuid(), Guid.NewGuid(), PricedAt));
+
+        Result result = order.AddQuotedLine(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.Empty,
+            12,
+            1_469_945,
+            "IRR",
+            PricedAt,
+            PricedAt,
+            null,
+            Guid.NewGuid(),
+            0,
+            "base_price",
+            "catalog-product-base-price",
+            "Product",
+            "SKU",
+            "Piece",
+            "Vendor",
+            0,
+            0,
+            0);
+
+        Assert.True(result.IsSuccess);
+        OrderLine line = Assert.Single(order.Lines);
+        Assert.Equal(Guid.Empty, line.PriceId);
+        Assert.Equal("base_price", line.PricingSource);
+    }
+
+    [Fact]
+    public void NonCatalogPricingStillRequiresPriceIdentifier()
+    {
+        Order order = OrderingFactory.Value(Order.Create(Guid.NewGuid(), Guid.NewGuid(), PricedAt));
+
+        Result result = order.AddQuotedLine(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.Empty,
+            1,
+            100,
+            "IRR",
+            PricedAt,
+            PricedAt,
+            null,
+            Guid.NewGuid(),
+            0,
+            "vendor_price",
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            0,
+            0,
+            0);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(OrderErrors.LineIdentifiersRequired.Code, result.Error.Code);
+    }
+
+    [Fact]
     public void SubmitWithoutLinesIsRejected()
     {
         Order order = OrderingFactory.Value(Order.Create(Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow));

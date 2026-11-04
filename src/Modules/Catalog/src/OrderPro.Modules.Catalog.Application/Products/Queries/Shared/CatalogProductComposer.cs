@@ -29,6 +29,7 @@ public sealed record ProductCardResponse
     public int FirstValidOrderQuantity { get; init; }
     [JsonPropertyName("price")]
     public decimal Price { get; init; }
+    public decimal CatalogPrice { get; init; }
     [JsonPropertyName("basePrice")]
     public decimal BasePrice { get; init; }
     [JsonPropertyName("discountPrice")]
@@ -255,6 +256,7 @@ internal static class CatalogProductComposer
                 PiecesPerCarton = row.PiecesPerCarton,
                 FirstValidOrderQuantity = firstValid,
                 Price = prices.Price,
+                CatalogPrice = row.BasePrice,
                 BasePrice = prices.BasePrice,
                 DiscountPrice = prices.DiscountPrice,
                 FinalPrice = prices.FinalPrice,
