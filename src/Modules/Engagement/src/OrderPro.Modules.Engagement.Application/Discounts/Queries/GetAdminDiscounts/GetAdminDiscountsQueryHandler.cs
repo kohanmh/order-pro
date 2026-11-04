@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
+using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
@@ -15,6 +16,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 internal sealed class GetAdminDiscountsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogClient catalogClient,
+    ICustomersClient customersClient,
     IPricingClient pricingClient)
     : IQueryHandler<GetAdminDiscountsQuery, PaginatedResult<DiscountAdminResponse>>
 {
@@ -75,7 +77,9 @@ internal sealed class GetAdminDiscountsQueryHandler(
             connection,
             rows,
             catalogClient,
+            customersClient,
             pricingClient,
+            request.AccessToken,
             cancellationToken);
         return new PaginatedResult<DiscountAdminResponse>(items.ToList(), page, pageSize, totalCount);
     }
@@ -84,7 +88,9 @@ internal sealed class GetAdminDiscountsQueryHandler(
         DbConnection connection,
         IReadOnlyList<DiscountDataRow> rows,
         ICatalogClient catalog,
+        ICustomersClient customers,
         IPricingClient pricing,
+        string accessToken,
         CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
@@ -106,6 +112,26 @@ internal sealed class GetAdminDiscountsQueryHandler(
             .GroupBy(item => item.Id)
             .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
 
+        Guid[] categoryIds = [.. targets.Values.SelectMany(set => set.CategoryIds).Distinct()];
+        IReadOnlyDictionary<Guid, string> categoryNames =
+            await catalog.GetCategoryNamesAsync(categoryIds, cancellationToken);
+
+        Guid[] customerIds = [.. targets.Values.SelectMany(set => set.CustomerIds).Distinct()];
+        IReadOnlyDictionary<Guid, string> customerNames =
+            await customers.GetCustomerNamesAsync(customerIds, accessToken, cancellationToken);
+
+        Guid[] customerCategoryIds =
+            [.. targets.Values.SelectMany(set => set.CustomerCategoryIds).Distinct()];
+        IReadOnlyDictionary<Guid, string> customerCategoryNames =
+            await customers.GetCustomerCategoryNamesAsync(
+                customerCategoryIds,
+                accessToken,
+                cancellationToken);
+
+        Guid[] storeCategoryIds = [.. targets.Values.SelectMany(set => set.StoreCategoryIds).Distinct()];
+        IReadOnlyDictionary<Guid, string> storeCategoryNames =
+            await customers.GetStoreCategoryNamesAsync(storeCategoryIds, accessToken, cancellationToken);
+
         Guid[] vendorIds = [.. targets.Values.SelectMany(set => set.VendorIds).Distinct()];
         IReadOnlyList<VendorLookupDto> pricingVendors =
             await pricing.GetVendorsAsync(vendorIds, cancellationToken);
@@ -120,6 +146,10 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 byDiscount[row.Id].ToArray(),
                 targets[row.Id],
                 productNames,
+                categoryNames,
+                customerNames,
+                customerCategoryNames,
+                storeCategoryNames,
                 vendorNames))
             .ToArray();
     }

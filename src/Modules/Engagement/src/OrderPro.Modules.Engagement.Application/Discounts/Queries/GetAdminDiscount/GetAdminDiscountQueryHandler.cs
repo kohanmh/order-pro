@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
+using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
@@ -15,6 +16,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 internal sealed class GetAdminDiscountQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogClient catalogClient,
+    ICustomersClient customersClient,
     IPricingClient pricingClient)
     : IQueryHandler<GetAdminDiscountQuery, DiscountAdminResponse>
 {
@@ -49,7 +51,9 @@ internal sealed class GetAdminDiscountQueryHandler(
                 connection,
                 [row],
                 catalogClient,
+                customersClient,
                 pricingClient,
+                request.AccessToken,
                 cancellationToken);
         return mapped[0];
     }

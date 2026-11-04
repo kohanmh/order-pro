@@ -34,11 +34,17 @@ internal sealed class GetAdminDiscounts : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<PaginatedResult<DiscountAdminResponse>> result = await sender.Send(
-                new GetAdminDiscountsQuery(page, pageSize, searchTerm ?? string.Empty, category),
+                new GetAdminDiscountsQuery(
+                    page,
+                    pageSize,
+                    searchTerm ?? string.Empty,
+                    category,
+                    AccessToken.From(httpContext)),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -32,6 +32,14 @@ public sealed record DiscountProductAdminResponse(Guid Id, string Name, int Quan
 
 public sealed record DiscountVendorAdminResponse(Guid Id, string Name);
 
+public sealed record DiscountCategoryAdminResponse(Guid Id, string Name);
+
+public sealed record DiscountCustomerAdminResponse(Guid Id, string Name);
+
+public sealed record DiscountCustomerCategoryAdminResponse(Guid Id, string Name);
+
+public sealed record DiscountStoreCategoryAdminResponse(Guid Id, string Name);
+
 public sealed record DiscountAdminResponse(
     Guid Id,
     string Name,
@@ -60,10 +68,10 @@ public sealed record DiscountAdminResponse(
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
     IReadOnlyList<DiscountProductAdminResponse> Products,
-    IReadOnlyList<Guid> CategoryIds,
-    IReadOnlyList<Guid> CustomerIds,
-    IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds,
+    IReadOnlyList<DiscountCategoryAdminResponse> Categories,
+    IReadOnlyList<DiscountCustomerAdminResponse> Customers,
+    IReadOnlyList<DiscountCustomerCategoryAdminResponse> CustomerCategories,
+    IReadOnlyList<DiscountStoreCategoryAdminResponse> StoreCategories,
     IReadOnlyList<DiscountVendorAdminResponse> Vendors,
     IReadOnlyList<DiscountTierAdminResponse> Tiers,
     decimal? OutsourceId,

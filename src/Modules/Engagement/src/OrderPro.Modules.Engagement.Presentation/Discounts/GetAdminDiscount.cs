@@ -27,11 +27,14 @@ internal sealed class GetAdminDiscount : IEndpoint
     {
         app.MapGet(path, async (
             Guid id,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<DiscountAdminResponse> result =
-                await sender.Send(new GetAdminDiscountQuery(id, category), cancellationToken);
+                await sender.Send(
+                    new GetAdminDiscountQuery(id, category, AccessToken.From(httpContext)),
+                    cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
