@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Text.Json;
 using Dapper;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -26,10 +27,44 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, IReadOnlyList<CartDiscountSuggestionResponse>>
 {
-    private const int SuggestionCount = 5;
+    private const int SuggestionCountPerVendorBranch = 5;
     private const int MaximumNewCandidates = 80;
 
     public async Task<Result<IReadOnlyList<CartDiscountSuggestionResponse>>> Handle(
+        GetCartDiscountSuggestionsQuery request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BuildSuggestionsAsync(request, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException exception)
+        {
+            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+        }
+        catch (JsonException exception)
+        {
+            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+        }
+        catch (TaskCanceledException exception)
+        {
+            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+        }
+        catch (IOException exception)
+        {
+            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+        }
+        catch (OverflowException exception)
+        {
+            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+        }
+    }
+
+    private async Task<Result<IReadOnlyList<CartDiscountSuggestionResponse>>> BuildSuggestionsAsync(
         GetCartDiscountSuggestionsQuery request,
         CancellationToken cancellationToken)
     {
@@ -56,7 +91,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             cancellationToken);
         if (audience.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(audience.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "customer-audience", audience.Error);
         }
 
         Result<DiscountProductCandidates> candidateResult = await discounts.GetProductCandidatesAsync(
@@ -68,7 +103,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             coupons);
         if (candidateResult.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(candidateResult.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "discount-candidates", candidateResult.Error);
         }
 
         using var remoteGate = new SemaphoreSlim(8);
@@ -96,7 +131,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 cancellationToken);
         if (factResult.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(factResult.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "catalog-facts", factResult.Error);
         }
 
         Candidate?[] existingLoaded = await Task.WhenAll(currentItems.Select(item =>
@@ -111,7 +146,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             logger.LogWarning(
                 "Discount suggestions failed to load one or more existing cart lines for cart {CartId}",
                 request.CartId);
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(
+            return NoSuggestionsForDependencyFailure(
+                request.CartId,
+                "existing-cart-lines",
                 OrderingErrors.ExternalCallFailed);
         }
 
@@ -138,7 +175,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 cancellationToken);
         if (currentPreviewResult.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(currentPreviewResult.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "current-price-preview", currentPreviewResult.Error);
         }
 
         IReadOnlyDictionary<Guid, CartPricePreviewResult> currentPreviews = IndexPreviews(currentPreviewResult.Value);
@@ -178,7 +215,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ToArray();
         if (targets.Length == 0 && comboTargets.Length == 0)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(
+            return NoSuggestionsForDependencyFailure(
+                request.CartId,
+                "candidate-repricing",
                 OrderingErrors.PricingQuoteFailed);
         }
 
@@ -191,7 +230,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             cancellationToken);
         if (targetPreviewResult.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(targetPreviewResult.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "target-price-preview", targetPreviewResult.Error);
         }
 
         IReadOnlyDictionary<Guid, CartPricePreviewResult> targetPreviews = IndexPreviews(targetPreviewResult.Value);
@@ -238,13 +277,17 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 request.PaymentMethodId);
         if (quoteResult.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(quoteResult.Error);
+            return NoSuggestionsForDependencyFailure(request.CartId, "discount-alternatives", quoteResult.Error);
         }
 
-        var quotes = quoteResult.Value.ToDictionary(item => item.Key, item => item.Quote);
+        var quotes = quoteResult.Value
+            .GroupBy(item => item.Key)
+            .ToDictionary(group => group.Key, group => group.First().Quote);
         if (!quotes.TryGetValue(baselineKey, out CheckoutDiscountQuote? baselineQuote))
         {
-            return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(
+            return NoSuggestionsForDependencyFailure(
+                request.CartId,
+                "discount-baseline",
                 OrderingErrors.DiscountQuoteFailed);
         }
 
@@ -265,9 +308,17 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     target.TargetQuantity))))
             .ToArray();
 
-        var available = new List<CandidateSaving>(SuggestionCount);
+        var available = new List<CandidateSaving>();
+        var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
         foreach (CandidateSaving item in ranked)
         {
+            Guid vendorBranchId = item.Target.Offer.VendorBranchId;
+            suggestionCountsByVendorBranch.TryGetValue(vendorBranchId, out int branchSuggestionCount);
+            if (branchSuggestionCount >= SuggestionCountPerVendorBranch)
+            {
+                continue;
+            }
+
             bool hasStock = true;
             foreach (CandidateTarget target in item.Targets
                 .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity))
@@ -288,10 +339,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             if (hasStock)
             {
                 available.Add(item);
-                if (available.Count == SuggestionCount)
-                {
-                    break;
-                }
+                suggestionCountsByVendorBranch[vendorBranchId] = branchSuggestionCount + 1;
             }
         }
 
@@ -341,6 +389,30 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }).ToArray();
         LogResult(response, request.CartId, candidates.Length, stopwatch.ElapsedMilliseconds);
         return response;
+    }
+
+    private Result<IReadOnlyList<CartDiscountSuggestionResponse>> NoSuggestionsForDependencyFailure(
+        Guid cartId,
+        string stage,
+        Error error)
+    {
+        logger.LogWarning(
+            "Discount suggestions returned no results because stage {Stage} failed for cart {CartId}. Error: {ErrorCode}",
+            stage,
+            cartId,
+            error.Code);
+        return Array.Empty<CartDiscountSuggestionResponse>();
+    }
+
+    private Result<IReadOnlyList<CartDiscountSuggestionResponse>> RecoverFromOptionalDependencyFailure(
+        Guid cartId,
+        Exception exception)
+    {
+        logger.LogWarning(
+            exception,
+            "Discount suggestions recovered from an optional dependency failure for cart {CartId}",
+            cartId);
+        return Array.Empty<CartDiscountSuggestionResponse>();
     }
 
     private async Task<(CartScope? Scope, CurrentCartItem[] Items)> LoadCartAsync(

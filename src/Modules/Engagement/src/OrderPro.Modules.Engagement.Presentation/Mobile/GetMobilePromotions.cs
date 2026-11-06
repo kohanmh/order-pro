@@ -7,7 +7,6 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
 
 namespace OrderPro.Modules.Engagement.Presentation.Mobile;
 
@@ -20,14 +19,14 @@ internal sealed class GetMobilePromotions : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedResult<PromotionDiscoveryResponse>> result =
+            Result<PaginatedResult<MobilePromotionResponse>> result =
                 await sender.Send(
                     new GetMobilePromotionsQuery(request.Page, request.PageSize ?? 10),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<PaginatedResult<PromotionDiscoveryResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<MobilePromotionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Promotions);
     }
