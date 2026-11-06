@@ -18,7 +18,7 @@ services:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin
       - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
       - KC_DB=mssql
-      - KC_DB_URL=jdbc:sqlserver://172.24.0.38:1433;databaseName=OrderPro_KeyCloak;encrypt=false;trustServerCertificate=true
+      - KC_DB_URL=jdbc:sqlserver://172.24.0.41:1433;databaseName=OrderPro_KeyCloak;encrypt=false;trustServerCertificate=true
       - KC_DB_USERNAME=orderpro
       - KC_DB_PASSWORD=Golrang#2026
       - KC_DB_SCHEMA=keycloak

@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
@@ -13,10 +14,11 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePr
 
 internal sealed class GetMobilePromotionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
-    : IQueryHandler<GetMobilePromotionsQuery, PaginatedResult<PromotionDiscoveryResponse>>
+    IDateTimeProvider dateTimeProvider,
+    ICatalogClient catalogClient)
+    : IQueryHandler<GetMobilePromotionsQuery, PaginatedResult<MobilePromotionResponse>>
 {
-    public async Task<Result<PaginatedResult<PromotionDiscoveryResponse>>> Handle(
+    public async Task<Result<PaginatedResult<MobilePromotionResponse>>> Handle(
         GetMobilePromotionsQuery request,
         CancellationToken cancellationToken)
     {
@@ -38,15 +40,66 @@ internal sealed class GetMobilePromotionsQueryHandler(
             .Where(CanonicalTargeting.HasUniversalAudience)
             .OrderBy(x => x.Scheme.Name)
             .ThenBy(x => x.Scheme.Id)
-            .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))
             .ToList();
 
         int totalCount = items.Count;
         int offset = (page - 1) * pageSize;
-        List<PromotionDiscoveryResponse> pageItems = offset >= totalCount
+        List<DiscountCandidate> pageCandidates = offset >= totalCount
             ? []
             : [.. items.Skip(offset).Take(pageSize)];
 
-        return new PaginatedResult<PromotionDiscoveryResponse>(pageItems, page, pageSize, totalCount);
+        Guid[] productIds =
+        [
+            .. pageCandidates
+                .SelectMany(candidate => candidate.ProductIds)
+                .Where(productId => productId != Guid.Empty)
+                .Distinct()
+        ];
+        IReadOnlyList<ProductLookupDto> products =
+            await catalogClient.GetProductsAsync(productIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> productNames = products
+            .Where(product => product.Id != Guid.Empty)
+            .GroupBy(product => product.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+
+        List<MobilePromotionResponse> pageItems =
+        [
+            .. pageCandidates.Select(candidate => ToMobileResponse(
+                PromotionDiscoveryMapper.ToResponse(candidate, soon),
+                productNames))
+        ];
+
+        return new PaginatedResult<MobilePromotionResponse>(pageItems, page, pageSize, totalCount);
     }
+
+    private static MobilePromotionResponse ToMobileResponse(
+        PromotionDiscoveryResponse promotion,
+        IReadOnlyDictionary<Guid, string> productNames) =>
+        new(
+            promotion.Id,
+            promotion.Name,
+            promotion.Category,
+            promotion.Description,
+            promotion.EndsAtUtc,
+            promotion.EndingSoon,
+            promotion.Progress,
+            promotion.DiscountType,
+            promotion.DiscountValue,
+            promotion.DiscountPercent,
+            promotion.DiscountAmount,
+            promotion.IsExclusive,
+            promotion.MinimumPurchaseAmount,
+            promotion.MinimumQuantity,
+            promotion.MaximumDiscountAmount,
+            promotion.MaximumDiscountedQuantity,
+            promotion.StartsAtUtc,
+            promotion.AutoApply,
+            promotion.AutoApplyNote,
+            [
+                .. promotion.ProductIds.Select(productId =>
+                    new MobilePromotionProductResponse(
+                        productId,
+                        productNames.GetValueOrDefault(productId) ?? string.Empty))
+            ],
+            promotion.CategoryIds);
 }
