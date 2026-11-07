@@ -19,6 +19,7 @@ internal sealed class CreateVendorProduct : IEndpoint
             CancellationToken cancellationToken) =>
         {
             var command = new CreateVendorProductCommand(
+                VendorId:request.VendorId,
                 VendorBranchId: request.VendorBranchId,
                 ProductId: request.ProductId,
                 IdempotencyKey: request.IdempotencyKey,
@@ -39,6 +40,7 @@ internal sealed class CreateVendorProduct : IEndpoint
 
     internal sealed class Request
     {
+        public Guid VendorId { get; init; }
         public Guid VendorBranchId { get; init; }
         public Guid ProductId { get; init; }
         public string? VendorSku { get; init; }

@@ -23,6 +23,10 @@ public sealed class MigrationScriptRegressionTests
 
         Assert.Contains("[TotalMinorUnits] bigint NOT NULL", createTable, StringComparison.Ordinal);
         Assert.Contains("[IssuedAtUtc] datetime2 NOT NULL", createTable, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE TABLE [finance].[InboxMessages]", script, StringComparison.Ordinal);
+        Assert.Equal(1, Count(script, "CREATE TABLE [finance].[InboxMessages]"));
+        Assert.Equal(1, Count(script, "CREATE TABLE [finance].[OutboxMessages]"));
     }
+
+    private static int Count(string value, string token) =>
+        value.Split(token, StringSplitOptions.None).Length - 1;
 }

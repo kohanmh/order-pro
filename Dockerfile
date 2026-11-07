@@ -63,6 +63,7 @@ COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/OrderPro.Modules.Pricing.Application.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Application/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.Pricing.Domain.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/"]
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/OrderPro.Modules.Pricing.IntegrationEvents.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/"]
 
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Application/OrderPro.Modules.Notification.Application.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Application/"]

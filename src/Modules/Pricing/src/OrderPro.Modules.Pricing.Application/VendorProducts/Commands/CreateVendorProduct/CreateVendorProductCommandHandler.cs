@@ -43,9 +43,15 @@ internal sealed class CreateVendorProductCommandHandler(
             return replay.ResourceId;
         }
 
-        if (!await vendorBranchRepository.ExistsAsync(request.VendorBranchId, cancellationToken))
+        VendorBranch? branch = await vendorBranchRepository.GetAsync(request.VendorBranchId, cancellationToken);
+        if (branch is null)
         {
             return Result.Failure<Guid>(VendorBranchErrors.NotFound(request.VendorBranchId));
+        }
+
+        if (branch.VendorId != request.VendorId)
+        {
+            return Result.Failure<Guid>(VendorProductErrors.IdentifiersRequired);
         }
 
         Result catalogCheck = await VendorProductCatalogRules.EnsureOrderQuantityAsync(
@@ -70,9 +76,11 @@ internal sealed class CreateVendorProductCommandHandler(
 
         Result<VendorProduct> createResult = VendorProduct.Create(
             request.VendorBranchId,
+            request.VendorId,
             request.ProductId,
             request.VendorSku,
             request.MinimumQuantity,
+            request.IsActive,
             dateTimeProvider.UtcNow);
 
         if (createResult.IsFailure)
@@ -81,19 +89,6 @@ internal sealed class CreateVendorProductCommandHandler(
         }
 
         VendorProduct offer = createResult.Value;
-        Result configureResult = offer.Configure(
-            request.VendorBranchId,
-            request.ProductId,
-            request.VendorSku,
-            request.MinimumQuantity,
-            request.IsActive,
-            dateTimeProvider.UtcNow);
-
-        if (configureResult.IsFailure)
-        {
-            return Result.Failure<Guid>(configureResult.Error);
-        }
-
         vendorProductRepository.Insert(offer);
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),

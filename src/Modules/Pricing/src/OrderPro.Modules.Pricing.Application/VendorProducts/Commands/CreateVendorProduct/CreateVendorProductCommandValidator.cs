@@ -6,6 +6,7 @@ internal sealed class CreateVendorProductCommandValidator : AbstractValidator<Cr
 {
     public CreateVendorProductCommandValidator()
     {
+        RuleFor(x => x.VendorId).NotEmpty();
         RuleFor(x => x.VendorBranchId).NotEmpty();
         RuleFor(x => x.ProductId).NotEmpty();
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);

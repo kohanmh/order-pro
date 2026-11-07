@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
+using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts;
@@ -27,12 +28,14 @@ public sealed class VendorProduct : Entity
 
     public static Result<VendorProduct> Create(
         Guid vendorBranchId,
+        Guid vendorId,
         Guid productId,
         string? vendorSku,
         int? minimumQuantity,
+        bool isActive,
         DateTime now)
     {
-        if (vendorBranchId == Guid.Empty || productId == Guid.Empty)
+        if (vendorBranchId == Guid.Empty || vendorId == Guid.Empty || productId == Guid.Empty)
         {
             return Result.Failure<VendorProduct>(VendorProductErrors.IdentifiersRequired);
         }
@@ -48,13 +51,90 @@ public sealed class VendorProduct : Entity
             UpdatedAtUtc = now
         };
 
-        Result configured = vendorProduct.Configure(vendorSku, minimumQuantity, true, now);
-        return configured.IsFailure
-            ? Result.Failure<VendorProduct>(configured.Error)
-            : vendorProduct;
+        Result applied = vendorProduct.ApplyState(
+            vendorBranchId,
+            productId,
+            vendorSku,
+            minimumQuantity,
+            isActive,
+            now);
+
+        if (applied.IsFailure)
+        {
+            return Result.Failure<VendorProduct>(applied.Error);
+        }
+
+        vendorProduct.Raise(new VendorProductCreatedDomainEvent(
+            vendorProduct.Id,
+            vendorId,
+            vendorProduct.VendorBranchId,
+            vendorProduct.ProductId,
+            vendorProduct.VendorSku,
+            vendorProduct.MinimumQuantity,
+            vendorProduct.IsActive,
+            sourceVersion: vendorProduct.UpdatedAtUtc.Ticks,
+            sourceUpdatedAtUtc: vendorProduct.UpdatedAtUtc));
+
+        return vendorProduct;
     }
 
     public Result Configure(
+        Guid vendorBranchId,
+        Guid vendorId,
+        Guid productId,
+        string? sku,
+        int? minimum,
+        bool isActive,
+        DateTime now)
+    {
+        if (vendorId == Guid.Empty)
+        {
+            return Result.Failure(VendorProductErrors.IdentifiersRequired);
+        }
+
+        Result applied = ApplyState(vendorBranchId, productId, sku, minimum, isActive, now);
+        if (applied.IsFailure)
+        {
+            return applied;
+        }
+
+        Raise(new VendorProductUpdatedDomainEvent(
+            Id,
+            vendorId,
+            VendorBranchId,
+            ProductId,
+            VendorSku,
+            MinimumQuantity,
+            IsActive,
+            sourceVersion: UpdatedAtUtc.Ticks,
+            sourceUpdatedAtUtc: UpdatedAtUtc));
+
+        return Result.Success();
+    }
+
+    public void Archive(Guid vendorId, DateTime now)
+    {
+        if (!IsActive || vendorId == Guid.Empty)
+        {
+            return;
+        }
+
+        IsActive = false;
+        UpdatedAtUtc = now;
+
+        Raise(new VendorProductArchivedDomainEvent(
+            Id,
+            vendorId,
+            VendorBranchId,
+            ProductId,
+            VendorSku,
+            MinimumQuantity,
+            IsActive,
+            sourceVersion: UpdatedAtUtc.Ticks,
+            sourceUpdatedAtUtc: UpdatedAtUtc));
+    }
+
+    private Result ApplyState(
         Guid vendorBranchId,
         Guid productId,
         string? sku,
@@ -81,9 +161,6 @@ public sealed class VendorProduct : Entity
         return Result.Success();
     }
 
-    public Result Configure(string? sku, int? minimum, bool isActive, DateTime now) =>
-        Configure(VendorBranchId, ProductId, sku, minimum, isActive, now);
-
     public Result<int> FirstValidOrderQuantity(int productMinimum, int productMaximum, int packSize)
     {
         if (productMinimum < 1)
@@ -105,6 +182,4 @@ public sealed class VendorProduct : Entity
 
         return first;
     }
-
-    public void Archive() => IsActive = false;
 }

@@ -52,7 +52,8 @@ internal sealed class UpdateVendorProductCommandHandler(
             return Result.Failure(rowVersion.Error);
         }
 
-        if (!await vendorBranchRepository.ExistsAsync(request.VendorBranchId, cancellationToken))
+        VendorBranch? branch = await vendorBranchRepository.GetAsync(request.VendorBranchId, cancellationToken);
+        if (branch is null)
         {
             return Result.Failure(VendorBranchErrors.NotFound(request.VendorBranchId));
         }
@@ -86,6 +87,7 @@ internal sealed class UpdateVendorProductCommandHandler(
         vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
         Result configureResult = offer.Configure(
             request.VendorBranchId,
+            branch.VendorId,
             request.ProductId,
             request.VendorSku,
             request.MinimumQuantity,

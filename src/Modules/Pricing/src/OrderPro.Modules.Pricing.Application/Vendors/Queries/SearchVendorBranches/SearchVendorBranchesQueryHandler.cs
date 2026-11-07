@@ -17,9 +17,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
         SearchVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        int limit = request.Limit <= 0? DefaultLimit: Math.Min(request.Limit, MaxLimit);
 
         var cursor = VendorBranchSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -37,6 +35,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
             """
             SELECT
                 b.[Id],
+                b.[VendorId],
                 b.[Name],
                 b.[Code]
             FROM [pricing].VendorBranches AS b
@@ -99,7 +98,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
     }
 
     private static SearchVendorBranchResponse Map(BranchRow row) =>
-        new(row.Id, row.Name, row.Code);
+        new(row.Id, row.VendorId, row.Name, row.Code);
 
-    private sealed record BranchRow(Guid Id, string Name, string Code);
+    private sealed record BranchRow(Guid Id, Guid VendorId, string Name, string Code);
 }

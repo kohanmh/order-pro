@@ -7,5 +7,6 @@ public sealed record SearchVendorBranchesResponse(
 
 public sealed record SearchVendorBranchResponse(
     Guid Id,
+    Guid VendorId,
     string Name,
     string Code);
