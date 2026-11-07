@@ -1,12 +1,21 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+﻿using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Versioning;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
+using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Domain.Receipts;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Pricing.Infrastructure.Customers;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
+using OrderPro.Modules.Pricing.Infrastructure.FieldSales;
+using OrderPro.Modules.Pricing.Infrastructure.Http;
+using OrderPro.Modules.Pricing.Infrastructure.Outbox;
 using OrderPro.Modules.Pricing.Infrastructure.Receipts;
 using OrderPro.Modules.Pricing.Infrastructure.VendorPrices;
 using OrderPro.Modules.Pricing.Infrastructure.VendorProducts;
@@ -15,16 +24,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Hedging;
-using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Pricing.Infrastructure.Http;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
-using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
-using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Pricing.Infrastructure.FieldSales;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 
@@ -34,6 +39,7 @@ public static class PricingModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddDomainEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
@@ -65,14 +71,15 @@ public static class PricingModule
                 httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
                 httpClient.Timeout = TimeSpan.FromSeconds(5);
             })
-            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
+            .AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
 
-        services.AddDbContext<PricingDbContext>(options =>
+        services.AddDbContext<PricingDbContext>((sp, options) =>
             options
                 .UseSqlServer(
                     databaseConnectionString,
                     sqlServerOptions => sqlServerOptions
-                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Pricing)));
+                        .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Pricing))
+                .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<PricingDbContext>());
         services.AddScoped<IVendorRepository, VendorRepository>();
@@ -110,7 +117,7 @@ public static class PricingModule
                 client.Timeout = TimeSpan.FromSeconds(5);
             })
             .AddHttpMessageHandler<AuthTokenHandler>()
-            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
+            .AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
 
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Pricing:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Pricing:Ordering:BaseUrl is required.");
@@ -132,6 +139,32 @@ public static class PricingModule
                 client.BaseAddress = new Uri(absolute, UriKind.Absolute);
                 client.Timeout = TimeSpan.FromSeconds(5);
             }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.Configure<OutboxOptions>(configuration.GetSection("Pricing:Outbox"));
+        services.ConfigureOptions<ConfigureProcessOutboxJob>();
+    }
+
+    private static void AddDomainEventHandlers(this IServiceCollection services)
+    {
+        Type[] domainEventHandlers = Application.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
+            .ToArray();
+
+        foreach (Type domainEventHandler in domainEventHandlers)
+        {
+            services.TryAddScoped(domainEventHandler);
+
+            Type domainEvent = domainEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler = typeof(IdempotentDomainEventHandler<>).MakeGenericType(domainEvent);
+
+            services.Decorate(domainEventHandler, closedIdempotentHandler);
+        }
     }
 
     private static void AddIdempotentRequestHedging(IHttpClientBuilder builder)

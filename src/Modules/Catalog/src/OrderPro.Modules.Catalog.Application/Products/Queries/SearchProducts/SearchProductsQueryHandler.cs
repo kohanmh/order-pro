@@ -21,9 +21,7 @@ internal sealed class SearchProductsQueryHandler(
         SearchProductsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        int limit = request.Limit <= 0? DefaultLimit: Math.Min(request.Limit, MaxLimit);
 
         var cursor = ProductSearchCursor.Decode(request.Cursor);
 
