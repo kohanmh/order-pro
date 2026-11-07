@@ -567,6 +567,61 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
                     b.ToTable("ProductImages", "catalog");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts.VendorProductReadModel", b =>
+                {
+                    b.Property<Guid>("VendorProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MinimumQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ProjectedAtUtc")
+                        .HasPrecision(7)
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<DateTime>("SourceUpdatedAtUtc")
+                        .HasPrecision(7)
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<long>("SourceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VendorSku")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("VendorProductId");
+
+                    b.HasIndex("ProductId", "IsActive");
+
+                    b.HasIndex("VendorBranchId", "ProductId")
+                        .IsUnique();
+
+                    b.HasIndex("VendorBranchId", "IsActive", "ProductId");
+
+                    b.HasIndex("VendorId", "IsActive", "ProductId");
+
+                    b.ToTable("VendorProductReadModels", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("CK_VendorProducts_MinimumQuantity", "[MinimumQuantity] IS NULL OR [MinimumQuantity] >= 1");
+
+                            t.HasCheckConstraint("CK_VendorProducts_SourceVersion", "[SourceVersion] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Catalog.Domain.Receipts.CatalogMutationReceipt", b =>
                 {
                     b.Property<Guid>("Id")

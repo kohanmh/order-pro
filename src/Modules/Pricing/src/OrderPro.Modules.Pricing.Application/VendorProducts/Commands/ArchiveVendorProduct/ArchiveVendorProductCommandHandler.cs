@@ -6,10 +6,12 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.Receipts;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ArchiveVendorProduct;
 
 internal sealed class ArchiveVendorProductCommandHandler(
+    IVendorBranchRepository vendorBranchRepository,
     IVendorProductRepository vendorProductRepository,
     IPricingMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
@@ -46,17 +48,22 @@ internal sealed class ArchiveVendorProductCommandHandler(
             return Result.Failure(VendorProductErrors.NotFound(request.Id));
         }
 
+        VendorBranch? branch = await vendorBranchRepository.GetAsync(offer.VendorBranchId, cancellationToken);
+        if (branch is null)
+        {
+            return Result.Failure(VendorBranchErrors.NotFound(offer.VendorBranchId));
+        }
+
         vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
-        offer.Archive();
+        
+        offer.Archive(branch.VendorId, dateTimeProvider.UtcNow);
+        
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
             offer.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(
-            VendorProductErrors.ConcurrencyConflict,
-            VendorProductErrors.AlreadyExists,
-            cancellationToken);
+        return await unitOfWork.SaveAsync(VendorProductErrors.ConcurrencyConflict,VendorProductErrors.AlreadyExists,cancellationToken);
     }
 }

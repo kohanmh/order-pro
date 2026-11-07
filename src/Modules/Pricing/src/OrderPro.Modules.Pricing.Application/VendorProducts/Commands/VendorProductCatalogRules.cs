@@ -23,9 +23,11 @@ internal static class VendorProductCatalogRules
 
         Result<VendorProduct> probe = VendorProduct.Create(
             Guid.NewGuid(),
+            Guid.NewGuid(),
             productId,
             null,
             minimumQuantity,
+            isActive: true,
             DateTime.UnixEpoch);
 
         if (probe.IsFailure)
