@@ -23,6 +23,48 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("OccurredOnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ProcessedOnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InboxMessages", "pricing");
+                });
+
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Inbox.InboxMessageConsumer", b =>
+                {
+                    b.Property<Guid>("InboxMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("InboxMessageId", "Name");
+
+                    b.ToTable("InboxMessageConsumers", "pricing");
+                });
+
             modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -51,7 +93,21 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
 
                     b.HasIndex("ProcessedOnUtc");
 
-                    b.ToTable("OutboxMessage", "pricing");
+                    b.ToTable("OutboxMessages", "pricing");
+                });
+
+            modelBuilder.Entity("OrderPro.BuildingBlocks.Infrastructure.Outbox.OutboxMessageConsumer", b =>
+                {
+                    b.Property<Guid>("OutboxMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OutboxMessageId", "Name");
+
+                    b.ToTable("OutboxMessageConsumers", "pricing");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Pricing.Domain.Receipts.PricingMutationReceipt", b =>
@@ -144,16 +200,16 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<DateTime>("ChangedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("ChangeKind")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
 
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
@@ -206,7 +262,7 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<int>("MinimumQuantity")
+                    b.Property<int?>("MinimumQuantity")
                         .HasColumnType("int");
 
                     b.Property<Guid>("ProductId")
@@ -408,7 +464,7 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                     b.HasOne("OrderPro.Modules.Pricing.Domain.Vendors.VendorBranch", "VendorBranch")
                         .WithMany("MethodRestrictions")
                         .HasForeignKey("VendorBranchId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.Navigation("VendorBranch");

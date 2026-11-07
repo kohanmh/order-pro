@@ -1,5 +1,9 @@
 {
   "Pricing": {
+    "Outbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 50
+    },
     "Customers": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/"
     },

@@ -1,5 +1,9 @@
 {
   "Pricing": {
+    "Outbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 50
+    },
     "Customers": {
       "BaseUrl": "http://127.0.0.1:8080/"
     },
