@@ -1,4 +1,4 @@
-Set-Location 'C:\Users\Kiani\Desktop\Projects\OrderPro'
+Set-Location $PSScriptRoot
 
 $failedTests = @()
 
