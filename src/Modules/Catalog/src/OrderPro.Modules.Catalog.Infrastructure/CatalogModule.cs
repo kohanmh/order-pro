@@ -12,8 +12,10 @@ using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Domain.Wishlist;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
+using OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Infrastructure.Catalog;
 using OrderPro.Modules.Catalog.Infrastructure.Categories;
 using OrderPro.Modules.Catalog.Infrastructure.Homepage;
@@ -33,6 +35,11 @@ using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Catalog.Infrastructure.FieldSales;
+using OrderPro.BuildingBlocks.Application.EventBus;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrderPro.Modules.Catalog.Infrastructure.Inbox;
+using MassTransit;
+using OrderPro.Modules.Pricing.IntegrationEvents;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -42,11 +49,18 @@ public static class CatalogModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddIntegrationEventHandlers();
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
 
         return services;
+    }
+
+    public static void ConfigureConsumers(IRegistrationConfigurator registrationConfigurator, string instanceId)
+    {
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<VendorProductCreatedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -71,12 +85,14 @@ public static class CatalogModule
         services.AddScoped<IHomepageSectionRepository, HomepageSectionRepository>();
         services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
+        services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
+
+        services.Configure<InboxOptions>(configuration.GetSection("Catalog:Inbox"));
+        services.ConfigureOptions<ConfigureProcessInboxJob>();
 
         services.Configure<CatalogIdentityOptions>(configuration.GetSection(CatalogIdentityOptions.SectionName));
         services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>(ConfigureIdentityClient);
-        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>(
-            "Catalog.Identity.Users",
-            ConfigureIdentityClient);
+        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>("Catalog.Identity.Users",ConfigureIdentityClient);
 
         services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));
         services.AddHttpClient<IProductPricePreview, EngagementPricePreviewClient>((serviceProvider, client) =>
@@ -195,6 +211,29 @@ public static class CatalogModule
         if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
         {
             client.DefaultRequestHeaders.Add("X-Internal-Key", options.InternalApiKey);
+        }
+    }
+    private static void AddIntegrationEventHandlers(this IServiceCollection services)
+    {
+        Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
+            .GetTypes()
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
+            .ToArray();
+
+        foreach (Type integrationEventHandler in integrationEventHandlers)
+        {
+            services.TryAddScoped(integrationEventHandler);
+
+            Type integrationEvent = integrationEventHandler
+                .GetInterfaces()
+                .Single(i => i.IsGenericType)
+                .GetGenericArguments()
+                .Single();
+
+            Type closedIdempotentHandler =
+                typeof(IdempotentIntegrationEventHandler<>).MakeGenericType(integrationEvent);
+
+            services.Decorate(integrationEventHandler, closedIdempotentHandler);
         }
     }
 }

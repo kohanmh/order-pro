@@ -67,6 +67,7 @@ builder.Services.AddInfrastructure(
     [
         OrderingModule.ConfigureConsumers(redisConnectionString),
         CustomersModule.ConfigureConsumers,
+        CatalogModule.ConfigureConsumers,
         InventoryModule.ConfigureConsumers,
         FinanceModule.ConfigureConsumers,
         NotificationModule.ConfigureConsumers
