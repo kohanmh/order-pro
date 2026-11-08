@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackage>false</IsPackage>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OrderPro.Modules.MarketingIntel.Application\OrderPro.Modules.MarketingIntel.Application.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.MarketingIntel.Presentation\OrderPro.Modules.MarketingIntel.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\OrderPro.Modules.MarketingIntel.Infrastructure\OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

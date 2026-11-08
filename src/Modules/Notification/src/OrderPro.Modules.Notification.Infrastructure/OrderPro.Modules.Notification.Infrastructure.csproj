@@ -1,5 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Notification.UnitTests" />
     <PackageReference Include="Lib.Net.Http.WebPush" />
   </ItemGroup>
   <ItemGroup>
