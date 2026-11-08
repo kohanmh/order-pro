@@ -45,10 +45,21 @@ internal sealed class ProcessInboxJob(
 
                 using IServiceScope scope = serviceScopeFactory.CreateScope();
 
-                IEnumerable<IIntegrationEventHandler> handlers = IntegrationEventHandlersFactory.GetHandlers(
+                IIntegrationEventHandler[] handlers = IntegrationEventHandlersFactory.GetHandlers(
                     integrationEvent.GetType(),
                     scope.ServiceProvider,
-                    Presentation.AssemblyReference.Assembly);
+                    Presentation.AssemblyReference.Assembly).ToArray();
+
+                if (handlers.Length == 0)
+                {
+                    // Leave ProcessedOnUtc null so the message is retried after handlers are deployed.
+                    logger.LogError(
+                        "{Module} - No integration event handler for {EventType}; inbox message {MessageId} left unprocessed",
+                        ModuleName,
+                        integrationEvent.GetType().FullName,
+                        inboxMessage.Id);
+                    continue;
+                }
 
                 foreach (IIntegrationEventHandler integrationEventHandler in handlers)
                 {
@@ -105,20 +116,13 @@ internal sealed class ProcessInboxJob(
     {
         const string sql =
         """
-            UPDATE [catalog].[InboxMessages]
-            SET ProcessedOnUtc = @ProcessedOnUtc,
-                Error = @Error
-            WHERE Id = @Id
+            UPDATE [catalog].[InboxMessages] SET ProcessedOnUtc = @ProcessedOnUtc, Error = @Error WHERE Id = @Id
         """;
 
         await connection.ExecuteAsync(
             sql,
             new
-            {
-                inboxMessage.Id,
-                ProcessedOnUtc = dateTimeProvider.UtcNow,
-                Error = exception?.ToString()
-            },
+            {inboxMessage.Id,ProcessedOnUtc = dateTimeProvider.UtcNow,Error = exception?.ToString()},
             transaction: transaction);
     }
 

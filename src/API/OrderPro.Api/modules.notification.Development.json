@@ -13,8 +13,8 @@
       "Enabled": true,
       "Provider": "ghasedak",
       "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
-      "VerifyUrl": "http://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
-      "SendUrl": "http://api.ghasedaksms.com/v2/send/simple",
+      "VerifyUrl": "https://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
+      "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
       "Template": "simorghotp",
       "LineNumber": "30007609"
     },

@@ -61,6 +61,10 @@ public static class CatalogModule
     {
         registrationConfigurator.AddConsumer<IntegrationEventConsumer<VendorProductCreatedIntegrationEvent>>()
             .Endpoint(c => c.InstanceId = instanceId);
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<VendorProductUpdatedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<VendorProductArchivedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -217,6 +221,7 @@ public static class CatalogModule
     {
         Type[] integrationEventHandlers = Presentation.AssemblyReference.Assembly
             .GetTypes()
+            .Where(static t => t is { IsClass: true, IsAbstract: false })
             .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler)))
             .ToArray();
 
@@ -226,7 +231,9 @@ public static class CatalogModule
 
             Type integrationEvent = integrationEventHandler
                 .GetInterfaces()
-                .Single(i => i.IsGenericType)
+                .Single(static i =>
+                    i.IsGenericType &&
+                    i.GetGenericTypeDefinition() == typeof(IIntegrationEventHandler<>))
                 .GetGenericArguments()
                 .Single();
 
