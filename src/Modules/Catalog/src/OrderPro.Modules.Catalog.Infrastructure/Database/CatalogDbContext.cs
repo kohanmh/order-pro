@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Catalog.Domain.Wishlist;
@@ -27,6 +29,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     internal DbSet<HomepageSectionProduct> HomepageSectionProducts { get; set; }
     internal DbSet<HomepageAudienceRestriction> HomepageAudienceRestrictions { get; set; }
     internal DbSet<CatalogMutationReceipt> MutationReceipts { get; set; }
+    internal DbSet<VendorProductReadModel> VendorProductReadModels { get; set; }
 
     public async Task<Result> SaveAsync(
         Error concurrencyError,
@@ -53,5 +56,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         modelBuilder.HasDefaultSchema(Schemas.Catalog);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConsumerConfiguration).Assembly);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConfiguration).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InboxMessageConsumerConfiguration).Assembly);
     }
 }

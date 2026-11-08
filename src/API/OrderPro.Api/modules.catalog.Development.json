@@ -1,5 +1,9 @@
 {
   "Catalog": {
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
     "Identity": {
       "BaseUrl": "https://orderproapi.pakhshmart.com/",
       "InternalApiKey": "dev-notification-internal-key"

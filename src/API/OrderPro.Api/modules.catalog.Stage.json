@@ -1,5 +1,9 @@
 {
   "Catalog": {
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
     "Identity": {
       "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
