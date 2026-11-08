@@ -34,24 +34,51 @@ public sealed class PlaceOrderSaga : MassTransitStateMachine<PlaceOrderSagaState
                 x.SelectId(context => context.Message.OrderId);
             });
 
+        // Continuation events can arrive before OrderSubmitted finishes creating the Redis saga
+        // instance (warm Inventory path). Fault + endpoint message retry redelivers until the
+        // instance exists, instead of silently dropping and leaving the order without invoice.
         Event(
             () => InventoryReserved,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
         Event(
             () => InventoryReservationFailed,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
         Event(
             () => InvoiceIssued,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
         Event(
             () => InvoiceIssuanceFailed,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
         Event(
             () => InventoryReleased,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
         Event(
             () => OrderCompleted,
-            x => x.CorrelateById(context => context.Message.OrderId));
+            x =>
+            {
+                x.CorrelateById(context => context.Message.OrderId);
+                x.OnMissingInstance(m => m.Fault());
+            });
 
         Initially(
             When(OrderSubmitted)

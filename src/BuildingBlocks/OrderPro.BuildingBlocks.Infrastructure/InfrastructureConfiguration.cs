@@ -78,6 +78,13 @@ public static class InfrastructureConfiguration
 
             configure.SetKebabCaseEndpointNameFormatter();
 
+            // Lets saga continuation events (e.g. InventoryReserved) retry when they race ahead of
+            // PlaceOrderSaga instance creation (OnMissingInstance → Fault).
+            configure.AddConfigureEndpointsCallback((_, endpoint) =>
+            {
+                endpoint.UseMessageRetry(r => r.Intervals(100, 500, 1000, 2000, 5000, 10000));
+            });
+
             configure.UsingRabbitMq((context, cfg) =>
             {
                 ApplyRabbitMqHost(cfg, rabbitMqSettings);
