@@ -18,7 +18,9 @@ internal sealed class GetAssignedStoreCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.Read)
+        // Storefront Catalog homepage resolves audience over HTTP with the
+        // caller's Bearer; Customer tokens do not carry customers-read.
+        .RequireAuthorization()
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<StoreCategoryResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Stores);

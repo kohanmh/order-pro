@@ -168,7 +168,17 @@ internal sealed class ResolveProductOffersQueryHandler(
 
             if (selected.Offer is null)
             {
-                output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, null, "offer_unavailable"));
+                string skipReason = "offer_unavailable";
+                if (allowed.Length == 0)
+                {
+                    skipReason = "no_orderable_branches";
+                }
+                else if (offers.All(offer => offer.ProductId != line.ProductId))
+                {
+                    skipReason = "no_vendor_product";
+                }
+
+                output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, null, skipReason));
                 continue;
             }
 

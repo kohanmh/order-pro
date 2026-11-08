@@ -77,9 +77,12 @@ public sealed class SalesCartClientResilienceTests
             Body = request.Content is null
                 ? string.Empty
                 : await request.Content.ReadAsStringAsync(cancellationToken);
+            string payload = statusCode == HttpStatusCode.OK
+                ? """{"added":[{"productId":"00000000-0000-0000-0000-000000000001"}],"skipped":[]}"""
+                : "{}";
             return new HttpResponseMessage(statusCode)
             {
-                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };
         }
     }

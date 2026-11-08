@@ -67,7 +67,7 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
                     x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
                     x.MaxOrderQuantity,
                     x.PackSize <= 0 ? 1 : x.PackSize,
-                    x.CatalogPrice,
+                    x.CatalogPrice > 0m ? x.CatalogPrice : x.BasePrice,
                     x.TaxPercent,
                     x.DiscountPercent,
                     x.MaxMarginPercent))

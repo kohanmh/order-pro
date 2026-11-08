@@ -32,14 +32,18 @@ internal sealed class ApplyOfferToCartCommandHandler(
             return Result.Failure(SalesAiErrors.NotFound);
         }
 
-        Result accepted = offer.Accept();
-        if (accepted.IsFailure)
-        {
-            return accepted;
-        }
-
         DateTime now = clock.UtcNow;
-        store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, now));
+        bool alreadyAccepted = offer.Status is OfferStatus.Accepted or OfferStatus.Applied;
+        if (!alreadyAccepted)
+        {
+            Result accepted = offer.Accept();
+            if (accepted.IsFailure)
+            {
+                return accepted;
+            }
+
+            store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.Accepted, now));
+        }
 
         if (request.StoreId is Guid storeId && storeId != Guid.Empty)
         {
@@ -49,12 +53,18 @@ internal sealed class ApplyOfferToCartCommandHandler(
             bool applied = await cartClient.AddProductsAsync(
                 offer.CustomerId,
                 storeId,
-                [new SalesCartLine(offer.ProductId, 1)],
+                [new SalesCartLine(offer.ProductId, Math.Max(1, offer.SuggestedQuantity))],
                 key,
                 cancellationToken);
             if (!applied)
             {
                 return Result.Failure(SalesAiErrors.CartApplyFailed);
+            }
+
+            Result marked = offer.Apply(now);
+            if (marked.IsFailure)
+            {
+                return marked;
             }
 
             store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.AppliedToCart, now));

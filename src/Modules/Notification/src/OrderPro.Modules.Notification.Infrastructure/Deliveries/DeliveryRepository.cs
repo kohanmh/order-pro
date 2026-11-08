@@ -21,7 +21,8 @@ internal sealed class DeliveryRepository(NotificationDbContext context) : IDeliv
                     SELECT TOP ({take}) d.Id
                     FROM [notification].[Deliveries] AS d
                     WHERE (d.Status = N'Pending' AND (d.NextAttemptAtUtc IS NULL OR d.NextAttemptAtUtc <= {now}))
-                       OR (d.Status = N'Sending' AND d.ClaimedUntilUtc IS NOT NULL AND d.ClaimedUntilUtc < {now})
+                       OR (d.Status = N'Sending'
+                            AND (d.ClaimedUntilUtc IS NULL OR d.ClaimedUntilUtc < {now}))
                     ORDER BY d.NextAttemptAtUtc, d.Id
                 )
                 UPDATE target
@@ -35,8 +36,7 @@ internal sealed class DeliveryRepository(NotificationDbContext context) : IDeliv
                 WHERE (target.Status = N'Pending'
                     AND (target.NextAttemptAtUtc IS NULL OR target.NextAttemptAtUtc <= {now}))
                    OR (target.Status = N'Sending'
-                    AND target.ClaimedUntilUtc IS NOT NULL
-                    AND target.ClaimedUntilUtc < {now})
+                    AND (target.ClaimedUntilUtc IS NULL OR target.ClaimedUntilUtc < {now}))
                 """)
             .ToListAsync(cancellationToken))
             .Select(row => row.Id)];

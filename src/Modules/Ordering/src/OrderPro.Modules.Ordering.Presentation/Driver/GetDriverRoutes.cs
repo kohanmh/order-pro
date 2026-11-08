@@ -30,7 +30,7 @@ internal sealed class GetDriverRoutes : IEndpoint
                 await sender.Send(new GetDriverRoutesQuery(driverId, Bearer(httpContext)), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DriverRoutes)
         .Produces<Result<IReadOnlyList<DeliveryRouteResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Driver);

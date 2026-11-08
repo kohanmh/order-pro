@@ -135,7 +135,20 @@ public sealed class PersonalizedOffer
             return Result.Failure(SalesAiErrors.InvalidTransition);
         }
 
-        return Move(OfferStatus.Accepted);
+        if (Status is OfferStatus.Accepted or OfferStatus.Applied)
+        {
+            return Result.Success();
+        }
+
+        // Admin seeds historically used Active; Presented is also apply-eligible.
+        if (Status is not (OfferStatus.Proposed or OfferStatus.Active or OfferStatus.Presented))
+        {
+            return Result.Failure(SalesAiErrors.InvalidTransition);
+        }
+
+        Status = OfferStatus.Accepted;
+        UpdatedAtUtc = CreatedAtUtc;
+        return Result.Success();
     }
 
     public Result Present(DateTime now)
@@ -152,6 +165,11 @@ public sealed class PersonalizedOffer
 
     public Result Apply(DateTime now)
     {
+        if (Status == OfferStatus.Applied)
+        {
+            return Result.Success();
+        }
+
         if (Status != OfferStatus.Accepted)
         {
             return Result.Failure(SalesAiErrors.InvalidTransition);
