@@ -30,7 +30,7 @@ internal sealed class GetDriverRouteStop : IEndpoint
                 await sender.Send(new GetDriverRouteStopQuery(driverId, stopId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DriverRoutes)
         .Produces<Result<RouteStopResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Driver);

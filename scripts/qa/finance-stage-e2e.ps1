@@ -94,4 +94,13 @@ if ($CustomerId -ne [Guid]::Empty) {
 }
 
 Invoke-Json 'GET' "/v1/finance/admin/payments?invoiceId=$InvoiceId&limit=50" | Out-Null
-Write-Output 'Finance Stage E2E passed: payment, duplicate/conflict idempotency, optional reversal, credit release and payment listing.'
+
+# Credit / final admin listings (cursor+limit; not /api/v1 and not bare /finance/credit-*).
+Invoke-Json 'GET' '/v1/finance/admin/credit-accounts?limit=50' | Out-Null
+Invoke-Json 'GET' '/v1/finance/admin/credit-ledger?limit=50' | Out-Null
+Invoke-Json 'GET' '/v1/finance/admin/credit-reservations?limit=50' | Out-Null
+if ($CustomerId -ne [Guid]::Empty) {
+    Invoke-Json 'GET' "/v1/finance/credit-accounts/$CustomerId" | Out-Null
+}
+
+Write-Output 'Finance Stage E2E passed: payment, duplicate/conflict idempotency, optional reversal, credit release and credit/payment listings.'

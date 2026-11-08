@@ -10,4 +10,6 @@ internal static class Permissions
     internal const string ManageSettlements = "settlements-manage";
     internal const string ManageSettings = "ordering-settings";
     internal const string ManageOrdering = "ordering-admin";
+    /// <summary>Driver mobile APIs under /v1/driver/*.</summary>
+    internal const string DriverRoutes = "driver-routes";
 }

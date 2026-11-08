@@ -19,7 +19,7 @@
       "LineNumber": "30007609"
     },
     "Email": {
-      "Enabled": false,
+      "Enabled": true,
       "Host": "",
       "Port": 587,
       "UseSsl": true,

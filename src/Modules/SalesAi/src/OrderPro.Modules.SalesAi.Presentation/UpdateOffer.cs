@@ -62,7 +62,7 @@ internal sealed class UpdateOffer : IEndpoint
             request.DiscountPercent,
             request.SuggestedQuantity <= 0 ? 1 : request.SuggestedQuantity,
             request.OfferKind,
-            string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status,
+            string.IsNullOrWhiteSpace(request.Status) ? "Proposed" : request.Status,
             request.ApprovalStatus,
             request.Pitch,
             request.Reason,

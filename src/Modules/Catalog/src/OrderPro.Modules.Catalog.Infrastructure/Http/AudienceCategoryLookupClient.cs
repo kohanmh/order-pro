@@ -91,15 +91,17 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
             return false;
         }
 
-        Result<StoreRow[]> stores = await ReadAsync<StoreRow[]>(
-            $"v1/customers/{customerId}/stores",
+        // Membership-scoped portal endpoint (auth only). Admin
+        // customers/{id}/stores requires customers-read and fails for Customer tokens.
+        Result<AccessibleStoreRow[]> stores = await ReadAsync<AccessibleStoreRow[]>(
+            $"v1/me/customers/{customerId}/stores",
             cancellationToken);
         if (stores.IsFailure)
         {
             return Result.Failure<bool>(stores.Error);
         }
 
-        return stores.Value.Any(store => store.Id == storeId && store.IsActive);
+        return stores.Value.Any(store => store.Id == storeId);
     }
 
     public async Task<Result<bool>> HasPositiveStockAsync(
@@ -251,7 +253,7 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
 
     private sealed record IdRow(Guid Id);
 
-    private sealed record StoreRow(Guid Id, bool IsActive);
+    private sealed record AccessibleStoreRow(Guid Id);
 
     private sealed record AvailabilityRow(Guid ProductId, decimal Available);
 }

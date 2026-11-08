@@ -44,7 +44,7 @@ internal sealed class FailDriverRouteStop : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DriverRoutes)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Driver);
     }

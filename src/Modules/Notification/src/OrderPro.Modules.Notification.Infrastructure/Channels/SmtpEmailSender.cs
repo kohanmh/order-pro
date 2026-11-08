@@ -39,6 +39,7 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Sm
             using var client = new SmtpClient(settings.Host, settings.Port)
             {
                 EnableSsl = true,
+                Timeout = 15_000,
                 Credentials = string.IsNullOrWhiteSpace(settings.UserName)
                     ? CredentialCache.DefaultNetworkCredentials
                     : new NetworkCredential(settings.UserName, settings.Password)

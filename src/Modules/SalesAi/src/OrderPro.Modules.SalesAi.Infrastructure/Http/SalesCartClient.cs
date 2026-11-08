@@ -33,7 +33,15 @@ internal sealed class SalesCartClient(HttpClient httpClient) : ISalesCartClient
                 },
                 Json,
                 cancellationToken);
-            return response.IsSuccessStatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            // add-products returns 200 even when every line is skipped (offer_unavailable).
+            AddProductsBody? body =
+                await response.Content.ReadFromJsonAsync<AddProductsBody>(Json, cancellationToken);
+            return body?.Added is { Count: > 0 };
         }
         catch (HttpRequestException)
         {
@@ -44,4 +52,6 @@ internal sealed class SalesCartClient(HttpClient httpClient) : ISalesCartClient
             return false;
         }
     }
+
+    private sealed record AddProductsBody(IReadOnlyList<JsonElement>? Added);
 }
