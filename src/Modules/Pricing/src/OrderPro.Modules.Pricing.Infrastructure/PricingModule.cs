@@ -148,6 +148,7 @@ public static class PricingModule
     {
         Type[] domainEventHandlers = Application.AssemblyReference.Assembly
             .GetTypes()
+            .Where(static t => t is { IsClass: true, IsAbstract: false })
             .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler)))
             .ToArray();
 
@@ -157,7 +158,9 @@ public static class PricingModule
 
             Type domainEvent = domainEventHandler
                 .GetInterfaces()
-                .Single(i => i.IsGenericType)
+                .Single(static i =>
+                    i.IsGenericType &&
+                    i.GetGenericTypeDefinition() == typeof(IDomainEventHandler<>))
                 .GetGenericArguments()
                 .Single();
 

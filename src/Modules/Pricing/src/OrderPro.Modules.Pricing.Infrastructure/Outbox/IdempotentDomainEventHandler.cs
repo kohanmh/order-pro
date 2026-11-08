@@ -17,48 +17,59 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        var outboxMessageConsumer = new OutboxMessageConsumer(domainEvent.Id, decorated.GetType().Name);
+        Guid outboxMessageId = domainEvent.Id;
+        // Use the concrete handler type name (Scrutor decorator must expose the inner type).
+        string consumerName = decorated.GetType().Name;
 
-        if (await OutboxConsumerExistsAsync(connection, outboxMessageConsumer))
+        if (await OutboxConsumerExistsAsync(connection, outboxMessageId, consumerName))
         {
             return;
         }
 
         await decorated.Handle(domainEvent, cancellationToken);
 
-        await InsertOutboxConsumerAsync(connection, outboxMessageConsumer);
+        await InsertOutboxConsumerAsync(connection, outboxMessageId, consumerName);
     }
 
     private static async Task<bool> OutboxConsumerExistsAsync(
         DbConnection dbConnection,
-        OutboxMessageConsumer outboxMessageConsumer)
+        Guid outboxMessageId,
+        string name)
     {
+        // COUNT + int avoids Dapper/SQL bit quirks with ExecuteScalarAsync<bool>.
         const string sql =
         """
-            SELECT CASE WHEN EXISTS (
-                SELECT 1
-                FROM [pricing].[OutboxMessageConsumers]
-                WHERE OutboxMessageId = @OutboxMessageId
-                AND Name = @Name
-            )
-            THEN CAST(1 AS bit)
-            ELSE CAST(0 AS bit)
-            END
+            SELECT COUNT(1)
+            FROM [pricing].[OutboxMessageConsumers]
+            WHERE OutboxMessageId = @OutboxMessageId
+              AND Name = @Name
         """;
 
-        return await dbConnection.ExecuteScalarAsync<bool>(sql, outboxMessageConsumer);
+        int count = await dbConnection.ExecuteScalarAsync<int>(
+            sql,
+            new { OutboxMessageId = outboxMessageId, Name = name });
+
+        return count > 0;
     }
 
     private static async Task InsertOutboxConsumerAsync(
         DbConnection dbConnection,
-        OutboxMessageConsumer outboxMessageConsumer)
+        Guid outboxMessageId,
+        string name)
     {
         const string sql =
         """
-            INSERT INTO [pricing].OutboxMessageConsumers(OutboxMessageId, Name)
+            IF NOT EXISTS (
+                SELECT 1
+                FROM [pricing].[OutboxMessageConsumers]
+                WHERE OutboxMessageId = @OutboxMessageId
+                  AND Name = @Name)
+            INSERT INTO [pricing].[OutboxMessageConsumers](OutboxMessageId, Name)
             VALUES (@OutboxMessageId, @Name)
         """;
 
-        await dbConnection.ExecuteAsync(sql, outboxMessageConsumer);
+        await dbConnection.ExecuteAsync(
+            sql,
+            new { OutboxMessageId = outboxMessageId, Name = name });
     }
 }

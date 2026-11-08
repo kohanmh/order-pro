@@ -14,16 +14,21 @@ public static class DomainEventHandlersFactory
         IServiceProvider serviceProvider,
         Assembly assembly)
     {
-        Type[] domainEventHandlerTypes = HandlersDictionary.GetOrAdd(
-            $"{assembly.GetName().Name}{type.Name}",
-            _ =>
-            {
-                Type[] domainEventHandlerTypes = assembly.GetTypes()
-                    .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler<>).MakeGenericType(type)))
-                    .ToArray();
+        // Prefer AssemblyQualifiedName so simple-name collisions cannot poison the cache.
+        // Never keep an empty discovery result — a first miss must be retried.
+        string key = $"{assembly.FullName}:{type.AssemblyQualifiedName}";
 
-                return domainEventHandlerTypes;
-            });
+        Type[] domainEventHandlerTypes = HandlersDictionary.GetOrAdd(key, _ => Discover(type, assembly));
+
+        if (domainEventHandlerTypes.Length == 0)
+        {
+            HandlersDictionary.TryRemove(key, out _);
+            domainEventHandlerTypes = Discover(type, assembly);
+            if (domainEventHandlerTypes.Length > 0)
+            {
+                HandlersDictionary[key] = domainEventHandlerTypes;
+            }
+        }
 
         List<IDomainEventHandler> handlers = [];
         foreach (Type domainEventHandlerType in domainEventHandlerTypes)
@@ -35,4 +40,10 @@ public static class DomainEventHandlersFactory
 
         return handlers;
     }
+
+    private static Type[] Discover(Type domainEventType, Assembly assembly) =>
+        assembly.GetTypes()
+            .Where(static t => t is { IsClass: true, IsAbstract: false })
+            .Where(t => t.IsAssignableTo(typeof(IDomainEventHandler<>).MakeGenericType(domainEventType)))
+            .ToArray();
 }

@@ -110,7 +110,7 @@ internal sealed class GhasedakSmsSender(
     {
         if (!string.IsNullOrWhiteSpace(message))
         {
-            return $"http-{status}: {message}";
+            return TruncateError($"http-{status}: {message}");
         }
 
         if (string.IsNullOrWhiteSpace(raw))
@@ -118,14 +118,30 @@ internal sealed class GhasedakSmsSender(
             return $"http-{status}: empty-body";
         }
 
-        return $"http-{status}: {raw.Trim()}";
+        // Provider sometimes returns an ASP.NET HTML 404 page; never persist the full document.
+        string body = raw.Trim();
+        if (body.Contains("<html", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("The resource cannot be found", StringComparison.OrdinalIgnoreCase))
+        {
+            return TruncateError($"http-{status}: provider-html-404");
+        }
+
+        return TruncateError($"http-{status}: {body}");
     }
 
     private static string CombineErrors(string firstLabel, string? first, string secondLabel, string? second)
     {
         string left = string.IsNullOrWhiteSpace(first) ? firstLabel : $"{firstLabel}: {first.Trim()}";
         string right = string.IsNullOrWhiteSpace(second) ? secondLabel : $"{secondLabel}: {second.Trim()}";
-        return $"{left}; {right}";
+        return TruncateError($"{left}; {right}");
+    }
+
+    private static string TruncateError(string value)
+    {
+        string trimmed = value.Trim();
+        return trimmed.Length <= Delivery.MaxLastErrorLength
+            ? trimmed
+            : trimmed[..Delivery.MaxLastErrorLength];
     }
 
     private static bool IsOtp(SmsBody payload) =>

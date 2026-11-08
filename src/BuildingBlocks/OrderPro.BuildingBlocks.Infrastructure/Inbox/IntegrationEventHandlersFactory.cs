@@ -14,16 +14,21 @@ public static class IntegrationEventHandlersFactory
         IServiceProvider serviceProvider,
         Assembly assembly)
     {
-        Type[] integrationEventHandlerTypes = HandlersDictionary.GetOrAdd(
-            $"{assembly.GetName().Name}-{type.Name}",
-            _ =>
-            {
-                Type[] integrationEventHandlers = assembly.GetTypes()
-                    .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler<>).MakeGenericType(type)))
-                    .ToArray();
+        // Prefer AssemblyQualifiedName so different loads of the same simple name do not collide.
+        // Never cache an empty result — a first miss (e.g. before handlers were deployed) must retry.
+        string key = $"{assembly.FullName}:{type.AssemblyQualifiedName}";
 
-                return integrationEventHandlers;
-            });
+        Type[] integrationEventHandlerTypes = HandlersDictionary.GetOrAdd(key, _ => Discover(type, assembly));
+
+        if (integrationEventHandlerTypes.Length == 0)
+        {
+            HandlersDictionary.TryRemove(key, out _);
+            integrationEventHandlerTypes = Discover(type, assembly);
+            if (integrationEventHandlerTypes.Length > 0)
+            {
+                HandlersDictionary[key] = integrationEventHandlerTypes;
+            }
+        }
 
         List<IIntegrationEventHandler> handlers = [];
         foreach (Type integrationEventHandlerType in integrationEventHandlerTypes)
@@ -35,4 +40,10 @@ public static class IntegrationEventHandlersFactory
 
         return handlers;
     }
+
+    private static Type[] Discover(Type integrationEventType, Assembly assembly) =>
+        assembly.GetTypes()
+            .Where(static t => t is { IsClass: true, IsAbstract: false })
+            .Where(t => t.IsAssignableTo(typeof(IIntegrationEventHandler<>).MakeGenericType(integrationEventType)))
+            .ToArray();
 }
