@@ -22,46 +22,12 @@ internal sealed class InvoiceIssuanceRequestedIntegrationEventHandler(
         CancellationToken cancellationToken = default)
     {
         Result<InvoiceOperationResponse> result = await sender.Send(
-            new IssueInvoiceCommand(
-                integrationEvent.CustomerId,
-                integrationEvent.OrderId,
-                integrationEvent.Currency,
-                [.. integrationEvent.Lines.Select(line => new IssueInvoiceLine(
-                    line.ProductId,
-                    line.Quantity,
-                    line.UnitPriceMinorUnits,
-                    line.OrderLineId,
-                    line.DiscountMinorUnits,
-                    line.TaxPercent,
-                    line.TaxMinorUnits,
-                    line.ProductNameSnapshot,
-                    line.ProductSkuSnapshot,
-                    line.UnitSnapshot,
-                    line.VendorNameSnapshot,
-                    line.UnitCostMinorUnits,
-                    line.PricingSource,
-                    line.PricingReference))],
-                $"place-order-invoice:{integrationEvent.OrderId:D}",
-                integrationEvent.CustomerNameSnapshot,
-                integrationEvent.StoreNameSnapshot,
-                integrationEvent.VendorNameSnapshot,
-                integrationEvent.CustomerNationalCodeSnapshot,
-                integrationEvent.CustomerEconomicCodeSnapshot,
-                integrationEvent.CustomerAddressSnapshot,
-                integrationEvent.CustomerPostalCodeSnapshot,
-                integrationEvent.StoreAddressSnapshot,
-                integrationEvent.DueDate),
+            BuildIssueCommand(integrationEvent),
             cancellationToken);
 
         if (result.IsSuccess)
         {
-            await bus.PublishAsync(
-                new InvoiceIssuedIntegrationEvent(
-                    Guid.NewGuid(),
-                    clock.UtcNow,
-                    integrationEvent.OrderId,
-                    result.Value.InvoiceId),
-                cancellationToken);
+            await PublishIssuedAsync(integrationEvent.OrderId, result.Value.InvoiceId, cancellationToken);
             return;
         }
 
@@ -81,6 +47,64 @@ internal sealed class InvoiceIssuanceRequestedIntegrationEventHandler(
             return;
         }
 
+        // Concurrent IssueInvoice for the same order can lose the insert on unique(OrderId).
+        // Replay the idempotent command so GetByOrderId / idempotency key returns the winner.
+        if (result.Error.Type is ErrorType.Conflict)
+        {
+            Result<InvoiceOperationResponse> replay = await sender.Send(
+                BuildIssueCommand(integrationEvent),
+                cancellationToken);
+
+            if (replay.IsSuccess)
+            {
+                await PublishIssuedAsync(integrationEvent.OrderId, replay.Value.InvoiceId, cancellationToken);
+                return;
+            }
+        }
+
         throw new OrderProException(nameof(IssueInvoiceCommand), result.Error);
     }
+
+    private async Task PublishIssuedAsync(Guid orderId, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        await bus.PublishAsync(
+            new InvoiceIssuedIntegrationEvent(
+                Guid.NewGuid(),
+                clock.UtcNow,
+                orderId,
+                invoiceId),
+            cancellationToken);
+    }
+
+    private static IssueInvoiceCommand BuildIssueCommand(
+        InvoiceIssuanceRequestedIntegrationEvent integrationEvent) =>
+        new(
+            integrationEvent.CustomerId,
+            integrationEvent.OrderId,
+            integrationEvent.Currency,
+            [.. integrationEvent.Lines.Select(line => new IssueInvoiceLine(
+                line.ProductId,
+                line.Quantity,
+                line.UnitPriceMinorUnits,
+                line.OrderLineId,
+                line.DiscountMinorUnits,
+                line.TaxPercent,
+                line.TaxMinorUnits,
+                line.ProductNameSnapshot,
+                line.ProductSkuSnapshot,
+                line.UnitSnapshot,
+                line.VendorNameSnapshot,
+                line.UnitCostMinorUnits,
+                line.PricingSource,
+                line.PricingReference))],
+            $"place-order-invoice:{integrationEvent.OrderId:D}",
+            integrationEvent.CustomerNameSnapshot,
+            integrationEvent.StoreNameSnapshot,
+            integrationEvent.VendorNameSnapshot,
+            integrationEvent.CustomerNationalCodeSnapshot,
+            integrationEvent.CustomerEconomicCodeSnapshot,
+            integrationEvent.CustomerAddressSnapshot,
+            integrationEvent.CustomerPostalCodeSnapshot,
+            integrationEvent.StoreAddressSnapshot,
+            integrationEvent.DueDate);
 }

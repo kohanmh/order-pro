@@ -38,8 +38,11 @@ public sealed class ReserveOrderStockCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(3, stock.ReservedQuantity);
         Assert.Equal(47, stock.AvailableQuantity);
-        Assert.Contains(bus.Published, published => published is InventoryReservedIntegrationEvent reserved
-            && reserved.OrderId == orderId);
+        Assert.Contains(
+            stock.GetDomainEvents(),
+            domainEvent => domainEvent is OrderPro.Modules.Inventory.Domain.Stock.Events.InventoryReservedDomainEvent reserved
+                && reserved.OrderId == orderId);
+        Assert.Empty(bus.Published);
     }
 
     [Fact]

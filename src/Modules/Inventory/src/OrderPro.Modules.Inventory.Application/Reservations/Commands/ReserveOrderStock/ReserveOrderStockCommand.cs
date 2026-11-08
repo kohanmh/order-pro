@@ -89,14 +89,11 @@ internal sealed class ReserveOrderStockCommandHandler(
         InventoryErrors.IdempotencyConflict,
         cancellationToken);
 
+        // Success publishes only via Outbox → InventoryReservedDomainEventHandler.
+        // A direct bus publish here races PlaceOrderSaga creation and can drop InventoryReserved
+        // (no invoice) when reservation finishes before OrderSubmitted persists the saga instance.
         if (reserved.IsSuccess)
         {
-            await bus.PublishAsync(
-                new InventoryReservedIntegrationEvent(
-                    Guid.NewGuid(),
-                    clock.UtcNow,
-                    request.OrderId),
-                cancellationToken);
             return reserved;
         }
 
