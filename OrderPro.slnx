@@ -18,7 +18,6 @@
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/OrderPro.Modules.Catalog.Presentation.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Catalog/tests/">
-    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.ArchitectureTests/OrderPro.Modules.Catalog.ArchitectureTests.csproj" />
     <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.UnitTests/OrderPro.Modules.Catalog.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Customers/" />
@@ -172,10 +171,32 @@
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Pricing/tests/">
-    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.ArchitectureTests/OrderPro.Modules.Pricing.ArchitectureTests.csproj" />
     <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.UnitTests/OrderPro.Modules.Pricing.UnitTests.csproj" />
   </Folder>
   
++  <Folder Name="/src/Modules/LayeredTests/">
+    <Project Path="src/Modules/Assistant/tests/OrderPro.Modules.Assistant.ArchitectureTests/OrderPro.Modules.Assistant.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Assistant/tests/OrderPro.Modules.Assistant.ContractTests/OrderPro.Modules.Assistant.ContractTests.csproj" />
+    <Project Path="src/Modules/Assistant/tests/OrderPro.Modules.Assistant.IntegrationTests/OrderPro.Modules.Assistant.IntegrationTests.csproj" />
+    <Project Path="src/Modules/SalesAi/tests/OrderPro.Modules.SalesAi.ArchitectureTests/OrderPro.Modules.SalesAi.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/SalesAi/tests/OrderPro.Modules.SalesAi.ContractTests/OrderPro.Modules.SalesAi.ContractTests.csproj" />
+    <Project Path="src/Modules/SalesAi/tests/OrderPro.Modules.SalesAi.IntegrationTests/OrderPro.Modules.SalesAi.IntegrationTests.csproj" />
+    <Project Path="src/Modules/MarketingIntel/tests/OrderPro.Modules.MarketingIntel.ArchitectureTests/OrderPro.Modules.MarketingIntel.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/MarketingIntel/tests/OrderPro.Modules.MarketingIntel.ContractTests/OrderPro.Modules.MarketingIntel.ContractTests.csproj" />
+    <Project Path="src/Modules/MarketingIntel/tests/OrderPro.Modules.MarketingIntel.IntegrationTests/OrderPro.Modules.MarketingIntel.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.ArchitectureTests/OrderPro.Modules.Pricing.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.ContractTests/OrderPro.Modules.Pricing.ContractTests.csproj" />
+    <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.IntegrationTests/OrderPro.Modules.Pricing.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.ArchitectureTests/OrderPro.Modules.Catalog.ArchitectureTests.csproj" />
+    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.ContractTests/OrderPro.Modules.Catalog.ContractTests.csproj" />
+    <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.IntegrationTests/OrderPro.Modules.Catalog.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.ContractTests/OrderPro.Modules.Engagement.ContractTests.csproj" />
+    <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.IntegrationTests/OrderPro.Modules.Engagement.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.ContractTests/OrderPro.Modules.Identity.ContractTests.csproj" />
+    <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.IntegrationTests/OrderPro.Modules.Identity.IntegrationTests.csproj" />
+    <Project Path="src/Modules/Notification/tests/OrderPro.Modules.Notification.ContractTests/OrderPro.Modules.Notification.ContractTests.csproj" />
+    <Project Path="src/Modules/Notification/tests/OrderPro.Modules.Notification.IntegrationTests/OrderPro.Modules.Notification.IntegrationTests.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OrderPro.ArchitectureTests/OrderPro.ArchitectureTests.csproj" />
   </Folder>

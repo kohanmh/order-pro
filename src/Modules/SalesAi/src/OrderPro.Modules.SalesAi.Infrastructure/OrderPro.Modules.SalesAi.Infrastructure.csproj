@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.SalesAi.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.SalesAi.Application\OrderPro.Modules.SalesAi.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.SalesAi.Presentation\OrderPro.Modules.SalesAi.Presentation.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />

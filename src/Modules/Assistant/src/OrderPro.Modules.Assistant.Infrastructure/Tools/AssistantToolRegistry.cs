@@ -914,11 +914,16 @@ internal sealed class AssistantToolRegistry(
         return 0;
     }
 
-    private static bool ReadSuccess(string json)
+    internal static bool ReadSuccess(string json)
     {
         try
         {
             using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return true;
+            }
+
             return !document.RootElement.TryGetProperty("success", out JsonElement flag)
                 || flag.ValueKind != JsonValueKind.False;
         }
