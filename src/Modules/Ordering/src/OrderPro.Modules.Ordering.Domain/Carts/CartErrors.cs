@@ -69,4 +69,7 @@ public static class CartErrors
 
     public static readonly Error OutOfStock =
         Error.Problem("Carts.OutOfStock", "موجودی نداریم");
+
+    public static readonly Error OfferUnavailable =
+        Error.Problem("Carts.OfferUnavailable", "offer_unavailable");
 }

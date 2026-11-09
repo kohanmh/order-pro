@@ -22,7 +22,7 @@ internal sealed class AddCartItemCommandHandler(
 {
     public async Task<Result<CartResponse>> Handle(AddCartItemCommand request, CancellationToken cancellationToken)
     {
-        var fingerprint = new { request.CartId, request.VendorProductId, request.Quantity };
+        var fingerprint = new { request.CartId, request.ProductId, request.Quantity };
         Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
             operations,
             request.ActorUserId,
@@ -58,38 +58,57 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
         }
 
-        CartItem? existing = await carts.GetItemByVendorProductAsync(
-            request.CartId,
-            request.VendorProductId,
-            cancellationToken);
-
-        int quantity;
-        try
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
         {
-            quantity = checked((existing?.Quantity ?? 0) + request.Quantity);
-        }
-        catch (OverflowException)
-        {
-            return Result.Failure<CartResponse>(CartErrors.InvalidQuantity);
+            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
         }
 
-        Result<VerifiedQuote> quote = await pricing.ResolveAsync(
-            request.VendorProductId,
-            quantity,
+        Result<IReadOnlyList<ResolvedProductOffer>> discovered = await pricing.ResolveProductsAsync(
             cart.CustomerId,
-            cart.StoreId,
+            storeId,
+            [new ProductOfferLine(request.ProductId, request.Quantity)],
             request.BearerToken,
             cancellationToken);
 
-        if (quote.IsFailure)
+        if (discovered.IsFailure)
         {
-            return Result.Failure<CartResponse>(quote.Error);
+            return Result.Failure<CartResponse>(discovered.Error);
+        }
+
+        return await unitOfWork.ExecuteSerializableAsync(
+            ct => ExecuteAsync(request, fingerprint, discovered.Value, ct),
+            CartErrors.ConcurrencyConflict,
+            CartErrors.Conflict,
+            cancellationToken);
+    }
+
+    private async Task<Result<CartResponse>> ExecuteAsync(
+        AddCartItemCommand request,
+        object fingerprint,
+        IReadOnlyList<ResolvedProductOffer> discovered,
+        CancellationToken cancellationToken)
+    {
+        Cart? cart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+        if (cart is null)
+        {
+            return Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId));
+        }
+
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+        }
+
+        ResolvedProductOffer? result = discovered.FirstOrDefault(x => x.ProductId == request.ProductId);
+        if (result is null || result.Offer is null)
+        {
+            return Result.Failure<CartResponse>(CartErrors.OfferUnavailable);
         }
 
         Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
-            quote.Value.ProductId,
+            result.ProductId,
             cart.CustomerId,
-            cart.StoreId,
+            storeId,
             request.BearerToken,
             cancellationToken);
 
@@ -98,24 +117,57 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<CartResponse>(facts.Error);
         }
 
-        Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, quantity);
+        Result<int> rounded = CartPricing.RoundToPack(
+            Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts.Value, result.Offer)),
+            facts.Value.PackSize);
+
+        if (rounded.IsFailure)
+        {
+            return Result.Failure<CartResponse>(rounded.Error);
+        }
+
+        CartItem? existing = await carts.GetItemByOfferAsync(
+            cart.Id,
+            result.ProductId,
+            result.Offer.VendorBranchId,
+            cancellationToken);
+
+        int combined;
+        try
+        {
+            combined = checked((existing?.Quantity ?? 0) + rounded.Value);
+        }
+        catch (OverflowException)
+        {
+            return Result.Failure<CartResponse>(CartErrors.InvalidQuantity);
+        }
+
+        Result<VerifiedQuote> quote = await pricing.ResolveAsync(
+            result.Offer.VendorProductId,
+            combined,
+            cart.CustomerId,
+            storeId,
+            request.BearerToken,
+            cancellationToken);
+
+        if (quote.IsFailure)
+        {
+            return Result.Failure<CartResponse>(quote.Error);
+        }
+
+        Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, combined);
         if (quantityCheck.IsFailure)
         {
             return Result.Failure<CartResponse>(quantityCheck.Error);
         }
 
-        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
-        {
-            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
-        }
-
         Result<decimal> available = await inventory.GetAvailableAsync(
-            quote.Value.ProductId,
+            result.ProductId,
             storeId,
             quote.Value.VendorBranchId,
             request.BearerToken,
             cancellationToken);
-        if (available.IsFailure || available.Value < quantity)
+        if (available.IsFailure || available.Value < combined)
         {
             return Result.Failure<CartResponse>(CartErrors.OutOfStock);
         }
@@ -126,7 +178,7 @@ internal sealed class AddCartItemCommandHandler(
             existing,
             quote.Value,
             facts.Value,
-            quantity);
+            combined);
 
         if (savedItem.IsFailure)
         {
@@ -144,18 +196,8 @@ internal sealed class AddCartItemCommandHandler(
             savedItem.Value.Id,
             now);
 
-        if (claimed.IsFailure)
-        {
-            return Result.Failure<CartResponse>(claimed.Error);
-        }
-
-        Result saved = await unitOfWork.SaveAsync(
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
-
-        return saved.IsFailure
-            ? Result.Failure<CartResponse>(saved.Error)
+        return claimed.IsFailure
+            ? Result.Failure<CartResponse>(claimed.Error)
             : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
 }

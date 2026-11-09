@@ -33,15 +33,15 @@ internal sealed class AddCartItem : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<CartResponse> result = await sender.Send(
-                new AddCartItemCommand(
+            var command = new AddCartItemCommand(
                     userId,
                     bearer,
                     id,
-                    request.VendorProductId,
+                    request.ProductId,
                     request.Quantity,
-                    request.IdempotencyKey),
-                cancellationToken);
+                    request.IdempotencyKey);
+
+            Result<CartResponse> result = await sender.Send(command,cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -52,7 +52,7 @@ internal sealed class AddCartItem : IEndpoint
 
     internal sealed class Request
     {
-        public Guid VendorProductId { get; init; }
+        public Guid ProductId { get; init; }
         public int Quantity { get; init; }
         public string IdempotencyKey { get; init; } = string.Empty;
     }
