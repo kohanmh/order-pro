@@ -1,4 +1,5 @@
 {
   "DataImport": {
+      "Source": { "ConnectionString": "" }
   }
 }

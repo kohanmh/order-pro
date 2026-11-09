@@ -21,6 +21,7 @@ using OrderPro.Modules.Identity.Infrastructure;
 using OrderPro.Modules.Inventory.Infrastructure;
 using OrderPro.Modules.Ordering.Infrastructure;
 using OrderPro.Modules.Pricing.Infrastructure;
+using OrderPro.Modules.DataImport.Infrastructure;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
@@ -53,7 +54,8 @@ builder.Services.AddApplication([
     OrderPro.Modules.Notification.Application.AssemblyReference.Assembly,
     OrderPro.Modules.MarketingIntel.Application.AssemblyReference.Assembly,
     OrderPro.Modules.Assistant.Application.AssemblyReference.Assembly,
-    OrderPro.Modules.SalesAi.Application.AssemblyReference.Assembly
+    OrderPro.Modules.SalesAi.Application.AssemblyReference.Assembly,
+    OrderPro.Modules.DataImport.Application.AssemblyReference.Assembly
 ]);
 
 string databaseConnectionString = builder.Configuration.GetConnectionString("ReadDatabase")!;
@@ -76,7 +78,7 @@ builder.Services.AddInfrastructure(
     redisConnectionString,
     builder.Configuration);
 
-builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"], builder.Environment);
+builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai", "dataImport"], builder.Environment);
 
 Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
 builder.Services.AddHealthChecks()
@@ -98,6 +100,7 @@ builder.Services.AddNotificationModule(builder.Configuration);
 builder.Services.AddMarketingIntelModule(builder.Configuration);
 builder.Services.AddAssistantModule(builder.Configuration);
 builder.Services.AddSalesAiModule(builder.Configuration);
+builder.Services.AddDataImportModule(builder.Configuration);
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
 

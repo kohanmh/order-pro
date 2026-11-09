@@ -1,4 +1,5 @@
 {
   "DataImport": {
+    "Source": { "ConnectionString": "Data Source=172.24.0.38;Initial Catalog=OrderProDB_ETL;User ID=orderpro;Password=Golrang#2026;TrustServerCertificate=True;" }
   }
 }
