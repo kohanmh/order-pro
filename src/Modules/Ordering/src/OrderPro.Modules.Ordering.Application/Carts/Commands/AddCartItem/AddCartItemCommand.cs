@@ -6,6 +6,6 @@ public sealed record AddCartItemCommand(
     Guid ActorUserId,
     string BearerToken,
     Guid CartId,
-    Guid VendorProductId,
+    Guid ProductId,
     int Quantity,
     string IdempotencyKey) : ICommand<CartResponse>;

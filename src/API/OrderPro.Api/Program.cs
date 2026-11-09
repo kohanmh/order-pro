@@ -21,7 +21,6 @@ using OrderPro.Modules.Identity.Infrastructure;
 using OrderPro.Modules.Inventory.Infrastructure;
 using OrderPro.Modules.Ordering.Infrastructure;
 using OrderPro.Modules.Pricing.Infrastructure;
-using RabbitMQ.Client;
 using Serilog;
 using OrderPro.Api.OpenTelemetry;
 using OrderPro.BuildingBlocks.Infrastructure.EventBus;
@@ -80,15 +79,10 @@ builder.Services.AddInfrastructure(
 builder.Configuration.AddModuleConfiguration(["customers", "identity", "catalog", "ordering", "pricing", "inventory", "finance", "fieldsales", "engagement", "notification", "marketingintel", "assistant", "salesai"], builder.Environment);
 
 Uri keyCloakHealthUri = builder.Configuration.GetKeyCloakHealthUrl();
-Uri rabbitMqHealthUri = CreateRabbitMqHealthUri(rabbitMqSettings);
 builder.Services.AddHealthChecks()
     .AddSqlServer(databaseConnectionString)
     .AddRedis(redisConnectionString)
-    .AddRabbitMQ(async _ =>
-    {
-        var factory = new ConnectionFactory { Uri = rabbitMqHealthUri };
-        return await factory.CreateConnectionAsync();
-    })
+    .AddRabbitMqHealthCheck(rabbitMqSettings)
     .AddUrlGroup(keyCloakHealthUri);
 
 builder.Services.AddIdentityModule(builder.Configuration);
@@ -147,15 +141,3 @@ app.MapHealthChecks("health", new HealthCheckOptions
 });
 
 await app.RunAsync();
-
-static Uri CreateRabbitMqHealthUri(RabbitMqSettings settings)
-{
-    var uri = new Uri(settings.Host);
-    var builder = new UriBuilder(uri)
-    {
-        UserName = settings.Username,
-        Password = settings.Password
-    };
-
-    return builder.Uri;
-}

@@ -331,7 +331,7 @@ public sealed class ApiContractTests
     public void CartMutationContractsAreTenantFreeAndIdempotent()
     {
         string add = JsonSerializer.Serialize(
-            new AddCartItem.Request { VendorProductId = Guid.NewGuid(), Quantity = 6, IdempotencyKey = "add-1" },
+            new AddCartItem.Request { ProductId = Guid.NewGuid(), Quantity = 6, IdempotencyKey = "add-1" },
             SerializerOptions);
         string operation = JsonSerializer.Serialize(
             new ClearCart.Request { IdempotencyKey = "clear-1" },
