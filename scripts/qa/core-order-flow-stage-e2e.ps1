@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$BaseUrl = $(if ($env:ORDERPRO_API_BASE_URL) { $env:ORDERPRO_API_BASE_URL } else { 'http://localhost:5000' }),
     [string]$AccessToken = $env:ORDERPRO_E2E_ACCESS_TOKEN,
@@ -24,7 +24,19 @@ $headers = @{ Authorization = "Bearer $AccessToken"; clientId = 'customer' }
 function Invoke-Json([string]$Method, [string]$Path, [object]$Body = $null) {
     $params = @{ Method = $Method; Uri = "$base$Path"; Headers = $headers; ContentType = 'application/json' }
     if ($null -ne $Body) { $params.Body = $Body | ConvertTo-Json -Depth 20 }
-    Invoke-RestMethod @params
+    try {
+        Invoke-RestMethod @params
+    } catch {
+        $detail = $_.Exception.Message
+        if ($_.Exception.Response) {
+            try {
+                $reader = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream())
+                $detail = $reader.ReadToEnd()
+                $reader.Dispose()
+            } catch { }
+        }
+        throw "HTTP failure on $Method ${Path}: $detail"
+    }
 }
 
 function First-Value([object]$Object, [string[]]$Names) {
@@ -98,7 +110,7 @@ $deadline = (Get-Date).AddSeconds($PollSeconds)
 $order = $null
 do {
     Start-Sleep -Seconds 3
-    $order = Invoke-Json 'GET' "/v1/orders/$orderId"
+    $order = Invoke-Json 'GET' "/v1/orders/$orderId`?customerId=$CustomerId`&storeId=$StoreId"
     $status = [string](First-Value $order @('status', 'orderStatus'))
 } while ($status -in @('', 'Pending', 'Processing', 'AwaitingPayment') -and (Get-Date) -lt $deadline)
 

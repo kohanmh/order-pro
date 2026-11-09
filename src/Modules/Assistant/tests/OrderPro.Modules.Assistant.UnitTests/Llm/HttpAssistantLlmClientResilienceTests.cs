@@ -109,6 +109,26 @@ public sealed class HttpAssistantLlmClientResilienceTests
         Assert.Equal("search_products", result.Value.ToolCalls[0].Name);
     }
 
+    [Fact]
+    public async Task CompleteAsync_rejects_malformed_success_payload_as_provider_unavailable()
+    {
+        using var handler = new StaticHandler(HttpStatusCode.OK, "{\"choices\":[]}");
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://llm.test/")
+        };
+        var sut = new HttpAssistantLlmClient(client, Options.Create(Configured()));
+
+        Result<LlmCompletion> result = await sut.CompleteAsync(
+            [new LlmChatMessage("user", "قیمت")],
+            [],
+            TimeSpan.FromSeconds(1),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AssistantErrors.ProviderUnavailable, result.Error);
+    }
+
     private static AssistantLlmOptions Configured() => new()
     {
         BaseUrl = "http://llm.test/",

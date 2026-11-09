@@ -1,0 +1,196 @@
+﻿{
+    "prefix":  "QA-20261108140849",
+    "createdAtUtc":  "2026-11-08T14:08:49.3699698Z",
+    "baseUrl":  "http://localhost:5000",
+    "environment":  "Local QA/Development only",
+    "entities":  {
+                     "user-Customer":  {
+                                           "type":  "Identity.User",
+                                           "id":  "1e99039d-3aa4-4bdf-b808-be70a5a47e40",
+                                           "createdAtUtc":  "2026-11-08T14:08:49.6540638Z",
+                                           "details":  {
+                                                           "email":  "qa.customer.20261108140849@example.com",
+                                                           "clientId":  "customer",
+                                                           "mobile":  "09905012424"
+                                                       }
+                                       },
+                     "user-CustomerRace":  {
+                                               "type":  "Identity.User",
+                                               "id":  "aff9cb06-ef27-4c50-9333-08894368fe00",
+                                               "createdAtUtc":  "2026-11-08T14:08:49.8506462Z",
+                                               "details":  {
+                                                               "email":  "qa.customerrace.20261108140849@example.com",
+                                                               "clientId":  "customer",
+                                                               "mobile":  "09125726909"
+                                                           }
+                                           },
+                     "user-Visitor":  {
+                                          "type":  "Identity.User",
+                                          "id":  "124db80c-f985-48b0-9ee0-6490dfa17229",
+                                          "createdAtUtc":  "2026-11-08T14:08:50.0490604Z",
+                                          "details":  {
+                                                          "email":  "qa.visitor.20261108140849@example.com",
+                                                          "clientId":  "sales",
+                                                          "mobile":  "09260050305"
+                                                      }
+                                      },
+                     "user-Driver":  {
+                                         "type":  "Identity.User",
+                                         "id":  "c1893265-8f9d-4c13-907b-cec192cc22ac",
+                                         "createdAtUtc":  "2026-11-08T14:08:50.2428481Z",
+                                         "details":  {
+                                                         "email":  "qa.driver.20261108140849@example.com",
+                                                         "clientId":  "driver",
+                                                         "mobile":  "09215168556"
+                                                     }
+                                     },
+                     "customer":  {
+                                      "type":  "Customers.Customer",
+                                      "id":  "ce4ce6dc-e99a-4165-8ce6-55d1aa285e55",
+                                      "createdAtUtc":  "2026-11-08T14:08:50.3440895Z"
+                                  },
+                     "raceCustomer":  {
+                                          "type":  "Customers.Customer",
+                                          "id":  "794b0555-44af-4f10-8333-8bd1cce0165b",
+                                          "createdAtUtc":  "2026-11-08T14:08:50.3625252Z"
+                                      },
+                     "vendor":  {
+                                    "type":  "Pricing.Vendor",
+                                    "id":  "c4c0582b-0254-458c-a921-8f0083336aac",
+                                    "createdAtUtc":  "2026-11-08T14:08:50.3800316Z"
+                                },
+                     "vendorBranch":  {
+                                          "type":  "Pricing.VendorBranch",
+                                          "id":  "0662e349-63db-4225-88a6-364b8dc75179",
+                                          "createdAtUtc":  "2026-11-08T14:08:50.3977256Z"
+                                      },
+                     "category":  {
+                                      "type":  "Catalog.Category",
+                                      "id":  "401d29a0-4799-4c6b-a984-c32138a10650",
+                                      "createdAtUtc":  "2026-11-08T14:08:50.4133873Z"
+                                  },
+                     "product":  {
+                                     "type":  "Catalog.Product",
+                                     "id":  "4d0ce137-9dfb-47c2-842d-d32392674550",
+                                     "createdAtUtc":  "2026-11-08T14:08:50.4312591Z"
+                                 },
+                     "vendorProduct":  {
+                                           "type":  "Pricing.VendorProduct",
+                                           "id":  "e95c4f83-c9d3-45f0-bb14-caf07117fb8f",
+                                           "createdAtUtc":  "2026-11-08T14:08:50.4548003Z"
+                                       },
+                     "store":  {
+                                   "type":  "Customers.Store",
+                                   "id":  "0de2d980-abce-4aa7-8e3e-c5dcdcbae529",
+                                   "createdAtUtc":  "2026-11-08T14:08:50.4705822Z"
+                               },
+                     "raceStore":  {
+                                       "type":  "Customers.Store",
+                                       "id":  "588c38ea-26f1-4c3e-a72e-ad15968275a0",
+                                       "createdAtUtc":  "2026-11-08T14:08:50.4851010Z"
+                                   },
+                     "paymentMethod":  {
+                                           "type":  "Ordering.PaymentMethod",
+                                           "id":  "94768288-2e79-41b3-a0f2-77bc7e183402",
+                                           "createdAtUtc":  "2026-11-08T14:08:50.5510534Z"
+                                       },
+                     "deliveryMethod":  {
+                                            "type":  "Ordering.DeliveryMethod",
+                                            "id":  "420c8c57-5141-4f25-a7c2-b65dcef583b6",
+                                            "createdAtUtc":  "2026-11-08T14:08:50.5698410Z"
+                                        },
+                     "warehouse":  {
+                                       "type":  "Inventory.Warehouse",
+                                       "id":  "d619f8f1-3598-4c79-a787-a6e774cff2ca",
+                                       "createdAtUtc":  "2026-11-08T14:08:50.5983343Z"
+                                   },
+                     "stock":  {
+                                   "type":  "Inventory.Stock",
+                                   "id":  "6aa31fb9-0790-4201-b806-ff8148270534",
+                                   "createdAtUtc":  "2026-11-08T14:08:50.6172322Z"
+                               },
+                     "cart":  {
+                                  "type":  "Ordering.Cart",
+                                  "id":  "e0dc4cf8-a2ad-4233-b04b-c24671a1e0c0",
+                                  "createdAtUtc":  "2026-11-08T14:08:50.6440051Z"
+                              },
+                     "promotion":  {
+                                       "type":  "Engagement.Promotion",
+                                       "id":  "42849039-5e00-4702-8ea1-565cbe8b691f",
+                                       "createdAtUtc":  "2026-11-08T14:08:50.9463840Z"
+                                   },
+                     "discount":  {
+                                      "type":  "Engagement.Discount",
+                                      "id":  "b972bc66-1c63-4534-9900-86d4bbb139b4",
+                                      "createdAtUtc":  "2026-11-08T14:08:50.9641649Z"
+                                  },
+                     "segment":  {
+                                     "type":  "MarketingIntel.Segment",
+                                     "id":  "c0b5f29b-6756-4131-a72c-51337a35558e",
+                                     "createdAtUtc":  "2026-11-08T14:08:50.9746559Z"
+                                 },
+                     "journey":  {
+                                     "type":  "MarketingIntel.Journey",
+                                     "id":  "6f7468c7-601a-46e7-8d46-7b775346894b",
+                                     "createdAtUtc":  "2026-11-08T14:08:50.9872984Z"
+                                 },
+                     "campaign":  {
+                                      "type":  "MarketingIntel.Campaign",
+                                      "id":  "feef50df-098a-4b4f-8198-bc9b82484a53",
+                                      "createdAtUtc":  "2026-11-08T14:08:50.9997319Z"
+                                  },
+                     "salesRoute":  {
+                                        "type":  "FieldSales.SalesRoute",
+                                        "id":  "8e5d0167-34df-447c-a0e1-c721f220ee8c",
+                                        "createdAtUtc":  "2026-11-08T14:08:51.0132849Z"
+                                    },
+                     "visitorProfile":  {
+                                            "type":  "FieldSales.VisitorProfile",
+                                            "id":  "d24caf92-56bd-4690-b6a8-2bcb28ad18e9",
+                                            "createdAtUtc":  "2026-11-08T14:08:51.0269945Z"
+                                        },
+                     "routeStore":  {
+                                        "type":  "FieldSales.RouteStore",
+                                        "id":  "b25783c4-6f3c-4f2d-b709-f19bfcef1702",
+                                        "createdAtUtc":  "2026-11-08T14:08:51.0583557Z"
+                                    },
+                     "visit":  {
+                                   "type":  "FieldSales.Visit",
+                                   "id":  "8baf4591-9c13-4627-837a-969fe5e14119",
+                                   "createdAtUtc":  "2026-11-08T14:08:51.1214278Z"
+                               },
+                     "deviceToken":  {
+                                         "type":  "Identity.PushSubscription",
+                                         "id":  "8ad57e9f-9d30-4839-bc24-fd092ada01b5",
+                                         "createdAtUtc":  "2026-11-08T14:08:51.1224417Z"
+                                     },
+                     "invalidCoupon":  {
+                                           "type":  "Engagement.InvalidCoupon",
+                                           "id":  "QA-20261108140849-INVALID-COUPON",
+                                           "createdAtUtc":  "2026-11-08T14:08:51.1224417Z",
+                                           "details":  {
+                                                           "expectedValidation":  "invalid_or_expired"
+                                                       }
+                                       },
+                     "expiredPromotion":  {
+                                              "type":  "Engagement.Promotion",
+                                              "id":  "5aee71ba-76bc-42ea-82c5-4658c0f576cd",
+                                              "createdAtUtc":  "2026-11-08T14:08:51.1450853Z"
+                                          },
+                     "quotaPromotion":  {
+                                            "type":  "Engagement.Promotion",
+                                            "id":  "1e2317a5-e17c-44c0-8716-3088c3e2c7a5",
+                                            "createdAtUtc":  "2026-11-08T14:08:51.1682614Z",
+                                            "details":  {
+                                                            "raceCustomers":  [
+                                                                                  "ce4ce6dc-e99a-4165-8ce6-55d1aa285e55",
+                                                                                  "794b0555-44af-4f10-8333-8bd1cce0165b"
+                                                                              ],
+                                                            "expectedQuota":  1
+                                                        }
+                                        }
+                 },
+    "failures":  [
+
+                 ]
+}

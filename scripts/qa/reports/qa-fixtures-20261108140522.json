@@ -1,0 +1,123 @@
+﻿{
+    "prefix":  "QA-20261108140522",
+    "createdAtUtc":  "2026-11-08T14:05:22.0922293Z",
+    "baseUrl":  "http://localhost:5000",
+    "environment":  "Local QA/Development only",
+    "entities":  {
+                     "customer":  {
+                                      "type":  "Customers.Customer",
+                                      "id":  "55ee6e11-719c-4352-844f-76344ba282c1",
+                                      "createdAtUtc":  "2026-11-08T14:05:22.5945124Z"
+                                  },
+                     "vendor":  {
+                                    "type":  "Pricing.Vendor",
+                                    "id":  "7256039b-e712-4b12-9b8b-cca12a2104e8",
+                                    "createdAtUtc":  "2026-11-08T14:05:22.6818639Z"
+                                },
+                     "vendorBranch":  {
+                                          "type":  "Pricing.VendorBranch",
+                                          "id":  "7df58819-6367-4731-9e10-cbc877b7c8ea",
+                                          "createdAtUtc":  "2026-11-08T14:05:22.7336540Z"
+                                      },
+                     "store":  {
+                                   "type":  "Customers.Store",
+                                   "id":  "fc30a993-845b-4e58-8798-dcd1eff6d515",
+                                   "createdAtUtc":  "2026-11-08T14:05:22.7935423Z"
+                               },
+                     "paymentMethod":  {
+                                           "type":  "Ordering.PaymentMethod",
+                                           "id":  "f2ea0542-d760-41c0-a59d-2b3638c81f27",
+                                           "createdAtUtc":  "2026-11-08T14:05:22.8621223Z"
+                                       },
+                     "deliveryMethod":  {
+                                            "type":  "Ordering.DeliveryMethod",
+                                            "id":  "8c9dbd18-1510-4927-8707-36a8d2cd27c0",
+                                            "createdAtUtc":  "2026-11-08T14:05:22.8897209Z"
+                                        },
+                     "promotion":  {
+                                       "type":  "Engagement.Promotion",
+                                       "id":  "2cb77381-49ce-4131-abb8-6c5bfec5eeb0",
+                                       "createdAtUtc":  "2026-11-08T14:05:22.9133661Z"
+                                   },
+                     "segment":  {
+                                     "type":  "MarketingIntel.Segment",
+                                     "id":  "1a2a2178-502c-4f3e-be72-42a0f901bde9",
+                                     "createdAtUtc":  "2026-11-08T14:05:22.9482020Z"
+                                 },
+                     "journey":  {
+                                     "type":  "MarketingIntel.Journey",
+                                     "id":  "249ee644-330e-43a9-a45d-302e6d225e54",
+                                     "createdAtUtc":  "2026-11-08T14:05:22.9776430Z"
+                                 },
+                     "campaign":  {
+                                      "type":  "MarketingIntel.Campaign",
+                                      "id":  "991d3042-64b8-46d5-a361-9a5740d01ac6",
+                                      "createdAtUtc":  "2026-11-08T14:05:23.0443691Z"
+                                  }
+                 },
+    "failures":  [
+                     {
+                         "name":  "login-customer",
+                         "method":  "POST",
+                         "path":  "/v1/auth/login",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"Users.AccountNotActive\",\"status\":400,\"detail\":\"حساب کاربری شما فعال نیست. لطفاً با پشتیبانی تماس بگیرید.\",\"traceId\":\"00-1c72158af30caff9411d37f8dbaeda0f-521c404f76e68be4-00\"}"
+                     },
+                     {
+                         "name":  "login-sales",
+                         "method":  "POST",
+                         "path":  "/v1/auth/login",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"Users.AccountNotActive\",\"status\":400,\"detail\":\"حساب کاربری شما فعال نیست. لطفاً با پشتیبانی تماس بگیرید.\",\"traceId\":\"00-bf5ec69d64df19454973dc4ee839aa80-74908d5ef32d2a16-00\"}"
+                     },
+                     {
+                         "name":  "login-driver",
+                         "method":  "POST",
+                         "path":  "/v1/auth/login",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"Users.AccountNotActive\",\"status\":400,\"detail\":\"حساب کاربری شما فعال نیست. لطفاً با پشتیبانی تماس بگیرید.\",\"traceId\":\"00-0ae709d4e2b2c06eda587212720533eb-ee73e6901fa424b1-00\"}"
+                     },
+                     {
+                         "name":  "product",
+                         "method":  "POST",
+                         "path":  "/v1/catalog/admin/products",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"Products.ActiveProductRequiresCategory\",\"status\":400,\"detail\":\"An active product requires at least one category\",\"traceId\":\"00-b831fc1cd7e8fad374f10687489dd4de-2fd29b6570fdcc9e-00\"}"
+                     },
+                     {
+                         "name":  "vendor-product",
+                         "method":  "POST",
+                         "path":  "/v1/pricing/admin/vendor-products",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"General.Validation\",\"status\":400,\"detail\":\"One or more validation errors occurred\",\"errors\":[{\"code\":\"NotEmptyValidator\",\"description\":\"\u0027Product Id\u0027 must not be empty.\",\"type\":2}],\"traceId\":\"00-644922548e5bc49549eb7523425097b1-8b9384675b770109-00\"}"
+                     },
+                     {
+                         "name":  "store-vendor-branch",
+                         "method":  "POST",
+                         "path":  "/v1/stores/fc30a993-845b-4e58-8798-dcd1eff6d515/vendor-branches",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"Stores.VendorBranchMismatch\",\"status\":400,\"detail\":\"Vendor branch must belong to the selected vendor\",\"traceId\":\"00-de89a05fed95721f8e9ba5b11ce1c049-cf82594f5cba01ad-00\"}"
+                     },
+                     {
+                         "name":  "customer-access",
+                         "method":  "POST",
+                         "path":  "/v1/customer-access-grants",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"General.Validation\",\"status\":400,\"detail\":\"One or more validation errors occurred\",\"errors\":[{\"code\":\"NotEmptyValidator\",\"description\":\"\u0027User Id\u0027 must not be empty.\",\"type\":2}],\"traceId\":\"00-e511ab83edd33dbbea77416d16a0100b-c275644937ea9f8b-00\"}"
+                     },
+                     {
+                         "name":  "store-access",
+                         "method":  "POST",
+                         "path":  "/v1/store-access-grants",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"General.Validation\",\"status\":400,\"detail\":\"One or more validation errors occurred\",\"errors\":[{\"code\":\"NotEmptyValidator\",\"description\":\"\u0027User Id\u0027 must not be empty.\",\"type\":2}],\"traceId\":\"00-df611fd3b7ce3719e075924bc26adff6-d8a4a7093f912d93-00\"}"
+                     },
+                     {
+                         "name":  "discount",
+                         "method":  "POST",
+                         "path":  "/v1/engagement/admin/discounts",
+                         "status":  400,
+                         "error":  "{\"type\":\"https://tools.ietf.org/html/rfc7231#section-6.5.1\",\"title\":\"General.Validation\",\"status\":400,\"detail\":\"One or more validation errors occurred\",\"errors\":[{\"code\":\"EqualValidator\",\"description\":\"\u0027Quantity Unit\u0027 must be equal to \u0027Piece\u0027.\",\"type\":2}],\"traceId\":\"00-33b563706a1cf066a72ae2eb500a06e5-0d2abcc6e84e562c-00\"}"
+                     }
+                 ]
+}

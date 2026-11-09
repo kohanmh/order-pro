@@ -1,14 +1,15 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$BaseUrl = $(if ($env:ORDERPRO_API_BASE_URL) { $env:ORDERPRO_API_BASE_URL } else { 'http://localhost:5000' }),
     [string]$AccessToken = $env:ORDERPRO_E2E_ACCESS_TOKEN,
     [Guid]$CustomerId = $(if ($env:ORDERPRO_E2E_CUSTOMER_ID) { [Guid]$env:ORDERPRO_E2E_CUSTOMER_ID } else { [Guid]::Empty }),
     [Guid]$StoreId = $(if ($env:ORDERPRO_E2E_STORE_ID) { [Guid]$env:ORDERPRO_E2E_STORE_ID } else { [Guid]::Empty }),
     [Guid]$ConversationId = $(if ($env:ORDERPRO_E2E_CONVERSATION_ID) { [Guid]$env:ORDERPRO_E2E_CONVERSATION_ID } else { [Guid]::Empty }),
-    [string]$Dataset = "$PSScriptRoot\datasets\assistant-quality.jsonl"
+    [string]$Dataset
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($Dataset)) { $Dataset = Join-Path $PSScriptRoot 'datasets\assistant-quality.jsonl' }
 if ([string]::IsNullOrWhiteSpace($AccessToken) -or $CustomerId -eq [Guid]::Empty -or $StoreId -eq [Guid]::Empty) {
     throw 'Set ORDERPRO_E2E_ACCESS_TOKEN, ORDERPRO_E2E_CUSTOMER_ID and ORDERPRO_E2E_STORE_ID.'
 }
@@ -21,7 +22,19 @@ function Invoke-Json([string]$Method, [string]$Path, [object]$Body = $null, [has
     foreach ($key in $ExtraHeaders.Keys) { $allHeaders[$key] = $ExtraHeaders[$key] }
     $params = @{ Method = $Method; Uri = "$base$Path"; Headers = $allHeaders; ContentType = 'application/json' }
     if ($null -ne $Body) { $params.Body = $Body | ConvertTo-Json -Depth 20 }
-    Invoke-RestMethod @params
+    try {
+        Invoke-RestMethod @params
+    } catch {
+        $detail = $_.Exception.Message
+        if ($_.Exception.Response) {
+            try {
+                $reader = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream())
+                $detail = $reader.ReadToEnd()
+                $reader.Dispose()
+            } catch { }
+        }
+        throw "HTTP failure on $Method ${Path}: $detail"
+    }
 }
 
 if ($ConversationId -eq [Guid]::Empty) {
@@ -30,7 +43,7 @@ if ($ConversationId -eq [Guid]::Empty) {
 }
 
 $results = @()
-foreach ($line in Get-Content -LiteralPath $Dataset) {
+foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $case = $line | ConvertFrom-Json
     $key = "qa-eval-$($case.id)-$([Guid]::NewGuid().ToString('N'))"

@@ -2,6 +2,16 @@
 
 این پوشه تست‌هایی را نگه می‌دارد که فقط با Unit Test قابل اثبات نیستند.
 
+## اجرای یکپارچه همه Gateها
+
+برای اجرای Regression و همه Gateهای قابل‌اجرا و تولید گزارش JSON/Markdown:
+
+```powershell
+powershell -File .\scripts\qa\run-all-gates.ps1
+```
+
+اگر Token یا داده‌های Stage تنظیم نشده باشد، آن Gate به‌صورت `BLOCKED` ثبت می‌شود و هیچ Secretی در گزارش نوشته نمی‌شود. گزارش‌ها در `scripts/qa/reports` ذخیره می‌شوند.
+
 فهرست سناریوها و معیار هر تست در `scenario-catalog.json` نگهداری می‌شود.
 
 ## تست Assistant و Mobile
@@ -91,11 +101,25 @@ powershell -File .\scripts\qa\health-gate.ps1
 
 این تست عمداً روی HTTP 503 شکست می‌خورد تا `uri-group` یا Discover endpoint اصلاح شود.
 
+## Security gate
+
+این گیت فقط درخواست‌های خواندنی می‌فرستد و به داده‌ای تغییر نمی‌دهد. دسترسی ناشناس، توکن خراب، جداسازی Customer از Driver/Finance Admin و در صورت وجود توکن ادمین، دسترسی مجاز ادمین را بررسی می‌کند:
+
+```powershell
+$env:ORDERPRO_E2E_ACCESS_TOKEN = '<customer token>'
+$env:ORDERPRO_E2E_ADMIN_ACCESS_TOKEN = '<admin token>'
+powershell -File .\scripts\qa\security-stage-gate.ps1
+```
+
+نبودن توکن ادمین عمداً `BLOCKED` گزارش می‌شود و به‌معنای قبولی مجوز ادمین نیست.
+
 ## Load
 
 ```powershell
-k6 run .\scripts\qa\load\assistant.k6.js
+powershell -File .\scripts\qa\load-stage-gate.ps1
 ```
+
+این Gate در صورت نبودن k6 یا داده‌های QA، به‌صورت `BLOCKED` متوقف می‌شود و هیچ بار مصنوعی ارسال نمی‌کند.
 
 ## Offer و قیمت تخفیفی در Cart
 
@@ -153,5 +177,17 @@ powershell -File .\scripts\qa\rabbitmq-fault-injection.ps1 -AllowInterruption
 ```powershell
 powershell -File .\scripts\qa\backup-restore-rollback.ps1 -Database OrderProQa -AllowDatabaseMutation
 ```
+
+اسکریپت دیگر نام پیش‌فرض Production ندارد؛ نام سرور و دیتابیس QA باید صریحاً ارائه شود و نام دیتابیس باید شامل `qa`، `test`، `stage`، `dev` یا `disposable` باشد. برای Restore واقعی، `-RestoreDatabase` را روی دیتابیس دورریختنی جداگانه تنظیم کنید.
+
+## گزارش تجمیعی
+
+پس از اجرای Fixture و Gateها، گزارش قابل تحویل را بسازید:
+
+```powershell
+powershell -File .\scripts\qa\build-qa-readiness-report.ps1
+```
+
+خروجی در `scripts/qa/reports/qa-readiness-consolidated.md` ذخیره می‌شود.
 
 تست‌های SMS، Push، Email و Payment باید با credential و Sandbox واقعی Stage اجرا شوند؛ Unit Test فقط قرارداد Provider و رفتار Retry را بررسی می‌کند.
