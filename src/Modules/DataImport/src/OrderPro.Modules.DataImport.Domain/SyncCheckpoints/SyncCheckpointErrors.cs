@@ -4,10 +4,20 @@ namespace OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 
 public static class SyncCheckpointErrors
 {
+    public static Error NotFound(long id) =>
+        Error.NotFound(
+            "SyncCheckpoints.NotFound",
+            $"The sync checkpoint with the identifier {id} was not found");
+
     public static Error NotFound(string sourceCode, string entityType) =>
         Error.NotFound(
             "SyncCheckpoints.NotFound",
             $"The sync checkpoint for source '{sourceCode}' and entity '{entityType}' was not found");
+
+    public static readonly Error AlreadyExists =
+        Error.Conflict(
+            "SyncCheckpoints.AlreadyExists",
+            "A sync checkpoint for this source and entity type already exists");
 
     public static readonly Error SourceCodeRequired =
         Error.Problem("SyncCheckpoints.SourceCodeRequired", "Source code is required");

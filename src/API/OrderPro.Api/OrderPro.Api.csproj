@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\Modules\MarketingIntel\src\OrderPro.Modules.MarketingIntel.Infrastructure\OrderPro.Modules.MarketingIntel.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Assistant\src\OrderPro.Modules.Assistant.Infrastructure\OrderPro.Modules.Assistant.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\SalesAi\src\OrderPro.Modules.SalesAi.Infrastructure\OrderPro.Modules.SalesAi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\DataImport\src\OrderPro.Modules.DataImport.Infrastructure\OrderPro.Modules.DataImport.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
