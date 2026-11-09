@@ -16,6 +16,7 @@
   {"id":"finance.payment.callback","area":"Finance","kind":"unit+stage","runner":"PaymentCallbackIdempotencyTests + finance-stage-e2e.ps1","asserts":["duplicate callback","amount conflict","payment status","partial reversal","credit release"]},
   {"id":"notification.sms.push.email","area":"Notification","kind":"stage-e2e","runner":"notification-stage-smoke.ps1","asserts":["SMS Sent","Push Sent","Email Sent"]},
   {"id":"customers.roles.scope","area":"Identity/Customers","kind":"stage-e2e","runner":"role-scope-stage-e2e.ps1","asserts":["Customer","Visitor","Driver","Admin","403 isolation"]},
+  {"id":"security.authz.surface","area":"Security/Identity","kind":"stage-gate","runner":"security-stage-gate.ps1","asserts":["anonymous denied","malformed token denied","Customer isolation","Admin authorization"]},
   {"id":"fieldsales.visit-lifecycle","area":"FieldSales","kind":"stage-e2e","runner":"fieldsales-driver-stage-e2e.ps1 -AllowVisitMutation","asserts":["sync","start","GPS check-in","assisted order","complete visit"]},
   {"id":"fieldsales.assisted-order","area":"FieldSales","kind":"stage-e2e","runner":"fieldsales-driver-stage-e2e.ps1","asserts":["assisted order","client operation idempotency"]},
   {"id":"driver.delivery.proof","area":"Ordering/Driver","kind":"stage-e2e","runner":"fieldsales-driver-stage-e2e.ps1","asserts":["GPS","signature/photo object keys","delivered"]},

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$BaseUrl = $(if ($env:ORDERPRO_API_BASE_URL) { $env:ORDERPRO_API_BASE_URL } else { 'http://localhost:5000' })
 )
@@ -8,13 +8,19 @@ $uri = "$($BaseUrl.TrimEnd('/'))/health"
 try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 15
 } catch {
-    if ($null -eq $_.Exception.Response) { throw }
-    $stream = $_.Exception.Response.GetResponseStream()
-    $reader = [IO.StreamReader]::new($stream)
-    $content = $reader.ReadToEnd()
-    $reader.Dispose()
+    $errorRecord = $_
+    if ($null -eq $errorRecord.Exception.Response) { throw }
+    $httpResponse = $errorRecord.Exception.Response
+    try {
+        $content = $httpResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    } catch {
+        $stream = $httpResponse.GetResponseStream()
+        $reader = [IO.StreamReader]::new($stream)
+        $content = $reader.ReadToEnd()
+        $reader.Dispose()
+    }
     $response = [pscustomobject]@{
-        StatusCode = [int]$_.Exception.Response.StatusCode
+        StatusCode = [int]$httpResponse.StatusCode
         Content = $content
     }
 }

@@ -1,0 +1,9 @@
+﻿{
+    "name":  "Backend regression",
+    "area":  "Backend",
+    "kind":  "regression",
+    "status":  "FAIL",
+    "detail":  "The following exception occurred when running the test module with RunCommand \u0027D:\\Projects\\fullorderpro\\OrderPro\\src\\Modules\\FieldSales\\tests\\OrderPro.Modules.FieldSales.ContractTests\\bin\\Debug\\net10.0\\OrderPro.Modules.FieldSales.ContractTests.exe\u0027 and RunArguments \u0027\u0027:",
+    "durationSeconds":  25.69,
+    "timestampUtc":  "2026-11-08T13:10:49.8803762Z"
+}
