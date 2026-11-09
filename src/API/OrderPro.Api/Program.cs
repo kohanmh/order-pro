@@ -110,11 +110,11 @@ builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
 WebApplication app = builder.Build();
-if (app.Environment.IsDevelopment()  || app.Environment.IsEnvironment("Local"))
+if (app.Environment.IsDevelopment()  || app.Environment.IsEnvironment("Local") || app.Environment.IsEnvironment("Stage"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-    app.ApplyMigrations();
+    if(!app.Environment.IsEnvironment("Stage")){app.ApplyMigrations();}
 }
 
 app.UseSerilogRequestLogging();

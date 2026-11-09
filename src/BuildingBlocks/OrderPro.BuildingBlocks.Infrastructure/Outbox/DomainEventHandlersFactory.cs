@@ -14,31 +14,18 @@ public static class DomainEventHandlersFactory
         IServiceProvider serviceProvider,
         Assembly assembly)
     {
-        // Prefer AssemblyQualifiedName so simple-name collisions cannot poison the cache.
-        // Never keep an empty discovery result — a first miss must be retried.
-        string key = $"{assembly.FullName}:{type.AssemblyQualifiedName}";
+        string key = $"{assembly.GetName().Name}:{type.FullName}";
 
         Type[] domainEventHandlerTypes = HandlersDictionary.GetOrAdd(key, _ => Discover(type, assembly));
 
+        // Do not keep an empty miss in the cache (e.g. first probe before handlers are loadable).
         if (domainEventHandlerTypes.Length == 0)
         {
             HandlersDictionary.TryRemove(key, out _);
-            domainEventHandlerTypes = Discover(type, assembly);
-            if (domainEventHandlerTypes.Length > 0)
-            {
-                HandlersDictionary[key] = domainEventHandlerTypes;
-            }
         }
 
-        List<IDomainEventHandler> handlers = [];
-        foreach (Type domainEventHandlerType in domainEventHandlerTypes)
-        {
-            object domainEventHandler = serviceProvider.GetRequiredService(domainEventHandlerType);
-
-            handlers.Add((domainEventHandler as IDomainEventHandler)!);
-        }
-
-        return handlers;
+        return domainEventHandlerTypes
+            .Select(handlerType => (IDomainEventHandler)serviceProvider.GetRequiredService(handlerType));
     }
 
     private static Type[] Discover(Type domainEventType, Assembly assembly) =>

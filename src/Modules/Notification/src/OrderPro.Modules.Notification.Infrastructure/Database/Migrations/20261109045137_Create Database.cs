@@ -6,11 +6,45 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
 {
     /// <inheritdoc />
-    public partial class CreateInbox : Migration
+    public partial class CreateDatabase : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.EnsureSchema(
+                name: "notification");
+
+            migrationBuilder.CreateTable(
+                name: "Deliveries",
+                schema: "notification",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Channel = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
+                    Purpose = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
+                    UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    SubscriptionId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    Destination = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
+                    PayloadJson = table.Column<string>(type: "nvarchar(max)", maxLength: 8000, nullable: false),
+                    CorrelationId = table.Column<string>(type: "nvarchar(160)", maxLength: 160, nullable: true),
+                    IdempotencyKey = table.Column<string>(type: "nvarchar(160)", maxLength: 160, nullable: false),
+                    Actor = table.Column<string>(type: "nvarchar(160)", maxLength: 160, nullable: true),
+                    Provider = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    ExternalId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    ErrorCode = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
+                    AttemptCount = table.Column<int>(type: "int", nullable: false),
+                    AttemptedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    NextAttemptAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ClaimedUntilUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    LastError = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: true),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Deliveries", x => x.Id);
+                });
+
             migrationBuilder.CreateTable(
                 name: "InboxMessageConsumers",
                 schema: "notification",
@@ -31,7 +65,7 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Type = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Content = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     OccurredOnUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ProcessedOnUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     Error = table.Column<string>(type: "nvarchar(max)", nullable: true)
@@ -72,6 +106,25 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_Deliveries_Claim",
+                schema: "notification",
+                table: "Deliveries",
+                column: "ClaimedUntilUtc");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Deliveries_Due",
+                schema: "notification",
+                table: "Deliveries",
+                columns: new[] { "Status", "NextAttemptAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Deliveries_Idempotency",
+                schema: "notification",
+                table: "Deliveries",
+                column: "IdempotencyKey",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_OutboxMessages_ProcessedOnUtc",
                 schema: "notification",
                 table: "OutboxMessages",
@@ -81,6 +134,10 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "Deliveries",
+                schema: "notification");
+
             migrationBuilder.DropTable(
                 name: "InboxMessageConsumers",
                 schema: "notification");
