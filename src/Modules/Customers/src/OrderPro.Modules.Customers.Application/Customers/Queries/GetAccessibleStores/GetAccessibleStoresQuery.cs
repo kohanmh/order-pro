@@ -8,7 +8,4 @@ public sealed record GetAccessibleStoresQuery(Guid UserId, Guid CustomerId, Guid
 public sealed record AccessibleStoreResponse(
     Guid Id,
     string Name,
-    string Code,
-    string Phone,
-    string Address,
-    string PostalCode);
+    string Code);
