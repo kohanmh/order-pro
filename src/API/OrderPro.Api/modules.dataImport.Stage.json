@@ -1,5 +1,11 @@
 {
   "DataImport": {
-    "Source": { "ConnectionString": "" }
+    "Source": {
+      "ConnectionString": ""
+    },
+    "Extract": {
+      "IntervalInSeconds": 86400,
+      "BatchSize": 500
+    }
   }
 }

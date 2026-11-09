@@ -4,6 +4,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.DataImport.Application.Abstractions.Data;
 using OrderPro.Modules.DataImport.Infrastructure.Database;
+using OrderPro.Modules.DataImport.Infrastructure.Extract;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Products;
 
 namespace OrderPro.Modules.DataImport.Infrastructure;
 
@@ -20,7 +23,6 @@ public static class DataImportModule
     {
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
-        // EF Core - Write
         services.AddDbContext<DataImportDbContext>(options =>
             options
                 .UseSqlServer(
@@ -30,8 +32,12 @@ public static class DataImportModule
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<DataImportDbContext>());
 
+        services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
+        services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));
+        services.AddScoped<IEtlSourceConnectionFactory, EtlSourceConnectionFactory>();
+        services.AddScoped<IEtlTableReader, ProductsEtlTableReader>();
+        services.ConfigureOptions<ConfigureExtractEtlJob>();
     }
-
 }
 // => Migration & Update Database
 //dotnet ef migrations add "Create Database" --context DataImportDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
