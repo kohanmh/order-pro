@@ -37,10 +37,10 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
             SELECT
                 s.Id,
                 s.Name,
-                s.Code,
-                s.Phone,
-                s.Address,
-                s.PostalCode
+                s.Code
+                --s.Phone,
+                --s.Address,
+                --s.PostalCode
             FROM [customers].Stores AS s
             WHERE s.CustomerId = @CustomerId
               AND s.IsActive = 1
