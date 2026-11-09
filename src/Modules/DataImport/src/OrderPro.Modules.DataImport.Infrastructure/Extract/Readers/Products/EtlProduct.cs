@@ -1,0 +1,28 @@
+namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Products;
+
+internal sealed record EtlProduct(
+    Guid Id,
+    Guid PublicationBatchesGUID,
+    string Name,
+    string Slug,
+    string Sku,
+    string Barcode,
+    Guid? BrandId,
+    Guid? TaxRateId,
+    string? Description,
+    string Unit,
+    int MinOrderQuantity,
+    int MaxOrderQuantity,
+    int PackSize,
+    int PiecesPerCarton,
+    decimal BasePrice,
+    bool IsActive,
+    bool IsFeatured,
+    int SortOrder,
+    string SearchName,
+    string? OutsourceId,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    byte[] RowVersion,
+    Guid? VendorID,
+    int DMLTypeID);
