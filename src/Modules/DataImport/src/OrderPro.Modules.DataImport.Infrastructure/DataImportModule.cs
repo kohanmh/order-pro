@@ -3,10 +3,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.DataImport.Application.Abstractions.Data;
+using OrderPro.Modules.DataImport.Domain.ImportBatches;
+using OrderPro.Modules.DataImport.Domain.ImportRecords;
+using OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 using OrderPro.Modules.DataImport.Infrastructure.Database;
 using OrderPro.Modules.DataImport.Infrastructure.Extract;
 using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers;
 using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Products;
+using OrderPro.Modules.DataImport.Infrastructure.ImportBatches;
+using OrderPro.Modules.DataImport.Infrastructure.ImportRecords;
+using OrderPro.Modules.DataImport.Infrastructure.SyncCheckpoints;
 
 namespace OrderPro.Modules.DataImport.Infrastructure;
 
@@ -31,6 +37,9 @@ public static class DataImportModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.DataImport)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<DataImportDbContext>());
+        services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
+        services.AddScoped<IImportRecordRepository, ImportRecordRepository>();
+        services.AddScoped<ISyncCheckpointRepository, SyncCheckpointRepository>();
 
         services.Configure<SourceOptions>(configuration.GetSection(SourceOptions.SectionName));
         services.Configure<ExtractOptions>(configuration.GetSection(ExtractOptions.SectionName));
