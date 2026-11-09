@@ -87,6 +87,10 @@ COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Domain/OrderPro.Modules.
 COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/OrderPro.Modules.SalesAi.Infrastructure.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Infrastructure/"]
 COPY ["src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/OrderPro.Modules.SalesAi.Presentation.csproj", "src/Modules/SalesAi/src/OrderPro.Modules.SalesAi.Presentation/"]
 
+Copy ["src/Modules/DataImport/src/OrderPro.Modules.DataImport.Application/OrderPro.Modules.DataImport.Application.csproj","src/Modules/DataImport/src/OrderPro.Modules.DataImport.Application/"]
+Copy ["src/Modules/DataImport/src/OrderPro.Modules.DataImport.Domain/OrderPro.Modules.DataImport.Domain.csproj","src/Modules/DataImport/src/OrderPro.Modules.DataImport.Domain/"]
+Copy ["src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/OrderPro.Modules.DataImport.Infrastructure.csproj","src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/"]
+
 
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore --configfile=/root/.nuget/NuGet.Config $project

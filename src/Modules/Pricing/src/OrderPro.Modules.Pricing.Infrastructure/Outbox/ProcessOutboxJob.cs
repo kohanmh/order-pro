@@ -43,42 +43,16 @@ internal sealed class ProcessOutboxJob(
                     outboxMessage.Content,
                     SerializerSettings.Instance)!;
 
-                if (domainEvent.Id != outboxMessage.Id)
-                {
-                    throw new InvalidOperationException(
-                        $"Deserialized domain event id {domainEvent.Id} does not match outbox message id {outboxMessage.Id}.");
-                }
-
                 using IServiceScope scope = serviceScopeFactory.CreateScope();
 
-                IDomainEventHandler[] domainEventHandlers = DomainEventHandlersFactory.GetHandlers(
+                IEnumerable<IDomainEventHandler> domainEventHandlers = DomainEventHandlersFactory.GetHandlers(
                    domainEvent.GetType(),
                    scope.ServiceProvider,
-                   Application.AssemblyReference.Assembly).ToArray();
-
-                if (domainEventHandlers.Length == 0)
-                {
-                    logger.LogError(
-                        "{Module} - No domain event handler for {EventType}; outbox message {MessageId} left unprocessed",
-                        ModuleName,
-                        domainEvent.GetType().FullName,
-                        outboxMessage.Id);
-                    continue;
-                }
+                   Application.AssemblyReference.Assembly);
 
                 foreach (IDomainEventHandler domainEventHandler in domainEventHandlers)
                 {
                     await domainEventHandler.Handle(domainEvent, context.CancellationToken);
-                }
-
-                // Handlers must leave an OutboxMessageConsumers row; otherwise retry.
-                if (!await HasOutboxConsumerAsync(connection, transaction, outboxMessage.Id))
-                {
-                    logger.LogError(
-                        "{Module} - Handlers ran for {MessageId} but no OutboxMessageConsumer was written; left unprocessed",
-                        ModuleName,
-                        outboxMessage.Id);
-                    continue;
                 }
             }
             catch (Exception caughtException)
@@ -120,26 +94,6 @@ internal sealed class ProcessOutboxJob(
             transaction: transaction);
 
         return [.. outboxMessages];
-    }
-
-    private static async Task<bool> HasOutboxConsumerAsync(
-        IDbConnection connection,
-        IDbTransaction transaction,
-        Guid outboxMessageId)
-    {
-        const string sql =
-        """
-            SELECT COUNT(1)
-            FROM [pricing].[OutboxMessageConsumers]
-            WHERE OutboxMessageId = @OutboxMessageId
-        """;
-
-        int count = await connection.ExecuteScalarAsync<int>(
-            sql,
-            new { OutboxMessageId = outboxMessageId },
-            transaction: transaction);
-
-        return count > 0;
     }
 
     private async Task UpdateOutboxMessageAsync(
