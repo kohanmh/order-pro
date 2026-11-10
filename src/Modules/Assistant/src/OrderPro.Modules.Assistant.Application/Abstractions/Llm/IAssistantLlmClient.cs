@@ -13,9 +13,23 @@ public sealed record LlmToolCall(string Id, string Name, string ArgumentsJson);
 
 public sealed record LlmCompletion(string? Content, IReadOnlyList<LlmToolCall> ToolCalls);
 
+public sealed record LlmCallTrace(
+    int Attempts,
+    long DurationMilliseconds,
+    int? StatusCode,
+    string? ProviderRequestId = null,
+    string? Model = null,
+    int? PromptTokens = null,
+    int? CompletionTokens = null,
+    int? TotalTokens = null,
+    bool TimedOut = false,
+    string? ErrorCode = null);
+
 public interface IAssistantLlmClient
 {
     bool IsConfigured { get; }
+
+    LlmCallTrace LastTrace { get; }
 
     Task<Result<LlmCompletion>> CompleteAsync(
         IReadOnlyList<LlmChatMessage> messages,

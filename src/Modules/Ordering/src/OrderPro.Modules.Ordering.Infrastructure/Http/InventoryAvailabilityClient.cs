@@ -67,6 +67,10 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
         {
             return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
+        }
     }
 
     private sealed record StoreProductAvailabilityDto(decimal Available);

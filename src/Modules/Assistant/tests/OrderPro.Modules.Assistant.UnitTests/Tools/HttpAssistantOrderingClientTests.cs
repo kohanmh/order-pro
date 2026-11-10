@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 
@@ -49,7 +50,11 @@ public sealed class HttpAssistantOrderingClientTests
         var sut = new HttpAssistantOrderingClient(client);
         var storeId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
-        Result<string> result = await sut.GetCartAsync("token", storeId, TestContext.Current.CancellationToken);
+        Result<string> result = await sut.GetCartAsync(
+            "token",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            storeId,
+            TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.Equal($"/v1/ordering/carts?storeId={storeId}", inner.Path);
@@ -114,8 +119,52 @@ public sealed class HttpAssistantOrderingClientTests
         string json = HttpAssistantOrderingClient.NormalizeAddJson(
             """{"cartId":"dddddddd-dddd-dddd-dddd-dddddddddddd","added":[],"skipped":[{"productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","reason":"offer_unavailable"}]}""");
 
-        Assert.Contains("\"success\":false", json, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("offer_unavailable", json, StringComparison.Ordinal);
+        using var skipped = JsonDocument.Parse(json);
+        Assert.False(skipped.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("offer_unavailable", skipped.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NormalizeCartJson_keeps_the_customer_cart_not_a_newer_empty_cart()
+    {
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var filled = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        string json = HttpAssistantOrderingClient.NormalizeCartJson(
+            $$"""
+            [
+              {"id":"11111111-1111-1111-1111-111111111111","customerId":"cccccccc-cccc-cccc-cccc-cccccccccccc","subtotalMinorUnits":0,"totalMinorUnits":0,"vendorBranches":[]},
+              {"id":"{{filled}}","customerId":"{{customerId}}","subtotalMinorUnits":1170000,"totalMinorUnits":1170000,"vendorBranches":[{"items":[]}]}
+            ]
+            """,
+            customerId);
+
+        Assert.Contains(filled.ToString(), json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("11111111-1111-1111-1111-111111111111", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AddProductsAsync_turns_internal_error_into_a_cart_failure()
+    {
+        using var inner = new CaptureHandler("""{"title":"Internal Server Error","status":500}""", HttpStatusCode.InternalServerError);
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+
+        Result<string> result = await sut.AddProductsAsync(
+            "token",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            [(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), 1)],
+            "key-1",
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        using var body = JsonDocument.Parse(result.Value);
+        Assert.False(body.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("خطای داخلی", body.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Internal Server Error", body.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -134,6 +183,7 @@ public sealed class HttpAssistantOrderingClientTests
 
         Result<string> result = await sut.RemoveFromCartAsync(
             "token",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
             Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
             productId,
             TestContext.Current.CancellationToken);
@@ -143,7 +193,7 @@ public sealed class HttpAssistantOrderingClientTests
         Assert.Contains($"/v1/ordering/carts/{cartId}/items/{itemId}?key=", inner.Path, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class CaptureHandler(string payload) : HttpMessageHandler
+    private sealed class CaptureHandler(string payload, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public HttpMethod? Method { get; private set; }
 
@@ -162,7 +212,7 @@ public sealed class HttpAssistantOrderingClientTests
                 Body = await request.Content.ReadAsStringAsync(cancellationToken);
             }
 
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(status)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };

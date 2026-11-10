@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Pricing.Domain.Quotes;
 
 /// <summary>
@@ -57,6 +59,26 @@ public static class OfferDisplayPricing
         return new OfferDisplayPrices(price, basePrice, discountPrice, finalPrice, max, current);
     }
 
+    private static decimal NetFromGross(decimal grossAmount, decimal percent)
+    {
+        if (grossAmount <= 0 || percent <= 0)
+        {
+            return grossAmount < 0 ? 0m : grossAmount;
+        }
+
+        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal LineTax(decimal taxableAmount, decimal percent)
+    {
+        if (taxableAmount <= 0 || percent <= 0)
+        {
+            return 0m;
+        }
+
+        return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
+    }
+
     public static decimal CurrentMarginPercent(decimal listedPrice, decimal finalPrice)
     {
         if (listedPrice <= 0m || finalPrice < 0m || finalPrice >= listedPrice)
@@ -75,14 +97,4 @@ public static class OfferDisplayPricing
             Math.Max(0m, Math.Max(schemeMaxPercent, currentPercent)),
             2,
             MidpointRounding.AwayFromZero);
-
-    private static decimal NetFromGross(decimal gross, decimal taxPercent) =>
-        taxPercent <= 0
-            ? gross
-            : decimal.Round(gross * 100m / (100m + taxPercent), 2, MidpointRounding.AwayFromZero);
-
-    private static decimal LineTax(decimal taxableAmount, decimal percent) =>
-        taxableAmount <= 0 || percent <= 0
-            ? 0m
-            : decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
 }

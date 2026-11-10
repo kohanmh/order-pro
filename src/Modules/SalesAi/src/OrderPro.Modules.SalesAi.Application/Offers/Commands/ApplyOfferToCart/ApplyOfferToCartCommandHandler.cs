@@ -61,13 +61,17 @@ internal sealed class ApplyOfferToCartCommandHandler(
                 return Result.Failure(SalesAiErrors.CartApplyFailed);
             }
 
+            bool alreadyApplied = offer.Status == OfferStatus.Applied;
             Result marked = offer.Apply(now);
             if (marked.IsFailure)
             {
                 return marked;
             }
 
-            store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.AppliedToCart, now));
+            if (!alreadyApplied)
+            {
+                store.AddOfferEvent(PersonalizedOfferEvent.Record(offer.Id, OfferEventKind.AppliedToCart, now));
+            }
         }
 
         foreach (SalesOpportunity opportunity in await store.ListOpenOpportunitiesAsync(offer.CustomerId, cancellationToken))

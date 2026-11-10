@@ -15,5 +15,7 @@ internal static class AgentTurnMapping
             turn.ErrorMessage,
             turn.RetryAfterSeconds,
             turn.CreatedAtUtc,
-            turn.UpdatedAtUtc);
+            turn.UpdatedAtUtc,
+            turn.BusinessAction,
+            turn.ProviderTrace);
 }

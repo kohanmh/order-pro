@@ -8,6 +8,7 @@ public sealed record MobileTurnStatusResponse(
     string? Reply,
     string? ErrorCode,
     string? ErrorMessage,
-    int? RetryAfterSeconds);
+    int? RetryAfterSeconds,
+    string BusinessAction = "None");
 
 public sealed record GetMobileTurnStatusQuery(Guid UserId, Guid TurnId) : IQuery<MobileTurnStatusResponse>;

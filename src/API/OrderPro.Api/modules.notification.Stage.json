@@ -12,7 +12,7 @@
     "Sms": {
       "Enabled": true,
       "Provider": "ghasedak",
-      "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
+      "ApiKey": "",
       "VerifyUrl": "https://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
       "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
       "Template": "simorghotp",

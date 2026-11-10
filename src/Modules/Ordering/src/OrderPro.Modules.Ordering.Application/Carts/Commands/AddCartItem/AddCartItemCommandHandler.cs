@@ -6,6 +6,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Routing;
 

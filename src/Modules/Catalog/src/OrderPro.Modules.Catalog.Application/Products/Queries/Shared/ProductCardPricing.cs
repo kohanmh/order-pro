@@ -22,6 +22,10 @@ internal static class ProductCardPricing
     }
 
     /// <summary>
+    /// Positive tax uses the listed gross and the discount percent:
+    /// strip tax, discount the exact net, add tax, round once.
+    /// A capped preview with no percent is turned back into that percent
+    /// from the exact net so the payable is not the integer net plus a second tax round.
     /// Applies Engagement preview while keeping Catalog finalPrice aligned with Pricing.
     /// Primary path recomputes from <paramref name="discountPercent"/> (same as
     /// <c>OfferDisplayPricing</c>). Absolute Engagement net is used only when it is a

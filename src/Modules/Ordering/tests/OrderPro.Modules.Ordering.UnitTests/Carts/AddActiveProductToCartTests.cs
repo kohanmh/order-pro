@@ -1,0 +1,330 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
+using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Routing;
+
+namespace OrderPro.Modules.Ordering.UnitTests.Carts;
+
+public sealed class AddActiveProductToCartTests
+{
+    private static readonly Guid UserId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static readonly Guid CustomerId = Guid.Parse("4ca3af39-a1fb-4902-b7f4-6ecfc2ccc769");
+    private static readonly Guid StoreId = Guid.Parse("be59bda7-c8f1-440f-bad0-c7467a149e5a");
+    private static readonly Guid ProductId = Guid.Parse("9bd99883-a077-43e6-8e59-97c9f04a3854");
+    private static readonly DateTime At = new(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task Add_item_with_stock_returns_the_cart()
+    {
+        Result<CartResponse> result = await AddItem(Result.Success(5m), offer: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotEqual(ErrorType.Failure, result.IsFailure ? result.Error.Type : ErrorType.Problem);
+    }
+
+    [Fact]
+    public async Task Add_products_with_stock_returns_the_cart()
+    {
+        Result<ReorderResultResponse> result = await AddProducts(Result.Success(5m), offer: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains(result.Value.Added, line => line.ProductId == ProductId);
+    }
+
+    [Fact]
+    public async Task Add_item_without_stock_is_insufficient_stock()
+    {
+        Result<CartResponse> result = await AddItem(Result.Success(0m), offer: true);
+
+        AssertProblem(result, CartErrors.InsufficientStock.Code);
+    }
+
+    [Fact]
+    public async Task Add_products_without_stock_is_insufficient_stock()
+    {
+        Result<ReorderResultResponse> result = await AddProducts(Result.Success(0m), offer: true);
+
+        AssertProblem(result, CartErrors.InsufficientStock.Code);
+    }
+
+    [Fact]
+    public async Task Add_item_forbidden_inventory_is_403_not_500()
+    {
+        Result<CartResponse> result = await AddItem(
+            Result.Failure<decimal>(CartErrors.InventoryForbidden),
+            offer: true);
+
+        Assert.Equal(CartErrors.InventoryForbidden.Code, result.Error.Code);
+        Assert.Equal(ErrorType.Forbidden, result.Error.Type);
+        Assert.NotEqual(ErrorType.Failure, result.Error.Type);
+    }
+
+    [Fact]
+    public async Task Add_products_forbidden_inventory_is_403_not_500()
+    {
+        Result<ReorderResultResponse> result = await AddProducts(
+            Result.Failure<decimal>(CartErrors.InventoryForbidden),
+            offer: true);
+
+        Assert.Equal(CartErrors.InventoryForbidden.Code, result.Error.Code);
+        Assert.Equal(ErrorType.Forbidden, result.Error.Type);
+    }
+
+    [Fact]
+    public async Task Add_item_inactive_product_is_offer_unavailable()
+    {
+        Result<CartResponse> result = await AddItem(Result.Success(5m), offer: false);
+
+        AssertProblem(result, CartErrors.OfferUnavailable.Code);
+    }
+
+    [Fact]
+    public async Task Add_products_inactive_product_is_skipped_without_an_internal_error()
+    {
+        Result<ReorderResultResponse> result = await AddProducts(Result.Success(5m), offer: false);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value.Added);
+        Assert.Contains(result.Value.Skipped, line => line.ProductId == ProductId);
+    }
+
+    private static async Task<Result<CartResponse>> AddItem(Result<decimal> stock, bool offer)
+    {
+        Cart cart = OwnedCart();
+        AddCartItemCommandHandler handler = new(
+            new MemoryCarts(cart),
+            new MemoryOperations(),
+            new MemoryPricing(offer),
+            new MemoryFacts(),
+            new MemoryInventory(stock),
+            new ImmediateUnitOfWork(),
+            new FixedClock());
+        return await handler.Handle(
+            new AddCartItemCommand(UserId, "token", cart.Id, ProductId, 1, "add"),
+            CancellationToken.None);
+    }
+
+    private static async Task<Result<ReorderResultResponse>> AddProducts(Result<decimal> stock, bool offer)
+    {
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(OwnedCart()),
+            new MemoryOperations(),
+            new MemoryPricing(offer),
+            new MemoryFacts(),
+            new MemoryInventory(stock),
+            new ImmediateUnitOfWork(),
+            new FixedClock());
+        return await handler.Handle(
+            new AddProductsToCartCommand(
+                UserId,
+                "token",
+                CustomerId,
+                StoreId,
+                [new ProductCartLine(ProductId, 1)],
+                "add"),
+            CancellationToken.None);
+    }
+
+    private static Cart OwnedCart() => Cart.Create(UserId, CustomerId, StoreId, At).Value;
+
+    private static void AssertProblem<T>(Result<T> result, string code)
+    {
+        Assert.True(result.IsFailure);
+        Assert.Equal(code, result.Error.Code);
+        Assert.Equal(ErrorType.Problem, result.Error.Type);
+        Assert.NotEqual(ErrorType.Failure, result.Error.Type);
+    }
+
+    private sealed class FixedClock : IDateTimeProvider
+    {
+        public DateTime UtcNow => At;
+
+        public DateTime Now => At;
+    }
+
+    private sealed class ImmediateUnitOfWork : IUnitOfWork
+    {
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+
+        public Task<Result> SaveAsync(
+            Error concurrencyError,
+            Error conflictError,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success());
+
+        public async Task<Result<T>> ExecuteSerializableAsync<T>(
+            Func<CancellationToken, Task<Result<T>>> action,
+            Error concurrencyError,
+            Error conflictError,
+            CancellationToken cancellationToken = default) =>
+            await action(cancellationToken);
+
+        public async Task<Result> ExecuteSerializableAsync(
+            Func<CancellationToken, Task<Result>> action,
+            Error concurrencyError,
+            Error conflictError,
+            CancellationToken cancellationToken = default) =>
+            await action(cancellationToken);
+    }
+
+    private sealed class MemoryOperations : IRoutingOperationRepository
+    {
+        public Task<RoutingOperation?> GetAsync(
+            string operation,
+            string idempotencyKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<RoutingOperation?>(null);
+
+        public void Insert(RoutingOperation operation)
+        {
+        }
+    }
+
+    private sealed class MemoryInventory(Result<decimal> stock) : IInventoryAvailabilityClient
+    {
+        public Task<Result<decimal>> GetAvailableAsync(
+            Guid productId,
+            Guid storeId,
+            Guid? vendorBranchId,
+            string bearer,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(stock);
+    }
+
+    private sealed class MemoryFacts : ICatalogRuleClient
+    {
+        public Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
+            IReadOnlyList<Guid> productIds,
+            Guid customerId,
+            Guid? storeId,
+            string bearer,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                new Dictionary<Guid, CatalogDiscountFacts>()));
+
+        public Task<Result<CatalogDiscountFacts>> GetAsync(
+            Guid productId,
+            Guid customerId,
+            Guid? storeId,
+            string bearer,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(Facts()));
+
+        private static CatalogDiscountFacts Facts() =>
+            new(ProductId, "QA", "SKU", "piece", 1, 0, 1, 1, 0m, [], null, null);
+    }
+
+    private sealed class MemoryPricing(bool offer) : IPricingQuoteClient
+    {
+        public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyList<ProductOfferLine> lines,
+            string bearer,
+            CancellationToken cancellationToken)
+        {
+            IReadOnlyList<ResolvedProductOffer> resolved =
+            [
+                new(ProductId, 1, offer ? Quote() : null, offer ? null : "offer_unavailable")
+            ];
+            return Task.FromResult(Result.Success(resolved));
+        }
+
+        public Task<Result<VerifiedQuote>> ResolveAsync(
+            Guid vendorProductId,
+            int quantity,
+            Guid customerId,
+            Guid? storeId,
+            string bearer,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(Quote()));
+
+        public Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
+            Guid vendorBranchId,
+            string bearer,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new VendorBranchMethodRestrictions(vendorBranchId, null, null)));
+
+        private static VerifiedQuote Quote() =>
+            new(
+                Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                ProductId,
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                Guid.Parse("33333333-3333-3333-3333-333333333333"),
+                Guid.Parse("44444444-4444-4444-4444-444444444444"),
+                1000m,
+                0m,
+                "vendor_price",
+                "vendor-price:test",
+                "Vendor",
+                "IRR",
+                At,
+                At,
+                null,
+                1,
+                null,
+                null);
+    }
+
+    private sealed class MemoryCarts(Cart cart) : ICartRepository
+    {
+        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Cart?>(cart);
+
+        public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Cart?>(id == cart.Id ? cart : null);
+
+        public Task<Cart?> GetByOwnerScopeAsync(
+            Guid userId,
+            Guid customerId,
+            Guid? storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<Cart?>(cart);
+
+        public Task<IReadOnlyList<Cart>> ListOwnedAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Cart>>([cart]);
+
+        public Task<CartItem?> GetItemAsync(Guid cartId, Guid itemId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CartItem?>(null);
+
+        public Task<CartItem?> GetItemByOfferAsync(
+            Guid cartId,
+            Guid productId,
+            Guid? vendorBranchId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<CartItem?>(null);
+
+        public Task<CartItem?> GetItemByVendorProductAsync(
+            Guid cartId,
+            Guid vendorProductId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<CartItem?>(null);
+
+        public Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CartItem>>([]);
+
+        public void Insert(Cart cart)
+        {
+        }
+
+        public void InsertItem(CartItem item)
+        {
+        }
+
+        public void RemoveItem(CartItem item)
+        {
+        }
+
+        public void RemoveItems(IEnumerable<CartItem> items)
+        {
+        }
+    }
+}

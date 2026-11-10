@@ -20,7 +20,9 @@ public sealed record AssistantTurnOutcome(
     bool Replayed,
     string? ErrorCode,
     string? ErrorMessage,
-    int? RetryAfterSeconds);
+    int? RetryAfterSeconds,
+    string BusinessAction = "None",
+    string? ProviderTrace = null);
 
 public interface IAssistantTurnRunner
 {

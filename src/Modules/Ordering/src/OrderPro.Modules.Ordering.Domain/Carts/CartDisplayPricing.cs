@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public sealed record CartDisplayPrices(decimal Price, decimal BasePrice, decimal DiscountPrice, decimal FinalPrice);
@@ -10,16 +12,12 @@ public static class CartDisplayPricing
     /// </summary>
     public static CartDisplayPrices Compute(decimal listedPrice, decimal taxPercent, decimal discountPercent)
     {
-        decimal lineDiscount = 0m;
-        if (discountPercent > 0)
-        {
-            long unitGross = ToMinorUnits(listedPrice);
-            long baseNet = TaxInclusivePricing.NetMinorUnits(unitGross, taxPercent > 0 ? taxPercent : 0m);
-            decimal percent = Math.Min(100m, discountPercent);
-            lineDiscount = decimal.Round(baseNet * percent / 100m, 0, MidpointRounding.AwayFromZero);
-        }
-
-        return ToUnit(ComputeLine(listedPrice, 1, taxPercent, lineDiscount), 1);
+        decimal percent = discountPercent > 0 ? Math.Min(100m, discountPercent) : 0m;
+        long unitNet = TaxInclusivePricing.NetMinorUnits(
+            ToMinorUnits(listedPrice),
+            taxPercent > 0 ? taxPercent : 0m);
+        decimal lineDiscount = decimal.Round(unitNet * percent / 100m, 0, MidpointRounding.AwayFromZero);
+        return ComputeLine(listedPrice, 1, taxPercent, lineDiscount);
     }
 
     /// <summary>

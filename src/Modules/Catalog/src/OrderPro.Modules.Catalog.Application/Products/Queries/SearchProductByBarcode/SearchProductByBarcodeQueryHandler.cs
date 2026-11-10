@@ -30,9 +30,10 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeRequired);
         }
 
+        // Same storefront contract as product detail: missing scope is a 400, not a null Result (500).
         if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+            return Result.Failure<ProductCardResponse>(ProductErrors.ContextRequired);
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
@@ -47,7 +48,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
 
         if (storefront.Value is null)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreNotAllowed);
         }
 
         string sku = key.ToUpperInvariant();
@@ -57,22 +58,27 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             SELECT
                 {CatalogProductComposer.CardColumns}
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND (p.Barcode = @Key OR p.Sku = @Sku);
+            WHERE p.Barcode = @Key OR p.Sku = @Sku;
             """;
 
-        List<ProductCardRow> rows =
-            (await connection.QueryAsync<ProductCardRow>(sql, new { Key = key, Sku = sku })).AsList();
-        if (rows.Count == 0)
+        List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(
+            new CommandDefinition(
+                sql,
+                new { Key = key, Sku = sku },
+                cancellationToken: cancellationToken))).AsList();
+        Result<ProductCardRow> matched = SelectActive(rows);
+        if (matched.IsFailure)
+        {
+            return Result.Failure<ProductCardResponse>(matched.Error);
+        }
+
+        ProductCardRow row = matched.Value;
+        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(row.Id))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
-        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(rows[0].Id))
-        {
-            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
-        }
-
-        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, rows[0].Id, storefront.Value))
+        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, row.Id, storefront.Value))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
@@ -95,7 +101,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
                 WHERE ProductId = @ProductId
                 """;
             List<Guid> productCategories =
-                (await connection.QueryAsync<Guid>(categorySql, new { ProductId = rows[0].Id })).AsList();
+                (await connection.QueryAsync<Guid>(categorySql, new { ProductId = row.Id })).AsList();
             if (!UserCategoryScope.Allows(allowed.Value, productCategories))
             {
                 return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
@@ -103,7 +109,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, [row], storage);
         ProductCardResponse card = composed[0];
         IReadOnlyList<ProductCardResponse> discounted = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
@@ -113,5 +119,20 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             vendorId: null,
             cancellationToken);
         return discounted[0];
+    }
+
+    internal static Result<ProductCardRow> SelectActive(IReadOnlyList<ProductCardRow> rows)
+    {
+        foreach (ProductCardRow row in rows)
+        {
+            if (row.IsActive)
+            {
+                return row;
+            }
+        }
+
+        return rows.Count == 0
+            ? Result.Failure<ProductCardRow>(ProductErrors.BarcodeNotFound)
+            : Result.Failure<ProductCardRow>(ProductErrors.Inactive);
     }
 }

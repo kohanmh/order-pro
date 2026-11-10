@@ -24,6 +24,7 @@ global using OrderPro.Modules.Assistant.Application.Messages.Queries.ListMessage
 global using OrderPro.Modules.Assistant.Application.Turns.Commands.SendAssistantMessage;
 global using OrderPro.Modules.Assistant.Application.Turns.Commands.SendMobileTurn;
 global using OrderPro.Modules.Assistant.Application.Turns.Queries.GetAgentTurn;
+global using OrderPro.Modules.Assistant.Application.Turns.Queries.GetTurnTools;
 global using OrderPro.Modules.Assistant.Application.Turns.Queries.GetAgentTurnByRequestId;
 global using OrderPro.Modules.Assistant.Application.Turns.Queries.GetMobileTurnStatus;
 global using OrderPro.Modules.Assistant.Application.Turns.Queries.ListTurns;

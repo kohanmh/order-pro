@@ -134,7 +134,9 @@ public sealed class HttpAssistantLlmClientResilienceTests
         BaseUrl = "http://llm.test/",
         Model = "test-model",
         AuthMode = "none",
-        TimeoutSeconds = 1
+        TimeoutSeconds = 1,
+        MaxAttempts = 1,
+        RetryBaseDelayMilliseconds = 0
     };
 
     private sealed class StaticHandler(HttpStatusCode statusCode, string payload) : HttpMessageHandler

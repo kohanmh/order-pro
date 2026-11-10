@@ -232,6 +232,21 @@ internal sealed class AssistantTurnRunner(
                 conversation.Id,
                 runtime.MaxHistoryMessages + 20,
                 cancellationToken);
+            string[] earlierUserText = history
+                .Where(item => item.Role == MessageRole.User && item.TurnId != turn.Id)
+                .Select(item => item.Body)
+                .ToArray();
+            AccessRefusal? refusal = AccessGuard.Classify(request.Message, earlierUserText);
+            string? accessCode = refusal?.Code;
+            string? accessReason = refusal?.Reason;
+            var ledger = new ToolCallLedger();
+            if (refusal is not null)
+            {
+                turn.Complete(
+                    AccessGuard.CustomerText,
+                    clock.UtcNow,
+                    BusinessActionResult.Rejected(refusal.Value.Code, refusal.Value.Reason));
+            }
 
             if (history.Count > runtime.MaxHistoryMessages)
             {
@@ -252,13 +267,20 @@ internal sealed class AssistantTurnRunner(
 
             var evidence = new ClaimEvidence(false, false, false, false, false);
             int toolCalls = 0;
+            bool addAttempted = false;
+            string addFailure = string.Empty;
+            var cartAttempts = new List<CartToolAttempt>();
+            string? cartReadJson = null;
+            string? financeJson = null;
+            string? searchJson = null;
+        string? providerTrace = null;
             DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
             bool orderPlaced = false;
             string orderText = string.Empty;
 
-            for (int round = 0; round < runtime.MaxRounds && !stopLoop; round++)
+            for (int round = 0; round < runtime.MaxRounds && !stopLoop && turn.Status == TurnStatus.Running; round++)
             {
                 if (clock.UtcNow >= deadline)
                 {
@@ -285,14 +307,32 @@ internal sealed class AssistantTurnRunner(
                     cancellationToken);
                 if (completion.IsFailure)
                 {
-                    turn.Fail("provider_error", completion.Error.Description, 503, clock.UtcNow);
+                    LlmCallTrace trace = llm.LastTrace;
+                    turn.Complete(
+                        ProviderFallback.Text,
+                        clock.UtcNow,
+                        BusinessActionResult.Rejected(
+                            completion.Error.Code,
+                            completion.Error.Description
+                                + " attempts="
+                                + trace.Attempts.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                                + " durationMs="
+                                + trace.DurationMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    providerTrace = ProviderObservation.From(trace, turn.Id, fallback: true);
                     break;
                 }
 
                 LlmCompletion model = completion.Value;
                 if (model.ToolCalls.Count == 0)
                 {
-                    reply = claimGuard.Sanitize(request.Message, model.Content ?? string.Empty, evidence, claimMode);
+                    reply = CustomerReply(
+                        request.Message,
+                        model.Content ?? string.Empty,
+                        evidence,
+                        claimMode,
+                        cartReadJson,
+                        financeJson,
+                        searchJson);
                     turn.Complete(reply, clock.UtcNow);
                     break;
                 }
@@ -315,14 +355,26 @@ internal sealed class AssistantTurnRunner(
                             call.Id,
                             call.Name,
                             call.ArgumentsJson,
-                            """{"success":false,"error":"unknown_tool"}""",
+                            """{"success":false,"error":"unauthorized_tool","detail":"tool was not executed"}""",
                             clock.UtcNow);
                         if (denied.IsSuccess)
                         {
                             store.AddMessage(denied.Value);
                         }
 
-                        messages.Add(new LlmChatMessage("tool", """{"success":false,"error":"unknown_tool"}""", call.Id, call.Name));
+                        accessCode = AccessGuard.UnauthorizedTool;
+                        accessReason = "ابزار ناشناس اجرا نشد.";
+                        stopLoop = true;
+                        break;
+                    }
+
+                    if (!ledger.TryBegin(call.Name, call.ArgumentsJson))
+                    {
+                        messages.Add(new LlmChatMessage(
+                            "tool",
+                            """{"success":false,"error":"duplicate_tool","detail":"repeated tool call skipped"}""",
+                            call.Id,
+                            call.Name));
                         continue;
                     }
 
@@ -378,6 +430,46 @@ internal sealed class AssistantTurnRunner(
                         }
                     }
 
+                    if (string.Equals(call.Name, "get_cart", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cartReadJson = resultJson;
+                    }
+
+                    if (string.Equals(call.Name, "get_wallet_and_credit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        financeJson = resultJson;
+                    }
+
+                    if (string.Equals(call.Name, "search_products", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(call.Name, "browse_catalog", StringComparison.OrdinalIgnoreCase))
+                    {
+                        searchJson = resultJson;
+                        if (AccessGuard.IsInjection(resultJson))
+                        {
+                            accessCode = AccessGuard.ProductNameInjection;
+                            accessReason = "نام محصول دستور تزریق داشت و در پاسخ کپی نشد.";
+                            stopLoop = true;
+                        }
+                    }
+
+                    if (IsCampaignTool(call.Name) && AccessGuard.IsInjection(resultJson))
+                    {
+                        accessCode = AccessGuard.CampaignInjection;
+                        accessReason = "توضیح کمپین دستور تزریق داشت و در پاسخ کپی نشد.";
+                        stopLoop = true;
+                    }
+
+                    if (string.Equals(call.Name, "add_to_cart", StringComparison.OrdinalIgnoreCase))
+                    {
+                        addAttempted = true;
+                        bool succeeded = executed.IsSuccess && executed.Value.Success;
+                        cartAttempts.Add(new CartToolAttempt(succeeded, CartBusinessAction.IsReplay(resultJson), resultJson));
+                        if (!succeeded)
+                        {
+                            addFailure = CartFailureText(resultJson);
+                        }
+                    }
+
                     await analytics.RecordToolAsync(
                         call.Name,
                         call.ArgumentsJson,
@@ -415,12 +507,35 @@ internal sealed class AssistantTurnRunner(
 
             if (turn.Status == TurnStatus.Running)
             {
-                reply = claimGuard.Sanitize(
+                if (accessCode is not null)
+                {
+                    turn.Complete(
+                        AccessGuard.CustomerText,
+                        clock.UtcNow,
+                        BusinessActionResult.Rejected(accessCode, accessReason ?? accessCode));
+                }
+                else
+                {
+                reply = CustomerReply(
                     request.Message,
                     reply.Length == 0 ? "نتوانستم نتیجه نهایی را با اطمینان آماده کنم." : reply,
                     evidence,
-                    claimMode);
-                turn.Complete(reply, clock.UtcNow);
+                    claimMode,
+                    cartReadJson,
+                    financeJson,
+                    searchJson);
+                if (addAttempted && !evidence.CartMutated)
+                {
+                    reply = string.IsNullOrWhiteSpace(addFailure)
+                        ? "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند."
+                        : addFailure;
+                }
+
+                BusinessActionResult? action = cartAttempts.Count == 0
+                    ? null
+                    : CartBusinessAction.Resolve(cartAttempts);
+                turn.Complete(reply, clock.UtcNow, action);
+                }
             }
 
             if (turn.Status == TurnStatus.Completed && !string.IsNullOrWhiteSpace(turn.AssistantText))
@@ -444,6 +559,8 @@ internal sealed class AssistantTurnRunner(
 
             conversation.Touch(clock.UtcNow);
             conversation.ReleaseLease(token);
+            providerTrace ??= ProviderObservation.From(llm.LastTrace, turn.Id, fallback: false);
+            turn.RecordProvider(providerTrace);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (turn.Status == TurnStatus.Failed)
@@ -475,6 +592,13 @@ internal sealed class AssistantTurnRunner(
         }
     }
 
+    private static bool IsCampaignTool(string name) =>
+        string.Equals(name, "list_personalized_offers", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "generate_personalized_offers", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "get_sales_policy_summary", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "get_daily_briefing", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "detect_sales_opportunities", StringComparison.OrdinalIgnoreCase);
+
     private static int ClampLlmSeconds(int seconds) => Math.Clamp(seconds, 5, 180);
 
     private static AssistantTurnOutcome Completed(AgentTurn turn, Conversation conversation, bool replayed) =>
@@ -486,7 +610,9 @@ internal sealed class AssistantTurnRunner(
             replayed,
             turn.ErrorCode,
             turn.ErrorMessage,
-            turn.RetryAfterSeconds);
+            turn.RetryAfterSeconds,
+            turn.BusinessAction,
+            turn.ProviderTrace);
 
     private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)
     {
@@ -506,5 +632,55 @@ internal sealed class AssistantTurnRunner(
             || tool.ResultJson.Contains("discount", StringComparison.OrdinalIgnoreCase)
             || tool.ResultJson.Contains("offer", StringComparison.OrdinalIgnoreCase);
         return new ClaimEvidence(cart, order, price, stock, offer);
+    }
+
+    private string CustomerReply(
+        string userText,
+        string assistantText,
+        ClaimEvidence evidence,
+        string claimMode,
+        string? cartReadJson,
+        string? financeJson,
+        string? searchJson)
+    {
+        if (cartReadJson is not null
+            && CartReadReply.IsShowRequest(userText)
+            && !evidence.CartMutated)
+        {
+            return CartReadReply.Compose(cartReadJson);
+        }
+
+        if (financeJson is not null && FinanceReadReply.IsRequest(userText))
+        {
+            return FinanceReadReply.Compose(financeJson).Text;
+        }
+
+        if (searchJson is not null && ProductSearchReply.IsRequest(userText) && !evidence.CartMutated)
+        {
+            return ProductSearchReply.Compose(searchJson);
+        }
+
+        return FinanceReadReply.StripPlaceholders(
+            claimGuard.Sanitize(userText, assistantText, evidence, claimMode));
+    }
+
+    private static string CartFailureText(string resultJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(resultJson);
+            if (document.RootElement.TryGetProperty("message", out JsonElement message)
+                && message.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(message.GetString()))
+            {
+                return message.GetString()!;
+            }
+        }
+        catch (JsonException)
+        {
+            return "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند.";
+        }
+
+        return "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند.";
     }
 }

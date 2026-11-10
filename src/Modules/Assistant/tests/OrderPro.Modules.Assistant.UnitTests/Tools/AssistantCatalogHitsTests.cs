@@ -43,4 +43,29 @@ public sealed class AssistantCatalogHitsTests
         Assert.Equal(190000m, hits[0].Price);
         Assert.Equal("روغن بهار", hits[0].Name);
     }
+
+    [Fact]
+    public void Parse_keeps_barcode_activity_stock_discount_and_tax()
+    {
+        const string json = """
+            {"items":[{
+              "id":"dddddddd-dddd-dddd-dddd-dddddddddddd",
+              "name":"روغن",
+              "price":1300000,
+              "inStock":false,
+              "isActive":false,
+              "barcode":"6260000000011",
+              "discountPercent":10,
+              "taxPercent":7
+            }]}
+            """;
+
+        IReadOnlyList<AssistantProductHit> hits = AssistantCatalogHits.Parse(json, 6);
+
+        Assert.False(hits[0].InStock);
+        Assert.False(hits[0].IsActive);
+        Assert.Equal("6260000000011", hits[0].Barcode);
+        Assert.Equal(10m, hits[0].DiscountPercent);
+        Assert.Equal(7m, hits[0].TaxPercent);
+    }
 }

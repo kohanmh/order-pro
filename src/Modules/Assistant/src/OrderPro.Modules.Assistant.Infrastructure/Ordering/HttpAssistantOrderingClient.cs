@@ -10,7 +10,11 @@ namespace OrderPro.Modules.Assistant.Infrastructure.Ordering;
 
 internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssistantOrderingClient
 {
-    public async Task<Result<string>> GetCartAsync(string bearer, Guid storeId, CancellationToken cancellationToken)
+    public async Task<Result<string>> GetCartAsync(
+        string bearer,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
     {
         Result<string> listed = await SendAsync(
             HttpMethod.Get,
@@ -23,7 +27,7 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             return listed;
         }
 
-        return NormalizeCartJson(listed.Value);
+        return NormalizeCartJson(listed.Value, customerId);
     }
 
     public async Task<Result<string>> AddProductsAsync(
@@ -58,7 +62,7 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             cancellationToken);
         if (posted.IsFailure)
         {
-            return posted;
+            return AssistantCartReply.FromTransportFailure(posted.Error.Description);
         }
 
         try
@@ -73,6 +77,7 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
 
     public async Task<Result<string>> RemoveFromCartAsync(
         string bearer,
+        Guid customerId,
         Guid storeId,
         Guid productId,
         CancellationToken cancellationToken)
@@ -88,10 +93,17 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             return listed;
         }
 
-        if (!TryFindCartItem(listed.Value, productId, out Guid cartId, out Guid itemId))
+        string scoped = NormalizeCartJson(listed.Value, customerId);
+        if (!TryFindCartItem(scoped, productId, out Guid cartId, out Guid itemId))
         {
             return JsonSerializer.Serialize(
-                new { success = false, error = "not_in_cart", productId },
+                new
+                {
+                    success = false,
+                    error = "not_in_cart",
+                    productId,
+                    message = "این محصول در سبد همین مشتری نیست."
+                },
                 AssistantJson.Web);
         }
 
@@ -124,29 +136,48 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         bool addedAny = HasArrayItems(root, "added") || HasArrayItems(root, "Added");
         Guid? cartId = ReadGuid(root, "cartId") ?? ReadGuid(root, "CartId");
         bool skipped = HasArrayItems(root, "skipped") || HasArrayItems(root, "Skipped");
+        bool replayed = ReadBool(root, "replayed") || ReadBool(root, "Replayed");
+        bool changed = addedAny || replayed && cartId is not null && !skipped;
         JsonElement snapshot = JsonSerializer.Deserialize<JsonElement>(root.GetRawText());
         return JsonSerializer.Serialize(
             new
             {
-                success = addedAny,
+                success = changed,
                 cartId,
                 added = addedAny,
                 skipped,
+                replayed,
+                message = changed
+                    ? "محصول به سبد همین مشتری اضافه شد."
+                    : AssistantCartReply.Skipped(snapshot),
                 result = snapshot
             },
             AssistantJson.Web);
     }
 
-    internal static string NormalizeCartJson(string payload)
+    internal static string NormalizeCartJson(string payload, Guid customerId)
     {
         using var document = JsonDocument.Parse(payload);
         JsonElement root = Unwrap(document.RootElement);
-        if (root.ValueKind == JsonValueKind.Array)
+        if (root.ValueKind != JsonValueKind.Array)
         {
-            return root.GetArrayLength() == 0 ? """{"items":[]}""" : root[0].GetRawText();
+            return !HasCustomer(root) || MatchesCustomer(root, customerId)
+                ? root.GetRawText()
+                : """{"items":[]}""";
         }
 
-        return root.GetRawText();
+        JsonElement? only = root.GetArrayLength() == 1 ? root[0] : null;
+        foreach (JsonElement cart in root.EnumerateArray())
+        {
+            if (MatchesCustomer(cart, customerId))
+            {
+                return cart.GetRawText();
+            }
+        }
+
+        return only is JsonElement single && !HasCustomer(single)
+            ? single.GetRawText()
+            : """{"items":[]}""";
     }
 
     internal static bool TryFindCartItem(string payload, Guid productId, out Guid cartId, out Guid itemId)
@@ -250,6 +281,39 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
 
         string detail = payload.Length <= 800 ? payload : payload[..800];
         return Result.Failure<string>(Error.Problem(AssistantErrors.ToolDenied.Code, detail));
+    }
+
+    private static bool MatchesCustomer(JsonElement cart, Guid customerId)
+    {
+        if (customerId == Guid.Empty)
+        {
+            return true;
+        }
+
+        return HasCustomer(cart)
+            && (TryReadGuid(cart, "customerId", out Guid id) || TryReadGuid(cart, "CustomerId", out id))
+            && id == customerId;
+    }
+
+    private static bool HasCustomer(JsonElement cart) =>
+        cart.ValueKind == JsonValueKind.Object
+        && (cart.TryGetProperty("customerId", out _) || cart.TryGetProperty("CustomerId", out _));
+
+    private static bool ReadBool(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value))
+        {
+            return false;
+        }
+
+        if (value.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            && bool.TryParse(value.GetString(), out bool parsed)
+            && parsed;
     }
 
     private static bool HasArrayItems(JsonElement root, string name) =>

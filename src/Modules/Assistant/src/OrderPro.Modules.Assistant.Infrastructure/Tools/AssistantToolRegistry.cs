@@ -117,7 +117,7 @@ internal sealed class AssistantToolRegistry(
         {
             "search_products" or "browse_catalog" => await SearchCatalog(root, scope, cancellationToken),
             "get_product_prices" => await GetProductPrices(root, scope, cancellationToken),
-            "get_cart" => await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken),
+            "get_cart" => await ordering.GetCartAsync(scope.Bearer, scope.CustomerId, scope.StoreId, cancellationToken),
             "add_to_cart" => await AddToCart(root, scope, cancellationToken),
             "remove_from_cart" => await RemoveFromCart(root, scope, cancellationToken),
             "get_recent_orders" => await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 5, cancellationToken),
@@ -312,7 +312,12 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        return await ordering.RemoveFromCartAsync(scope.Bearer, scope.StoreId, productId, cancellationToken);
+        return await ordering.RemoveFromCartAsync(
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            productId,
+            cancellationToken);
     }
 
     private async Task<Result<string>> GetOrder(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
@@ -428,7 +433,11 @@ internal sealed class AssistantToolRegistry(
 
     private async Task<Result<string>> DiscountHints(AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
+        Result<string> cart = await ordering.GetCartAsync(
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            cancellationToken);
         long subtotal = 0;
         int quantity = 0;
         if (cart.IsSuccess)
@@ -641,7 +650,11 @@ internal sealed class AssistantToolRegistry(
 
     private async Task<Result<string>> PreviewCheckout(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        Result<string> cart = await ordering.GetCartAsync(scope.Bearer, scope.StoreId, cancellationToken);
+        Result<string> cart = await ordering.GetCartAsync(
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            cancellationToken);
         if (cart.IsFailure || !TryFindGuid(cart.Value, out Guid cartId, "id", "cartId"))
         {
             return Result.Failure<string>(AssistantErrors.Invalid);

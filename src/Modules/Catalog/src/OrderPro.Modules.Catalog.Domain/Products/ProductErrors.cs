@@ -75,6 +75,9 @@ public static class ProductErrors
     public static readonly Error BarcodeNotFound =
         Error.NotFound("Products.NotFound", "The product with the given barcode was not found");
 
+    public static readonly Error Inactive =
+        Error.NotFound("Products.Inactive", "The product with the given barcode is inactive");
+
     public static readonly Error CategoryNotPermitted =
         Error.Problem("Products.CategoryNotPermitted", "The user is not allowed to order this product category");
 

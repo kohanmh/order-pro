@@ -4,7 +4,11 @@ namespace OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 
 public interface IAssistantOrderingClient
 {
-    Task<Result<string>> GetCartAsync(string bearer, Guid storeId, CancellationToken cancellationToken);
+    Task<Result<string>> GetCartAsync(
+        string bearer,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken);
 
     Task<Result<string>> AddProductsAsync(
         string bearer,
@@ -16,6 +20,7 @@ public interface IAssistantOrderingClient
 
     Task<Result<string>> RemoveFromCartAsync(
         string bearer,
+        Guid customerId,
         Guid storeId,
         Guid productId,
         CancellationToken cancellationToken);
