@@ -22,11 +22,11 @@ internal sealed class GetProductQueryHandler(
         GetProductQuery request,
         CancellationToken cancellationToken)
     {
-        // Storefront product detail needs an active customer+store; missing context used to
-        // fall through into pricing/audience paths and surface as HTTP 500 to clients.
+        // Storefront detail is scoped. Missing customer/store must stay a 400, and must not
+        // call pricing (a null Result used to become General.Null and HTTP 500).
         if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+            return Result.Failure<ProductCardResponse>(ProductErrors.ContextRequired);
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
@@ -41,7 +41,7 @@ internal sealed class GetProductQueryHandler(
 
         if (storefront.Value is null)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreNotAllowed);
         }
 
         if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(request.Id))

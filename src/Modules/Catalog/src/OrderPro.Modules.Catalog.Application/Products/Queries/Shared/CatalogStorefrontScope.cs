@@ -64,7 +64,7 @@ internal static class CatalogStorefrontScope
     {
         if (storeId == Guid.Empty)
         {
-            return (CatalogStorefrontContext?)null;
+            return Result.Success<CatalogStorefrontContext?>(null);
         }
 
         // Store without customer is not a valid storefront scope (avoids ambiguous null → 404/500).
@@ -87,12 +87,12 @@ internal static class CatalogStorefrontScope
         Result<bool> storeAllowed = await storeAllowedTask;
         if (storeAllowed.IsFailure)
         {
-            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.StoreUnavailable);
+            return Result.Failure<CatalogStorefrontContext?>(storeAllowed.Error);
         }
 
         if (!storeAllowed.Value)
         {
-            return (CatalogStorefrontContext?)null;
+            return Result.Success<CatalogStorefrontContext?>(null);
         }
 
         Result<IReadOnlyList<Guid>> customerCategories = await customerCategoriesTask;

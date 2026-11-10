@@ -1,0 +1,284 @@
+using System.Data.Common;
+using Microsoft.AspNetCore.Http;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Application.Storage;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.Products;
+
+namespace OrderPro.Modules.Catalog.UnitTests.Products;
+
+public sealed class GetProductQueryHandlerTests
+{
+    private static readonly Guid ProductId = Guid.Parse("9bd99883-a077-43e6-8e59-97c9f04a3854");
+    private static readonly Guid CustomerId = Guid.Parse("4ca3af39-a1fb-4902-b7f4-6ecfc2ccc769");
+    private static readonly Guid StoreId = Guid.Parse("be59bda7-c8f1-440f-bad0-c7467a149e5a");
+    private static readonly Guid UserId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+    [Fact]
+    public async Task Missing_customer_is_400_and_does_not_price()
+    {
+        RecordingPrices prices = new();
+        Result<ProductCardResponse> result = await Handle(prices, Guid.Empty, StoreId, AllowStore());
+
+        AssertProblem(result, 400, ProductErrors.ContextRequired.Code);
+        Assert.Equal(0, prices.Calls);
+    }
+
+    [Fact]
+    public async Task Missing_store_is_400_and_does_not_price()
+    {
+        RecordingPrices prices = new();
+        Result<ProductCardResponse> result = await Handle(prices, CustomerId, Guid.Empty, AllowStore());
+
+        AssertProblem(result, 400, ProductErrors.ContextRequired.Code);
+        Assert.Equal(0, prices.Calls);
+    }
+
+    [Fact]
+    public async Task Missing_context_is_not_an_internal_null_failure()
+    {
+        Result<ProductCardResponse> result = await Handle(new RecordingPrices(), Guid.Empty, Guid.Empty, AllowStore());
+
+        Assert.NotEqual(Error.NullValue.Code, result.Error.Code);
+        Assert.NotEqual(StatusCodes.Status500InternalServerError, StatusOf(result));
+    }
+
+    [Fact]
+    public async Task Unknown_customer_is_404_and_does_not_price()
+    {
+        RecordingPrices prices = new();
+        Result<ProductCardResponse> result = await Handle(
+            prices,
+            CustomerId,
+            StoreId,
+            new FakeAudience(Result.Failure<bool>(ProductErrors.CustomerNotFound(CustomerId))));
+
+        AssertProblem(result, 404, ProductErrors.CustomerNotFound(CustomerId).Code);
+        Assert.Equal(0, prices.Calls);
+    }
+
+    [Fact]
+    public async Task Store_outside_customer_is_400_and_does_not_price()
+    {
+        RecordingPrices prices = new();
+        Result<ProductCardResponse> result = await Handle(
+            prices,
+            CustomerId,
+            StoreId,
+            new FakeAudience(Result.Success(false)));
+
+        AssertProblem(result, 400, ProductErrors.StoreNotAllowed.Code);
+        Assert.Equal(0, prices.Calls);
+    }
+
+    [Fact]
+    public async Task Valid_context_reads_the_catalog_product_before_pricing()
+    {
+        RecordingPrices prices = new();
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Handle(prices, CustomerId, StoreId, AllowStore()));
+
+        Assert.Equal("catalog-read", error.Message);
+        Assert.Equal(0, prices.Calls);
+    }
+
+    [Fact]
+    public async Task Unknown_product_error_is_404()
+    {
+        var result = Result.Failure<ProductCardResponse>(ProductErrors.NotFound(ProductId));
+
+        AssertProblem(result, 404, "Products.NotFound");
+    }
+
+    [Fact]
+    public async Task Empty_scope_asks_pricing_for_the_base_list_not_a_customer_scope()
+    {
+        RecordingPrices prices = new()
+        {
+            Response = Result.Success<IReadOnlyList<CatalogVendorListPrice>>([])
+        };
+        ProductCardResponse card = new()
+        {
+            Id = ProductId,
+            Price = 1000m,
+            BasePrice = 1000m,
+            FirstValidOrderQuantity = 1,
+            PiecesPerCarton = 1,
+            Categories = []
+        };
+
+        await ProductCardVendorPrices.ApplyAsync(
+            prices,
+            [card],
+            vendorId: null,
+            customerId: Guid.Empty,
+            storeId: Guid.Empty,
+            CancellationToken.None);
+
+        Assert.Equal(1, prices.Calls);
+        Assert.Null(prices.SeenCustomerId);
+        Assert.Null(prices.SeenStoreId);
+    }
+
+    private static FakeAudience AllowStore() => new(Result.Success(true));
+
+    private static async Task<Result<ProductCardResponse>> Handle(
+        RecordingPrices prices,
+        Guid customerId,
+        Guid storeId,
+        FakeAudience audience)
+    {
+        GetProductQueryHandler handler = new(
+            new ThrowingConnections(),
+            audience,
+            prices,
+            new UnusedPreview(),
+            new UnusedStorage());
+        return await handler.Handle(
+            new GetProductQuery(ProductId, customerId, storeId, UserId),
+            CancellationToken.None);
+    }
+
+    private static void AssertProblem(Result<ProductCardResponse> result, int status, string code)
+    {
+        Assert.True(result.IsFailure);
+        Assert.Equal(code, result.Error.Code);
+        Assert.Equal(status, StatusOf(result));
+    }
+
+    private static int? StatusOf(Result<ProductCardResponse> result)
+    {
+        IResult http = ApiResults.Problem(result);
+        return (http as IStatusCodeHttpResult)?.StatusCode;
+    }
+
+    private sealed class ThrowingConnections : IDbConnectionFactory
+    {
+        public ValueTask<DbConnection> OpenConnectionAsync() =>
+            throw new InvalidOperationException("catalog-read");
+    }
+
+    private sealed class RecordingPrices : IVendorListPriceClient
+    {
+        public int Calls { get; private set; }
+
+        public Guid? SeenCustomerId { get; private set; }
+
+        public Guid? SeenStoreId { get; private set; }
+
+        public Result<IReadOnlyList<CatalogVendorListPrice>> Response { get; init; } =
+            Result.Failure<IReadOnlyList<CatalogVendorListPrice>>(ProductErrors.VendorCatalogUnavailable);
+
+        public Task<Result<IReadOnlyList<CatalogVendorListPrice>>> GetAsync(
+            IReadOnlyList<CatalogVendorListPriceItem> items,
+            Guid? vendorId,
+            Guid? customerId,
+            Guid? storeId,
+            CancellationToken cancellationToken)
+        {
+            Calls++;
+            SeenCustomerId = customerId;
+            SeenStoreId = storeId;
+            return Task.FromResult(Response);
+        }
+    }
+
+    private sealed class UnusedPreview : IProductPricePreview
+    {
+        public Task<Result<IReadOnlyList<CatalogPricePreviewResult>>> PreviewManyAsync(
+            IReadOnlyList<CatalogPricePreviewItem> items,
+            Guid? customerId,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            Guid? vendorId,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("preview");
+    }
+
+    private sealed class FakeAudience(Result<bool> storeAllowed) : IAudienceCategoryLookupClient
+    {
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+            IReadOnlyCollection<Guid> ids,
+            CancellationToken cancellationToken = default) =>
+            EmptyNames();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+            IReadOnlyCollection<Guid> ids,
+            CancellationToken cancellationToken = default) =>
+            EmptyNames();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+            IReadOnlyCollection<Guid> ids,
+            CancellationToken cancellationToken = default) =>
+            EmptyNames();
+
+        public Task<Result<IReadOnlyList<Guid>>> GetAssignedCustomerCategoryIdsAsync(
+            Guid customerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
+
+        public Task<Result<IReadOnlyList<Guid>>> GetAssignedStoreCategoryIdsAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
+
+        public Task<Result<bool>> IsActiveStoreForCustomerAsync(
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(storeAllowed);
+
+        public Task<Result<bool>> HasPositiveStockAsync(
+            Guid storeId,
+            Guid productId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(false));
+
+        public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+            Guid storeId,
+            IReadOnlyList<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
+
+        private static Task<IReadOnlyDictionary<Guid, string>> EmptyNames() =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+    }
+
+    private sealed class UnusedStorage : IStorageProvider
+    {
+        public Task<FileUploadResult> UploadAsync(string folder, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<FileUploadResult> UploadAsync(string folder, Stream stream, string fileName, string contentType, string subFolder, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<FileDownloadResult?> DownloadAsync(string folder, string fileName, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<bool> DeleteAsync(string folder, string fileName, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<bool> DeleteAsync(string relativePath, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<FileUrlResult?> GetUrlAsync(string folder, string fileName, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public string? ResolveFolder(string folder) => throw new InvalidOperationException("storage");
+
+        public Task<bool> ExistsAsync(string relativePath, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public Task<string?> MoveAsync(string sourceRelativePath, string destinationFolder, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("storage");
+
+        public string ToPublicPath(string? relativePath) => throw new InvalidOperationException("storage");
+
+        public string ToRelativePath(string? path) => throw new InvalidOperationException("storage");
+    }
+}
