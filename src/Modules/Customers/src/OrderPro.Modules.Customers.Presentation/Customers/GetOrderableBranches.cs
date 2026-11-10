@@ -35,7 +35,7 @@ internal sealed class GetOrderableBranches : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerProfileRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Customers);
     }

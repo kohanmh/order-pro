@@ -73,7 +73,7 @@ internal sealed class GetProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCatalogRead)
         .Produces<Result<PaginatedResult<ProductCardResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);

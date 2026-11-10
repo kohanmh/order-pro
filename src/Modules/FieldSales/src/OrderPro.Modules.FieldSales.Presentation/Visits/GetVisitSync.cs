@@ -30,7 +30,7 @@ internal sealed class GetVisitSync : IEndpoint
                 await sender.Send(new GetVisitSyncQuery(subjectId, cursor, limit), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<VisitSyncPageResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);

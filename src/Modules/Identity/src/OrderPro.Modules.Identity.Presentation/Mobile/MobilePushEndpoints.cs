@@ -28,7 +28,7 @@ internal sealed class MobilePushEndpoints : IEndpoint
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.CustomerPushWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Push);
 
@@ -43,7 +43,7 @@ internal sealed class MobilePushEndpoints : IEndpoint
                 cancellationToken);
             return result.Match(() => Results.Ok(new { success = true }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.CustomerPushWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Push);
     }

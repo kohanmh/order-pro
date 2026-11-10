@@ -42,7 +42,7 @@ internal sealed class GetMobileWallet : IEndpoint
 
             return Results.Ok(MobileWalletMapping.From(result.Value));
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
     }

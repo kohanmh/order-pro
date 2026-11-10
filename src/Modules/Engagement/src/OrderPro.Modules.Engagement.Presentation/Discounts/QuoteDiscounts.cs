@@ -31,7 +31,7 @@ internal sealed class QuoteDiscounts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCartsWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);
     }

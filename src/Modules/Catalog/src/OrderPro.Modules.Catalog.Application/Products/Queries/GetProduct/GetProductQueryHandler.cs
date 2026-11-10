@@ -22,6 +22,13 @@ internal sealed class GetProductQueryHandler(
         GetProductQuery request,
         CancellationToken cancellationToken)
     {
+        // Storefront product detail needs an active customer+store; missing context used to
+        // fall through into pricing/audience paths and surface as HTTP 500 to clients.
+        if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+        }
+
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
             audienceLookup,
             request.CustomerId,
@@ -32,9 +39,9 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<ProductCardResponse>(storefront.Error);
         }
 
-        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        if (storefront.Value is null)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
         }
 
         if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(request.Id))

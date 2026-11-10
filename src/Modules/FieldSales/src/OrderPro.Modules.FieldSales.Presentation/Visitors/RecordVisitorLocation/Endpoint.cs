@@ -38,7 +38,7 @@ internal sealed class Endpoint : IEndpoint
                 cancellationToken);
             return result.Match(Results.NoContent, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
     }

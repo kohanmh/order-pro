@@ -26,7 +26,7 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.CustomerDevicesWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
 
@@ -39,7 +39,7 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
             Result result = await sender.Send(new ApproveUserDeviceCommand(claims.GetUserId(), id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.CustomerDevicesWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
 
@@ -52,7 +52,7 @@ internal sealed class MobileDeviceEndpoints : IEndpoint
             Result result = await sender.Send(new RevokeUserDeviceCommand(claims.GetUserId(), id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(PermissionCode.CustomerDevicesWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
     }

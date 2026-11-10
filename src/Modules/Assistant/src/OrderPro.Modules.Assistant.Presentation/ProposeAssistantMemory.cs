@@ -28,7 +28,7 @@ internal sealed class ProposeAssistantMemory : IEndpoint
                 id => Results.Ok(new { id, status = MemoryStatus.Proposed.ToString() }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

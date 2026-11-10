@@ -30,7 +30,7 @@ internal sealed class GetVisitorVisit : IEndpoint
                 await sender.Send(new GetVisitorVisitQuery(subjectId, visitId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<RouteVisitResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);

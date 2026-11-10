@@ -29,7 +29,7 @@ internal sealed class Endpoint : IEndpoint
                 await sender.Send(new GetEffectiveVendorBranchQuery(subjectId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<EffectiveVendorBranchResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);

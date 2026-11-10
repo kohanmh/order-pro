@@ -32,7 +32,7 @@ internal sealed class ToggleWishlist : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerWishlistWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wishlist);
     }

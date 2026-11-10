@@ -28,4 +28,7 @@ internal static class Permissions
     internal const string CreateVendorPrices = "vendor-prices-create";
     internal const string UpdateVendorPrices = "vendor-prices-update";
     internal const string DeleteVendorPrices = "vendor-prices-delete";
+
+    /// <summary>Customer app: list prices, offers, effective prices.</summary>
+    internal const string CustomerPricingRead = "customer-pricing:read";
 }

@@ -9,4 +9,7 @@ internal static class Permissions
     internal const string ExportAudience = "marketing-intel-segments-export";
     internal const string ManageWebhooks = "marketing-intel-webhooks-manage";
     internal const string ManageKillSwitch = "marketing-intel-kill-switch";
+
+    /// <summary>Customer app: marketing consents.</summary>
+    internal const string CustomerConsentsWrite = "customer-consents:write";
 }

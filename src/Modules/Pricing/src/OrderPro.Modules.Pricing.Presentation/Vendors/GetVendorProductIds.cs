@@ -23,7 +23,7 @@ internal sealed class GetVendorProductIds : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPricingRead)
         .Produces<Result<IReadOnlyList<Guid>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);

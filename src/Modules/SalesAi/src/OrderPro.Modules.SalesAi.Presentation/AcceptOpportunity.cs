@@ -16,7 +16,7 @@ internal sealed class AcceptOpportunity : IEndpoint
             Result result = await sender.Send(new AcceptOpportunityCommand(id), cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.Write)
+        .RequireAuthorization(Permissions.WriteVisits)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);
     }

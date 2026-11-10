@@ -16,7 +16,7 @@ internal sealed class ConfirmAssistantCheckout : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
             AssistantHttp.Checkout(cartId, body, httpContext, claims, sender, confirm: true, cancellationToken))
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

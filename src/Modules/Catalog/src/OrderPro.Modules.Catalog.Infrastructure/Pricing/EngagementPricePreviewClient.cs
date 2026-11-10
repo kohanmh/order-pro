@@ -57,28 +57,47 @@ internal sealed class EngagementPricePreviewClient(
             },
             options: Json);
 
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        try
+        {
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
+                    Error.Problem("Catalog.PricePreviewUnavailable", "Discount price preview is unavailable."));
+            }
+
+            PreviewManyBody[]? body =
+                await response.Content.ReadFromJsonAsync<PreviewManyBody[]>(Json, cancellationToken);
+            if (body is null)
+            {
+                return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
+                    Error.Problem("Catalog.PricePreviewInvalid", "Discount price preview returned an invalid response."));
+            }
+
+            return body
+                .Select(item => new CatalogPricePreviewResult(
+                    item.ProductId,
+                    item.HasDiscount,
+                    item.FinalPriceMinorUnits,
+                    item.DiscountPercent,
+                    item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+                .ToArray();
+        }
+        catch (HttpRequestException)
         {
             return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
-                Error.Failure("Catalog.PricePreviewUnavailable", "Discount price preview is unavailable."));
+                Error.Problem("Catalog.PricePreviewUnavailable", "Discount price preview is unavailable."));
         }
-
-        PreviewManyBody[]? body = await response.Content.ReadFromJsonAsync<PreviewManyBody[]>(Json, cancellationToken);
-        if (body is null)
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
-                Error.Failure("Catalog.PricePreviewInvalid", "Discount price preview returned an invalid response."));
+                Error.Problem("Catalog.PricePreviewUnavailable", "Discount price preview is unavailable."));
         }
-
-        return body
-            .Select(item => new CatalogPricePreviewResult(
-                item.ProductId,
-                item.HasDiscount,
-                item.FinalPriceMinorUnits,
-                item.DiscountPercent,
-                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
-            .ToArray();
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyList<CatalogPricePreviewResult>>(
+                Error.Problem("Catalog.PricePreviewInvalid", "Discount price preview returned an invalid response."));
+        }
     }
 
     private sealed record PreviewManyBody(

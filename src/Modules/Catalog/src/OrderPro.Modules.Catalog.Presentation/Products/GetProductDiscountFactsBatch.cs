@@ -57,7 +57,7 @@ internal sealed class GetProductDiscountFactsBatch : IEndpoint
                 ? ApiResults.Problem(failure)
                 : Results.Ok(results.Select(result => result.Value).ToArray());
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCatalogRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }

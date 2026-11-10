@@ -97,7 +97,7 @@ internal sealed class OpenVisitorStoreSession : IEndpoint
                 scope.CustomerId,
                 scope.StoreId));
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }
@@ -126,7 +126,7 @@ internal sealed class CloseVisitorStoreSession : IEndpoint
 
             return Results.NoContent();
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }

@@ -40,4 +40,9 @@ internal static class Permissions
     internal const string DeleteProducts = "products-delete";
     internal const string ImportProducts = "products-import";
     internal const string ExportProducts = "products-export";
+
+    /// <summary>Customer app: product list/search/homepage/brands/categories.</summary>
+    internal const string CustomerCatalogRead = "customer-catalog:read";
+    /// <summary>Customer app: wishlist get/toggle.</summary>
+    internal const string CustomerWishlistWrite = "customer-wishlist:write";
 }

@@ -29,7 +29,7 @@ internal sealed class Endpoint : IEndpoint
                 await sender.Send(new GetVisitorAccessScopeQuery(subjectId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<VisitorAccessScopeResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);

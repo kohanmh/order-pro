@@ -26,7 +26,9 @@ internal sealed class GetStoreProductAvailability : IEndpoint
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.GetWarehouses)
+        // Storefront/cross-module read used by Ordering cart + Catalog homepage with Customer tokens.
+        // Admin warehouse CRUD stays on inventory/admin/* with warehouses:read.
+        .RequireAuthorization(Permissions.CustomerAvailabilityRead)
         .Produces<Result<StoreProductAvailabilityResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);

@@ -11,4 +11,11 @@ internal static class Permissions
 
     /// <summary>Legacy discount list/read policy kept for Super User seeds and existing roles.</summary>
     internal const string GetDiscounts = "discounts-read";
+
+    /// <summary>Customer app: promotions, banners, price preview, discount hints.</summary>
+    internal const string CustomerPromotionsRead = "customer-promotions:read";
+    /// <summary>Customer app: coupon/discount quote-reserve during cart.</summary>
+    internal const string CustomerCartsWrite = "customer-carts:write";
+    /// <summary>Customer app: discount/promotion commit at checkout.</summary>
+    internal const string CustomerCheckoutWrite = "customer-checkout:write";
 }

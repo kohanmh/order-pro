@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -21,7 +21,7 @@ internal sealed class UpsertMobileConsent : IEndpoint
 
             return result.Match(id => Results.Ok(new { id }),ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerConsentsWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.MarketingIntel)
         .WithName("UpsertMobileConsent")

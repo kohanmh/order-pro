@@ -23,7 +23,7 @@ internal sealed class GetVendorBranchMethodRestrictions : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPricingRead)
         .Produces<VendorBranchMethodRestrictionsResponse>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);

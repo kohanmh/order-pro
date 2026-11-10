@@ -26,7 +26,7 @@ internal sealed class UpdateMobileMemory : IEndpoint
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

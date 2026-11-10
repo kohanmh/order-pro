@@ -22,7 +22,7 @@ internal sealed class ListActiveVendors : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPricingRead)
         .Produces<Result<IReadOnlyList<ActiveVendorResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);

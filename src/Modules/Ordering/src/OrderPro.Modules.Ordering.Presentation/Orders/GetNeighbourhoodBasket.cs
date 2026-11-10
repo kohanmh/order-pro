@@ -32,7 +32,7 @@ internal sealed class GetNeighbourhoodBasket : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerOrdersRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Orders);
     }

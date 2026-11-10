@@ -32,7 +32,7 @@ internal sealed class GetPublicBannerMedia : IEndpoint
                 ? Results.NotFound()
                 : Results.Stream(asset.Content, asset.ContentType, enableRangeProcessing: true);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPromotionsRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Banners);
     }

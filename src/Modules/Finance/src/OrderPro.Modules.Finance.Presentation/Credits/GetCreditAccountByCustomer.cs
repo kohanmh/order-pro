@@ -26,7 +26,7 @@ internal sealed class GetCreditAccountByCustomer : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceRead)
         .Produces<Result<CreditAccountResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);

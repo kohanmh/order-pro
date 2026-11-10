@@ -67,7 +67,7 @@ internal sealed class GetOrders : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerOrdersRead)
         .Produces<Result<GetOrdersPageResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Orders);
