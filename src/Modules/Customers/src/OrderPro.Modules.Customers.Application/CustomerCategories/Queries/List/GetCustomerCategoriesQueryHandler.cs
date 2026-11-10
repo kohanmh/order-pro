@@ -34,13 +34,12 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
         string dataSql =
             $"""
              SELECT
-                 cc.Id AS Id,
-                 cc.Name AS Name,
-                 cc.Slug AS Slug,
-                 cc.Color AS Color,
-                 cc.SortOrder AS SortOrder,
-                 cc.IsActive AS IsActive,
-                 cc.RowVersion AS RowVersionBytes
+                cc.Id AS Id,
+                cc.Name AS Name,
+                cc.Slug AS Slug,
+                cc.Color AS Color,
+                cc.IsActive AS IsActive   
+             
              {baseSql}
              ORDER BY cc.Name ASC
              OFFSET @Offset ROWS
@@ -57,14 +56,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
         List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(dataSql, parameters)).AsList();
         List<CustomerCategoryItemResponse> items =
         [
-            .. rows.Select(x => new CustomerCategoryItemResponse(
-                x.Id,
-                x.Name,
-                x.Slug,
-                x.Color,
-                x.SortOrder,
-                x.IsActive,
-                Convert.ToBase64String(x.RowVersionBytes)))
+            .. rows.Select(x => new CustomerCategoryItemResponse(x.Id,x.Name,x.Slug,x.IsActive, x.Color))
         ];
 
         var pagedData = new PaginatedResult<CustomerCategoryItemResponse>(items, page, pageSize, totalCount);
@@ -75,9 +67,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
     private sealed record CategoryRow(
         Guid Id,
         string Name,
-        string Slug,
+         string Slug,
         string Color,
-        int SortOrder,
-        bool IsActive,
-        byte[] RowVersionBytes);
+         bool IsActive);
 }
