@@ -25,6 +25,11 @@ internal static class ProductCardPricing
     /// strip tax, discount the exact net, add tax, round once.
     /// A capped preview with no percent is turned back into that percent
     /// from the exact net so the payable is not the integer net plus a second tax round.
+    /// Applies Engagement preview while keeping Catalog finalPrice aligned with Pricing.
+    /// Primary path recomputes from <paramref name="discountPercent"/> (same as
+    /// <c>OfferDisplayPricing</c>). Absolute Engagement net is used only when it is a
+    /// real ceiling below the percent-derived exclusive price — never when integer-rial
+    /// rounding inflated the net above the 2dp exclusive base (that caused +0.06 drift).
     /// </summary>
     public static ProductCardResponse WithEngagementPreview(
         ProductCardResponse card,
@@ -39,42 +44,62 @@ internal static class ProductCardPricing
             return WithListedPrice(card, listedPrice, discountPercent, listedVendorId, maxMarginPercent);
         }
 
+        ProductDisplayPrices percentPrices = ProductDisplayPricing.Compute(
+            listedPrice,
+            card.TaxPercent,
+            discountPercent);
+        decimal engagementNet = decimal.Round(finalUnitPrice, 2, MidpointRounding.AwayFromZero);
+        decimal schemeMax = maxMarginPercent > 0 ? maxMarginPercent : discountPercent;
+
         if (card.TaxPercent > 0)
         {
-            decimal percent = discountPercent;
-            if (percent <= 0 && listedPrice > 0 && finalUnitPrice >= 0)
+            // Ceiling: Engagement exclusive unit is strictly below percent-derived exclusive.
+            if (engagementNet > 0m && engagementNet < percentPrices.DiscountPrice)
             {
-                decimal net = listedPrice * 100m / (100m + card.TaxPercent);
-                percent = net <= 0m || finalUnitPrice >= net
-                    ? 0m
-                    : (net - finalUnitPrice) * 100m / net;
+                decimal discountPrice = engagementNet;
+                decimal finalPrice = discountPrice + TaxPolicy.CalculateLineTax(discountPrice, card.TaxPercent);
+                decimal percent = discountPercent;
+                if (percent <= 0 && percentPrices.BasePrice > 0)
+                {
+                    percent = decimal.Round(
+                        (percentPrices.BasePrice - discountPrice) * 100m / percentPrices.BasePrice,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                }
+
+                return ApplyPrices(
+                    card,
+                    new ProductDisplayPrices(listedPrice, percentPrices.BasePrice, discountPrice, finalPrice),
+                    listedVendorId,
+                    percent,
+                    schemeMax > 0 ? schemeMax : percent);
             }
 
-            return WithListedPrice(card, listedPrice, percent, listedVendorId, maxMarginPercent);
+            return ApplyPrices(card, percentPrices, listedVendorId, discountPercent, schemeMax);
         }
 
-        if (finalUnitPrice >= listedPrice)
+        if (engagementNet > 0m && engagementNet < percentPrices.DiscountPrice)
         {
-            return WithListedPrice(card, listedPrice, discountPercent, listedVendorId, maxMarginPercent);
+            decimal noTaxPercent = discountPercent > 0
+                ? discountPercent
+                : decimal.Round(
+                    (listedPrice - engagementNet) * 100m / listedPrice,
+                    2,
+                    MidpointRounding.AwayFromZero);
+            var prices = new ProductDisplayPrices(
+                listedPrice,
+                listedPrice,
+                engagementNet,
+                engagementNet);
+            return ApplyPrices(
+                card,
+                prices,
+                listedVendorId,
+                noTaxPercent,
+                schemeMax > 0 ? schemeMax : noTaxPercent);
         }
 
-        decimal noTaxPercent = discountPercent > 0
-            ? discountPercent
-            : decimal.Round(
-                (listedPrice - finalUnitPrice) * 100m / listedPrice,
-                2,
-                MidpointRounding.AwayFromZero);
-        var prices = new ProductDisplayPrices(
-            listedPrice,
-            listedPrice,
-            finalUnitPrice,
-            finalUnitPrice);
-        return ApplyPrices(
-            card,
-            prices,
-            listedVendorId,
-            noTaxPercent,
-            maxMarginPercent > 0 ? maxMarginPercent : noTaxPercent);
+        return ApplyPrices(card, percentPrices, listedVendorId, discountPercent, schemeMax);
     }
 
     private static ProductCardResponse ApplyPrices(

@@ -4,8 +4,8 @@ namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 /// <summary>
 /// When a product tax rate is active, Catalog list / cart unit prices are tax-inclusive.
-/// Discount engines and checkout tax expect the exclusive (net) base: strip tax first,
-/// apply discount (including ceiling), then add tax on the discounted base.
+/// Checkout, cart settlement, and Engagement strip tax to whole rials (0dp) per unit,
+/// then multiply by quantity — matching order / invoice payable math.
 /// </summary>
 public static class TaxInclusivePricing
 {

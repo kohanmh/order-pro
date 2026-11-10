@@ -49,12 +49,14 @@ public sealed class ProductDisplayPricingTests
     }
 
     [Fact]
-    public void Sell_1300000_tax_7_discount_10_rounds_once_to_exact_payable()
+    public void Tax_inclusive_1170000_at_7_percent_keeps_final_equal_to_listed()
     {
-        ProductDisplayPrices prices = ProductDisplayPricing.Compute(1_300_000m, 7m, 10m);
+        // Regression: 0dp exclusive net (1,093,458) + tax invented final 1,170,000.06.
+        ProductDisplayPrices prices = ProductDisplayPricing.Compute(1_170_000m, 7m, 0m);
 
-        Assert.Equal(1_300_000m, prices.Price);
+        Assert.Equal(1_170_000m, prices.Price);
+        Assert.Equal(1_093_457.94m, prices.BasePrice);
+        Assert.Equal(1_093_457.94m, prices.DiscountPrice);
         Assert.Equal(1_170_000.00m, prices.FinalPrice);
-        Assert.Equal(0m, prices.FinalPrice - 1_170_000.00m);
     }
 }

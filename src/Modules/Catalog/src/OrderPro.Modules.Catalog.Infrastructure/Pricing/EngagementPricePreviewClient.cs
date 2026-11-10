@@ -38,6 +38,9 @@ internal sealed class EngagementPricePreviewClient(
         // Catalog list prices are IRR Rial amounts (same as Ordering cart unit prices).
         // Engagement treats unitPriceMinorUnits / MaximumDiscountAmount in that same
         // scale — do not ×100 here or سقف تخفیف (Rial) binds against an inflated line.
+        // Exclusive net may be 2dp (TaxPolicy.NetFromGross); casting to long is only for
+        // the discount engine. ProductCardPricing recomputes finalPrice via 2dp percent
+        // math so this round-trip cannot invent +0.06 on tax-inclusive list prices.
         request.Content = JsonContent.Create(
             new
             {

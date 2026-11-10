@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -37,15 +38,9 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
                 HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
 
-            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
             {
                 return Result.Failure<decimal>(CartErrors.InventoryForbidden);
-            }
-
-            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            {
-                return Result.Failure<decimal>(
-                    Error.Unauthorized("Inventory.Unauthorized", "Inventory availability requires a valid customer session"));
             }
 
             if (!response.IsSuccessStatusCode)
@@ -61,10 +56,6 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
                 : body.Available;
         }
         catch (HttpRequestException)
-        {
-            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
-        }
-        catch (InvalidOperationException)
         {
             return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }

@@ -212,7 +212,7 @@ internal sealed class ReorderOrderCommandHandler(
                 quote.Value.VendorBranchId,
                 request.BearerToken,
                 cancellationToken);
-            Result stock = CartStock.Require(available, quantity);
+            Result stock = CartInventory.EnsureAvailable(available, quantity);
             if (stock.IsFailure)
             {
                 skipped.Add(new SkippedReorderLineResponse(productId, stock.Error.Description));

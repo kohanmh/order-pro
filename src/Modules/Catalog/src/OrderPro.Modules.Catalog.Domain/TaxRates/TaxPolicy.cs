@@ -68,7 +68,10 @@ public static class TaxPolicy
 
     /// <summary>
     /// Catalog list prices are tax-inclusive when <paramref name="percent"/> &gt; 0.
-    /// Strip tax to get the exclusive base used for discounts and Engagement previews.
+    /// Strip tax at 2 decimal places (AwayFromZero) — same scale as
+    /// <see cref="CalculateLineTax"/> and Pricing/Ordering display helpers.
+    /// Do not round the exclusive base to whole rials before re-applying tax;
+    /// that invents drift (1,170,000 @ 7% → 1,170,000.06).
     /// </summary>
     public static decimal NetFromGross(decimal grossAmount, decimal percent)
     {

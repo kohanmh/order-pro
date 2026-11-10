@@ -77,17 +77,146 @@ internal sealed class AddProductsToCartCommandHandler(
             return Result.Failure<ReorderResultResponse>(discovered.Error);
         }
 
+        // Peek existing quantities outside the TX so Pricing/Catalog/Inventory HTTP
+        // is not held inside Serializable (timeouts there surfaced as HTTP 500).
+        Cart? peek = await carts.GetByOwnerScopeAsync(
+            request.ActorUserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+
+        Result<PreparedBatch> prepared = await PrepareAsync(
+            request,
+            discovered.Value,
+            peek,
+            cancellationToken);
+        if (prepared.IsFailure)
+        {
+            return Result.Failure<ReorderResultResponse>(prepared.Error);
+        }
+
         return await unitOfWork.ExecuteSerializableAsync(
-            ct => ExecuteAsync(request, fingerprint, discovered.Value, ct),
+            ct => PersistAsync(request, fingerprint, prepared.Value, ct),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
             cancellationToken);
     }
 
-    private async Task<Result<ReorderResultResponse>> ExecuteAsync(
+    private async Task<Result<PreparedBatch>> PrepareAsync(
+        AddProductsToCartCommand request,
+        IReadOnlyList<ResolvedProductOffer> discovered,
+        Cart? peek,
+        CancellationToken cancellationToken)
+    {
+        var plans = new List<PreparedLine>();
+        var skipped = new List<SkippedReorderLineResponse>();
+
+        foreach (ResolvedProductOffer result in discovered)
+        {
+            if (result.Offer is null)
+            {
+                skipped.Add(new SkippedReorderLineResponse(result.ProductId, result.SkipReason ?? "offer_unavailable"));
+                continue;
+            }
+
+            Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
+                result.ProductId,
+                request.CustomerId,
+                request.StoreId,
+                request.BearerToken,
+                cancellationToken);
+
+            if (facts.IsFailure)
+            {
+                if (CartPricing.IsSkippableOfferError(facts.Error))
+                {
+                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, facts.Error.Description));
+                    continue;
+                }
+
+                return Result.Failure<PreparedBatch>(facts.Error);
+            }
+
+            Result<int> rounded = CartPricing.RoundToPack(
+                Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts.Value, result.Offer)),
+                facts.Value.PackSize);
+
+            if (rounded.IsFailure)
+            {
+                skipped.Add(new SkippedReorderLineResponse(result.ProductId, rounded.Error.Description));
+                continue;
+            }
+
+            int existingQty = peek?.Items.FirstOrDefault(item =>
+                    item.ProductId == result.ProductId
+                    && item.VendorBranchId == result.Offer.VendorBranchId)
+                ?.Quantity ?? 0;
+
+            int combined;
+            try
+            {
+                combined = checked(existingQty + rounded.Value);
+            }
+            catch (OverflowException)
+            {
+                skipped.Add(new SkippedReorderLineResponse(result.ProductId, CartErrors.InvalidQuantity.Description));
+                continue;
+            }
+
+            Result<VerifiedQuote> quote = await pricing.ResolveAsync(
+                result.Offer.VendorProductId,
+                combined,
+                request.CustomerId,
+                request.StoreId,
+                request.BearerToken,
+                cancellationToken);
+
+            if (quote.IsFailure)
+            {
+                if (CartPricing.IsSkippableOfferError(quote.Error))
+                {
+                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, quote.Error.Description));
+                    continue;
+                }
+
+                return Result.Failure<PreparedBatch>(quote.Error);
+            }
+
+            Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, combined);
+            if (quantityCheck.IsFailure)
+            {
+                skipped.Add(new SkippedReorderLineResponse(result.ProductId, quantityCheck.Error.Description));
+                continue;
+            }
+
+            Result<decimal> available = await inventory.GetAvailableAsync(
+                result.ProductId,
+                request.StoreId,
+                quote.Value.VendorBranchId,
+                request.BearerToken,
+                cancellationToken);
+            Result stock = CartInventory.EnsureAvailable(available, combined);
+            if (stock.IsFailure)
+            {
+                return Result.Failure<PreparedBatch>(stock.Error);
+            }
+
+            plans.Add(new PreparedLine(
+                result.ProductId,
+                rounded.Value,
+                existingQty,
+                combined,
+                facts.Value,
+                quote.Value));
+        }
+
+        return new PreparedBatch(plans, skipped);
+    }
+
+    private async Task<Result<ReorderResultResponse>> PersistAsync(
         AddProductsToCartCommand request,
         object fingerprint,
-        IReadOnlyList<ResolvedProductOffer> discovered,
+        PreparedBatch prepared,
         CancellationToken cancellationToken)
     {
         Cart? cart = await carts.GetByOwnerScopeAsync(
@@ -115,119 +244,42 @@ internal sealed class AddProductsToCartCommandHandler(
         }
 
         var added = new List<ReorderLineResponse>();
-        var skipped = new List<SkippedReorderLineResponse>();
+        var skipped = new List<SkippedReorderLineResponse>(prepared.Skipped);
 
-        foreach (ResolvedProductOffer result in discovered)
+        foreach (PreparedLine plan in prepared.Plans)
         {
-            if (result.Offer is null)
-            {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, result.SkipReason ?? "offer_unavailable"));
-                continue;
-            }
-
-            Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
-                result.ProductId,
-                request.CustomerId,
-                request.StoreId,
-                request.BearerToken,
-                cancellationToken);
-
-            if (facts.IsFailure)
-            {
-                if (CartPricing.IsSkippableOfferError(facts.Error))
-                {
-                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, facts.Error.Description));
-                    continue;
-                }
-
-                return Result.Failure<ReorderResultResponse>(facts.Error);
-            }
-
-            Result<int> rounded = CartPricing.RoundToPack(
-                Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts.Value, result.Offer)),
-                facts.Value.PackSize);
-
-            if (rounded.IsFailure)
-            {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, rounded.Error.Description));
-                continue;
-            }
-
             CartItem? existing = await carts.GetItemByOfferAsync(
                 cart.Id,
-                result.ProductId,
-                result.Offer.VendorBranchId,
+                plan.ProductId,
+                plan.Quote.VendorBranchId,
                 cancellationToken);
 
-            int combined;
-            try
+            int liveExisting = existing?.Quantity ?? 0;
+            if (liveExisting != plan.ExpectedExistingQuantity)
             {
-                combined = checked((existing?.Quantity ?? 0) + rounded.Value);
-            }
-            catch (OverflowException)
-            {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, CartErrors.InvalidQuantity.Description));
-                continue;
-            }
-
-            Result<VerifiedQuote> quote = await pricing.ResolveAsync(
-                result.Offer.VendorProductId,
-                combined,
-                request.CustomerId,
-                request.StoreId,
-                request.BearerToken,
-                cancellationToken);
-
-            if (quote.IsFailure)
-            {
-                if (CartPricing.IsSkippableOfferError(quote.Error))
-                {
-                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, quote.Error.Description));
-                    continue;
-                }
-
-                return Result.Failure<ReorderResultResponse>(quote.Error);
-            }
-
-            Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, combined);
-            if (quantityCheck.IsFailure)
-            {
-                skipped.Add(new SkippedReorderLineResponse(result.ProductId, quantityCheck.Error.Description));
-                continue;
-            }
-
-            Result<decimal> available = await inventory.GetAvailableAsync(
-                result.ProductId,
-                request.StoreId,
-                quote.Value.VendorBranchId,
-                request.BearerToken,
-                cancellationToken);
-            Result stock = CartStock.Require(available, combined);
-            if (stock.IsFailure)
-            {
-                return Result.Failure<ReorderResultResponse>(stock.Error);
+                return Result.Failure<ReorderResultResponse>(CartErrors.ConcurrencyConflict);
             }
 
             Result<CartItem> savedItem = CartQuoteApplier.Apply(
                 carts,
                 cart,
                 existing,
-                quote.Value,
-                facts.Value,
-                combined);
+                plan.Quote,
+                plan.Facts,
+                plan.CombinedQuantity);
 
             if (savedItem.IsFailure)
             {
                 if (CartPricing.IsSkippableOfferError(savedItem.Error))
                 {
-                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, savedItem.Error.Description));
+                    skipped.Add(new SkippedReorderLineResponse(plan.ProductId, savedItem.Error.Description));
                     continue;
                 }
 
                 return Result.Failure<ReorderResultResponse>(savedItem.Error);
             }
 
-            added.Add(new ReorderLineResponse(result.ProductId, rounded.Value));
+            added.Add(new ReorderLineResponse(plan.ProductId, plan.AddedQuantity));
         }
 
         if (added.Count == 0)
@@ -249,4 +301,16 @@ internal sealed class AddProductsToCartCommandHandler(
             ? Result.Failure<ReorderResultResponse>(claimed.Error)
             : new ReorderResultResponse(cart.Id, added, skipped, false);
     }
+
+    private sealed record PreparedLine(
+        Guid ProductId,
+        int AddedQuantity,
+        int ExpectedExistingQuantity,
+        int CombinedQuantity,
+        CatalogDiscountFacts Facts,
+        VerifiedQuote Quote);
+
+    private sealed record PreparedBatch(
+        IReadOnlyList<PreparedLine> Plans,
+        IReadOnlyList<SkippedReorderLineResponse> Skipped);
 }
