@@ -43,11 +43,6 @@ internal sealed class RequestOtpCommandHandler(
         DateTime windowStart = now.AddSeconds(-Math.Max(1, settings.RateLimitSeconds));
         string ip = request.IpAddress ?? string.Empty;
 
-        if (await otps.CountSendsSinceAsync(null, ip, windowStart, cancellationToken) > 0)
-        {
-            return Result.Failure<RequestOtpResponse>(OtpErrors.IpRateLimited);
-        }
-
         if (await otps.CountSendsSinceAsync(mobile.Value, null, windowStart, cancellationToken) > 0)
         {
             return Result.Failure<RequestOtpResponse>(
@@ -64,9 +59,6 @@ internal sealed class RequestOtpCommandHandler(
         {
             return Result.Failure<RequestOtpResponse>(OtpErrors.DailyLimited);
         }
-
-        otps.InsertSend(OtpSend.Record(mobile.Value, ip, now));
-        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (!settings.SmsEnabled || string.IsNullOrWhiteSpace(settings.Pepper))
         {
@@ -95,6 +87,8 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
         }
 
+        otps.InsertSend(OtpSend.Record(mobile.Value, ip, now));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         return accepted;
     }
 }

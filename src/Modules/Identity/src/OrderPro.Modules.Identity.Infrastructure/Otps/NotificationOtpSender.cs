@@ -23,10 +23,20 @@ internal sealed class NotificationOtpSender(HttpClient httpClient, IOtpSettings 
 
         request.Content = JsonContent.Create(new { mobile, code, idempotencyKey }, options: Json);
 
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-
-        return response.IsSuccessStatusCode
-            ? Result.Success()
-            : Result.Failure(OtpErrors.SmsUnavailable);
+        try
+        {
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode
+                ? Result.Success()
+                : Result.Failure(OtpErrors.SmsUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure(OtpErrors.SmsUnavailable);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure(OtpErrors.SmsUnavailable);
+        }
     }
 }
