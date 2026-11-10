@@ -48,6 +48,13 @@ public enum TurnStatus
     Failed = 4
 }
 
+public enum BusinessActionStatus
+{
+    None = 0,
+    Succeeded = 1,
+    Failed = 2
+}
+
 public enum MemoryStatus
 {
     Proposed = 1,
@@ -323,6 +330,7 @@ public sealed class AgentTurn
     public string RequestId { get; private set; } = string.Empty;
     public string RequestFingerprint { get; private set; } = string.Empty;
     public TurnStatus Status { get; private set; }
+    public string BusinessAction { get; private set; } = nameof(BusinessActionStatus.None);
     public string UserText { get; private set; } = string.Empty;
     public string? AssistantText { get; private set; }
     public Guid? ProcessingToken { get; private set; }
@@ -377,6 +385,7 @@ public sealed class AgentTurn
             RequestId = normalized.Value,
             RequestFingerprint = Fingerprint(text),
             Status = TurnStatus.Running,
+            BusinessAction = nameof(BusinessActionStatus.None),
             UserText = text,
             ProcessingToken = processingToken,
             CreatedAtUtc = now,
@@ -391,7 +400,7 @@ public sealed class AgentTurn
             : Result.Failure(AssistantErrors.IdempotencyConflict);
     }
 
-    public Result Complete(string assistantText, DateTime now)
+    public Result Complete(string assistantText, DateTime now, BusinessActionResult? action = null)
     {
         if (Status is TurnStatus.Completed or TurnStatus.Failed)
         {
@@ -407,12 +416,31 @@ public sealed class AgentTurn
         Status = TurnStatus.Completed;
         AssistantText = text;
         ProcessingToken = null;
-        ErrorCode = null;
-        ErrorMessage = null;
-        ErrorStatus = null;
         RetryAfterSeconds = null;
         CompletedAtUtc = now;
         UpdatedAtUtc = now;
+        if (action is { Status: BusinessActionStatus.Failed })
+        {
+            BusinessAction = nameof(BusinessActionStatus.Failed);
+            ErrorCode = action.Value.ErrorCode;
+            ErrorMessage = action.Value.ErrorMessage;
+            ErrorStatus = null;
+        }
+        else if (action is { Status: BusinessActionStatus.Succeeded })
+        {
+            BusinessAction = nameof(BusinessActionStatus.Succeeded);
+            ErrorCode = null;
+            ErrorMessage = null;
+            ErrorStatus = null;
+        }
+        else
+        {
+            BusinessAction = nameof(BusinessActionStatus.None);
+            ErrorCode = null;
+            ErrorMessage = null;
+            ErrorStatus = null;
+        }
+
         return Result.Success();
     }
 
@@ -431,6 +459,7 @@ public sealed class AgentTurn
         }
 
         Status = TurnStatus.Failed;
+        BusinessAction = nameof(BusinessActionStatus.None);
         AssistantText = null;
         ProcessingToken = null;
         ErrorCode = errorCode;

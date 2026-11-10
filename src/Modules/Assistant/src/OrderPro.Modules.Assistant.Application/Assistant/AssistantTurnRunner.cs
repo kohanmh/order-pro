@@ -254,6 +254,7 @@ internal sealed class AssistantTurnRunner(
             int toolCalls = 0;
             bool addAttempted = false;
             string addFailure = string.Empty;
+            var cartAttempts = new List<CartToolAttempt>();
             DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
@@ -383,7 +384,9 @@ internal sealed class AssistantTurnRunner(
                     if (string.Equals(call.Name, "add_to_cart", StringComparison.OrdinalIgnoreCase))
                     {
                         addAttempted = true;
-                        if (!executed.IsSuccess || !executed.Value.Success)
+                        bool succeeded = executed.IsSuccess && executed.Value.Success;
+                        cartAttempts.Add(new CartToolAttempt(succeeded, CartBusinessAction.IsReplay(resultJson), resultJson));
+                        if (!succeeded)
                         {
                             addFailure = CartFailureText(resultJson);
                         }
@@ -438,7 +441,10 @@ internal sealed class AssistantTurnRunner(
                         : addFailure;
                 }
 
-                turn.Complete(reply, clock.UtcNow);
+                BusinessActionResult? action = cartAttempts.Count == 0
+                    ? null
+                    : CartBusinessAction.Resolve(cartAttempts);
+                turn.Complete(reply, clock.UtcNow, action);
             }
 
             if (turn.Status == TurnStatus.Completed && !string.IsNullOrWhiteSpace(turn.AssistantText))
@@ -504,7 +510,8 @@ internal sealed class AssistantTurnRunner(
             replayed,
             turn.ErrorCode,
             turn.ErrorMessage,
-            turn.RetryAfterSeconds);
+            turn.RetryAfterSeconds,
+            turn.BusinessAction);
 
     private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)
     {

@@ -29,6 +29,7 @@ internal sealed class GetMobileTurnStatusQueryHandler(IAssistantRepository store
             turn.AssistantText,
             turn.ErrorCode,
             turn.ErrorMessage,
-            turn.RetryAfterSeconds);
+            turn.RetryAfterSeconds,
+            turn.BusinessAction);
     }
 }

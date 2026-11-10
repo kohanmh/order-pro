@@ -44,8 +44,11 @@ internal sealed class SendAssistantMessage : IEndpoint
                     turnId = outcome.TurnId,
                     conversationId = outcome.ConversationId,
                     status = outcome.Status,
+                    businessAction = outcome.BusinessAction,
                     reply = outcome.Reply,
-                    replayed = outcome.Replayed
+                    replayed = outcome.Replayed,
+                    errorCode = outcome.ErrorCode,
+                    errorMessage = outcome.ErrorMessage
                 }),
                 ApiResults.Problem);
         })

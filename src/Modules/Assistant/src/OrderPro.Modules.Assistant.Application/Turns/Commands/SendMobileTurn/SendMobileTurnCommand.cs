@@ -9,7 +9,8 @@ public sealed record MobileTurnResponse(
     string Reply,
     bool Replayed,
     string? ErrorCode,
-    int? RetryAfterSeconds);
+    int? RetryAfterSeconds,
+    string BusinessAction = "None");
 
 public sealed record SendMobileTurnCommand(
     Guid UserId,

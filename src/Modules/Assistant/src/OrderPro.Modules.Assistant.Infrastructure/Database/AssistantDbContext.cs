@@ -62,6 +62,7 @@ internal sealed class AgentTurnConfiguration : IEntityTypeConfiguration<AgentTur
         builder.ToTable("AgentTurns");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.BusinessAction).HasMaxLength(16).IsRequired();
         builder.Property(item => item.RequestId).HasMaxLength(64).IsRequired();
         builder.Property(item => item.RequestFingerprint).HasMaxLength(64).IsRequired();
         builder.Property(item => item.UserText).HasMaxLength(8000).IsRequired();
