@@ -93,6 +93,21 @@ public static class ProductErrors
     public static readonly Error EmptySelection =
         Error.Problem("Products.EmptySelection", "Select at least one product");
 
+    public static readonly Error ContextRequired =
+        Error.Problem(
+            "Products.ContextRequired",
+            "customerId and storeId are required for storefront product detail");
+
+    public static Error CustomerNotFound(Guid customerId) =>
+        Error.NotFound(
+            "Products.CustomerNotFound",
+            $"The customer with the identifier {customerId} was not found");
+
+    public static readonly Error StoreNotAllowed =
+        Error.Problem(
+            "Products.StoreNotAllowed",
+            "The store is not an active store of the customer");
+
     public static readonly Error StoreUnavailable =
         Error.Problem("Products.StoreUnavailable", "Active customer store is required for storefront catalog");
 

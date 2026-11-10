@@ -6,4 +6,7 @@
     <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.IntegrationEvents\OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Catalog.ContractTests" />
+  </ItemGroup>
 </Project>

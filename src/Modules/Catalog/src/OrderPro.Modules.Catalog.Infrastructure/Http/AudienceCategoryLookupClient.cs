@@ -3,6 +3,7 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Http;
 
@@ -91,17 +92,42 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
             return false;
         }
 
-        // Membership-scoped portal endpoint (auth only). Admin
-        // customers/{id}/stores requires customers-read and fails for Customer tokens.
-        Result<AccessibleStoreRow[]> stores = await ReadAsync<AccessibleStoreRow[]>(
-            $"v1/me/customers/{customerId}/stores",
-            cancellationToken);
-        if (stores.IsFailure)
+        if (httpClient.BaseAddress is null)
         {
-            return Result.Failure<bool>(stores.Error);
+            return Result.Failure<bool>(HomepageSectionErrors.AudienceUnavailable);
         }
 
-        return stores.Value.Any(store => store.Id == storeId);
+        try
+        {
+            using HttpResponseMessage response = await httpClient.GetAsync(
+                $"v1/me/customers/{customerId}/stores",
+                cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return Result.Failure<bool>(ProductErrors.CustomerNotFound(customerId));
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<bool>(HomepageSectionErrors.AudienceUnavailable);
+            }
+
+            AccessibleStoreRow[] stores =
+                await response.Content.ReadFromJsonAsync<AccessibleStoreRow[]>(Json, cancellationToken) ?? [];
+            return stores.Any(store => store.Id == storeId);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<bool>(HomepageSectionErrors.AudienceUnavailable);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<bool>(HomepageSectionErrors.AudienceUnavailable);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<bool>(HomepageSectionErrors.AudienceUnavailable);
+        }
     }
 
     public async Task<Result<bool>> HasPositiveStockAsync(
@@ -246,6 +272,10 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
             return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
+        }
+        catch (JsonException)
         {
             return Result.Failure<T>(HomepageSectionErrors.AudienceUnavailable);
         }
