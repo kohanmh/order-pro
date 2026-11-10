@@ -34,7 +34,7 @@ internal sealed class PrepareVisitDraft : IEndpoint
                 cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.WriteVisits)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);
     }

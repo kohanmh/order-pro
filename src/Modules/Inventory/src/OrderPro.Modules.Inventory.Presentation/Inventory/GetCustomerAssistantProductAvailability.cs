@@ -30,7 +30,7 @@ internal sealed class GetCustomerAssistantProductAvailability : IEndpoint
                 }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAvailabilityRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

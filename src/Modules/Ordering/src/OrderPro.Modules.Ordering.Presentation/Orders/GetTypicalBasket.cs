@@ -32,7 +32,7 @@ internal sealed class GetTypicalBasket : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerOrdersRead)
         .Produces<Result<IReadOnlyList<TypicalBasketLineResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Orders);

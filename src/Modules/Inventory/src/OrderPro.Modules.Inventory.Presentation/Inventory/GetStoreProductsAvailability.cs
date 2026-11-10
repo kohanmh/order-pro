@@ -28,7 +28,8 @@ internal sealed class GetStoreProductsAvailability : IEndpoint
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.GetWarehouses)
+        // Batch storefront availability for Catalog/Ordering with Customer tokens (not admin stock UI).
+        .RequireAuthorization(Permissions.CustomerAvailabilityRead)
         .Produces<Result<IReadOnlyList<StoreProductAvailabilityResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);

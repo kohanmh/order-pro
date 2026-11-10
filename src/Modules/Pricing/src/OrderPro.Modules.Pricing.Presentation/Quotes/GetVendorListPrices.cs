@@ -51,7 +51,7 @@ internal sealed class GetVendorListPrices : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPricingRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Quotes);
     }

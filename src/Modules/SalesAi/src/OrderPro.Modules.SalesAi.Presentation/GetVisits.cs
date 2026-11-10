@@ -34,7 +34,7 @@ internal sealed class GetVisits : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.WriteVisits)
         .Produces<Result<PaginatedResult<ListedVisit>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);

@@ -27,7 +27,7 @@ internal sealed class ResolveBulkEffectivePrices : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPricingRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Quotes);
     }

@@ -38,7 +38,7 @@ internal sealed class CreateOpportunity : IEndpoint
                 cancellationToken);
             return result.Match(id => Results.Ok(new { id }), ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.WriteVisits)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesAi);
     }

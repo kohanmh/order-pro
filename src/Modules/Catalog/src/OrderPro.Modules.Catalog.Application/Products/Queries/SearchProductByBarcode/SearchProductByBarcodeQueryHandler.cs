@@ -30,6 +30,11 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeRequired);
         }
 
+        if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
+        }
+
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
             audienceLookup,
             request.CustomerId,
@@ -40,9 +45,9 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(storefront.Error);
         }
 
-        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        if (storefront.Value is null)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+            return Result.Failure<ProductCardResponse>(ProductErrors.StoreUnavailable);
         }
 
         string sku = key.ToUpperInvariant();

@@ -33,7 +33,7 @@ internal sealed class GetVisitorSalesRoutes : IEndpoint
                 await sender.Send(new GetVisitorSalesRoutesQuery(subjectId), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<IReadOnlyList<VisitorSalesRouteResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesRoutes);
@@ -62,7 +62,7 @@ internal sealed class CreateSalesRoute : IEndpoint
                 route => Results.Created($"/fieldsales/admin/routes/{route.Id}", route),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.ManageFieldSales)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.SalesRoutes);
     }

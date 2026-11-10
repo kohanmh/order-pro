@@ -21,7 +21,7 @@ internal sealed class GetAssistantChat : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

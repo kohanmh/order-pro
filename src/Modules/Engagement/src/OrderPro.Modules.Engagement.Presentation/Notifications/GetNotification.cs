@@ -29,7 +29,7 @@ internal sealed class GetNotification : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPromotionsRead)
         .Produces<Result<NotificationInboxResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Notifications);

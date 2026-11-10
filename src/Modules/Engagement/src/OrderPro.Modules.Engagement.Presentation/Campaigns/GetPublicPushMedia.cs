@@ -37,7 +37,7 @@ internal sealed class GetPublicPushMedia : IEndpoint
             httpContext.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
             return Results.Stream(asset.Content, asset.ContentType, enableRangeProcessing: true);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPromotionsRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Campaigns);
     }

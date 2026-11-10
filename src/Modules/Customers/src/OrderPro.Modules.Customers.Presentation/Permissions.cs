@@ -10,4 +10,7 @@ internal static class Permissions
     internal const string MasterData = "customers-master-data";
     internal const string Import = "customers-import";
     internal const string Export = "customers-export";
+
+    /// <summary>Customer app: me/customers, stores, orderable branches.</summary>
+    internal const string CustomerProfileRead = "customer-profile:read";
 }

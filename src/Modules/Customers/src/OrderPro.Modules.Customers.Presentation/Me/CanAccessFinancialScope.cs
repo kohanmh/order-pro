@@ -35,7 +35,7 @@ internal sealed class CanAccessFinancialScope : IEndpoint
 
             return result.Value ? Results.NoContent() : Results.NotFound();
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerProfileRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Me);
     }

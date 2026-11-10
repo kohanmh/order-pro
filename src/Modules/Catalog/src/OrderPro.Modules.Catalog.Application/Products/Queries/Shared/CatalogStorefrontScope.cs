@@ -67,9 +67,10 @@ internal static class CatalogStorefrontScope
             return (CatalogStorefrontContext?)null;
         }
 
+        // Store without customer is not a valid storefront scope (avoids ambiguous null → 404/500).
         if (customerId == Guid.Empty)
         {
-            return (CatalogStorefrontContext?)null;
+            return Result.Failure<CatalogStorefrontContext?>(ProductErrors.StoreUnavailable);
         }
 
         Task<Result<bool>> storeAllowedTask = audienceLookup.IsActiveStoreForCustomerAsync(

@@ -45,7 +45,7 @@ internal sealed class PreviewCheckout : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCheckoutWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Carts);
     }

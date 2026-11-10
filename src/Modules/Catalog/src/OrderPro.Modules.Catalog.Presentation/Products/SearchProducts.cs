@@ -47,7 +47,7 @@ internal sealed class SearchProducts : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCatalogRead)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<SearchProductsResponse>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Products);

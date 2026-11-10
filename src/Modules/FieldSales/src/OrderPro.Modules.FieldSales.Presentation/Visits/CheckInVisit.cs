@@ -37,7 +37,7 @@ internal sealed class CheckInVisit : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }

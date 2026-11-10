@@ -28,7 +28,7 @@ internal sealed class UploadProofOfDelivery : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.DriverRoutes)
         .DisableAntiforgery()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Proofs);

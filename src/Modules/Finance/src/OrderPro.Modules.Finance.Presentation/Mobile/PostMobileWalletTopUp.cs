@@ -40,7 +40,7 @@ internal sealed class PostMobileWalletTopUp : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
     }

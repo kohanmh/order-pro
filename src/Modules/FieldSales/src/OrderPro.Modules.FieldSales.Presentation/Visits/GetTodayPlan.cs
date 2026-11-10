@@ -29,7 +29,7 @@ internal sealed class GetTodayPlan : IEndpoint
                 await sender.Send(new GetTodayPlanQuery(subjectId, day), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.VisitorAppAccess)
         .Produces<Result<DailyVisitSummaryResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);

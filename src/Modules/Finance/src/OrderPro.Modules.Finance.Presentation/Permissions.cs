@@ -16,4 +16,9 @@ internal static class Permissions
     internal const string CreditNotesWrite = "finance-credit-notes:write";
     internal const string ReconciliationRead = "finance-reconciliation:read";
     internal const string ReconciliationWrite = "finance-reconciliation:write";
+
+    /// <summary>Customer app: wallet/credit view.</summary>
+    internal const string CustomerFinanceRead = "customer-finance:read";
+    /// <summary>Customer app: top-up and receipt upload.</summary>
+    internal const string CustomerFinanceWrite = "customer-finance:write";
 }

@@ -34,7 +34,7 @@ internal sealed class GetCartDiscountSuggestions : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCartsWrite)
         .Produces<Result<IReadOnlyList<CartDiscountSuggestionResponse>>>(
             StatusCodes.Status200OK,
             "application/json")

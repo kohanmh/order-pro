@@ -25,7 +25,7 @@ internal sealed class GetMobileCredit : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Credits);
     }

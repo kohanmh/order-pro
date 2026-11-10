@@ -41,7 +41,7 @@ internal sealed class GetProductSchemes : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerPromotionsRead)
         .Produces<Result<IReadOnlyList<PromotionDiscoveryResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Promotions);

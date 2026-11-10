@@ -42,7 +42,7 @@ internal sealed class PostMobileUploadWalletReceipt : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceWrite)
         .DisableAntiforgery()
         .Produces<Result<UploadWalletReceiptResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)

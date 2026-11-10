@@ -56,7 +56,7 @@ internal sealed class GetHomepage : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerCatalogRead)
         .Produces<Result<IReadOnlyList<HomepageSectionResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Homepage);

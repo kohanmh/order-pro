@@ -36,7 +36,7 @@ internal sealed class GetWalletReceiptByPath : IEndpoint
                 cancellationToken);
             return await WalletReceiptHttp.RespondAsync(result, store, httpContext, cancellationToken);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceRead)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
     }

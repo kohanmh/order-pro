@@ -49,7 +49,7 @@ internal sealed class SendAssistantMessage : IEndpoint
                 }),
                 ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Assistant);
     }

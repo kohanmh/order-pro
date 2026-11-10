@@ -41,7 +41,7 @@ internal sealed class PostPortalWalletTopUp : IEndpoint
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerFinanceWrite)
         .Produces<Result<WalletTopUpResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);

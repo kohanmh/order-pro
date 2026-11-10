@@ -20,7 +20,7 @@ internal sealed class GetAssignedCustomerCategories : IEndpoint
         })
         // Storefront Catalog homepage resolves audience over HTTP with the
         // caller's Bearer; Customer tokens do not carry customers-read.
-        .RequireAuthorization()
+        .RequireAuthorization(Permissions.CustomerProfileRead)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<CustomerCategoryResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Customers);
