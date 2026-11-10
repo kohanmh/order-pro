@@ -37,16 +37,13 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
         string dataSql =
         $"""
             SELECT
-                sc.Id AS Id,
-                sc.Name AS Name,
-                sc.DiscountPercent AS DiscountPercent,
-                COUNT(scm.StoreId) AS StoreCounts,
-                sc.IsDefault AS IsDefault
-            FROM customers.StoreCategories AS sc
-            LEFT JOIN customers.StoreCategoryMemberships AS scm ON sc.Id = scm.CategoryId
+                sc.Id,
+                sc.Name,
+                sc.DiscountPercent,
+                sc.IsDefault
+                FROM customers.StoreCategories AS sc
             {whereClause}
-            GROUP BY sc.Id, sc.Name, sc.DiscountPercent, sc.IsDefault, sc.SortOrder
-            ORDER BY sc.Name ASC
+            ORDER BY sc.Name ASC, sc.Id ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
         """;
