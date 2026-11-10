@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.SearchBrands;
 
@@ -18,9 +19,7 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
         SearchBrandsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = BrandSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -28,7 +27,7 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
             return Result.Failure<SearchBrandsResponse>(BrandErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(search ?? string.Empty);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();

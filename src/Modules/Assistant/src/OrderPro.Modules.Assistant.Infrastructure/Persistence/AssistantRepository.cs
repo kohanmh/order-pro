@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 
@@ -326,6 +327,9 @@ internal sealed class AssistantRepository(AssistantDbContext db) : IAssistantRep
         return rows.Count;
     }
 
-    private static (int Page, int PageSize) Clamp(int page, int pageSize) =>
-        (Math.Max(1, page), Math.Clamp(pageSize, 1, 100));
+    private static (int Page, int PageSize) Clamp(int page, int pageSize)
+    {
+        (int normalizedPage, int normalizedSize, _) = PagingNormalizer.Normalize(page, pageSize, string.Empty);
+        return (normalizedPage, normalizedSize);
+    }
 }

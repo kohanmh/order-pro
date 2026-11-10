@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.SalesAi.Application.Offers.Queries.SearchOffers;
 
@@ -11,20 +12,19 @@ internal sealed class SearchOffersQueryHandler(IDbConnectionFactory dbConnection
     : IQueryHandler<SearchOffersQuery, SearchOffersResponse>
 {
     private const int DefaultLimit = 20;
-    private const int MaxLimit = 100;
 
     public async Task<Result<SearchOffersResponse>> Handle(
         SearchOffersQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0 ? DefaultLimit : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
         var cursor = OfferSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
         {
             return Result.Failure<SearchOffersResponse>(SalesAiErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """

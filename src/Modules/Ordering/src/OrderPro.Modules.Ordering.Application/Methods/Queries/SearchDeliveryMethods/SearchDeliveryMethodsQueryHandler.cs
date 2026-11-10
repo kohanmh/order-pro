@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchDeliveryMethods;
 
@@ -21,9 +22,7 @@ internal sealed class SearchDeliveryMethodsQueryHandler(
         SearchDeliveryMethodsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = DeliveryMethodSearchCursor.Decode(request.Cursor);
         if (!request.All && !string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -31,11 +30,7 @@ internal sealed class SearchDeliveryMethodsQueryHandler(
             return Result.Failure<SearchDeliveryMethodsResponse>(MethodErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-        if (search is { Length: > 100 })
-        {
-            search = search[..100];
-        }
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         Result<Guid[]?> allowed = await OrderMethodBranchFilter.AllowedIdsAsync(
             pricing,

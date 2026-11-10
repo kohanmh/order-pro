@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 using OrderPro.Modules.FieldSales.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.SearchVisitors;
 
@@ -20,9 +21,7 @@ internal sealed class SearchVisitorsQueryHandler(
         SearchVisitorsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = VisitorSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -30,7 +29,7 @@ internal sealed class SearchVisitorsQueryHandler(
             return Result.Failure<SearchVisitorsResponse>(FieldSalesErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =

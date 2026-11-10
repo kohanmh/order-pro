@@ -22,13 +22,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
         GetMobilePromotionsQuery request,
         CancellationToken cancellationToken)
     {
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize switch
-        {
-            < 1 => 10,
-            > 100 => 100,
-            _ => request.PageSize
-        };
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
         DateTime now = dateTimeProvider.UtcNow;
         DateTime soon = now.AddDays(3);

@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
 using OrderPro.Modules.Assistant.Application.Assistant;
@@ -16,9 +17,10 @@ internal sealed class ListConversationsQueryHandler(
         CancellationToken cancellationToken)
     {
         ConversationStatus? status = Enum.TryParse(request.Status, true, out ConversationStatus parsed) ? parsed : null;
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
         (IReadOnlyList<Conversation> items, int total) = await store.SearchConversationsAsync(
-            request.Page,
-            request.PageSize,
+            page,
+            pageSize,
             userId: null,
             customerId: null,
             storeId: null,
@@ -48,8 +50,8 @@ internal sealed class ListConversationsQueryHandler(
                 item.Status.ToString(),
                 item.UpdatedAtUtc)).ToArray(),
             total,
-            Math.Max(1, request.Page),
-            Math.Clamp(request.PageSize, 1, 100));
+            page,
+            pageSize);
     }
 
     private static string NameOrEmpty(IReadOnlyDictionary<Guid, string> names, Guid id) =>

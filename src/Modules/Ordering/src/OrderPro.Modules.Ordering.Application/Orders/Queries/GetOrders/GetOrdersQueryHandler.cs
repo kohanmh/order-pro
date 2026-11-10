@@ -8,6 +8,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
@@ -17,7 +18,6 @@ internal sealed class GetOrdersQueryHandler(
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;
-    private const int MaxLimit = 100;
     private static readonly string[] EmptyStatuses = ["__none__"];
 
     public async Task<Result<GetOrdersPageResponse>> Handle(
@@ -51,9 +51,7 @@ internal sealed class GetOrdersQueryHandler(
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = OrderSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -67,11 +65,7 @@ internal sealed class GetOrdersQueryHandler(
             return Result.Failure<GetOrdersPageResponse>(statuses.Error);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-        if (search is { Length: > 100 })
-        {
-            search = search[..100];
-        }
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =

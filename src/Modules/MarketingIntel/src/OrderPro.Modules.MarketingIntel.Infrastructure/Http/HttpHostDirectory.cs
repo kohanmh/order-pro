@@ -199,8 +199,11 @@ internal sealed class HttpHostDirectory(HttpClient http, IHttpContextAccessor ht
         }
     }
 
-    private static (int Page, int PageSize) Clamp(int page, int pageSize) =>
-        (page < 1 ? 1 : page, pageSize switch { < 1 => 10, > 100 => 100, _ => pageSize });
+    private static (int Page, int PageSize) Clamp(int page, int pageSize)
+    {
+        (int normalizedPage, int normalizedSize, _) = PagingNormalizer.Normalize(page, pageSize, string.Empty);
+        return (normalizedPage, normalizedSize);
+    }
 
     private static HostCustomerResponse Map(CustomerWire item) =>
         new(item.Id, item.Code ?? string.Empty, item.Name ?? string.Empty, item.Phone ?? string.Empty, item.IsActive, item.CreatedAt);
