@@ -131,11 +131,14 @@ function New-QAUser([string]$kind, [int[]]$roleIds, [string]$clientId) {
     [pscustomobject]@{ Id = $id; Email = $email; Password = $password; Mobile = $mobile; Token = $token }
 }
 
-$customerUser = New-QAUser 'Customer' @(2) 'customer'
-$raceCustomerUser = New-QAUser 'CustomerRace' @(2) 'customer'
+# Customer mobile users do not receive an Admin role. Their mobile APIs use
+# authenticated-user policies and must not inherit administrative permissions.
+$customerUser = New-QAUser 'Customer' @() 'customer'
+$raceCustomerUser = New-QAUser 'CustomerRace' @() 'customer'
 $visitorUser = New-QAUser 'Visitor' @(27) 'sales'
 $driverUser = New-QAUser 'Driver' @(26) 'driver'
-$qaAdminUser = New-QAUser 'Admin' @(25) 'admin'
+# Super User is the QA-only privileged principal used to validate admin gates.
+$qaAdminUser = New-QAUser 'Admin' @(1) 'admin'
 $customerHeaders = if ($customerUser -and $customerUser.Token) { @{ Authorization = "Bearer $($customerUser.Token)"; clientId = 'customer' } } else { $null }
 $raceCustomerHeaders = if ($raceCustomerUser -and $raceCustomerUser.Token) { @{ Authorization = "Bearer $($raceCustomerUser.Token)"; clientId = 'customer' } } else { $null }
 

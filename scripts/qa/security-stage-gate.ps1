@@ -26,6 +26,25 @@ function Invoke-StatusCheck([string]$Name, [string]$Path, [string]$Token, [int[]
     $checks.Add([pscustomobject]@{ name = $Name; path = $Path; expected = ($Expected -join '/'); actual = $status; status = if ($ok) { 'PASS' } else { 'FAIL' } })
 }
 
+function Assert-CustomerPermissions([string]$Token) {
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$base/v1/identity/session" -Headers @{ Authorization = "Bearer $Token"; clientId = 'customer' } -TimeoutSec 20
+        $body = $response.Content | ConvertFrom-Json
+        $permissions = @($body.permissions)
+        $forbidden = @('driver-routes', 'invoices:read', 'finance:write', 'users-create', 'users-delete')
+        $leaked = @($forbidden | Where-Object { $permissions -contains $_ })
+        $checks.Add([pscustomobject]@{
+            name = 'customer permission set excludes admin/driver permissions'
+            path = '/v1/identity/session'
+            expected = 'forbidden permissions absent'
+            actual = if ($leaked.Count -eq 0) { 'absent' } else { $leaked -join ',' }
+            status = if ($leaked.Count -eq 0) { 'PASS' } else { 'FAIL' }
+        })
+    } catch {
+        $checks.Add([pscustomobject]@{ name = 'customer permission set readable'; path = '/v1/identity/session'; expected = 'HTTP 200'; actual = $_.Exception.Message; status = 'FAIL' })
+    }
+}
+
 Invoke-StatusCheck 'anonymous driver routes denied' '/v1/driver/routes/' $null @(401,403) $null
 Invoke-StatusCheck 'malformed bearer denied' '/v1/driver/routes/' 'not-a-jwt' @(401,403) 'customer'
 
@@ -34,6 +53,7 @@ if ([string]::IsNullOrWhiteSpace($CustomerToken)) {
 } else {
     Invoke-StatusCheck 'customer cannot access driver routes' '/v1/driver/routes/' $CustomerToken @(401,403) 'customer'
     Invoke-StatusCheck 'customer cannot access finance admin' '/v1/finance/admin/payments?limit=10' $CustomerToken @(401,403) 'customer'
+    Assert-CustomerPermissions $CustomerToken
 }
 
 if ([string]::IsNullOrWhiteSpace($AdminToken)) {
