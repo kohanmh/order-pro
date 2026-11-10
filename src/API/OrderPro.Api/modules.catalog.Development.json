@@ -5,24 +5,24 @@
       "BatchSize": 20
     },
     "Identity": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Engagement": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/",
+      "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
     "Customers": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Ordering": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Pricing": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "FieldSales": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     }
   }
 }

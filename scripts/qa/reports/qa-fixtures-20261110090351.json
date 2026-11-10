@@ -1,0 +1,302 @@
+{
+  "prefix": "QA-20261110090351",
+  "createdAtUtc": "2026-11-10T09:03:51.8062119Z",
+  "baseUrl": "http://localhost:5000",
+  "environment": "Local QA/Development only",
+  "entities": {
+    "user-Customer": {
+      "type": "Identity.User",
+      "id": "290836b4-d1be-4259-b762-a955857bf9d7",
+      "createdAtUtc": "2026-11-10T09:03:52.1123884Z",
+      "details": {
+        "email": "qa.customer.20261110090351@example.com",
+        "mobile": "09473263325",
+        "clientId": "customer"
+      }
+    },
+    "user-CustomerRace": {
+      "type": "Identity.User",
+      "id": "598aa058-6536-4dd1-97ee-78ade197b371",
+      "createdAtUtc": "2026-11-10T09:03:52.2182378Z",
+      "details": {
+        "email": "qa.customerrace.20261110090351@example.com",
+        "mobile": "09209133872",
+        "clientId": "customer"
+      }
+    },
+    "user-Visitor": {
+      "type": "Identity.User",
+      "id": "4962d8ff-eb2e-4496-acaa-a4d3824fdef4",
+      "createdAtUtc": "2026-11-10T09:03:52.3338353Z",
+      "details": {
+        "email": "qa.visitor.20261110090351@example.com",
+        "mobile": "09211112987",
+        "clientId": "sales"
+      }
+    },
+    "user-Driver": {
+      "type": "Identity.User",
+      "id": "659a9115-be3e-42d3-b707-111269e0003f",
+      "createdAtUtc": "2026-11-10T09:03:52.4517980Z",
+      "details": {
+        "email": "qa.driver.20261110090351@example.com",
+        "mobile": "09612949980",
+        "clientId": "driver"
+      }
+    },
+    "user-Admin": {
+      "type": "Identity.User",
+      "id": "c64f6c58-4f2b-4063-bb7e-53ab1ecb1c7e",
+      "createdAtUtc": "2026-11-10T09:03:52.5577907Z",
+      "details": {
+        "email": "qa.admin.20261110090351@example.com",
+        "mobile": "09165608782",
+        "clientId": "admin"
+      }
+    },
+    "journey": {
+      "type": "MarketingIntel.Journey",
+      "id": "5af09fc0-5ca4-4713-849a-6121f4c67614",
+      "createdAtUtc": "2026-11-10T09:03:52.6440156Z"
+    },
+    "salesRoute": {
+      "type": "FieldSales.SalesRoute",
+      "id": "6b691298-db86-48e2-972a-ba932bfac9c0",
+      "createdAtUtc": "2026-11-10T09:03:52.6589175Z"
+    },
+    "invalidCoupon": {
+      "type": "Engagement.InvalidCoupon",
+      "id": "QA-20261110090351-INVALID-COUPON",
+      "createdAtUtc": "2026-11-10T09:03:52.6590008Z",
+      "details": {
+        "expectedValidation": "invalid_or_expired"
+      }
+    }
+  },
+  "failures": [
+    {
+      "name": "activate-Customer",
+      "method": "PATCH",
+      "path": "/v1/users/290836b4-d1be-4259-b762-a955857bf9d7/status",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "login-customer",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "activate-CustomerRace",
+      "method": "PATCH",
+      "path": "/v1/users/598aa058-6536-4dd1-97ee-78ade197b371/status",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "login-customer",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "roles-Visitor",
+      "method": "POST",
+      "path": "/v1/users/4962d8ff-eb2e-4496-acaa-a4d3824fdef4/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "activate-Visitor",
+      "method": "PATCH",
+      "path": "/v1/users/4962d8ff-eb2e-4496-acaa-a4d3824fdef4/status",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "login-sales",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "roles-Driver",
+      "method": "POST",
+      "path": "/v1/users/659a9115-be3e-42d3-b707-111269e0003f/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "activate-Driver",
+      "method": "PATCH",
+      "path": "/v1/users/659a9115-be3e-42d3-b707-111269e0003f/status",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "login-driver",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "roles-Admin",
+      "method": "POST",
+      "path": "/v1/users/c64f6c58-4f2b-4063-bb7e-53ab1ecb1c7e/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "activate-Admin",
+      "method": "PATCH",
+      "path": "/v1/users/c64f6c58-4f2b-4063-bb7e-53ab1ecb1c7e/status",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "login-admin",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "customer",
+      "method": "POST",
+      "path": "/v1/customers",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "race-customer",
+      "method": "POST",
+      "path": "/v1/customers",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "vendor",
+      "method": "POST",
+      "path": "/v1/pricing/admin/vendors",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "vendor-branch",
+      "method": "POST",
+      "path": "/v1/pricing/admin/branches",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "category",
+      "method": "POST",
+      "path": "/v1/catalog/admin/categories",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "product",
+      "method": "POST",
+      "path": "/v1/catalog/admin/products",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "vendor-product",
+      "method": "POST",
+      "path": "/v1/pricing/admin/vendor-products",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "store",
+      "method": "POST",
+      "path": "/v1/stores",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "race-store",
+      "method": "POST",
+      "path": "/v1/stores",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "payment-method",
+      "method": "POST",
+      "path": "/v1/ordering/admin/methods/payment",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "delivery-method",
+      "method": "POST",
+      "path": "/v1/ordering/admin/methods/delivery",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "warehouse",
+      "method": "POST",
+      "path": "/v1/inventory/admin/warehouses",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "credit-account",
+      "method": "POST",
+      "path": "/v1/finance/credit-accounts",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "promotion",
+      "method": "POST",
+      "path": "/v1/engagement/admin/promotions",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "discount",
+      "method": "POST",
+      "path": "/v1/engagement/admin/discounts",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "segment",
+      "method": "POST",
+      "path": "/v1/intelligence/admin/segments",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "campaign",
+      "method": "POST",
+      "path": "/v1/intelligence/admin/automation/campaigns",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "expired-promotion",
+      "method": "POST",
+      "path": "/v1/engagement/admin/promotions",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "quota-promotion",
+      "method": "POST",
+      "path": "/v1/engagement/admin/promotions",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    }
+  ]
+}
