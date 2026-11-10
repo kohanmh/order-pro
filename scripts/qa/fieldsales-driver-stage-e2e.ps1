@@ -41,6 +41,7 @@ if ($AllowVisitMutation) {
 $operationId = "qa-assisted-$([Guid]::NewGuid().ToString('N'))"
 $assisted = Invoke-Json 'POST' '/v1/fieldsales/assisted-orders' @{ visitId = $VisitId; clientOperationId = $operationId }
 if ($null -eq $assisted) { throw 'Assisted order returned no response.' }
+$assistedOrderId = if ($assisted.id) { [Guid]$assisted.id } elseif ($assisted.orderId) { [Guid]$assisted.orderId } else { [Guid]::Empty }
 
 $replayed = Invoke-Json 'POST' '/v1/fieldsales/assisted-orders' @{ visitId = $VisitId; clientOperationId = $operationId }
 if ($null -eq $replayed) { throw 'Repeated assisted order did not return an idempotent response.' }
@@ -48,8 +49,9 @@ if ($null -eq $replayed) { throw 'Repeated assisted order did not return an idem
 if ($AllowVisitMutation) {
     Invoke-Json 'POST' '/v1/fieldsales/visits/complete' @{
         visitId = $VisitId
-        outcome = 'order_submitted'
+        outcome = 'ordered'
         note = 'OrderPro QA Stage'
+        assistedOrderId = $assistedOrderId
     } | Out-Null
 }
 

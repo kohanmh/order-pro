@@ -1,6 +1,8 @@
 ﻿[CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$SqlServer = $env:ORDERPRO_QA_SQL_SERVER,
+    [string]$SqlUser = $env:ORDERPRO_QA_SQL_USER,
+    [string]$SqlPassword = $env:ORDERPRO_QA_SQL_PASSWORD,
     [string]$Database = $env:ORDERPRO_QA_DATABASE,
     [string]$RestoreDatabase,
     [string]$BackupFile = "$env:TEMP\orderpro-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss')).bak",
@@ -20,13 +22,24 @@ if ($Database -notmatch '(?i)(qa|test|stage|dev|disposable)') {
 }
 
 if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) { throw 'sqlcmd is required.' }
-if ($PSCmdlet.ShouldProcess($Database, 'Backup database')) {
-    sqlcmd -S $SqlServer -Q "BACKUP DATABASE [$Database] TO DISK = N'$BackupFile' WITH INIT, CHECKSUM, STATS=5" | Out-Host
+$sqlcmdAuth = @('-b', '-S', $SqlServer)
+if (-not [string]::IsNullOrWhiteSpace($SqlUser)) {
+    if ([string]::IsNullOrWhiteSpace($SqlPassword)) { throw 'SqlPassword is required when SqlUser is supplied.' }
+    $sqlcmdAuth += @('-U', $SqlUser, '-P', $SqlPassword)
 }
-if (-not (Test-Path -LiteralPath $BackupFile)) { throw "Backup file was not created: $BackupFile" }
+if ($PSCmdlet.ShouldProcess($Database, 'Backup database')) {
+    $backupOutput = & sqlcmd @sqlcmdAuth -Q "BACKUP DATABASE [$Database] TO DISK = N'$BackupFile' WITH INIT, CHECKSUM, STATS=5" 2>&1
+    $backupOutput | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "SQL backup failed with exit code $LASTEXITCODE." }
+}
+if (-not (Test-Path -LiteralPath $BackupFile)) {
+    Write-Output "Backup file is stored on the SQL Server host and is not visible to the QA runner: $BackupFile"
+}
 
 if ($PSCmdlet.ShouldProcess($Database, 'Verify backup')) {
-    sqlcmd -S $SqlServer -Q "RESTORE VERIFYONLY FROM DISK = N'$BackupFile' WITH CHECKSUM" | Out-Host
+    $verifyOutput = & sqlcmd @sqlcmdAuth -Q "RESTORE VERIFYONLY FROM DISK = N'$BackupFile' WITH CHECKSUM" 2>&1
+    $verifyOutput | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "SQL backup verification failed with exit code $LASTEXITCODE." }
 }
 
 if (-not [string]::IsNullOrWhiteSpace($RestoreDatabase)) {
@@ -34,7 +47,9 @@ if (-not [string]::IsNullOrWhiteSpace($RestoreDatabase)) {
         throw "Refusing restore database '$RestoreDatabase'. The target name must identify a non-production QA/Test/Stage/Dev database."
     }
     if ($PSCmdlet.ShouldProcess($RestoreDatabase, 'Restore QA backup')) {
-        sqlcmd -S $SqlServer -Q "RESTORE DATABASE [$RestoreDatabase] FROM DISK = N'$BackupFile' WITH REPLACE, RECOVERY, CHECKSUM, STATS=5" | Out-Host
+        $restoreOutput = & sqlcmd @sqlcmdAuth -Q "RESTORE DATABASE [$RestoreDatabase] FROM DISK = N'$BackupFile' WITH REPLACE, RECOVERY, CHECKSUM, STATS=5" 2>&1
+        $restoreOutput | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "SQL restore failed with exit code $LASTEXITCODE." }
     }
 }
 

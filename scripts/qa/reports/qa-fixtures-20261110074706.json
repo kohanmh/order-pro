@@ -1,0 +1,245 @@
+{
+  "prefix": "QA-20261110074706",
+  "createdAtUtc": "2026-11-10T07:47:06.6039304Z",
+  "baseUrl": "http://localhost:5000",
+  "environment": "Local QA/Development only",
+  "entities": {
+    "user-Customer": {
+      "type": "Identity.User",
+      "id": "20e677eb-da13-4561-aa41-ed947fd796c5",
+      "createdAtUtc": "2026-11-10T07:47:06.8824745Z",
+      "details": {
+        "mobile": "09763329471",
+        "email": "qa.customer.20261110074706@example.com",
+        "clientId": "customer"
+      }
+    },
+    "user-CustomerRace": {
+      "type": "Identity.User",
+      "id": "1926e409-6757-474f-ba53-d24e5f65d753",
+      "createdAtUtc": "2026-11-10T07:47:07.0808650Z",
+      "details": {
+        "mobile": "09437184239",
+        "email": "qa.customerrace.20261110074706@example.com",
+        "clientId": "customer"
+      }
+    },
+    "user-Visitor": {
+      "type": "Identity.User",
+      "id": "96ba9ae3-3979-45f6-8ed2-68634400f8e6",
+      "createdAtUtc": "2026-11-10T07:47:07.3274862Z",
+      "details": {
+        "mobile": "09739402113",
+        "email": "qa.visitor.20261110074706@example.com",
+        "clientId": "sales"
+      }
+    },
+    "user-Driver": {
+      "type": "Identity.User",
+      "id": "7abb0eb6-18df-43c7-9b10-c069d5981ad6",
+      "createdAtUtc": "2026-11-10T07:47:07.5131043Z",
+      "details": {
+        "mobile": "09586045498",
+        "email": "qa.driver.20261110074706@example.com",
+        "clientId": "driver"
+      }
+    },
+    "user-Admin": {
+      "type": "Identity.User",
+      "id": "5065359c-d8f8-42e6-875d-73c22cd6f1bf",
+      "createdAtUtc": "2026-11-10T07:47:07.6866759Z",
+      "details": {
+        "mobile": "09954977249",
+        "email": "qa.admin.20261110074706@example.com",
+        "clientId": "admin"
+      }
+    },
+    "customer": {
+      "type": "Customers.Customer",
+      "id": "c217a6e9-4a8d-463e-b172-c3d63412d87a",
+      "createdAtUtc": "2026-11-10T07:47:07.8553272Z"
+    },
+    "raceCustomer": {
+      "type": "Customers.Customer",
+      "id": "c831c557-687a-419a-99ec-1a3663ba295f",
+      "createdAtUtc": "2026-11-10T07:47:07.8675605Z"
+    },
+    "vendor": {
+      "type": "Pricing.Vendor",
+      "id": "a217d8ca-df89-4c34-b144-527706d7e27b",
+      "createdAtUtc": "2026-11-10T07:47:07.9188745Z"
+    },
+    "vendorBranch": {
+      "type": "Pricing.VendorBranch",
+      "id": "8203c623-fd9f-469f-bbcd-54fb099d9fe2",
+      "createdAtUtc": "2026-11-10T07:47:07.9564651Z"
+    },
+    "category": {
+      "type": "Catalog.Category",
+      "id": "e13770ec-ba1a-4674-b1ee-48998216ab6b",
+      "createdAtUtc": "2026-11-10T07:47:07.9963904Z"
+    },
+    "product": {
+      "type": "Catalog.Product",
+      "id": "79bfb77b-f430-4832-ab0a-ac26f5834502",
+      "createdAtUtc": "2026-11-10T07:47:08.0210123Z"
+    },
+    "vendorProduct": {
+      "type": "Pricing.VendorProduct",
+      "id": "b7eb6aff-90d4-4ce9-93e4-37493f57e952",
+      "createdAtUtc": "2026-11-10T07:47:08.0786913Z"
+    },
+    "store": {
+      "type": "Customers.Store",
+      "id": "f7b2f3bf-c26a-4282-b57f-96d8c63ca017",
+      "createdAtUtc": "2026-11-10T07:47:08.1389569Z"
+    },
+    "raceStore": {
+      "type": "Customers.Store",
+      "id": "71504c15-6736-4b0b-8d08-7a311dfabca7",
+      "createdAtUtc": "2026-11-10T07:47:08.1504906Z"
+    },
+    "paymentMethod": {
+      "type": "Ordering.PaymentMethod",
+      "id": "986a3b23-cfe3-49ad-9353-2edf88d430a7",
+      "createdAtUtc": "2026-11-10T07:47:08.2871697Z"
+    },
+    "deliveryMethod": {
+      "type": "Ordering.DeliveryMethod",
+      "id": "7060a601-6277-40a9-8419-8fbcca6f1735",
+      "createdAtUtc": "2026-11-10T07:47:08.3203176Z"
+    },
+    "warehouse": {
+      "type": "Inventory.Warehouse",
+      "id": "e9f78d5c-2fc2-4571-80fb-5b194055d44a",
+      "createdAtUtc": "2026-11-10T07:47:08.3303983Z"
+    },
+    "stock": {
+      "type": "Inventory.Stock",
+      "id": "3207362e-94d5-4c9c-91d8-576c8533846e",
+      "createdAtUtc": "2026-11-10T07:47:08.3420943Z"
+    },
+    "cart": {
+      "type": "Ordering.Cart",
+      "id": "7b41a9c7-dd37-4dc5-b1b1-33a181d5e7c7",
+      "createdAtUtc": "2026-11-10T07:47:08.3625092Z"
+    },
+    "creditAccount": {
+      "type": "Finance.CreditAccount",
+      "id": "f88fd663-0af5-4d44-904b-3d3b2c63a61d",
+      "createdAtUtc": "2026-11-10T07:47:08.4544472Z"
+    },
+    "promotion": {
+      "type": "Engagement.Promotion",
+      "id": "888759da-b991-4e82-b68c-565cd97286a8",
+      "createdAtUtc": "2026-11-10T07:47:08.4894444Z"
+    },
+    "discount": {
+      "type": "Engagement.Discount",
+      "id": "8c883969-1a94-40c4-aa12-89534fcfbbfd",
+      "createdAtUtc": "2026-11-10T07:47:08.5938889Z"
+    },
+    "segment": {
+      "type": "MarketingIntel.Segment",
+      "id": "14a6a455-6853-4fb3-9cab-5e25b0f9539c",
+      "createdAtUtc": "2026-11-10T07:47:08.6068804Z"
+    },
+    "journey": {
+      "type": "MarketingIntel.Journey",
+      "id": "0ef01c97-78d4-43f6-aab4-40c765953375",
+      "createdAtUtc": "2026-11-10T07:47:08.6176431Z"
+    },
+    "campaign": {
+      "type": "MarketingIntel.Campaign",
+      "id": "a4eef2a9-3e4a-40e2-abeb-77b17be1dc14",
+      "createdAtUtc": "2026-11-10T07:47:08.6343771Z"
+    },
+    "salesRoute": {
+      "type": "FieldSales.SalesRoute",
+      "id": "f4fa3d23-535b-4ef6-9372-c8f505a277d3",
+      "createdAtUtc": "2026-11-10T07:47:08.6749402Z"
+    },
+    "visitorProfile": {
+      "type": "FieldSales.VisitorProfile",
+      "id": "9b8ee22e-eb16-4c7a-9ec4-518d29e2eea0",
+      "createdAtUtc": "2026-11-10T07:47:08.7021704Z"
+    },
+    "routeStore": {
+      "type": "FieldSales.RouteStore",
+      "id": "5ce2fb0b-a90e-4415-9460-1b5dbcb96f3b",
+      "createdAtUtc": "2026-11-10T07:47:08.7355223Z"
+    },
+    "visit": {
+      "type": "FieldSales.Visit",
+      "id": "a9c9f808-b9df-4bcb-9d4c-1ba5ccb67988",
+      "createdAtUtc": "2026-11-10T07:47:08.7936190Z"
+    },
+    "deviceToken": {
+      "type": "Identity.PushSubscription",
+      "id": "b4cc940e-67a0-4a73-879c-17f2f25fe9d1",
+      "createdAtUtc": "2026-11-10T07:47:08.8211767Z"
+    },
+    "invalidCoupon": {
+      "type": "Engagement.InvalidCoupon",
+      "id": "QA-20261110074706-INVALID-COUPON",
+      "createdAtUtc": "2026-11-10T07:47:08.8212251Z",
+      "details": {
+        "expectedValidation": "invalid_or_expired"
+      }
+    },
+    "expiredPromotion": {
+      "type": "Engagement.Promotion",
+      "id": "a22ff043-2039-46d6-934e-8f0b1704e778",
+      "createdAtUtc": "2026-11-10T07:47:08.8321326Z"
+    },
+    "quotaPromotion": {
+      "type": "Engagement.Promotion",
+      "id": "62f6f229-b323-4465-9d7e-a28ae310fefc",
+      "createdAtUtc": "2026-11-10T07:47:08.8422642Z",
+      "details": {
+        "expectedQuota": 1,
+        "raceCustomers": [
+          "c217a6e9-4a8d-463e-b172-c3d63412d87a",
+          "c831c557-687a-419a-99ec-1a3663ba295f"
+        ]
+      }
+    }
+  },
+  "failures": [
+    {
+      "name": "roles-Visitor",
+      "method": "POST",
+      "path": "/v1/users/96ba9ae3-3979-45f6-8ed2-68634400f8e6/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "roles-Driver",
+      "method": "POST",
+      "path": "/v1/users/7abb0eb6-18df-43c7-9b10-c069d5981ad6/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "roles-Admin",
+      "method": "POST",
+      "path": "/v1/users/5065359c-d8f8-42e6-875d-73c22cd6f1bf/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "cart-item",
+      "method": "POST",
+      "path": "/v1/ordering/carts/7b41a9c7-dd37-4dc5-b1b1-33a181d5e7c7/items",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    },
+    {
+      "name": "checkout",
+      "method": "POST",
+      "path": "/v1/ordering/carts/7b41a9c7-dd37-4dc5-b1b1-33a181d5e7c7/checkout",
+      "status": 400,
+      "error": "Response status code does not indicate success: 400 (Bad Request)."
+    }
+  ]
+}
