@@ -16,6 +16,7 @@
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/OrderPro.Modules.Catalog.Domain.csproj" />
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/OrderPro.Modules.Catalog.Infrastructure.csproj" />
     <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/OrderPro.Modules.Catalog.Presentation.csproj" />
+    <Project Path="src/Modules/Catalog/src/OrderPro.Modules.Catalog.PublicApi/OrderPro.Modules.Catalog.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Catalog/tests/">
     <Project Path="src/Modules/Catalog/tests/OrderPro.Modules.Catalog.UnitTests/OrderPro.Modules.Catalog.UnitTests.csproj" />
