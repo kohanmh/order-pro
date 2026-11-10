@@ -1,23 +1,23 @@
-﻿{
+{
     "Engagement":  {
                        "InternalApiKey":  "dev-notification-internal-key",
                        "Catalog":  {
-                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                         "BaseUrl":  "http://127.0.0.1:8080/"
                                      },
                        "Pricing":  {
-                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                         "BaseUrl":  "http://127.0.0.1:8080/"
                                      },
                        "Customers":  {
-                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                         "BaseUrl":  "http://127.0.0.1:8080/"
                                      },
                        "Notification":  {
-                                            "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                            "BaseUrl":  "http://127.0.0.1:8080/"
                                         },
                        "MarketingIntel":  {
-                                              "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                              "BaseUrl":  "http://127.0.0.1:8080/"
                                           },
                        "Ordering":  {
-                                         "BaseUrl":  "https://orderproapi.pakhshmart.com/"
+                                         "BaseUrl":  "http://127.0.0.1:8080/"
                                     }
                    }
 }

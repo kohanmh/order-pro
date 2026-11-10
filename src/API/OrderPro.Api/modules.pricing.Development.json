@@ -5,16 +5,16 @@
       "BatchSize": 50
     },
     "Customers": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Catalog": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "FieldSales": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     },
     "Ordering": {
-      "BaseUrl": "https://orderproapi.pakhshmart.com/"
+      "BaseUrl": "http://127.0.0.1:8080/"
     }
   }
 }
