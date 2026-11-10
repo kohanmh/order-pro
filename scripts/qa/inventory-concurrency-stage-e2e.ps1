@@ -49,7 +49,7 @@ if ($successful.Count -ne $ExpectedSuccessfulReservations) {
 }
 
 foreach ($item in $successful) {
-    $reservationId = $item.Response.id
+    $reservationId = if ($item.Response.reservationId) { $item.Response.reservationId } else { $item.Response.id }
     if ($reservationId) {
         $transition = @{ idempotencyKey = "qa-release-$([Guid]::NewGuid().ToString('N'))"; correlationId = $correlation } | ConvertTo-Json
         Invoke-RestMethod -Method Post -Uri "$base/v1/inventory/admin/reservations/$reservationId/release" -Headers $headers -ContentType 'application/json' -Body $transition | Out-Null

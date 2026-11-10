@@ -23,6 +23,30 @@ if (-not (Test-Path -LiteralPath $OutputDirectory)) { New-Item -ItemType Directo
 
 function Json([object]$value) { $value | ConvertTo-Json -Depth 30 -Compress }
 
+function ConvertTo-Base64Url([byte[]]$bytes) {
+    [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function New-QAPushKeys {
+    # Structurally valid Web Push keys for QA fixture validation only.
+    # They are not production credentials and are paired with qa.invalid.
+    $p256dh = New-Object byte[] 65
+    $p256dh[0] = 4
+    for ($index = 1; $index -lt 65; $index++) {
+        $p256dh[$index] = [byte](($index * 3) % 256)
+    }
+
+    $auth = New-Object byte[] 16
+    for ($index = 0; $index -lt 16; $index++) {
+        $auth[$index] = [byte](($index * 7 + 11) % 256)
+    }
+
+    return [pscustomobject]@{
+        P256dh = ConvertTo-Base64Url $p256dh
+        Auth = ConvertTo-Base64Url $auth
+    }
+}
+
 function Invoke-Api([string]$Name, [string]$Method, [string]$Path, [hashtable]$Headers, [object]$Body = $null) {
     try {
         $params = @{ UseBasicParsing = $true; Method = $Method; Uri = "$base$Path"; Headers = $Headers; TimeoutSec = 30; ContentType = 'application/json' }
@@ -300,7 +324,8 @@ if ($visitorUser -and $vendorBranchId -ne [Guid]::Empty) {
 }
 
 if ($customerUser -and $customerUser.Token) {
-    $push = Invoke-Api 'push-subscription' 'POST' '/v1/identity/push-subscriptions' @{ Authorization = "Bearer $($customerUser.Token)"; clientId = 'customer' } @{ endpoint = "https://qa.invalid/$prefix"; p256dh = 'qa-p256dh'; auth = 'qa-auth' }
+    $pushKeys = New-QAPushKeys
+    $push = Invoke-Api 'push-subscription' 'POST' '/v1/identity/push-subscriptions' @{ Authorization = "Bearer $($customerUser.Token)"; clientId = 'customer' } @{ endpoint = "https://qa.invalid/$prefix"; p256dh = $pushKeys.P256dh; auth = $pushKeys.Auth }
     $pushId = IdOf $push.Value
     if ($pushId -ne [Guid]::Empty) { Add-Entity 'deviceToken' $pushId 'Identity.PushSubscription' | Out-Null }
 }
