@@ -1,14 +1,14 @@
 ﻿# OrderPro QA readiness consolidated report
 
-Generated UTC: 2026-11-09T05:12:11.7711963Z
+Generated UTC: 2026-11-09T08:42:13.6252240Z
 
 ## Scope
 
-این گزارش فقط وضعیت QA/Stage را جمع می‌کند و هیچ تغییری در Production انجام نمی‌دهد.
+این گزارش فقط وضعیت QA/Stage را جمع می‌کند. `OrderProDb` طبق تأیید مالک محیط غیرProduction است و هیچ تغییری در Production انجام نشده است.
 
 - سناریوهای کاتالوگ: 28
 - آیتم‌های Fixture آخر: 35
-- Fixture: qa-fixtures-20261109044751.json
+- Fixture: qa-fixtures-20261109083808.json
 
 ## Backend Stage evidence
 
@@ -46,7 +46,7 @@ Environment: local Admin web with Playwright fixtures. Backend Production was no
 
 ## Automated results
 
-- Full Node test suite: 381 passing, 2 failing, 2 skipped (385 tests total).
+- Full Node test suite on the latest Backend/Frontend checkout: 380 passing, 3 failing, 2 skipped (385 tests total).
 - Focused Cart, Checkout pricing, Offline/Driver Sync, API resilience, Auth refresh/logout and Permission suite: 54 passing, 0 failing.
 - Frontend security surface suite: 2 passing, 0 failing (no embedded provider keys/bearer credentials; no raw passwords in browser storage).
 - Playwright Admin suite discovers 56 E2E tests. Execution is not green yet.
@@ -58,6 +58,7 @@ Environment: local Admin web with Playwright fixtures. Backend Production was no
 3. Customer Admin E2E still needs a stable `مدیریت مشتریان` region/error-boundary selector in the rendered page.
 4. Product-list E2E fixture assertions do not receive the expected `محصول 1`/tax rows in the current admin data flow.
 5. Admin identity CRUD E2E can time out while the dialog fixture is still loading.
+6. Backend permission catalog no longer contains `driver-routes`, while the Frontend catalog still expects it.
 
 The Playwright customer fixture was corrected so `/customers/customer/list` uses the `/customers` API contract. The dynamic `[orderId]` route folder is now excluded from the kebab-case architecture false-positive check.
 
@@ -71,8 +72,9 @@ Base URL: http://localhost:5000
 |---|---|---|---|---|
 | anonymous driver routes denied | /v1/driver/routes/ | 401/403 | 401 | PASS |
 | malformed bearer denied | /v1/driver/routes/ | 401/403 | 401 | PASS |
-| customer token prerequisites |  | token | missing | BLOCKED |
-| admin positive token prerequisite | /v1/finance/admin/payments?limit=10 | admin token | missing | BLOCKED |
+| customer cannot access driver routes | /v1/driver/routes/ | 401/403 | 200 | FAIL |
+| customer cannot access finance admin | /v1/finance/admin/payments?limit=10 | 401/403 | 200 | FAIL |
+| admin can access finance admin | /v1/finance/admin/payments?limit=10 | 200 | 403 | FAIL |
 
 ## Final gate
 
