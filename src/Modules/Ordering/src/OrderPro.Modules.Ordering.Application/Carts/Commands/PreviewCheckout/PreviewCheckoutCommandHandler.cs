@@ -136,11 +136,12 @@ internal sealed class PreviewCheckoutCommandHandler(
                 return Result.Failure<CheckoutPreviewResponse>(CartErrors.OfferSnapshotIncomplete);
             }
 
-            long taxMinor = TaxInclusivePricing.PayableTaxMinorUnits(
-                item.UnitPriceMinorUnits,
-                item.Quantity,
-                taxPercent,
-                discount);
+            Result<long> tax = CheckoutTaxCalculator.Calculate(subtotal, discount, taxPercent);
+
+            if (tax.IsFailure)
+            {
+                return Result.Failure<CheckoutPreviewResponse>(tax.Error);
+            }
 
             string[] names =
             [
@@ -160,8 +161,8 @@ internal sealed class PreviewCheckoutCommandHandler(
                 unitNet,
                 subtotal,
                 discount,
-                taxMinor,
-                checked(subtotal - discount + taxMinor),
+                tax.Value,
+                checked(subtotal - discount + tax.Value),
                 CartSavings.Percent(discount, subtotal),
                 names));
         }

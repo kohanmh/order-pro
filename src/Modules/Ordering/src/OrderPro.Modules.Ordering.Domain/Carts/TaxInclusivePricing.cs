@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 /// <summary>
@@ -20,27 +18,5 @@ public static class TaxInclusivePricing
             grossMinorUnits * 100m / (100m + taxPercent),
             0,
             MidpointRounding.AwayFromZero);
-    }
-
-    public static long PayableTaxMinorUnits(
-        long grossUnitMinorUnits,
-        int quantity,
-        decimal taxPercent,
-        long discountMinorUnits)
-    {
-        int qty = quantity > 0 ? quantity : 1;
-        long netSubtotal = checked(NetMinorUnits(grossUnitMinorUnits, taxPercent) * qty);
-        long discount = discountMinorUnits < 0 ? 0 : discountMinorUnits;
-        if (discount > netSubtotal)
-        {
-            discount = netSubtotal;
-        }
-
-        TaxInclusiveBreakdown payable = TaxInclusiveMoney.FromAbsoluteDiscount(
-            grossUnitMinorUnits * qty,
-            taxPercent,
-            discount);
-        long tax = payable.FinalMinorUnits - (netSubtotal - discount);
-        return tax < 0 ? 0 : tax;
     }
 }
