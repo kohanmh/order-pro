@@ -6,5 +6,6 @@ Base URL: http://localhost:5000
 |---|---|---|---|---|
 | anonymous driver routes denied | /v1/driver/routes/ | 401/403 | 401 | PASS |
 | malformed bearer denied | /v1/driver/routes/ | 401/403 | 401 | PASS |
-| customer token prerequisites |  | token | missing | BLOCKED |
-| admin positive token prerequisite | /v1/finance/admin/payments?limit=10 | admin token | missing | BLOCKED |
+| customer cannot access driver routes | /v1/driver/routes/ | 401/403 | 200 | FAIL |
+| customer cannot access finance admin | /v1/finance/admin/payments?limit=10 | 401/403 | 200 | FAIL |
+| admin can access finance admin | /v1/finance/admin/payments?limit=10 | 200 | 403 | FAIL |
