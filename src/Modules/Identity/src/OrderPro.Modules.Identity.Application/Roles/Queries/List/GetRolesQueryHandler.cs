@@ -71,6 +71,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         ApplicationType.Customer => "مشتری",
         ApplicationType.Visitor => "ویزیتور",
         ApplicationType.Driver => "راننده",
+        ApplicationType.All => "همه",
         _ => type.ToString()
     };
 

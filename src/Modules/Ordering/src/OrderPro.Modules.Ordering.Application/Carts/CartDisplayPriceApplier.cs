@@ -289,7 +289,7 @@ internal static class CartDisplayPriceApplier
         CartDisplayPrices line = CartDisplayPricing.ComputeLine(listedUnitMinorUnits, quantity, taxPercent, 0m);
         return decimal.Round(
             line.BasePrice * Math.Min(100m, preview.DiscountPercent) / 100m,
-            2,
+            0,
             MidpointRounding.AwayFromZero);
     }
 
@@ -307,8 +307,13 @@ internal static class CartDisplayPriceApplier
                         linePrices.TryGetValue(item.Id, out CartDisplayPrices? line)
                             ? line
                             : CartDisplayPricing.ComputeLine(item.UnitPriceMinorUnits, item.Quantity, 0m, 0m)));
+            SettlementMinorUnits settlement = ToSettlement(totals);
             return branch with
             {
+                SubtotalMinorUnits = settlement.SubtotalMinorUnits,
+                DiscountMinorUnits = settlement.DiscountMinorUnits,
+                TaxMinorUnits = settlement.TaxMinorUnits,
+                PayableMinorUnits = settlement.PayableMinorUnits,
                 Price = totals.Price,
                 BasePrice = totals.BasePrice,
                 DiscountPrice = totals.DiscountPrice,
@@ -318,15 +323,37 @@ internal static class CartDisplayPriceApplier
         CartDisplayPrices cartTotals = linePrices.Count == 0
             ? CartDisplayTotals.Sum(priced.SelectMany(branch => branch.Items))
             : CartDisplayTotals.SumLines(linePrices.Values);
+        SettlementMinorUnits cartSettlement = ToSettlement(cartTotals);
         return cart with
         {
             VendorBranches = priced,
+            SubtotalMinorUnits = cartSettlement.SubtotalMinorUnits,
+            DiscountMinorUnits = cartSettlement.DiscountMinorUnits,
+            TaxMinorUnits = cartSettlement.TaxMinorUnits,
+            TotalMinorUnits = cartSettlement.PayableMinorUnits,
+            SavingsMinorUnits = cartSettlement.DiscountMinorUnits,
             Price = cartTotals.Price,
             BasePrice = cartTotals.BasePrice,
             DiscountPrice = cartTotals.DiscountPrice,
             FinalPrice = cartTotals.FinalPrice
         };
     }
+
+    private static SettlementMinorUnits ToSettlement(CartDisplayPrices totals)
+    {
+        long subtotal = (long)decimal.Round(totals.BasePrice, 0, MidpointRounding.AwayFromZero);
+        long afterDiscount = (long)decimal.Round(totals.DiscountPrice, 0, MidpointRounding.AwayFromZero);
+        long payable = (long)decimal.Round(totals.FinalPrice, 0, MidpointRounding.AwayFromZero);
+        long discount = checked(subtotal - afterDiscount);
+        long tax = checked(payable - afterDiscount);
+        return new SettlementMinorUnits(subtotal, discount, tax, payable);
+    }
+
+    private readonly record struct SettlementMinorUnits(
+        long SubtotalMinorUnits,
+        long DiscountMinorUnits,
+        long TaxMinorUnits,
+        long PayableMinorUnits);
 
     private sealed record CartLineDiscountAllocation(
         Guid ItemId,

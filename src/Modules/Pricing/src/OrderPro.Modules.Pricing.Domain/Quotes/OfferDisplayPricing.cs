@@ -12,6 +12,11 @@ public sealed record OfferDisplayPrices(
     decimal MaxMarginPercent,
     decimal CurrentMarginPercent);
 
+/// <summary>
+/// Same formula as Catalog <c>ProductDisplayPricing</c>:
+/// tax-inclusive list → exclusive net (2dp) → discount on net (2dp) → add tax (2dp).
+/// Zero discount keeps final equal to listed (no strip/re-tax drift).
+/// </summary>
 public static class OfferDisplayPricing
 {
     public static OfferDisplayPrices Compute(
@@ -24,16 +29,27 @@ public static class OfferDisplayPricing
         decimal discount = discountPercent < 0 ? 0m : Math.Min(100m, discountPercent);
         decimal price = listedPrice < 0 ? 0m : listedPrice;
         decimal basePrice = NetFromGross(price, tax);
-        decimal discountPrice = decimal.Round(
-            basePrice - discount * basePrice / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
-        if (discountPrice < 0m)
+        decimal discountPrice;
+        decimal finalPrice;
+        if (discount == 0m)
         {
-            discountPrice = 0m;
+            discountPrice = basePrice;
+            finalPrice = price;
+        }
+        else
+        {
+            discountPrice = decimal.Round(
+                basePrice - discount * basePrice / 100m,
+                2,
+                MidpointRounding.AwayFromZero);
+            if (discountPrice < 0m)
+            {
+                discountPrice = 0m;
+            }
+
+            finalPrice = discountPrice + LineTax(discountPrice, tax);
         }
 
-        decimal finalPrice = discountPrice + LineTax(discountPrice, tax);
         decimal current = CurrentMarginPercent(price, finalPrice);
         decimal max = MaxMarginPercent(
             schemeMaxMarginPercent > 0 ? schemeMaxMarginPercent : discount,

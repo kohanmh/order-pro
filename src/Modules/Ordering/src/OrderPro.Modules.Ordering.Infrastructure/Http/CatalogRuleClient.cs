@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Domain;
@@ -8,6 +9,8 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Http;
 
 internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     public async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
         IReadOnlyList<Guid> productIds,
         Guid customerId,
@@ -21,26 +24,50 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
                 OrderingErrors.CatalogStoreRequired);
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            "v1/catalog/products/discount-facts");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        request.Content = JsonContent.Create(new
+        try
         {
-            ProductIds = productIds,
-            CustomerId = customerId,
-            StoreId = storeId.Value
-        });
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        CatalogDiscountFacts[]? facts =
-            await response.Content.ReadFromJsonAsync<CatalogDiscountFacts[]>(cancellationToken);
-        return !response.IsSuccessStatusCode || facts is null
-            ? Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
-                OrderingErrors.CatalogFactsFailed)
-            : facts.GroupBy(item => item.ProductId).ToDictionary(group => group.Key, group => group.First());
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                "v1/catalog/products/discount-facts");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            request.Content = JsonContent.Create(new
+            {
+                ProductIds = productIds,
+                CustomerId = customerId,
+                StoreId = storeId.Value
+            }, options: Json);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                    OrderingErrors.CatalogFactsFailed);
+            }
+
+            CatalogDiscountFacts[]? facts =
+                await response.Content.ReadFromJsonAsync<CatalogDiscountFacts[]>(Json, cancellationToken);
+            return facts is null
+                ? Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                    OrderingErrors.CatalogFactsFailed)
+                : facts.GroupBy(item => item.ProductId).ToDictionary(group => group.Key, group => group.First());
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                OrderingErrors.CatalogFactsFailed);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                OrderingErrors.CatalogFactsFailed);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                OrderingErrors.CatalogFactsFailed);
+        }
     }
 
     public async Task<Result<CatalogDiscountFacts>> GetAsync(
@@ -55,18 +82,39 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
             return Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogStoreRequired);
         }
 
-        string path =
-            $"v1/catalog/products/{productId:D}/discount-facts?customerId={customerId:D}&storeId={storeId.Value:D}";
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+        try
+        {
+            string path =
+                $"v1/catalog/products/{productId:D}/discount-facts?customerId={customerId:D}&storeId={storeId.Value:D}";
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-        CatalogDiscountFacts? facts = await response.Content.ReadFromJsonAsync<CatalogDiscountFacts>(cancellationToken);
-        return !response.IsSuccessStatusCode || facts is null
-            ? Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed)
-            : facts;
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed);
+            }
+
+            CatalogDiscountFacts? facts =
+                await response.Content.ReadFromJsonAsync<CatalogDiscountFacts>(Json, cancellationToken);
+            return facts is null
+                ? Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed)
+                : facts;
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<CatalogDiscountFacts>(OrderingErrors.CatalogFactsFailed);
+        }
     }
 }

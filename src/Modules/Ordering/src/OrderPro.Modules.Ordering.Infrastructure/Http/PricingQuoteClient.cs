@@ -18,26 +18,37 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         string bearer,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/pricing/product-offers/resolve", bearer);
-        request.Content = JsonContent.Create(new
+        try
         {
-            CustomerId = customerId,
-            StoreId = storeId,
-            Lines = lines
-        });
+            using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/pricing/product-offers/resolve", bearer);
+            request.Content = JsonContent.Create(new
+            {
+                CustomerId = customerId,
+                StoreId = storeId,
+                Lines = lines
+            }, options: Json);
 
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-        ProductOffersEnvelope? envelope = await ReadAsync<ProductOffersEnvelope>(response, cancellationToken);
-        if (!response.IsSuccessStatusCode || envelope?.Items is null)
+            ProductOffersEnvelope? envelope = await ReadAsync<ProductOffersEnvelope>(response, cancellationToken);
+            if (!response.IsSuccessStatusCode || envelope?.Items is null)
+            {
+                return Result.Failure<IReadOnlyList<ResolvedProductOffer>>(OrderingErrors.ProductOfferResolutionFailed);
+            }
+
+            return envelope.Items.Select(Map).ToArray();
+        }
+        catch (HttpRequestException)
         {
             return Result.Failure<IReadOnlyList<ResolvedProductOffer>>(OrderingErrors.ProductOfferResolutionFailed);
         }
-
-        return envelope.Items.Select(Map).ToArray();
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyList<ResolvedProductOffer>>(OrderingErrors.ProductOfferResolutionFailed);
+        }
     }
 
     public async Task<Result<VerifiedQuote>> ResolveAsync(
@@ -48,28 +59,39 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         string bearer,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/pricing/verified-offer-quote", bearer);
-        request.Content = JsonContent.Create(new
+        try
         {
-            VendorProductId = vendorProductId,
-            Quantity = quantity,
-            CustomerId = customerId,
-            StoreId = storeId,
-            AtUtc = (DateTime?)null
-        });
+            using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/pricing/verified-offer-quote", bearer);
+            request.Content = JsonContent.Create(new
+            {
+                VendorProductId = vendorProductId,
+                Quantity = quantity,
+                CustomerId = customerId,
+                StoreId = storeId,
+                AtUtc = (DateTime?)null
+            }, options: Json);
 
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-        QuoteEnvelope? envelope = await ReadAsync<QuoteEnvelope>(response, cancellationToken);
-        if (!response.IsSuccessStatusCode || envelope is null)
+            QuoteEnvelope? envelope = await ReadAsync<QuoteEnvelope>(response, cancellationToken);
+            if (!response.IsSuccessStatusCode || envelope is null)
+            {
+                return Result.Failure<VerifiedQuote>(OrderingErrors.PricingQuoteFailed);
+            }
+
+            return Map(envelope);
+        }
+        catch (HttpRequestException)
         {
             return Result.Failure<VerifiedQuote>(OrderingErrors.PricingQuoteFailed);
         }
-
-        return Map(envelope);
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<VerifiedQuote>(OrderingErrors.PricingQuoteFailed);
+        }
     }
 
     public async Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
@@ -77,26 +99,37 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         string bearer,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = Authorized(
-            HttpMethod.Get,
-            $"v1/pricing/vendor-branches/{vendorBranchId:D}/method-restrictions",
-            bearer);
+        try
+        {
+            using HttpRequestMessage request = Authorized(
+                HttpMethod.Get,
+                $"v1/pricing/vendor-branches/{vendorBranchId:D}/method-restrictions",
+                bearer);
 
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-        RestrictionsEnvelope? envelope = await ReadAsync<RestrictionsEnvelope>(response, cancellationToken);
-        if (!response.IsSuccessStatusCode || envelope is null)
+            RestrictionsEnvelope? envelope = await ReadAsync<RestrictionsEnvelope>(response, cancellationToken);
+            if (!response.IsSuccessStatusCode || envelope is null)
+            {
+                return Result.Failure<VendorBranchMethodRestrictions>(OrderingErrors.PricingQuoteFailed);
+            }
+
+            return new VendorBranchMethodRestrictions(
+                envelope.VendorBranchId,
+                envelope.PaymentMethodIds,
+                envelope.DeliveryMethodIds);
+        }
+        catch (HttpRequestException)
         {
             return Result.Failure<VendorBranchMethodRestrictions>(OrderingErrors.PricingQuoteFailed);
         }
-
-        return new VendorBranchMethodRestrictions(
-            envelope.VendorBranchId,
-            envelope.PaymentMethodIds,
-            envelope.DeliveryMethodIds);
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<VendorBranchMethodRestrictions>(OrderingErrors.PricingQuoteFailed);
+        }
     }
 
     private static HttpRequestMessage Authorized(HttpMethod method, string path, string bearer)
@@ -161,6 +194,7 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
         string PricingSource,
         string PricingReference,
         string VendorName,
+        string? VendorBranchName,
         string Currency,
         DateTime PricedAtUtc,
         DateTime ValidFromUtc,

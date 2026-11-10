@@ -1,12 +1,16 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Customers;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Infrastructure.Http;
 
-internal sealed class StoreVendorBranchClient(HttpClient httpClient) : IStoreVendorBranchClient
+internal sealed class StoreVendorBranchClient(
+    HttpClient httpClient,
+    IHttpContextAccessor httpContextAccessor) : IStoreVendorBranchClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -21,9 +25,19 @@ internal sealed class StoreVendorBranchClient(HttpClient httpClient) : IStoreVen
 
         try
         {
-            using HttpResponseMessage response = await httpClient.GetAsync(
-                $"v1/stores/{storeId:D}/vendor-branches",
-                cancellationToken);
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"v1/stores/{storeId:D}/vendor-branches");
+            string? bearer = httpContextAccessor.HttpContext?.Request.Headers.Authorization.ToString();
+            if (!string.IsNullOrWhiteSpace(bearer)
+                && AuthenticationHeaderValue.TryParse(bearer, out AuthenticationHeaderValue? header)
+                && header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(header.Parameter))
+            {
+                request.Headers.Authorization = header;
+            }
+
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
 
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
@@ -49,6 +63,10 @@ internal sealed class StoreVendorBranchClient(HttpClient httpClient) : IStoreVen
             return Array.Empty<Guid>();
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Array.Empty<Guid>();
+        }
+        catch (JsonException)
         {
             return Array.Empty<Guid>();
         }

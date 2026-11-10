@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -37,29 +38,34 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
                 HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
 
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+            {
+                return Result.Failure<decimal>(CartErrors.InventoryForbidden);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return Result.Failure<decimal>(CartErrors.OutOfStock);
+                return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
             }
 
             StoreProductAvailabilityDto? body =
                 await response.Content.ReadFromJsonAsync<StoreProductAvailabilityDto>(Json, cancellationToken);
 
             return body is null
-                ? Result.Failure<decimal>(CartErrors.OutOfStock)
+                ? Result.Failure<decimal>(CartErrors.InventoryUnavailable)
                 : body.Available;
         }
         catch (HttpRequestException)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
         catch (JsonException)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
     }
 

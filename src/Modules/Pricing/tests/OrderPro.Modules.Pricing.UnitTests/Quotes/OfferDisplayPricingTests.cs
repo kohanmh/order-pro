@@ -36,6 +36,17 @@ public sealed class OfferDisplayPricingTests
     }
 
     [Fact]
+    public void Tax_inclusive_1170000_at_7_percent_matches_catalog_final()
+    {
+        OfferDisplayPrices prices = OfferDisplayPricing.Compute(1_170_000m, 7m, 0m);
+
+        Assert.Equal(1_170_000m, prices.Price);
+        Assert.Equal(1_093_457.94m, prices.BasePrice);
+        Assert.Equal(1_093_457.94m, prices.DiscountPrice);
+        Assert.Equal(1_170_000.00m, prices.FinalPrice);
+    }
+
+    [Fact]
     public void MaxMargin_is_at_least_current()
     {
         Assert.Equal(12m, OfferDisplayPricing.MaxMarginPercent(10m, 12m));
