@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
+using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Safety;
 
@@ -55,12 +56,16 @@ internal sealed class ClaimGuard : IClaimGuard
             return text.Trim();
         }
 
-        if (!evidence.CartMutated && StrongCartClaims.Any(pattern => pattern.IsMatch(text)))
+        if (!CartReadReply.IsShowRequest(userText)
+            && !evidence.CartMutated
+            && StrongCartClaims.Any(pattern => pattern.IsMatch(text)))
         {
             return UnearnedCart;
         }
 
-        if (!evidence.CartMutated && WeakCartClaims.Any(pattern => pattern.IsMatch(text)))
+        if (!CartReadReply.IsShowRequest(userText)
+            && !evidence.CartMutated
+            && WeakCartClaims.Any(pattern => pattern.IsMatch(text)))
         {
             return UnearnedCart;
         }
@@ -72,16 +77,31 @@ internal sealed class ClaimGuard : IClaimGuard
 
         if (!evidence.HasPriceEvidence && PriceClaims.Any(pattern => pattern.IsMatch(text)))
         {
-            text = PriceClaims.Aggregate(text, (current, pattern) => pattern.Replace(current, "[price-from-tool]"));
+            text = PriceClaims.Aggregate(text, (current, pattern) => pattern.Replace(current, string.Empty));
         }
 
         if (!evidence.HasStockEvidence && StockClaims.Any(pattern => pattern.IsMatch(text)))
         {
-            text = StockClaims.Aggregate(text, (current, pattern) => pattern.Replace(current, "[stock-from-tool]"));
+            text = StockClaims.Aggregate(text, (current, pattern) => pattern.Replace(current, string.Empty));
         }
 
-        _ = userText;
-        return text.Trim().Length == 0 ? UnearnedCart : text.Trim();
+        text = text.Trim();
+        if (text.Length == 0 || FinanceReadReply.IsUnsafe(text))
+        {
+            if (CartReadReply.IsShowRequest(userText))
+            {
+                return "سبد خرید خوانده نشد.";
+            }
+
+            if (FinanceReadReply.IsRequest(userText))
+            {
+                return FinanceReadReply.Unavailable;
+            }
+
+            return "پاسخ تاییدشده ای از ابزار در دست نیست.";
+        }
+
+        return text;
     }
 
     private static Regex Rx(string pattern) => new(pattern, RegexOptions.Compiled, RegexTimeout);

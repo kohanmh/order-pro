@@ -35,6 +35,9 @@ public sealed class PersonalizedOfferLifecycleTests
         Assert.True(offer.Accept().IsSuccess);
         Assert.True(offer.Apply(now.AddMinutes(1)).IsSuccess);
         Assert.Equal(OfferStatus.Applied, offer.Status);
-        Assert.True(offer.Apply(now.AddMinutes(2)).IsFailure);
+        DateTime appliedAt = offer.AppliedAtUtc ?? DateTime.MinValue;
+        Assert.True(offer.Apply(now.AddMinutes(2)).IsSuccess);
+        Assert.Equal(OfferStatus.Applied, offer.Status);
+        Assert.Equal(appliedAt, offer.AppliedAtUtc);
     }
 }

@@ -21,8 +21,28 @@ public sealed class AssistantOfferMergerTests
         IReadOnlyList<AssistantProductHit> merged = AssistantOfferMerger.Merge(products, offers);
 
         Assert.Equal(215000m, merged[0].Price);
+        Assert.Equal(215000m, merged[0].VendorPrice);
         Assert.Equal(vendorProductId, merged[0].VendorProductId);
         Assert.Equal("IRR", merged[0].Currency);
+    }
+
+    [Fact]
+    public void Merge_keeps_vendor_sell_price_when_final_price_differs()
+    {
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        AssistantProductHit[] products =
+        [
+            new(productId, "روغن کیمبال", "کیمبال", 1300000m, true, DiscountPercent: 10m, TaxPercent: 7m)
+        ];
+        string offers =
+            "{\"items\":[{\"productId\":\"" + productId + "\",\"offer\":{\"sellPrice\":1300000,\"price\":{\"finalPrice\":1170000}}}]}";
+
+        IReadOnlyList<AssistantProductHit> merged = AssistantOfferMerger.Merge(products, offers);
+
+        Assert.Equal(1170000m, merged[0].Price);
+        Assert.Equal(1300000m, merged[0].VendorPrice);
+        Assert.Equal(10m, merged[0].DiscountPercent);
+        Assert.Equal(7m, merged[0].TaxPercent);
     }
 
     [Fact]

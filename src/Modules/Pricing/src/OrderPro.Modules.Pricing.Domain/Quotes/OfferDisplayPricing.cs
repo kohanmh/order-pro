@@ -27,6 +27,8 @@ public static class OfferDisplayPricing
         decimal discountPercent,
         decimal schemeMaxMarginPercent = 0m)
     {
+        decimal tax = taxPercent > 0 ? taxPercent : 0m;
+        decimal discount = discountPercent < 0 ? 0m : Math.Min(100m, discountPercent);
         decimal price = listedPrice < 0 ? 0m : listedPrice;
         decimal basePrice = NetFromGross(price, tax);
         decimal discountPrice;
@@ -52,9 +54,29 @@ public static class OfferDisplayPricing
 
         decimal current = CurrentMarginPercent(price, finalPrice);
         decimal max = MaxMarginPercent(
-            schemeMaxMarginPercent > 0 ? schemeMaxMarginPercent : ClampPercent(discountPercent),
+            schemeMaxMarginPercent > 0 ? schemeMaxMarginPercent : discount,
             current);
-        return new OfferDisplayPrices(prices.Gross, prices.Net, prices.DiscountedNet, prices.Final, max, current);
+        return new OfferDisplayPrices(price, basePrice, discountPrice, finalPrice, max, current);
+    }
+
+    private static decimal NetFromGross(decimal grossAmount, decimal percent)
+    {
+        if (grossAmount <= 0 || percent <= 0)
+        {
+            return grossAmount < 0 ? 0m : grossAmount;
+        }
+
+        return decimal.Round(grossAmount * 100m / (100m + percent), 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal LineTax(decimal taxableAmount, decimal percent)
+    {
+        if (taxableAmount <= 0 || percent <= 0)
+        {
+            return 0m;
+        }
+
+        return decimal.Round(taxableAmount * percent / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
     public static decimal CurrentMarginPercent(decimal listedPrice, decimal finalPrice)
@@ -75,14 +97,4 @@ public static class OfferDisplayPricing
             Math.Max(0m, Math.Max(schemeMaxPercent, currentPercent)),
             2,
             MidpointRounding.AwayFromZero);
-
-    private static decimal ClampPercent(decimal value)
-    {
-        if (value < 0m)
-        {
-            return 0m;
-        }
-
-        return value > 100m ? 100m : value;
-    }
 }

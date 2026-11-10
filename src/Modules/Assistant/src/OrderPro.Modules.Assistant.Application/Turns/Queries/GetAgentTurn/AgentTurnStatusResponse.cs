@@ -11,4 +11,5 @@ public sealed record AgentTurnStatusResponse(
     int? RetryAfterSeconds,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    string BusinessAction = "None");
+    string BusinessAction = "None",
+    string? ProviderTrace = null);

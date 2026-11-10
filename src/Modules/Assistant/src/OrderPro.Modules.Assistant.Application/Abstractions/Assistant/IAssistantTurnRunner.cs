@@ -21,7 +21,8 @@ public sealed record AssistantTurnOutcome(
     string? ErrorCode,
     string? ErrorMessage,
     int? RetryAfterSeconds,
-    string BusinessAction = "None");
+    string BusinessAction = "None",
+    string? ProviderTrace = null);
 
 public interface IAssistantTurnRunner
 {

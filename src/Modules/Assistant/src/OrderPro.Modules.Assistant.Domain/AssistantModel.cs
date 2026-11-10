@@ -338,6 +338,7 @@ public sealed class AgentTurn
     public string? ErrorMessage { get; private set; }
     public int? ErrorStatus { get; private set; }
     public int? RetryAfterSeconds { get; private set; }
+    public string? ProviderTrace { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
@@ -442,6 +443,17 @@ public sealed class AgentTurn
         }
 
         return Result.Success();
+    }
+
+    public void RecordProvider(string? json)
+    {
+        string text = (json ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        ProviderTrace = text.Length <= 2000 ? text : text[..2000];
     }
 
     public Result Fail(string code, string message, int status, DateTime now, int? retryAfterSeconds = null)

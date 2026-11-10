@@ -10,7 +10,12 @@ public sealed record AssistantProductHit(
     bool InStock,
     Guid? VendorProductId = null,
     string? Currency = null,
-    string? SkipReason = null);
+    string? SkipReason = null,
+    bool? IsActive = null,
+    string? Barcode = null,
+    decimal? VendorPrice = null,
+    decimal? DiscountPercent = null,
+    decimal? TaxPercent = null);
 
 public interface IAssistantCatalogClient
 {

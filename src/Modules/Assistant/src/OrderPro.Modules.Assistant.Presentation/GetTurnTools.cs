@@ -1,0 +1,27 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.BuildingBlocks.Presentation.Results;
+using MediatR;
+
+namespace OrderPro.Modules.Assistant.Presentation;
+
+internal sealed class GetTurnTools : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("assistant/turns/{id:guid}/tools", async (
+            Guid id,
+            ClaimsPrincipal claims,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<TurnToolsResponse> result = await sender.Send(
+                new GetTurnToolsQuery(id, claims.GetUserId()),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.CustomerAssistantWrite)
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Assistant);
+    }
+}

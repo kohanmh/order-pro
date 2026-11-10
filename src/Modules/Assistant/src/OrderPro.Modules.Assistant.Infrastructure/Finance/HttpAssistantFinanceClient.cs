@@ -26,16 +26,12 @@ internal sealed class HttpAssistantFinanceClient(HttpClient httpClient) : IAssis
         await Task.WhenAll(walletTask, creditTask);
         (bool walletSuccess, string wallet) = await walletTask;
         (bool creditSuccess, string credit) = await creditTask;
-        if (!walletSuccess && !creditSuccess)
-        {
-            return Result.Failure<string>(AssistantErrors.ToolDenied);
-        }
-
         return JsonSerializer.Serialize(new
         {
-            success = true,
-            wallet = ReadJson(walletSuccess, wallet),
-            credit = ReadJson(creditSuccess, credit)
+            success = walletSuccess || creditSuccess,
+            source = FinanceReadReply.WalletSource + "+" + FinanceReadReply.CreditSource,
+            wallet = ReadJson(wallet),
+            credit = ReadJson(credit)
         });
     }
 
@@ -44,14 +40,37 @@ internal sealed class HttpAssistantFinanceClient(HttpClient httpClient) : IAssis
         string bearer,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-        return (response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            return (response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+        catch (HttpRequestException exception)
+        {
+            return (false, JsonSerializer.Serialize(new { detail = exception.Message }));
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (false, JsonSerializer.Serialize(new { detail = "timeout" }));
+        }
     }
 
-    private static JsonElement ReadJson(bool success, string payload) =>
-        success && !string.IsNullOrWhiteSpace(payload)
-            ? JsonSerializer.Deserialize<JsonElement>(payload)
-            : JsonSerializer.Deserialize<JsonElement>("null");
+    private static JsonElement ReadJson(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return JsonSerializer.Deserialize<JsonElement>("""{"detail":"empty"}""");
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(payload);
+        }
+        catch (JsonException)
+        {
+            return JsonSerializer.SerializeToElement(new { detail = payload });
+        }
+    }
 }

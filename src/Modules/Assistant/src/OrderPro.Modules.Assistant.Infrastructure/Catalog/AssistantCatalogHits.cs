@@ -28,7 +28,11 @@ internal static class AssistantCatalogHits
                 ResolveName(item),
                 ResolveBrand(item),
                 ResolvePrice(item),
-                ResolveInStock(item)));
+                ResolveInStock(item),
+                IsActive: ResolveActive(item),
+                Barcode: ResolveBarcode(item),
+                DiscountPercent: ReadDecimal(item, "discountPercent"),
+                TaxPercent: ReadDecimal(item, "taxPercent")));
         }
 
         return hits;
@@ -114,4 +118,35 @@ internal static class AssistantCatalogHits
 
     private static bool ResolveInStock(JsonElement item) =>
         !item.TryGetProperty("inStock", out JsonElement stock) || stock.ValueKind != JsonValueKind.False;
+
+    private static bool? ResolveActive(JsonElement item)
+    {
+        if (!item.TryGetProperty("isActive", out JsonElement active))
+        {
+            return null;
+        }
+
+        if (active.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        return active.ValueKind == JsonValueKind.False ? false : null;
+    }
+
+    private static string? ResolveBarcode(JsonElement item)
+    {
+        string? barcode = ReadString(item, "barcode");
+        return string.IsNullOrWhiteSpace(barcode) ? null : barcode.Trim();
+    }
+
+    private static string? ReadString(JsonElement item, string name) =>
+        item.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static decimal? ReadDecimal(JsonElement item, string name) =>
+        item.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal amount)
+            ? amount
+            : null;
 }

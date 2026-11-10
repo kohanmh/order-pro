@@ -27,7 +27,8 @@ internal static class AssistantOfferMerger
 
             return product with
             {
-                Price = offer.SellPrice ?? product.Price,
+                Price = offer.FinalPrice ?? offer.SellPrice ?? product.Price,
+                VendorPrice = offer.SellPrice ?? product.VendorPrice,
                 VendorProductId = offer.VendorProductId ?? product.VendorProductId,
                 Currency = offer.Currency ?? product.Currency,
                 SkipReason = offer.SkipReason ?? product.SkipReason
@@ -59,12 +60,19 @@ internal static class AssistantOfferMerger
 
             string? skip = ReadString(row, "skipReason") ?? ReadString(row, "SkipReason");
             decimal? sellPrice = null;
+            decimal? finalPrice = null;
             Guid? vendorProductId = null;
             string? currency = null;
             if ((row.TryGetProperty("offer", out JsonElement offerNode) || row.TryGetProperty("Offer", out offerNode))
                 && offerNode.ValueKind is JsonValueKind.Object)
             {
                 sellPrice = ReadDecimal(offerNode, "sellPrice") ?? ReadDecimal(offerNode, "SellPrice");
+                if ((offerNode.TryGetProperty("price", out JsonElement priceNode) || offerNode.TryGetProperty("Price", out priceNode))
+                    && priceNode.ValueKind == JsonValueKind.Object)
+                {
+                    finalPrice = ReadDecimal(priceNode, "finalPrice") ?? ReadDecimal(priceNode, "FinalPrice");
+                }
+
                 if (TryGuid(offerNode, "vendorProductId", out Guid vendor) || TryGuid(offerNode, "VendorProductId", out vendor))
                 {
                     vendorProductId = vendor;
@@ -73,7 +81,7 @@ internal static class AssistantOfferMerger
                 currency = ReadString(offerNode, "currency") ?? ReadString(offerNode, "Currency");
             }
 
-            map[productId] = new Offer(sellPrice, vendorProductId, currency, skip);
+            map[productId] = new Offer(sellPrice, finalPrice, vendorProductId, currency, skip);
         }
 
         return map;
@@ -118,5 +126,10 @@ internal static class AssistantOfferMerger
             ? amount
             : null;
 
-    private sealed record Offer(decimal? SellPrice, Guid? VendorProductId, string? Currency, string? SkipReason);
+    private sealed record Offer(
+        decimal? SellPrice,
+        decimal? FinalPrice,
+        Guid? VendorProductId,
+        string? Currency,
+        string? SkipReason);
 }

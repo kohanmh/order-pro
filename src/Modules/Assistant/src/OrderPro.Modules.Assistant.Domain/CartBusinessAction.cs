@@ -12,6 +12,9 @@ public readonly record struct BusinessActionResult(
 
     public static BusinessActionResult Success(bool replayed = false) =>
         new(BusinessActionStatus.Succeeded, null, null, replayed);
+
+    public static BusinessActionResult Rejected(string code, string reason) =>
+        new(BusinessActionStatus.Failed, code, reason, false);
 }
 
 public static class CartBusinessAction

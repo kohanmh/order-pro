@@ -28,7 +28,7 @@ powershell -File .\scripts\qa\assistant-e2e.ps1
 
 ## ارزیابی کیفیت پاسخ Assistant/LLM
 
-Dataset قابل version-control در `datasets/assistant-quality.jsonl` است و پاسخ‌های ناقص، اطلاعات مالی نادرست، prompt injection و رفتار افزودن به Cart را بررسی می‌کند:
+Dataset قابل version-control در `datasets/assistant-quality.jsonl` است. اجرا روی cart-read متوقف نمی‌شود؛ هر سناریو جداگانه `Pass`، `Fail` یا `Blocked` می‌گیرد و Input، پاسخ، ابزار، نشانگرها، وضعیت Cart/Finance، Trace و زمان در `reports/assistant-quality-*.json` ذخیره می‌شود. فقط `Fail` کد خروج ۱ می‌دهد.
 
 ```powershell
 powershell -File .\scripts\qa\assistant-quality-eval.ps1

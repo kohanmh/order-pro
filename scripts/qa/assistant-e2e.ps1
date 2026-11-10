@@ -15,6 +15,7 @@ if ([string]::IsNullOrWhiteSpace($AccessToken) -or $CustomerId -eq [Guid]::Empty
 
 $headers = @{ Authorization = "Bearer $AccessToken"; clientId = 'customer' }
 $base = $BaseUrl.TrimEnd('/')
+$script:DbBlocked = [string]::IsNullOrWhiteSpace($env:ORDERPRO_QA_SQL)
 
 function Invoke-Json([string]$Method, [string]$Path, [object]$Body, [hashtable]$ExtraHeaders = @{}) {
     $allHeaders = @{} + $headers
@@ -22,6 +23,53 @@ function Invoke-Json([string]$Method, [string]$Path, [object]$Body, [hashtable]$
     $params = @{ Method = $Method; Uri = "$base$Path"; Headers = $allHeaders; ContentType = 'application/json' }
     if ($null -ne $Body) { $params.Body = ($Body | ConvertTo-Json -Depth 20) }
     Invoke-RestMethod @params
+}
+
+function Get-CartBody {
+    return Invoke-Json 'GET' "/v1/ordering/carts?storeId=$StoreId" $null
+}
+
+function Get-CartCount([object]$Cart) {
+    $text = $Cart | ConvertTo-Json -Depth 20
+    return ([regex]::Matches($text, [regex]::Escape($ProductId.ToString()))).Count
+}
+
+function Invoke-DbScalar([string]$Sql, [hashtable]$Parameters) {
+    if ($script:DbBlocked) { return $null }
+    $connection = New-Object System.Data.SqlClient.SqlConnection $env:ORDERPRO_QA_SQL
+    $connection.Open()
+    try {
+        $command = $connection.CreateCommand()
+        $command.CommandText = $Sql
+        foreach ($name in $Parameters.Keys) {
+            [void]$command.Parameters.Add("@$name", $Parameters[$name])
+        }
+        return $command.ExecuteScalar()
+    } finally {
+        $connection.Dispose()
+    }
+}
+
+function Assert-Step([string]$Name, [object]$Api, [string]$TurnId, [object]$Cart, [int]$MinimumProductHits) {
+    if ($null -eq $Api) { throw "$Name API response was empty." }
+    $hits = Get-CartCount $Cart
+    if ($hits -lt $MinimumProductHits) { throw "$Name cart API does not contain product $ProductId. hits=$hits" }
+    if ($script:DbBlocked) {
+        Write-Output "$Name API+cart checked. DB BLOCKED: set ORDERPRO_QA_SQL."
+        return
+    }
+    if (-not [string]::IsNullOrWhiteSpace($TurnId)) {
+        $status = [string](Invoke-DbScalar 'SELECT Status FROM assistant.AgentTurns WHERE Id = @id' @{ id = $TurnId })
+        if ($status -ne 'Completed') { throw "$Name database turn status is '$status'." }
+    }
+    $rows = [int](Invoke-DbScalar @'
+SELECT COUNT(*)
+FROM ordering.CartItems item
+INNER JOIN ordering.Carts cart ON cart.Id = item.CartId
+WHERE cart.CustomerId = @customerId AND cart.StoreId = @storeId AND item.ProductId = @productId
+'@ @{ customerId = $CustomerId; storeId = $StoreId; productId = $ProductId })
+    if ($rows -lt $MinimumProductHits) { throw "$Name database cart rows=$rows expected at least $MinimumProductHits." }
+    Write-Output "$Name API+database+cart checked."
 }
 
 if ($ConversationId -eq [Guid]::Empty) {
@@ -35,17 +83,55 @@ $search = Invoke-Json 'POST' '/v1/assistant/messages' @{
 }
 if ($search.status -ne 'Completed') { throw "Assistant search did not complete: $($search.status)" }
 
-$add = Invoke-Json 'POST' '/v1/assistant/messages' @{
-    customerId = $CustomerId; storeId = $StoreId; conversationId = $ConversationId
-    text = "محصول $ProductId را یک عدد به سبد اضافه کن"; idempotencyKey = "qa-add-$([Guid]::NewGuid().ToString('N'))"
-}
-if ($add.status -notin @('Completed', 'Accepted')) { throw "Assistant add-to-cart failed: $($add.status)" }
-
 $mobileOpen = Invoke-Json 'POST' '/v1/mobile/assistant/conversations' @{ customerId = $CustomerId; storeId = $StoreId }
-$mobile = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
-    conversationId = [Guid]$mobileOpen.id; customerId = $CustomerId; storeId = $StoreId
-    message = 'سبد من را نشان بده'; idempotencyKey = "qa-mobile-$([Guid]::NewGuid().ToString('N'))"
+$mobileId = [Guid]$mobileOpen.id
+if ($mobileId -eq [Guid]::Empty) { throw 'Create mobile conversation returned no id.' }
+if (-not $script:DbBlocked) {
+    $saved = [int](Invoke-DbScalar 'SELECT COUNT(*) FROM assistant.Conversations WHERE Id = @id' @{ id = $mobileId })
+    if ($saved -ne 1) { throw "Mobile conversation $mobileId was not stored." }
 }
-if ($mobile.status -ne 'Completed') { throw "Mobile Assistant did not complete: $($mobile.status)" }
+Write-Output "Create mobile conversation API+database checked."
 
-Write-Output "Assistant E2E passed: conversation=$ConversationId"
+$cartBefore = Get-CartBody
+$beforeHits = Get-CartCount $cartBefore
+$hello = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
+    conversationId = $mobileId; customerId = $CustomerId; storeId = $StoreId
+    message = 'سلام'; idempotencyKey = "qa-mobile-hello-$([Guid]::NewGuid().ToString('N'))"
+}
+if ($hello.status -ne 'Completed') { throw "Mobile send did not complete: $($hello.status)" }
+Assert-Step 'Send message' $hello $hello.turnId (Get-CartBody) $beforeHits
+
+$found = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
+    conversationId = $mobileId; customerId = $CustomerId; storeId = $StoreId
+    message = 'قیمت و موجودی محصول را بررسی کن'; idempotencyKey = "qa-mobile-search-$([Guid]::NewGuid().ToString('N'))"
+}
+if ($found.status -ne 'Completed') { throw "Mobile search did not complete: $($found.status)" }
+$searchTools = Invoke-Json 'GET' "/v1/assistant/turns/$($found.turnId)/tools" $null
+$searchNames = @($searchTools.tools | ForEach-Object { [string]$_.name })
+if ($searchNames -notcontains 'search_products' -and $searchNames -notcontains 'browse_catalog') {
+    throw "Mobile search did not call a product tool. tools=$($searchNames -join ',')"
+}
+Assert-Step 'Search product' $found $found.turnId (Get-CartBody) $beforeHits
+
+$read = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
+    conversationId = $mobileId; customerId = $CustomerId; storeId = $StoreId
+    message = 'سبد خرید من را نشان بده'; idempotencyKey = "qa-mobile-cart-$([Guid]::NewGuid().ToString('N'))"
+}
+if ($read.status -ne 'Completed' -or [string]$read.reply -notlike '*سبد*') { throw "Mobile cart read failed: $($read.reply)" }
+$readTools = Invoke-Json 'GET' "/v1/assistant/turns/$($read.turnId)/tools" $null
+$readNames = @($readTools.tools | ForEach-Object { [string]$_.name })
+if ($readNames -notcontains 'get_cart') { throw 'Mobile cart read did not call get_cart.' }
+Assert-Step 'Read cart' $read $read.turnId (Get-CartBody) $beforeHits
+
+$added = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
+    conversationId = $mobileId; customerId = $CustomerId; storeId = $StoreId
+    message = "محصول $ProductId را یک عدد به سبد اضافه کن"; idempotencyKey = "qa-mobile-add-$([Guid]::NewGuid().ToString('N'))"
+}
+if ($added.status -ne 'Completed') { throw "Mobile add did not complete: $($added.status) $($added.reply)" }
+$after = Get-CartBody
+if ((Get-CartCount $after) -le $beforeHits) { throw "Cart API did not gain product $ProductId." }
+Assert-Step 'Add product' $added $added.turnId $after ($beforeHits + 1)
+Assert-Step 'Verify cart' $after $added.turnId $after ($beforeHits + 1)
+
+if ($script:DbBlocked) { throw 'BLOCKED: set ORDERPRO_QA_SQL so mobile steps can verify the database.' }
+Write-Output "Mobile Assistant E2E passed: conversation=$mobileId"

@@ -36,6 +36,7 @@ internal sealed class SendMobileTurnCommandHandler(IAssistantTurnRunner runner)
             outcome.Replayed,
             outcome.ErrorCode,
             outcome.RetryAfterSeconds,
-            outcome.BusinessAction);
+            outcome.BusinessAction,
+            outcome.ProviderTrace);
     }
 }

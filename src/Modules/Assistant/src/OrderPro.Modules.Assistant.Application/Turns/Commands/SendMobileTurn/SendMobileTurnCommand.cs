@@ -10,7 +10,8 @@ public sealed record MobileTurnResponse(
     bool Replayed,
     string? ErrorCode,
     int? RetryAfterSeconds,
-    string BusinessAction = "None");
+    string BusinessAction = "None",
+    string? ProviderTrace = null);
 
 public sealed record SendMobileTurnCommand(
     Guid UserId,

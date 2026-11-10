@@ -69,6 +69,7 @@ internal sealed class AgentTurnConfiguration : IEntityTypeConfiguration<AgentTur
         builder.Property(item => item.AssistantText).HasMaxLength(8000);
         builder.Property(item => item.ErrorCode).HasMaxLength(64);
         builder.Property(item => item.ErrorMessage).HasMaxLength(2000);
+        builder.Property(item => item.ProviderTrace).HasMaxLength(2000);
         builder.HasIndex(item => new { item.ConversationId, item.RequestId }).IsUnique();
         builder.HasIndex(item => new { item.Status, item.CreatedAtUtc });
     }

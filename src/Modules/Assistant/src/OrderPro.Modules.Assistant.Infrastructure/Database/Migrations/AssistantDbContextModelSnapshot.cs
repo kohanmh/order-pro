@@ -61,6 +61,10 @@ namespace OrderPro.Modules.Assistant.Infrastructure.Database.Migrations
                     b.Property<Guid?>("ProcessingToken")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ProviderTrace")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("RequestFingerprint")
                         .IsRequired()
                         .HasMaxLength(64)

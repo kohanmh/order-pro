@@ -40,7 +40,7 @@
       "BaseUrl": "https://api.gapgpt.app/v1",
       "Model": "deepseek-v4-flash",
       "AuthMode": "bearer",
-      "ApiKey": "sk-huloYeQjqEEK9kEm0M2VOIx3bNN4IXEUKqV0MVEsc4VyXkgG",
+      "ApiKey": "",
       "Temperature": 0.2,
       "MaxOutputTokens": 4096,
       "TimeoutSeconds": 90,

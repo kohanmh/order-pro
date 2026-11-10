@@ -45,6 +45,7 @@ internal sealed class SendAssistantMessage : IEndpoint
                     conversationId = outcome.ConversationId,
                     status = outcome.Status,
                     businessAction = outcome.BusinessAction,
+                    providerTrace = outcome.ProviderTrace,
                     reply = outcome.Reply,
                     replayed = outcome.Replayed,
                     errorCode = outcome.ErrorCode,

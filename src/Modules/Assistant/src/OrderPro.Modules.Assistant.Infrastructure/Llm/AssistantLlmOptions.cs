@@ -17,4 +17,6 @@ internal sealed class AssistantLlmOptions
     public int LeaseSeconds { get; init; } = 90;
     public int MemoryContextLimit { get; init; } = 12;
     public int TurnDeadlineSeconds { get; init; } = 60;
+    public int MaxAttempts { get; init; } = 3;
+    public int RetryBaseDelayMilliseconds { get; init; } = 100;
 }

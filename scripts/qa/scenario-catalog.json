@@ -1,8 +1,7 @@
 [
-  {"id":"assistant.llm.provider","area":"Assistant","kind":"stage-e2e","runner":"assistant-quality-eval.ps1","asserts":["Completed","reply quality markers","forbidden malformed/financial text"]},
-  {"id":"assistant.timeout.retry","area":"Assistant","kind":"unit","runner":"HttpAssistantLlmClientResilienceTests","asserts":["timeout","provider failure","response parsing"]},
-  {"id":"assistant.add-to-cart","area":"Assistant","kind":"stage-e2e","runner":"assistant-e2e.ps1","asserts":["product search","add to cart","idempotency"]},
-  {"id":"assistant.mobile","area":"Assistant","kind":"stage-e2e","runner":"assistant-e2e.ps1","asserts":["mobile conversation","mobile turn","Completed"]},
+  {"id":"assistant.llm.provider","area":"Assistant","kind":"stage-e2e","runner":"assistant-quality-eval.ps1","asserts":["all dataset cases run","Pass Fail or Blocked per case","tool result","cart and finance state","trace id","response time","product price stock barcode vendor discount tax"]},
+  {"id":"assistant.timeout.retry","area":"Assistant","kind":"integration","runner":"HttpAssistantLlmClientRetryIntegrationTests","asserts":["timeout","HTTP 500","HTTP 429","late response","retry limit","duration","duplicate tool skipped","fallback reply"]},
+  {"id":"assistant.mobile","area":"Assistant","kind":"stage-e2e","runner":"assistant-e2e.ps1","asserts":["create mobile conversation","send","search product","read cart","add product","verify cart","database"]},
   {"id":"salesai.offer.cart.order","area":"SalesAi/Ordering","kind":"stage-e2e","runner":"core-order-flow-stage-e2e.ps1","asserts":["offer applied","discounted cart price","checkout","order"]},
   {"id":"salesai.offer.expiry.quota","area":"SalesAi/Engagement","kind":"stage-e2e","runner":"offer-cart-e2e.ps1","asserts":["invalid offer rejected","expected price"]},
   {"id":"identity.otp.sms","area":"Identity","kind":"stage-e2e","runner":"identity-customer-stage-e2e.ps1","asserts":["send OTP","verify OTP","real SMS"]},

@@ -12,14 +12,13 @@ public static class CartDisplayPricing
     /// </summary>
     public static CartDisplayPrices Compute(decimal listedPrice, decimal taxPercent, decimal discountPercent)
     {
-        decimal lineDiscount = 0m;
-        if (discountPercent > 0)
-        {
-            long unitGross = ToMinorUnits(listedPrice);
-            long baseNet = TaxInclusivePricing.NetMinorUnits(unitGross, taxPercent > 0 ? taxPercent : 0m);
-            decimal percent = Math.Min(100m, discountPercent);
-            lineDiscount = decimal.Round(baseNet * percent / 100m, 0, MidpointRounding.AwayFromZero);
-        }
+        decimal percent = discountPercent > 0 ? Math.Min(100m, discountPercent) : 0m;
+        long unitNet = TaxInclusivePricing.NetMinorUnits(
+            ToMinorUnits(listedPrice),
+            taxPercent > 0 ? taxPercent : 0m);
+        decimal lineDiscount = decimal.Round(unitNet * percent / 100m, 0, MidpointRounding.AwayFromZero);
+        return ComputeLine(listedPrice, 1, taxPercent, lineDiscount);
+    }
 
     /// <summary>
     /// Line totals using the same settlement math as checkout / order / invoice:

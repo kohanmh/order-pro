@@ -30,7 +30,21 @@ public sealed class ClaimGuardTests
 
         Assert.DoesNotContain("۱۲۳۰۰", reply, StringComparison.Ordinal);
         Assert.DoesNotContain("موجودی دارد", reply, StringComparison.Ordinal);
-        Assert.Contains("[price-from-tool]", reply, StringComparison.Ordinal);
-        Assert.Contains("[stock-from-tool]", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("[price-from-tool]", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("[stock-from-tool]", reply, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Showing_the_cart_is_not_replaced_by_a_mutation_failure()
+    {
+        var sut = new ClaimGuard();
+
+        string reply = sut.Sanitize(
+            "سبد خرید من را نشان بده",
+            "سبد خرید شما آماده است",
+            new ClaimEvidence(false, false, false, false, false));
+
+        Assert.Contains("سبد", reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("سبد تغییر نکرد", reply, StringComparison.Ordinal);
     }
 }
