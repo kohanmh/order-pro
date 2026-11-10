@@ -18,7 +18,7 @@ internal sealed class GetAllCategories : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.CustomerCatalogRead)
+        .RequireAuthorization(Permissions.ReadCategories)
         .HasApiVersion(ApiVersions.V1)
         .Produces<Result<IReadOnlyList<AllCategoryResponse>>>(StatusCodes.Status200OK, "application/json")
         .WithTags(Tags.Categories);
