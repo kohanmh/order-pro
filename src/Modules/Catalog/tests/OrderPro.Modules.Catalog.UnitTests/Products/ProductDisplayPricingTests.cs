@@ -47,4 +47,14 @@ public sealed class ProductDisplayPricingTests
         Assert.Equal(10_000m, prices.DiscountPrice);
         Assert.Equal(11_000m, prices.FinalPrice);
     }
+
+    [Fact]
+    public void Sell_1300000_tax_7_discount_10_rounds_once_to_exact_payable()
+    {
+        ProductDisplayPrices prices = ProductDisplayPricing.Compute(1_300_000m, 7m, 10m);
+
+        Assert.Equal(1_300_000m, prices.Price);
+        Assert.Equal(1_170_000.00m, prices.FinalPrice);
+        Assert.Equal(0m, prices.FinalPrice - 1_170_000.00m);
+    }
 }

@@ -37,29 +37,44 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
                 HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
 
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                return Result.Failure<decimal>(CartErrors.InventoryForbidden);
+            }
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                return Result.Failure<decimal>(
+                    Error.Unauthorized("Inventory.Unauthorized", "Inventory availability requires a valid customer session"));
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return Result.Failure<decimal>(CartErrors.OutOfStock);
+                return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
             }
 
             StoreProductAvailabilityDto? body =
                 await response.Content.ReadFromJsonAsync<StoreProductAvailabilityDto>(Json, cancellationToken);
 
             return body is null
-                ? Result.Failure<decimal>(CartErrors.OutOfStock)
+                ? Result.Failure<decimal>(CartErrors.InventoryUnavailable)
                 : body.Available;
         }
         catch (HttpRequestException)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
+        }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
         catch (JsonException)
         {
-            return Result.Failure<decimal>(CartErrors.OutOfStock);
+            return Result.Failure<decimal>(CartErrors.InventoryUnavailable);
         }
     }
 

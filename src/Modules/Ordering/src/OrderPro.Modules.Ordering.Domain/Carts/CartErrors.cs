@@ -70,6 +70,15 @@ public static class CartErrors
     public static readonly Error OutOfStock =
         Error.Problem("Carts.OutOfStock", "موجودی نداریم");
 
+    public static readonly Error InsufficientStock =
+        Error.Problem("Inventory.InsufficientStock", "Available stock is less than the requested quantity");
+
+    public static readonly Error InventoryForbidden =
+        Error.Forbidden("Inventory.Forbidden", "Customer is not allowed to read inventory availability");
+
+    public static readonly Error InventoryUnavailable =
+        Error.Problem("Inventory.Unavailable", "Inventory availability could not be loaded");
+
     public static readonly Error OfferUnavailable =
         Error.Problem("Carts.OfferUnavailable", "offer_unavailable");
 }

@@ -212,9 +212,10 @@ internal sealed class ReorderOrderCommandHandler(
                 quote.Value.VendorBranchId,
                 request.BearerToken,
                 cancellationToken);
-            if (available.IsFailure || available.Value < quantity)
+            Result stock = CartStock.Require(available, quantity);
+            if (stock.IsFailure)
             {
-                skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OutOfStock.Description));
+                skipped.Add(new SkippedReorderLineResponse(productId, stock.Error.Description));
                 continue;
             }
 

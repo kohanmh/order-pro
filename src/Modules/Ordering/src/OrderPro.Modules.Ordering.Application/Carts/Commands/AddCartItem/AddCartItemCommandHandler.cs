@@ -6,6 +6,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Routing;
 
@@ -167,9 +168,10 @@ internal sealed class AddCartItemCommandHandler(
             quote.Value.VendorBranchId,
             request.BearerToken,
             cancellationToken);
-        if (available.IsFailure || available.Value < combined)
+        Result stock = CartStock.Require(available, combined);
+        if (stock.IsFailure)
         {
-            return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+            return Result.Failure<CartResponse>(stock.Error);
         }
 
         Result<CartItem> savedItem = CartQuoteApplier.Apply(

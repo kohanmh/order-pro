@@ -41,4 +41,13 @@ public sealed class OfferDisplayPricingTests
         Assert.Equal(12m, OfferDisplayPricing.MaxMarginPercent(10m, 12m));
         Assert.Equal(11m, OfferDisplayPricing.MaxMarginPercent(11m, 9m));
     }
+
+    [Fact]
+    public void Sell_1300000_tax_7_discount_10_matches_catalog_payable()
+    {
+        OfferDisplayPrices prices = OfferDisplayPricing.Compute(1_300_000m, 7m, 10m);
+
+        Assert.Equal(1_170_000.00m, prices.FinalPrice);
+        Assert.Equal(0m, prices.FinalPrice - 1_170_000.00m);
+    }
 }

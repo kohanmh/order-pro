@@ -1,5 +1,4 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
-using OrderPro.Modules.Ordering.Domain.Checkout;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 
@@ -30,11 +29,27 @@ public sealed class TaxInclusivePricingTests
         Assert.Equal(5_866_667, uncapped);
         long discount = Math.Min(uncapped, 5_000_000);
 
-        long tax = OrderingFactory.Value(CheckoutTaxCalculator.Calculate(netSubtotal, discount, 5m));
+        long tax = TaxInclusivePricing.PayableTaxMinorUnits(8_000_000, 7, 5m, discount);
         long total = checked(netSubtotal - discount + tax);
 
         Assert.Equal(5_000_000, discount);
-        Assert.Equal(2_416_667, tax);
-        Assert.Equal(50_750_003, total);
+        Assert.Equal(50_750_000, total);
+        Assert.Equal(
+            CartDisplayPricing.ComputeLine(8_000_000m, 7, 5m, discount).FinalPrice,
+            total);
+    }
+
+    [Fact]
+    public void Sell_1300000_tax_7_discount_10_matches_display_checkout_and_invoice_line()
+    {
+        CartDisplayPrices display = CartDisplayPricing.Compute(1_300_000m, 7m, 10m);
+        long unitNet = TaxInclusivePricing.NetMinorUnits(1_300_000, 7m);
+        long discount = (long)decimal.Round(unitNet * 10m / 100m, 0, MidpointRounding.AwayFromZero);
+        long tax = TaxInclusivePricing.PayableTaxMinorUnits(1_300_000, 1, 7m, discount);
+        long invoiceLine = checked(unitNet - discount + tax);
+
+        Assert.Equal(1_170_000.00m, display.FinalPrice);
+        Assert.Equal(1_170_000, invoiceLine);
+        Assert.Equal(0m, display.FinalPrice - invoiceLine);
     }
 }

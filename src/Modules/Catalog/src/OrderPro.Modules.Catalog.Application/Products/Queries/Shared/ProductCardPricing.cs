@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -22,10 +21,10 @@ internal static class ProductCardPricing
     }
 
     /// <summary>
-    /// Applies Engagement's absolute unit final when a discount ceiling binds.
-    /// Re-deriving only from a rounded percent can drift from the capped amount.
-    /// When tax is active, Catalog sent the exclusive base to Engagement, so
-    /// <paramref name="finalUnitPrice"/> is the discounted net unit — re-apply tax.
+    /// Positive tax uses the listed gross and the discount percent:
+    /// strip tax, discount the exact net, add tax, round once.
+    /// A capped preview with no percent is turned back into that percent
+    /// from the exact net so the payable is not the integer net plus a second tax round.
     /// </summary>
     public static ProductCardResponse WithEngagementPreview(
         ProductCardResponse card,
@@ -42,29 +41,16 @@ internal static class ProductCardPricing
 
         if (card.TaxPercent > 0)
         {
-            decimal basePrice = TaxPolicy.NetFromGross(listedPrice, card.TaxPercent);
-            if (finalUnitPrice >= basePrice)
-            {
-                return WithListedPrice(card, listedPrice, discountPercent, listedVendorId, maxMarginPercent);
-            }
-
-            decimal discountPrice = finalUnitPrice;
-            decimal finalPrice = discountPrice + TaxPolicy.CalculateLineTax(discountPrice, card.TaxPercent);
             decimal percent = discountPercent;
-            if (percent <= 0 && basePrice > 0)
+            if (percent <= 0 && listedPrice > 0 && finalUnitPrice >= 0)
             {
-                percent = decimal.Round(
-                    (basePrice - discountPrice) * 100m / basePrice,
-                    2,
-                    MidpointRounding.AwayFromZero);
+                decimal net = listedPrice * 100m / (100m + card.TaxPercent);
+                percent = net <= 0m || finalUnitPrice >= net
+                    ? 0m
+                    : (net - finalUnitPrice) * 100m / net;
             }
 
-            return ApplyPrices(
-                card,
-                new ProductDisplayPrices(listedPrice, basePrice, discountPrice, finalPrice),
-                listedVendorId,
-                percent,
-                maxMarginPercent > 0 ? maxMarginPercent : percent);
+            return WithListedPrice(card, listedPrice, percent, listedVendorId, maxMarginPercent);
         }
 
         if (finalUnitPrice >= listedPrice)

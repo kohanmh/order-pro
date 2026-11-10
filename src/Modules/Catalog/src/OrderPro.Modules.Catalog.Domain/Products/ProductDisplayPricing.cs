@@ -1,4 +1,4 @@
-using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
@@ -6,15 +6,7 @@ public static class ProductDisplayPricing
 {
     public static ProductDisplayPrices Compute(decimal listedPrice, decimal taxPercent, decimal discountPercent)
     {
-        decimal tax = taxPercent > 0 ? taxPercent : 0m;
-        decimal discount = discountPercent < 0 ? 0m : Math.Min(100m, discountPercent);
-        decimal price = listedPrice < 0 ? 0m : listedPrice;
-        decimal basePrice = TaxPolicy.NetFromGross(price, tax);
-        decimal discountPrice = decimal.Round(
-            basePrice - discount * basePrice / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
-        decimal finalPrice = discountPrice + TaxPolicy.CalculateLineTax(discountPrice, tax);
-        return new ProductDisplayPrices(price, basePrice, discountPrice, finalPrice);
+        TaxInclusiveBreakdown prices = TaxInclusiveMoney.Compute(listedPrice, taxPercent, discountPercent);
+        return new ProductDisplayPrices(prices.Gross, prices.Net, prices.DiscountedNet, prices.Final);
     }
 }

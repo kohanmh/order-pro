@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public sealed record CartDisplayPrices(decimal Price, decimal BasePrice, decimal DiscountPrice, decimal FinalPrice);
@@ -10,17 +12,8 @@ public static class CartDisplayPricing
     /// </summary>
     public static CartDisplayPrices Compute(decimal listedPrice, decimal taxPercent, decimal discountPercent)
     {
-        decimal lineDiscount = 0m;
-        if (discountPercent > 0)
-        {
-            decimal tax = taxPercent > 0 ? taxPercent : 0m;
-            decimal price = listedPrice < 0 ? 0m : listedPrice;
-            decimal basePrice = NetFromGross(price, tax);
-            decimal percent = Math.Min(100m, discountPercent);
-            lineDiscount = decimal.Round(basePrice * percent / 100m, 2, MidpointRounding.AwayFromZero);
-        }
-
-        return ToUnit(ComputeLine(listedPrice, 1, taxPercent, lineDiscount), 1);
+        TaxInclusiveBreakdown prices = TaxInclusiveMoney.Compute(listedPrice, taxPercent, discountPercent);
+        return new CartDisplayPrices(prices.Gross, prices.Net, prices.DiscountedNet, prices.Final);
     }
 
     /// <summary>
@@ -34,21 +27,12 @@ public static class CartDisplayPricing
         decimal lineDiscountAmount)
     {
         int qty = quantity > 0 ? quantity : 1;
-        decimal tax = taxPercent > 0 ? taxPercent : 0m;
         decimal unit = listedUnitPrice < 0 ? 0m : listedUnitPrice;
-        decimal lineGross = unit * qty;
-        decimal lineBase = NetFromGross(lineGross, tax);
-        decimal discount = lineDiscountAmount < 0 ? 0m : Math.Min(lineDiscountAmount, lineBase);
-        decimal lineAfter = decimal.Round(lineBase - discount, 2, MidpointRounding.AwayFromZero);
-        if (lineAfter < 0m)
-        {
-            lineAfter = 0m;
-        }
-
-        decimal lineTax = lineAfter <= 0m || tax <= 0m
-            ? 0m
-            : decimal.Round(lineAfter * tax / 100m, 2, MidpointRounding.AwayFromZero);
-        return new CartDisplayPrices(lineGross, lineBase, lineAfter, lineAfter + lineTax);
+        TaxInclusiveBreakdown prices = TaxInclusiveMoney.FromAbsoluteDiscount(
+            unit * qty,
+            taxPercent,
+            lineDiscountAmount);
+        return new CartDisplayPrices(prices.Gross, prices.Net, prices.DiscountedNet, prices.Final);
     }
 
     public static CartDisplayPrices ToUnit(CartDisplayPrices line, int quantity)
@@ -60,9 +44,4 @@ public static class CartDisplayPricing
             decimal.Round(line.DiscountPrice / qty, 2, MidpointRounding.AwayFromZero),
             decimal.Round(line.FinalPrice / qty, 2, MidpointRounding.AwayFromZero));
     }
-
-    private static decimal NetFromGross(decimal gross, decimal taxPercent) =>
-        taxPercent <= 0
-            ? gross
-            : decimal.Round(gross * 100m / (100m + taxPercent), 2, MidpointRounding.AwayFromZero);
 }
