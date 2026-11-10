@@ -119,7 +119,7 @@ internal sealed class UpsertCartItemCommandHandler(
         {
             if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
             {
-                return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+                return Result.Failure<CartResponse>(CartErrors.OfferSnapshotIncomplete);
             }
 
             Result<decimal> available = await inventory.GetAvailableAsync(
@@ -128,9 +128,10 @@ internal sealed class UpsertCartItemCommandHandler(
                 quote.Value.VendorBranchId,
                 request.BearerToken,
                 cancellationToken);
-            if (available.IsFailure || available.Value < request.Quantity)
+            Result stock = CartInventory.EnsureAvailable(available, request.Quantity);
+            if (stock.IsFailure)
             {
-                return Result.Failure<CartResponse>(CartErrors.OutOfStock);
+                return Result.Failure<CartResponse>(stock.Error);
             }
         }
 

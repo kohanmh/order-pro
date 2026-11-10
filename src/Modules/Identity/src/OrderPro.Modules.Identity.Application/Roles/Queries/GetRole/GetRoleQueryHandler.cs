@@ -31,6 +31,7 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
             return Result.Failure<RoleDetailResponse>(RoleErrors.NotFound(request.Id));
         }
 
+        // ApplicationType.All (0) = Super User: expose every permission in role details.
         const string permissionsSql =
             """
             SELECT
@@ -43,7 +44,8 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
                 p.Id,
                 p.Name
             FROM [identity].Permissions AS p
-            WHERE p.Application = @Application
+            WHERE @Application = 0
+               OR p.Application = @Application
             ORDER BY p.Id;
             """;
 

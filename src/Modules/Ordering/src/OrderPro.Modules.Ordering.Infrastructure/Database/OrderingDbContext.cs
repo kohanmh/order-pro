@@ -137,6 +137,11 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
         {
             return Result.Failure<T>(conflictError);
         }
+        catch (Microsoft.Data.SqlClient.SqlException)
+        {
+            // Serializable deadlocks / lock timeouts must not become unhandled HTTP 500.
+            return Result.Failure<T>(concurrencyError);
+        }
     }
 
     private void MarkNewStatusHistoryAsAdded()
