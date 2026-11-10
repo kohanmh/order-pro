@@ -15,7 +15,7 @@ public sealed class ClaimGuardTests
             "سبد آماده شد",
             new ClaimEvidence(false, false, false, false, false));
 
-        Assert.Equal("Cart was not changed because no mutating cart tool succeeded.", reply);
+        Assert.Equal("افزودن محصول به سبد انجام نشد. سبد تغییر نکرد، چون هیچ ابزار تغییر سبد موفق نشد.", reply);
     }
 
     [Fact]

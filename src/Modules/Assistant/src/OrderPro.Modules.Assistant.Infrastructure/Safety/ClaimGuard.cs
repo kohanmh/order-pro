@@ -40,7 +40,7 @@ internal sealed class ClaimGuard : IClaimGuard
     ];
 
     private const string UnearnedCart =
-        "Cart was not changed because no mutating cart tool succeeded.";
+        "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد، چون هیچ ابزار تغییر سبد موفق نشد.";
 
     private const string UnearnedOrder =
         "No order was placed. Checkout requires an explicit confirmed tool result.";

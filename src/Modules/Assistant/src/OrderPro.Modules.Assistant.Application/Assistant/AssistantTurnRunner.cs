@@ -252,6 +252,8 @@ internal sealed class AssistantTurnRunner(
 
             var evidence = new ClaimEvidence(false, false, false, false, false);
             int toolCalls = 0;
+            bool addAttempted = false;
+            string addFailure = string.Empty;
             DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
@@ -378,6 +380,15 @@ internal sealed class AssistantTurnRunner(
                         }
                     }
 
+                    if (string.Equals(call.Name, "add_to_cart", StringComparison.OrdinalIgnoreCase))
+                    {
+                        addAttempted = true;
+                        if (!executed.IsSuccess || !executed.Value.Success)
+                        {
+                            addFailure = CartFailureText(resultJson);
+                        }
+                    }
+
                     await analytics.RecordToolAsync(
                         call.Name,
                         call.ArgumentsJson,
@@ -420,6 +431,13 @@ internal sealed class AssistantTurnRunner(
                     reply.Length == 0 ? "نتوانستم نتیجه نهایی را با اطمینان آماده کنم." : reply,
                     evidence,
                     claimMode);
+                if (addAttempted && !evidence.CartMutated)
+                {
+                    reply = string.IsNullOrWhiteSpace(addFailure)
+                        ? "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند."
+                        : addFailure;
+                }
+
                 turn.Complete(reply, clock.UtcNow);
             }
 
@@ -506,5 +524,25 @@ internal sealed class AssistantTurnRunner(
             || tool.ResultJson.Contains("discount", StringComparison.OrdinalIgnoreCase)
             || tool.ResultJson.Contains("offer", StringComparison.OrdinalIgnoreCase);
         return new ClaimEvidence(cart, order, price, stock, offer);
+    }
+
+    private static string CartFailureText(string resultJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(resultJson);
+            if (document.RootElement.TryGetProperty("message", out JsonElement message)
+                && message.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(message.GetString()))
+            {
+                return message.GetString()!;
+            }
+        }
+        catch (JsonException)
+        {
+            return "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند.";
+        }
+
+        return "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند.";
     }
 }
