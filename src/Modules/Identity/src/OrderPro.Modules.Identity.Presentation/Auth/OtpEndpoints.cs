@@ -103,8 +103,26 @@ internal sealed class OtpEndpoints : IEndpoint
         .WithTags(Tags.Auth);
     }
 
-    private static string ClientIp(HttpContext httpContext) =>
-        httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+    private static string ClientIp(HttpContext httpContext)
+    {
+        string forwarded = httpContext.Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(forwarded))
+        {
+            string[] parts = forwarded.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 0)
+            {
+                return parts[^1];
+            }
+        }
+
+        string realIp = httpContext.Request.Headers["X-Real-IP"].ToString();
+        if (!string.IsNullOrWhiteSpace(realIp))
+        {
+            return realIp.Trim();
+        }
+
+        return httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+    }
 
     private static IResult ToResult<T>(Result<T> result)
     {
