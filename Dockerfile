@@ -18,6 +18,7 @@ COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/OrderPro.Mod
 COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/OrderPro.Modules.Catalog.Domain.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/"]
 COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/OrderPro.Modules.Catalog.Infrastructure.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Infrastructure/"]
 COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/OrderPro.Modules.Catalog.Presentation.csproj", "src/Modules/Catalog/src/OrderPro.Modules.Catalog.Presentation/"]
+COPY ["src/Modules/Catalog/src/OrderPro.Modules.Catalog.PublicApi/OrderPro.Modules.Catalog.PublicApi.csproj","src/Modules/Catalog/src/OrderPro.Modules.Catalog.PublicApi/"]
 
 COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Application/OrderPro.Modules.Customers.Application.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Application/"]
 COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/"]
@@ -46,7 +47,6 @@ COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.M
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/OrderPro.Modules.Identity.IntegrationEvents.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/"]
-
 
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/"]
