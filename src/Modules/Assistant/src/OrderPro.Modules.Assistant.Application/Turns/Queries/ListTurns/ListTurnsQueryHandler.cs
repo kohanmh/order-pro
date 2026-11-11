@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
@@ -13,9 +14,10 @@ internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
         CancellationToken cancellationToken)
     {
         TurnStatus? status = Enum.TryParse(request.Status, true, out TurnStatus parsed) ? parsed : null;
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
         (IReadOnlyList<AgentTurn> items, int total) = await store.SearchTurnsAsync(
-            request.Page,
-            request.PageSize,
+            page,
+            pageSize,
             request.ConversationId,
             status,
             cancellationToken);
@@ -28,7 +30,7 @@ internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
                 item.CreatedAtUtc,
                 item.ErrorCode)).ToArray(),
             total,
-            Math.Max(1, request.Page),
-            Math.Clamp(request.PageSize, 1, 100));
+            page,
+            pageSize);
     }
 }

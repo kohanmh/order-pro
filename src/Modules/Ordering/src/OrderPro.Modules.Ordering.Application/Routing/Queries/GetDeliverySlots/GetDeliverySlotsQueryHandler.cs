@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 
@@ -63,11 +64,7 @@ internal sealed class GetDeliverySlotsQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        string searchTerm = request.SearchTerm.Trim();
-        if (searchTerm.Length > 100)
-        {
-            searchTerm = searchTerm[..100];
-        }
+        (_, _, string searchTerm) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
 
         IEnumerable<DeliverySlotRow> filtered = rows;
         if (searchTerm.Length > 0)

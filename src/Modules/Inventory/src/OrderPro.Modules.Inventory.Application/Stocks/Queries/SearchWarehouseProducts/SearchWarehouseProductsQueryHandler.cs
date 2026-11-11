@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.SearchWarehouseProducts;
 
@@ -26,9 +27,7 @@ internal sealed class SearchWarehouseProductsQueryHandler(
             return Result.Failure<SearchWarehouseProductsResponse>(StockErrors.IdentifiersRequired);
         }
 
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = WarehouseProductSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -36,7 +35,7 @@ internal sealed class SearchWarehouseProductsQueryHandler(
             return Result.Failure<SearchWarehouseProductsResponse>(StockErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         bool warehouseExists = await connection.QuerySingleOrDefaultAsync<bool>(

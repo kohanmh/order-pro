@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.SalesAi.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.SalesAi.Application.Briefings.Queries.SearchBriefings;
 
@@ -11,20 +12,19 @@ internal sealed class SearchBriefingsQueryHandler(IDbConnectionFactory dbConnect
     : IQueryHandler<SearchBriefingsQuery, SearchBriefingsResponse>
 {
     private const int DefaultLimit = 20;
-    private const int MaxLimit = 100;
 
     public async Task<Result<SearchBriefingsResponse>> Handle(
         SearchBriefingsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0 ? DefaultLimit : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
         var cursor = BriefingSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
         {
             return Result.Failure<SearchBriefingsResponse>(SalesAiErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """

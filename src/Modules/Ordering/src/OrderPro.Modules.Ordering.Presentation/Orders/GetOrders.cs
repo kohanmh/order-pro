@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -38,18 +39,15 @@ internal sealed class GetOrders : IEndpoint
                 CurrentUser.GetOrderScope(claims, customerId, storeId);
 
             string? search = string.IsNullOrWhiteSpace(q) ? searchTerm : q;
-            int pageSize = limit ?? 0;
-            if (pageSize <= 0
+            int requestedSize = limit ?? 0;
+            if (requestedSize <= 0
                 && int.TryParse(httpRequest.Query["limit"].ToString(), out int queried)
                 && queried > 0)
             {
-                pageSize = queried;
+                requestedSize = queried;
             }
 
-            if (pageSize <= 0)
-            {
-                pageSize = 20;
-            }
+            (_, int pageSize, _) = PagingNormalizer.Normalize(1, requestedSize, string.Empty, 20);
 
             Result<GetOrdersPageResponse> result = await sender.Send(
                 new GetOrdersQuery(

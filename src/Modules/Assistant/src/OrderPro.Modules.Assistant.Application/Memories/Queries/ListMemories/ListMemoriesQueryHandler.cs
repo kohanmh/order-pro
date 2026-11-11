@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
@@ -13,9 +14,10 @@ internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
         CancellationToken cancellationToken)
     {
         MemoryStatus? status = Enum.TryParse(request.Status, true, out MemoryStatus parsed) ? parsed : null;
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
         (IReadOnlyList<CustomerMemory> items, int total) = await store.SearchMemoriesAsync(
-            request.Page,
-            request.PageSize,
+            page,
+            pageSize,
             request.CustomerId,
             request.StoreId,
             status,
@@ -30,7 +32,7 @@ internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
                 item.Content,
                 item.Status.ToString())).ToArray(),
             total,
-            Math.Max(1, request.Page),
-            Math.Clamp(request.PageSize, 1, 100));
+            page,
+            pageSize);
     }
 }

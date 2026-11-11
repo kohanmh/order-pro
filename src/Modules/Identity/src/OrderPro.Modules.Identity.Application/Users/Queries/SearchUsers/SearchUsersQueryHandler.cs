@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.SearchUsers;
 
@@ -18,9 +19,7 @@ internal sealed class SearchUsersQueryHandler(IDbConnectionFactory dbConnectionF
         SearchUsersQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = UserSearchCursor.Decode(request.Cursor);
         if (!request.All && !string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -34,11 +33,7 @@ internal sealed class SearchUsersQueryHandler(IDbConnectionFactory dbConnectionF
             return Result.Failure<SearchUsersResponse>(application.Error);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-        if (search is { Length: > 100 })
-        {
-            search = search[..100];
-        }
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =

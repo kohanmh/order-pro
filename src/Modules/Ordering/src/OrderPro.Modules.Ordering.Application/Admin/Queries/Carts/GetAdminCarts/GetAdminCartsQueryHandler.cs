@@ -20,12 +20,7 @@ internal sealed class GetAdminCartsQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
-        if (pageSize > 100)
-        {
-            pageSize = 100;
-        }
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
         string occupancy = (request.Occupancy ?? string.Empty).Trim().ToLowerInvariant();

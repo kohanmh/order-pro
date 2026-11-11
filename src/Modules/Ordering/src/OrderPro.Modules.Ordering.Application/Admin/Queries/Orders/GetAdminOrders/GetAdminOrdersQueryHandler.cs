@@ -17,12 +17,12 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
+        (int page, int pageSize, string normalizedSearch) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.Search);
         string[] statuses = ParseStatuses(request.Status);
         Guid[] paymentMethodIds = ParseGuids(request.PaymentMethodId);
         Guid[] deliveryMethodIds = ParseGuids(request.DeliveryMethodId);
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =

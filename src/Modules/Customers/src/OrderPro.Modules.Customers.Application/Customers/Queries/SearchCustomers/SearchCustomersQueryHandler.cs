@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.SearchCustomers;
 
@@ -17,9 +18,7 @@ internal sealed class SearchCustomersQueryHandler(IDbConnectionFactory dbConnect
         SearchCustomersQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = CustomerSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -27,7 +26,7 @@ internal sealed class SearchCustomersQueryHandler(IDbConnectionFactory dbConnect
             return Result.Failure<SearchCustomersResponse>(CustomerErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =

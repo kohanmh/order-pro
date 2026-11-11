@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.SearchAdminVendorProducts;
 
@@ -20,9 +21,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
         SearchAdminVendorProductsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0
-            ? DefaultLimit
-            : Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = VendorProductSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -30,7 +29,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
             return Result.Failure<SearchAdminVendorProductsResponse>(VendorProductErrors.InvalidCursor);
         }
 
-        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? vendorBranchId = request.VendorBranchId is Guid id && id != Guid.Empty ? id : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();

@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProducts;
 
@@ -21,7 +22,7 @@ internal sealed class SearchProductsQueryHandler(
         SearchProductsQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0? DefaultLimit: Math.Min(request.Limit, MaxLimit);
+        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
 
         var cursor = ProductSearchCursor.Decode(request.Cursor);
 
@@ -87,7 +88,7 @@ internal sealed class SearchProductsQueryHandler(
                 sql,
                 new
                 {
-                    Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(),
+                    Search = normalizedSearch.Length == 0 ? null : normalizedSearch,
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,

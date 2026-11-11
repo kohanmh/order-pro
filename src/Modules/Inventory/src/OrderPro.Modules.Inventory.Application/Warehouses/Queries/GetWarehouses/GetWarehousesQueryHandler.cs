@@ -17,13 +17,7 @@ internal sealed class GetWarehousesQueryHandler(
         GetWarehousesQuery request,
         CancellationToken cancellationToken)
     {
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
-        string term = (request.SearchTerm ?? string.Empty).Trim();
-        if (term.Length > 100)
-        {
-            term = term[..100];
-        }
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =

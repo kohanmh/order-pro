@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
@@ -13,9 +14,10 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
         CancellationToken cancellationToken)
     {
         MessageRole? role = Enum.TryParse(request.Role, true, out MessageRole parsed) ? parsed : null;
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
         (IReadOnlyList<ConversationMessage> items, int total) = await store.SearchMessagesAsync(
-            request.Page,
-            request.PageSize,
+            page,
+            pageSize,
             request.ConversationId,
             role,
             request.ToolName,
@@ -35,7 +37,7 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
                 item.ToolName,
                 item.CreatedAtUtc)).ToArray(),
             total,
-            Math.Max(1, request.Page),
-            Math.Clamp(request.PageSize, 1, 100));
+            page,
+            pageSize);
     }
 }

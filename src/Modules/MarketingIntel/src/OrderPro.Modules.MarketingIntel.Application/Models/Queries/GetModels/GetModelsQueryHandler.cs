@@ -14,13 +14,7 @@ internal sealed class GetModelsQueryHandler(IDbConnectionFactory dbConnectionFac
         GetModelsQuery request,
         CancellationToken cancellationToken)
     {
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize switch
-        {
-            < 1 => 10,
-            > 100 => 100,
-            _ => request.PageSize
-        };
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string fromSql = "FROM [marketingintel].[ModelRegistries] AS m";

@@ -15,13 +15,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
         GetCustomerCreditLedgerQuery request,
         CancellationToken cancellationToken)
     {
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize switch
-        {
-            < 1 => 20,
-            > 100 => 100,
-            _ => request.PageSize
-        };
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty, 20);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 

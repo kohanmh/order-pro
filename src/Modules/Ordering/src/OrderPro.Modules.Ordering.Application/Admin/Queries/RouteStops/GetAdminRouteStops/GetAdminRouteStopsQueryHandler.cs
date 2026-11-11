@@ -16,12 +16,7 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        int page = request.Page < 1 ? 1 : request.Page;
-        int pageSize = request.PageSize < 1 ? 10 : request.PageSize;
-        if (pageSize > 100)
-        {
-            pageSize = 100;
-        }
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
         Guid? routeId = request.RouteId is Guid id && id != Guid.Empty ? id : null;
 
