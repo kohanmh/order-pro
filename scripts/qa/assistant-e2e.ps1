@@ -31,7 +31,7 @@ function Get-CartBody {
 
 function Get-CartCount([object]$Cart) {
     $text = $Cart | ConvertTo-Json -Depth 20
-    return ([regex]::Matches($text, [regex]::Escape($ProductId.ToString()))).Count
+    return ([regex]::Matches([string]$text, [regex]::Escape($ProductId.ToString()))).Count
 }
 
 function Invoke-DbScalar([string]$Sql, [hashtable]$Parameters) {

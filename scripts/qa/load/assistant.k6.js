@@ -23,7 +23,7 @@ export default function () {
       storeId,
       conversationId,
       text: "قیمت و موجودی محصول را خلاصه کن",
-      idempotencyKey: `k6-${__VU}-${__ITER}`,
+      idempotencyKey: `qa-k6-assistant-${__VU}-${__ITER}-${Date.now()}`,
     }),
     {
       headers: {
@@ -33,8 +33,12 @@ export default function () {
       },
     },
   );
+  if (__VU === 1 && __ITER === 0 && response.status !== 200) {
+    console.error(`assistant load diagnostic: HTTP ${response.status}, error=${response.error || "none"}`);
+  }
   check(response, {
     "assistant response is successful": (r) => r.status === 200,
-    "assistant response is JSON": (r) => r.headers["Content-Type"].includes("application/json"),
+    "assistant response is JSON": (r) =>
+      (r.headers["Content-Type"] || "").includes("application/json"),
   });
 }
