@@ -151,7 +151,7 @@ internal sealed class GetAdminProductsQueryHandler(
         parameters.Add("PageSize", pageSize);
 
         List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(dataSql, parameters)).AsList();
-        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(connection, rows, storage);
+        List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage);
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);
     }
