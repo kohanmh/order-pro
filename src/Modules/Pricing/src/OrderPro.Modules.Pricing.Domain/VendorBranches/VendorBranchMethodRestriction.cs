@@ -1,6 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 
-namespace OrderPro.Modules.Pricing.Domain.Vendors;
+namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 public sealed class VendorBranchMethodRestriction
 {

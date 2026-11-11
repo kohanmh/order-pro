@@ -5,5 +5,11 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers;
 internal interface IEtlTableReader
 {
     string EntityType { get; }
-    Task<EtlTableExtractResult> ReadAsync(IDbConnection connection,int batchSize,CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<EtlExtractedRow>> ReadPageAsync(
+        IDbConnection connection,
+        Guid publicationBatchGuid,
+        string? lastProcessedId,
+        int batchSize,
+        CancellationToken cancellationToken);
 }

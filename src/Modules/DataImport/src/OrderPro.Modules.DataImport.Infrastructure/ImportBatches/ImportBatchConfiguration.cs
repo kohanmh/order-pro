@@ -22,5 +22,9 @@ internal sealed class ImportBatchConfiguration : IEntityTypeConfiguration<Import
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Navigation(x => x.Records).HasField("_records");
+
+        builder.HasIndex(x => new { x.SourceCode, x.EntityType, x.SourceBatchId })
+            .IsUnique()
+            .HasFilter("[SourceBatchId] IS NOT NULL");
     }
 }

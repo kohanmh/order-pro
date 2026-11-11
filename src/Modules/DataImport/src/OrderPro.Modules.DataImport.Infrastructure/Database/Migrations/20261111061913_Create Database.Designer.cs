@@ -12,7 +12,7 @@ using OrderPro.Modules.DataImport.Infrastructure.Database;
 namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
 {
     [DbContext(typeof(DataImportDbContext))]
-    [Migration("20261109110042_Create Database")]
+    [Migration("20261111061913_Create Database")]
     partial class CreateDatabase
     {
         /// <inheritdoc />
@@ -40,7 +40,8 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("FailedRecords")
                         .HasColumnType("int");
@@ -49,11 +50,13 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("SourceBatchId")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("SourceCode")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("datetime2");
@@ -68,6 +71,10 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceCode", "EntityType", "SourceBatchId")
+                        .IsUnique()
+                        .HasFilter("[SourceBatchId] IS NOT NULL");
 
                     b.ToTable("ImportBatches", "dataimport");
                 });
@@ -88,17 +95,17 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("ExternalId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<Guid?>("ImportBatchId")
-                        .HasColumnType("uniqueidentifier");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("LastError")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<DateTime?>("NextRetryAt")
                         .HasColumnType("datetime2");
@@ -114,22 +121,27 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
                         .IsRequired()
-                        .HasColumnType("varbinary(max)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SourceCode")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("SourceVersion")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ImportBatchId");
+                    b.HasIndex("BatchId", "ExternalId")
+                        .IsUnique();
 
                     b.ToTable("ImportRecords", "dataimport");
                 });
@@ -142,29 +154,53 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<string>("CheckpointJson")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<int>("BatchSize")
+                        .HasColumnType("int");
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
-                    b.Property<DateTime?>("LastSuccessfulSyncAt")
-                        .HasColumnType("datetime2");
+                    b.Property<long>("ExtractedRecords")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LastProcessedId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("LastProcessedPage")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PublicationBatchId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
                         .IsRequired()
-                        .HasColumnType("varbinary(max)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SourceCode")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("TotalRecords")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceCode", "EntityType", "PublicationBatchId")
+                        .IsUnique();
 
                     b.ToTable("SyncCheckpoints", "dataimport");
                 });
@@ -173,7 +209,9 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                 {
                     b.HasOne("OrderPro.Modules.DataImport.Domain.ImportBatches.ImportBatch", null)
                         .WithMany("Records")
-                        .HasForeignKey("ImportBatchId");
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OrderPro.Modules.DataImport.Domain.ImportBatches.ImportBatch", b =>

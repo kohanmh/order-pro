@@ -20,5 +20,7 @@ internal sealed class ImportRecordConfiguration : IEntityTypeConfiguration<Impor
         builder.Property(x => x.Payload).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(ImportRecord.MaxLastErrorLength);
         builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasIndex(x => new { x.BatchId, x.ExternalId }).IsUnique();
     }
 }

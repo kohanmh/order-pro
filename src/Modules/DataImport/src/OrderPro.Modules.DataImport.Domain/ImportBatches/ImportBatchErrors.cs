@@ -15,6 +15,11 @@ public static class ImportBatchErrors
     public static readonly Error EntityTypeRequired =
         Error.Problem("ImportBatches.EntityTypeRequired", "Entity type is required");
 
+    public static readonly Error AlreadyExists =
+        Error.Conflict(
+            "ImportBatches.AlreadyExists",
+            "An import batch for this source, entity type and source batch already exists");
+
     public static readonly Error InvalidTransition =
         Error.Problem("ImportBatches.InvalidTransition", "The import batch status transition is not allowed");
 

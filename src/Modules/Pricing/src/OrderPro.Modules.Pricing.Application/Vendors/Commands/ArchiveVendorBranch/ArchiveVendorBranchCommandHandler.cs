@@ -5,7 +5,7 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.Receipts;
-using OrderPro.Modules.Pricing.Domain.Vendors;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.ArchiveVendorBranch;
 

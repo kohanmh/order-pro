@@ -30,6 +30,8 @@ using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Hedging;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
+using OrderPro.Modules.Pricing.Infrastructure.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
 

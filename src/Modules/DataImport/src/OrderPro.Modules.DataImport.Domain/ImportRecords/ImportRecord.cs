@@ -66,6 +66,13 @@ public sealed class ImportRecord : Entity
 
     public Result MarkProcessing()
     {
+        // Abandoned claim recovery (job crashed after claim): keep the same attempt.
+        if (Status == ImportRecordStatus.Processing)
+        {
+            NextRetryAt = null;
+            return Result.Success();
+        }
+
         if (Status is not (ImportRecordStatus.Pending or ImportRecordStatus.Failed))
         {
             return Result.Failure(ImportRecordErrors.InvalidTransition);

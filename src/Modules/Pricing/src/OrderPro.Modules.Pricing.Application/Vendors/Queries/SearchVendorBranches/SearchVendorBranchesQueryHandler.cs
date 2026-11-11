@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendorBranches;
@@ -17,7 +18,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
         SearchVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        int limit = request.Limit <= 0? DefaultLimit: Math.Min(request.Limit, MaxLimit);
+        int limit = request.Limit <= 0 ? DefaultLimit : Math.Min(request.Limit, MaxLimit);
 
         var cursor = VendorBranchSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)

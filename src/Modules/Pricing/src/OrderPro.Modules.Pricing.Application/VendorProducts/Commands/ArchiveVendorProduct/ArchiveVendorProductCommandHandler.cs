@@ -5,8 +5,8 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.Receipts;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ArchiveVendorProduct;
 
@@ -55,15 +55,15 @@ internal sealed class ArchiveVendorProductCommandHandler(
         }
 
         vendorProductRepository.SetOriginalRowVersion(offer, rowVersion.Value);
-        
+
         offer.Archive(branch.VendorId, dateTimeProvider.UtcNow);
-        
+
         receiptRepository.Insert(PricingMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
             offer.Id,
             dateTimeProvider.UtcNow));
 
-        return await unitOfWork.SaveAsync(VendorProductErrors.ConcurrencyConflict,VendorProductErrors.AlreadyExists,cancellationToken);
+        return await unitOfWork.SaveAsync(VendorProductErrors.ConcurrencyConflict, VendorProductErrors.AlreadyExists, cancellationToken);
     }
 }

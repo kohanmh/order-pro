@@ -67,7 +67,7 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Success();
         }
 
-        if (!Enum.TryParse(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
+        if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
         {
             return Result.Failure(ProductErrors.InvalidUnit);
         }

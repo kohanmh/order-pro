@@ -21,6 +21,76 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             .Include(x => x.Images)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Product>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Products
+            .Include(x => x.CategoryMemberships)
+            .Include(x => x.AudienceRestrictions)
+            .Include(x => x.Images)
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Product>> GetBySkusForUpdateAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default)
+    {
+        if (skus.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Products
+            .Include(x => x.CategoryMemberships)
+            .Include(x => x.AudienceRestrictions)
+            .Include(x => x.Images)
+            .Where(x => skus.Contains(x.Sku))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> GetSlugOwnersAsync(
+        IReadOnlyCollection<string> slugs,
+        CancellationToken cancellationToken = default)
+    {
+        if (slugs.Count == 0)
+        {
+            return new Dictionary<string, Guid>(StringComparer.Ordinal);
+        }
+
+        var rows = await context.Products
+            .AsNoTracking()
+            .Where(x => slugs.Contains(x.Slug))
+            .Select(x => new { x.Slug, x.Id })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.Slug, x => x.Id, StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> GetSkuOwnersAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default)
+    {
+        if (skus.Count == 0)
+        {
+            return new Dictionary<string, Guid>(StringComparer.Ordinal);
+        }
+
+        var rows = await context.Products
+            .AsNoTracking()
+            .Where(x => skus.Contains(x.Sku))
+            .Select(x => new { x.Sku, x.Id })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.Sku, x => x.Id, StringComparer.Ordinal);
+    }
+
     public void Insert(Product product) => context.Products.Add(product);
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>

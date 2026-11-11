@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 
-namespace OrderPro.Modules.Pricing.Infrastructure.Pricing.Configurations;
+namespace OrderPro.Modules.Pricing.Infrastructure.VendorProducts.Configurations;
 
 internal sealed class VendorProductConfiguration : IEntityTypeConfiguration<VendorProduct>
 {

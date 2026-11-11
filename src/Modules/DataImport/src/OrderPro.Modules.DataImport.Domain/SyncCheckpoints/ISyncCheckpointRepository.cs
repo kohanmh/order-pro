@@ -7,6 +7,7 @@ public interface ISyncCheckpointRepository
     Task<SyncCheckpoint?> GetAsync(
         string sourceCode,
         string entityType,
+        string publicationBatchId,
         CancellationToken cancellationToken = default);
 
     void Insert(SyncCheckpoint checkpoint);

@@ -16,6 +16,7 @@ internal sealed class CreateSyncCheckpointCommandHandler(
         SyncCheckpoint? existing = await checkpoints.GetAsync(
             request.SourceCode,
             request.EntityType,
+            request.PublicationBatchId,
             cancellationToken);
 
         if (existing is not null)
@@ -26,7 +27,9 @@ internal sealed class CreateSyncCheckpointCommandHandler(
         Result<SyncCheckpoint> created = SyncCheckpoint.Create(
             request.SourceCode,
             request.EntityType,
-            request.CheckpointJson,
+            request.PublicationBatchId,
+            request.BatchSize,
+            request.TotalRecords,
             dateTimeProvider.UtcNow);
 
         if (created.IsFailure)

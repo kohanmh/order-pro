@@ -5,4 +5,6 @@ namespace OrderPro.Modules.DataImport.Application.SyncCheckpoints.Commands.Creat
 public sealed record CreateSyncCheckpointCommand(
     string SourceCode,
     string EntityType,
-    string CheckpointJson) : ICommand<long>;
+    string PublicationBatchId,
+    int BatchSize,
+    long? TotalRecords = null) : ICommand<long>;
