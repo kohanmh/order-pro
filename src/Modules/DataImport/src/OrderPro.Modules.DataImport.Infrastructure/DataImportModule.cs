@@ -6,6 +6,8 @@ using OrderPro.Modules.DataImport.Application.Abstractions.Data;
 using OrderPro.Modules.DataImport.Domain.ImportBatches;
 using OrderPro.Modules.DataImport.Domain.ImportRecords;
 using OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
+using OrderPro.Modules.DataImport.Infrastructure.Apply;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.Products;
 using OrderPro.Modules.DataImport.Infrastructure.Database;
 using OrderPro.Modules.DataImport.Infrastructure.Extract;
 using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers;
@@ -46,6 +48,10 @@ public static class DataImportModule
         services.AddScoped<IEtlSourceConnectionFactory, EtlSourceConnectionFactory>();
         services.AddScoped<IEtlTableReader, ProductsEtlTableReader>();
         services.ConfigureOptions<ConfigureExtractEtlJob>();
+
+        services.Configure<ApplyOptions>(configuration.GetSection(ApplyOptions.SectionName));
+        services.AddScoped<IImportEntityApplicator, ProductsImportApplicator>();
+        services.ConfigureOptions<ConfigureApplyImportJob>();
     }
 }
 // => Migration & Update Database

@@ -5,6 +5,23 @@ public interface IProductRepository
     Task<Product?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default);
     Task<Product?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Product>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Product>> GetBySkusForUpdateAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, Guid>> GetSlugOwnersAsync(
+        IReadOnlyCollection<string> slugs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, Guid>> GetSkuOwnersAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken = default);
+
     void Insert(Product product);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);

@@ -3,8 +3,8 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
-using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendorBranches;
 
@@ -18,7 +18,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
         SearchVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        (_, int limit, string normalizedSearch) = PagingNormalizer.Normalize(1, request.Limit, request.Search, DefaultLimit);
+        int limit = request.Limit <= 0 ? DefaultLimit : Math.Min(request.Limit, MaxLimit);
 
         var cursor = VendorBranchSearchCursor.Decode(request.Cursor);
         if (!string.IsNullOrWhiteSpace(request.Cursor) && cursor is null)
@@ -26,7 +26,7 @@ internal sealed class SearchVendorBranchesQueryHandler(IDbConnectionFactory dbCo
             return Result.Failure<SearchVendorBranchesResponse>(VendorBranchErrors.InvalidCursor);
         }
 
-        string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
+        string? search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         Guid? vendorId = request.VendorId is null || request.VendorId == Guid.Empty
             ? null
             : request.VendorId;

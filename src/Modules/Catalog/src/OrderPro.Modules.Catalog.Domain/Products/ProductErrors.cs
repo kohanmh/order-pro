@@ -7,6 +7,11 @@ public static class ProductErrors
     public static Error NotFound(Guid productId) =>
         Error.NotFound("Products.NotFound", $"The product with the identifier {productId} was not found");
 
+    public static Error AlreadyExists(Guid productId) =>
+        Error.Conflict(
+            "Products.AlreadyExists",
+            $"The product with the identifier {productId} already exists");
+
     public static readonly Error InvalidMinimumQuantity =
         Error.Problem("Products.InvalidMinimumQuantity", "Minimum order quantity must be at least 1");
 

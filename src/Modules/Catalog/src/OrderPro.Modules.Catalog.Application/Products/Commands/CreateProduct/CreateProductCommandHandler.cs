@@ -64,7 +64,7 @@ internal sealed class CreateProductCommandHandler(
             return replay.ResourceId;
         }
 
-        if (!Enum.TryParse(request.Unit, true, out ProductUnit unit) || !Enum.IsDefined(unit))
+        if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
         {
             return Result.Failure<Guid>(ProductErrors.InvalidUnit);
         }

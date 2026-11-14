@@ -20,9 +20,9 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SourceCode = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    EntityType = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    SourceBatchId = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SourceCode = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    EntityType = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    SourceBatchId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
                     Status = table.Column<int>(type: "int", nullable: false),
                     TotalRecords = table.Column<int>(type: "int", nullable: false),
                     SucceededRecords = table.Column<int>(type: "int", nullable: false),
@@ -44,12 +44,17 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                 {
                     Id = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    SourceCode = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    EntityType = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    CheckpointJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    LastSuccessfulSyncAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    SourceCode = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    EntityType = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    PublicationBatchId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    LastProcessedId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    LastProcessedPage = table.Column<int>(type: "int", nullable: false),
+                    BatchSize = table.Column<int>(type: "int", nullable: false),
+                    ExtractedRecords = table.Column<long>(type: "bigint", nullable: false),
+                    TotalRecords = table.Column<long>(type: "bigint", nullable: true),
+                    Status = table.Column<int>(type: "int", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    RowVersion = table.Column<byte[]>(type: "varbinary(max)", nullable: false)
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -64,36 +69,52 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Database.Migrations
                     Id = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     BatchId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SourceCode = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    EntityType = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    ExternalId = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    SourceVersion = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    SourceCode = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    EntityType = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    ExternalId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    SourceVersion = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
                     Payload = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     Status = table.Column<int>(type: "int", nullable: false),
                     Attempts = table.Column<int>(type: "int", nullable: false),
                     NextRetryAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    LastError = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    LastError = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
                     ReceivedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ProcessedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    RowVersion = table.Column<byte[]>(type: "varbinary(max)", nullable: false),
-                    ImportBatchId = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_ImportRecords", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_ImportRecords_ImportBatches_ImportBatchId",
-                        column: x => x.ImportBatchId,
+                        name: "FK_ImportRecords_ImportBatches_BatchId",
+                        column: x => x.BatchId,
                         principalSchema: "dataimport",
                         principalTable: "ImportBatches",
-                        principalColumn: "Id");
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_ImportRecords_ImportBatchId",
+                name: "IX_ImportBatches_SourceCode_EntityType_SourceBatchId",
+                schema: "dataimport",
+                table: "ImportBatches",
+                columns: new[] { "SourceCode", "EntityType", "SourceBatchId" },
+                unique: true,
+                filter: "[SourceBatchId] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ImportRecords_BatchId_ExternalId",
                 schema: "dataimport",
                 table: "ImportRecords",
-                column: "ImportBatchId");
+                columns: new[] { "BatchId", "ExternalId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_SyncCheckpoints_SourceCode_EntityType_PublicationBatchId",
+                schema: "dataimport",
+                table: "SyncCheckpoints",
+                columns: new[] { "SourceCode", "EntityType", "PublicationBatchId" },
+                unique: true);
         }
 
         /// <inheritdoc />

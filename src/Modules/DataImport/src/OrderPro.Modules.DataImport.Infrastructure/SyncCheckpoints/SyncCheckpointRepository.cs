@@ -12,9 +12,12 @@ internal sealed class SyncCheckpointRepository(DataImportDbContext context) : IS
     public async Task<SyncCheckpoint?> GetAsync(
         string sourceCode,
         string entityType,
+        string publicationBatchId,
         CancellationToken cancellationToken = default) =>
         await context.SyncCheckpoints.FirstOrDefaultAsync(
-            x => x.SourceCode == sourceCode && x.EntityType == entityType,
+            x => x.SourceCode == sourceCode
+                 && x.EntityType == entityType
+                 && x.PublicationBatchId == publicationBatchId,
             cancellationToken);
 
     public void Insert(SyncCheckpoint checkpoint) => context.SyncCheckpoints.Add(checkpoint);

@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;

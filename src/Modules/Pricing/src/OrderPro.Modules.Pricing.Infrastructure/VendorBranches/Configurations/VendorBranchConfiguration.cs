@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Pricing.Domain.Vendors;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
-namespace OrderPro.Modules.Pricing.Infrastructure.Pricing.Configurations;
+namespace OrderPro.Modules.Pricing.Infrastructure.VendorBranches.Configurations;
 
 internal sealed class VendorBranchConfiguration : IEntityTypeConfiguration<VendorBranch>
 {

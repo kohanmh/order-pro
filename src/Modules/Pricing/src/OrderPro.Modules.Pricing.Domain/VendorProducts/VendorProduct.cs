@@ -1,7 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts;
 

@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Domain.Vendors;
 

@@ -10,6 +10,21 @@ internal sealed class CatalogMutationReceiptRepository(CatalogDbContext context)
     public Task<CatalogMutationReceipt?> GetByKeyAsync(string key, CancellationToken cancellationToken = default) =>
         context.MutationReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.Key == key, cancellationToken);
 
+    public async Task<IReadOnlyList<CatalogMutationReceipt>> GetByKeysAsync(
+        IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken = default)
+    {
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.MutationReceipts
+            .AsNoTracking()
+            .Where(x => keys.Contains(x.Key))
+            .ToListAsync(cancellationToken);
+    }
+
     public void Insert(CatalogMutationReceipt receipt) =>
         context.MutationReceipts.Add(receipt);
 }

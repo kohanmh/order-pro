@@ -6,6 +6,12 @@
     "Extract": {
       "IntervalInSeconds": 86400,
       "BatchSize": 500
+    },
+    "Apply": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 500,
+      "MaxAttempts": 5,
+      "RetryDelaySeconds": 60
     }
   }
 }

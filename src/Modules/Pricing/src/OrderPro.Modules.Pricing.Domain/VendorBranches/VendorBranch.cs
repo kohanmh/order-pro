@@ -1,7 +1,8 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Domain.Vendors;
 
-namespace OrderPro.Modules.Pricing.Domain.Vendors;
+namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 public sealed class VendorBranch : Entity
 {

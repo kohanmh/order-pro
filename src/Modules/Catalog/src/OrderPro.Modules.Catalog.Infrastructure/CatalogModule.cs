@@ -38,6 +38,8 @@ using OrderPro.Modules.Catalog.Infrastructure.FieldSales;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.Modules.Catalog.Infrastructure.Inbox;
+using OrderPro.Modules.Catalog.Infrastructure.PublicApi;
+using OrderPro.Modules.Catalog.PublicApi;
 using MassTransit;
 using OrderPro.Modules.Pricing.IntegrationEvents;
 
@@ -90,6 +92,8 @@ public static class CatalogModule
         services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
+        
+        services.AddScoped<ICatalogApi, CatalogApi>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Catalog:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();

@@ -1,7 +1,12 @@
 using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.DataImport.Application.Abstractions.Data;
+using OrderPro.Modules.DataImport.Domain.ImportBatches;
+using OrderPro.Modules.DataImport.Domain.ImportRecords;
+using OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 using OrderPro.Modules.DataImport.Infrastructure.Extract.Readers;
 using Quartz;
 
@@ -11,6 +16,10 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Extract;
 internal sealed class ExtractEtlJob(
     IEtlSourceConnectionFactory etlSourceConnectionFactory,
     IEnumerable<IEtlTableReader> tableReaders,
+    IImportBatchRepository importBatches,
+    ISyncCheckpointRepository syncCheckpoints,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
     IOptions<ExtractOptions> extractOptions,
     ILogger<ExtractEtlJob> logger) : IJob
 {
@@ -18,28 +27,205 @@ internal sealed class ExtractEtlJob(
     {
         logger.LogInformation("DataImport - Beginning ETL extract");
 
-        await using DbConnection connection =
-            await etlSourceConnectionFactory.OpenConnectionAsync(context.CancellationToken);
+        await using DbConnection connection = await etlSourceConnectionFactory.OpenConnectionAsync(context.CancellationToken);
 
-        int batchSize = extractOptions.Value.BatchSize;
+        int batchSize = extractOptions.Value.BatchSize <= 0 ? 500 : extractOptions.Value.BatchSize;
 
         foreach (IEtlTableReader reader in tableReaders)
         {
-            EtlTableExtractResult result = await reader.ReadAsync(
-                connection,
-                batchSize,
-                context.CancellationToken);
-
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "DataImport - Extracted {RowCount} rows for {EntityType} (batchSize={BatchSize})",
-                    result.RowCount,
-                    result.EntityType,
-                    batchSize);
-            }
+            await ExtractNextPublicationBatchAsync(connection, reader, batchSize, context.CancellationToken);
         }
 
         logger.LogInformation("DataImport - Completed ETL extract");
+    }
+
+    private async Task ExtractNextPublicationBatchAsync(DbConnection connection, IEtlTableReader reader, int batchSize, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<EtlPublicationBatch> publicationBatches = await EtlPublicationBatchReader.GetCompletedAsync(connection, reader.EntityType, cancellationToken);
+
+        foreach (EtlPublicationBatch publicationBatch in publicationBatches)
+        {
+            string sourceBatchId = publicationBatch.Guid.ToString();
+
+            ImportBatch? existingBatch = await importBatches.GetBySourceBatchAsync(ExtractSourceCodes.OrderProDbEtl, reader.EntityType, sourceBatchId, cancellationToken);
+
+            if (existingBatch is { Status: ImportBatchStatus.Completed or ImportBatchStatus.CompletedWithErrors })
+            {
+                continue;
+            }
+
+            SyncCheckpoint? existingCheckpoint = await syncCheckpoints.GetAsync(ExtractSourceCodes.OrderProDbEtl, reader.EntityType, sourceBatchId, cancellationToken);
+
+            if (existingCheckpoint is { Status: SyncCheckpointStatus.Completed })
+            {
+                continue;
+            }
+
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("DataImport - Extracting {EntityType} publication batch {PublicationBatchId}", reader.EntityType, sourceBatchId);
+            }
+
+            Result extracted = await ExtractPublicationBatchAsync(
+                connection,
+                reader,
+                publicationBatch.Guid,
+                sourceBatchId,
+                existingBatch,
+                existingCheckpoint,
+                batchSize,
+                cancellationToken);
+
+            if (extracted.IsFailure)
+            {
+                logger.LogWarning("DataImport - Extract paused for {EntityType} publication batch {PublicationBatchId}: {Error}", reader.EntityType, sourceBatchId, extracted.Error.Description);
+            }
+
+            return;
+        }
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("DataImport - No pending publication batches for {EntityType}", reader.EntityType);
+        }
+    }
+
+    private async Task<Result> ExtractPublicationBatchAsync(
+        DbConnection connection,
+        IEtlTableReader reader,
+        Guid publicationBatchGuid,
+        string sourceBatchId,
+        ImportBatch? existingBatch,
+        SyncCheckpoint? existingCheckpoint,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        DateTime now = dateTimeProvider.UtcNow;
+
+        ImportBatch batch = existingBatch ?? CreateBatch(reader.EntityType, sourceBatchId, now);
+        if (existingBatch is null)
+        {
+            importBatches.Insert(batch);
+        }
+
+        SyncCheckpoint checkpoint = existingCheckpoint ?? CreateCheckpoint(reader.EntityType, sourceBatchId, batchSize, now);
+        if (existingCheckpoint is null)
+        {
+            syncCheckpoints.Insert(checkpoint);
+        }
+
+        Result processing = batch.MarkProcessing();
+        if (processing.IsFailure)
+        {
+            return processing;
+        }
+
+        Result checkpointProcessing = checkpoint.MarkProcessing(now);
+        if (checkpointProcessing.IsFailure)
+        {
+            return checkpointProcessing;
+        }
+
+        Result claimed = await unitOfWork.SaveAsync(ImportBatchErrors.ConcurrentUpdate, ImportBatchErrors.AlreadyExists, cancellationToken);
+
+        if (claimed.IsFailure)
+        {
+            return claimed;
+        }
+
+        string? lastProcessedId = checkpoint.LastProcessedId;
+        long extractedRecords = checkpoint.ExtractedRecords;
+        int page = checkpoint.LastProcessedPage;
+
+        while (true)
+        {
+            IReadOnlyList<EtlExtractedRow> rows = await reader.ReadPageAsync(
+                connection,
+                publicationBatchGuid,
+                lastProcessedId,
+                batchSize,
+                cancellationToken);
+
+            if (rows.Count == 0)
+            {
+                break;
+            }
+
+            now = dateTimeProvider.UtcNow;
+
+            foreach (EtlExtractedRow row in rows)
+            {
+                Result<ImportRecord> added = batch.AddRecord(row.ExternalId, row.SourceVersion, row.Payload, now);
+
+                if (added.IsFailure)
+                {
+                    return added;
+                }
+            }
+
+            lastProcessedId = rows[^1].ExternalId;
+            extractedRecords += rows.Count;
+            page++;
+
+            Result advanced = checkpoint.AdvancePage(lastProcessedId, page, extractedRecords, now);
+            if (advanced.IsFailure)
+            {
+                return advanced;
+            }
+
+            Result savedPage = await unitOfWork.SaveAsync(SyncCheckpointErrors.ConcurrentUpdate, ImportBatchErrors.AlreadyExists, cancellationToken);
+
+            if (savedPage.IsFailure)
+            {
+                return savedPage;
+            }
+
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("DataImport - Saved page {Page} for {EntityType} ({ExtractedRecords} records)", page, reader.EntityType, extractedRecords);
+            }
+        }
+
+        now = dateTimeProvider.UtcNow;
+
+        // Staging is done; ImportBatch stays Processing until Apply finishes (proposal A).
+        Result completedCheckpoint = checkpoint.Complete(now);
+        if (completedCheckpoint.IsFailure)
+        {
+            return completedCheckpoint;
+        }
+
+        Result saved = await unitOfWork.SaveAsync(SyncCheckpointErrors.ConcurrentUpdate, ImportBatchErrors.AlreadyExists, cancellationToken);
+
+        if (saved.IsSuccess && logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("DataImport - Staging completed for {EntityType} publication batch {PublicationBatchId} ({ExtractedRecords} records); waiting for apply", reader.EntityType, sourceBatchId, extractedRecords);
+        }
+
+        return saved;
+    }
+
+    private static ImportBatch CreateBatch(string entityType, string sourceBatchId, DateTime now)
+    {
+        Result<ImportBatch> created = ImportBatch.Create(
+            ExtractSourceCodes.OrderProDbEtl,
+            entityType,
+            sourceBatchId,
+            now);
+
+        return created.IsSuccess ? created.Value : throw new InvalidOperationException(created.Error.Description);
+    }
+
+    private static SyncCheckpoint CreateCheckpoint(string entityType, string publicationBatchId, int batchSize, DateTime now)
+    {
+        Result<SyncCheckpoint> created = SyncCheckpoint.Create(
+            ExtractSourceCodes.OrderProDbEtl,
+            entityType,
+            publicationBatchId,
+            batchSize,
+            totalRecords: null,
+            now);
+
+        return created.IsSuccess ? created.Value : throw new InvalidOperationException(created.Error.Description);
     }
 }

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Pricing.Domain.Receipts;
 
-namespace OrderPro.Modules.Pricing.Infrastructure.Pricing.Configurations;
+namespace OrderPro.Modules.Pricing.Infrastructure.Receipts.Configurations;
 
 internal sealed class PricingMutationReceiptConfiguration : IEntityTypeConfiguration<PricingMutationReceipt>
 {

@@ -19,14 +19,28 @@ internal sealed class UpdateSyncCheckpointCommandHandler(
             return Result.Failure(SyncCheckpointErrors.NotFound(request.Id));
         }
 
-        Result advanced = checkpoint.Advance(
-            request.CheckpointJson,
-            request.SuccessfulSyncAt,
-            dateTimeProvider.UtcNow);
+        DateTime now = dateTimeProvider.UtcNow;
 
-        if (advanced.IsFailure)
+        Result updated = request.Status switch
         {
-            return advanced;
+            SyncCheckpointStatus.Processing when request.LastProcessedId is not null =>
+                checkpoint.AdvancePage(
+                    request.LastProcessedId,
+                    request.LastProcessedPage,
+                    request.ExtractedRecords,
+                    now),
+            SyncCheckpointStatus.Processing =>
+                checkpoint.MarkProcessing(now),
+            SyncCheckpointStatus.Completed =>
+                checkpoint.Complete(now),
+            SyncCheckpointStatus.Failed =>
+                checkpoint.Fail(now),
+            _ => Result.Failure(SyncCheckpointErrors.StatusInvalid)
+        };
+
+        if (updated.IsFailure)
+        {
+            return updated;
         }
 
         return await unitOfWork.SaveAsync(

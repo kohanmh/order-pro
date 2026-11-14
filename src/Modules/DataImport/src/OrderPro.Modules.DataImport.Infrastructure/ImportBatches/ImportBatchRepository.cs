@@ -11,5 +11,19 @@ internal sealed class ImportBatchRepository(DataImportDbContext context) : IImpo
             .Include(x => x.Records)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<ImportBatch?> GetHeaderAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await context.ImportBatches.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<ImportBatch?> GetBySourceBatchAsync(
+        string sourceCode,
+        string entityType,
+        string sourceBatchId,
+        CancellationToken cancellationToken = default) =>
+        await context.ImportBatches.FirstOrDefaultAsync(
+            x => x.SourceCode == sourceCode
+                 && x.EntityType == entityType
+                 && x.SourceBatchId == sourceBatchId,
+            cancellationToken);
+
     public void Insert(ImportBatch batch) => context.ImportBatches.Add(batch);
 }

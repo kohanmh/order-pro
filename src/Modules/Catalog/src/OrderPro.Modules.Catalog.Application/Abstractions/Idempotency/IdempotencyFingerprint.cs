@@ -37,6 +37,20 @@ internal static class IdempotencyGuard
         }
 
         CatalogMutationReceipt? existing = await receipts.GetByKeyAsync(normalized, cancellationToken);
+        return Evaluate(existing, normalized, fingerprint);
+    }
+
+    public static IdempotencyDecision Evaluate(
+        CatalogMutationReceipt? existing,
+        string key,
+        string fingerprint)
+    {
+        string normalized = key.Trim();
+        if (normalized.Length is 0 or > 160)
+        {
+            return IdempotencyDecision.Fail(CatalogErrors.IdempotencyKeyRequired);
+        }
+
         if (existing is null)
         {
             return IdempotencyDecision.Proceed();

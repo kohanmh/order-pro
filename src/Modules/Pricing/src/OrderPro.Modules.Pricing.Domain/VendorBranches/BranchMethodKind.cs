@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Pricing.Domain.Vendors;
+namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 public enum BranchMethodKind
 {

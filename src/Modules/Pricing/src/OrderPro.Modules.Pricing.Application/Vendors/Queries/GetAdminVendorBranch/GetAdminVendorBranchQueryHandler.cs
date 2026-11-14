@@ -5,7 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
-using OrderPro.Modules.Pricing.Domain.Vendors;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranch;
 
