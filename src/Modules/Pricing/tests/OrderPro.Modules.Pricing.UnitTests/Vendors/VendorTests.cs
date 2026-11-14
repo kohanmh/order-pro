@@ -1,3 +1,4 @@
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.UnitTests.Vendors;

@@ -4,7 +4,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSections;
 
@@ -41,13 +40,9 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
                 s.Title,
                 s.DisplayType,
                 s.MaxProducts,
-                s.CategoryId,
-                s.SortOrder,
                 s.IsActive,
                 s.StartsAtUtc,
                 s.EndsAtUtc,
-                s.CreatedAtUtc,
-                s.UpdatedAtUtc,
                 s.RowVersion
             {baseSql}
             ORDER BY s.SortOrder ASC, s.Title ASC, s.Id ASC
@@ -58,7 +53,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
         List<SectionRow> rows = (await connection.QueryAsync<SectionRow>(dataSql, parameters)).AsList();
         List<HomepageSectionAdminResponse> items =
-            await HomepageSectionAdminMapper.MapAsync(connection, rows);
+            await HomepageSectionAdminMapper.MapAsync(rows);
 
         return new PaginatedResult<HomepageSectionAdminResponse>(items, page, pageSize, totalCount);
     }
