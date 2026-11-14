@@ -27,6 +27,7 @@
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modules.Customers.Domain.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj" />
     <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj" />
+    <Project Path="src/Modules/Customers/src/OrderPro.Modules.Customers.PublicApi/OrderPro.Modules.Customers.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/">
     <Project Path="src/Modules/Customers/src/orderpro.modules.customers.Integrationevents/OrderPro.Modules.Customers.IntegrationEvents.csproj" />
@@ -176,6 +177,7 @@
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj" />
+    <Project Path="src/Modules/Pricing/src/OrderPro.Modules.Pricing.PublicApi/OrderPro.Modules.Pricing.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Pricing/tests/">
     <Project Path="src/Modules/Pricing/tests/OrderPro.Modules.Pricing.UnitTests/OrderPro.Modules.Pricing.UnitTests.csproj" />

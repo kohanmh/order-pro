@@ -29,6 +29,8 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.Modules.Customers.Application.Abstractions.Ordering;
 using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Http;
+using OrderPro.Modules.Customers.Infrastructure.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -76,6 +78,7 @@ public static class CustomersModule
         services.AddScoped<IStoreCategoryRepository, StoreCategoryRepository>();
         services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
+        services.AddScoped<ICustomerApi, CustomerApi>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();

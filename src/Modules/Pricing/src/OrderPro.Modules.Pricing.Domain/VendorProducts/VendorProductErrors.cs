@@ -37,4 +37,7 @@ public static class VendorProductErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("VendorProducts.ConcurrencyConflict", "Vendor product changed since it was loaded");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("VendorProducts.EmptySelection", "Select at least one vendor product");
 }

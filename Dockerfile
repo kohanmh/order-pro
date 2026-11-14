@@ -25,6 +25,7 @@ COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Domain/OrderPro.Modu
 COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/"]
 COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/OrderPro.Modules.Customers.IntegrationEvents.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.IntegrationEvents/"]
 COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/OrderPro.Modules.Customers.Presentation.csproj", "src/Modules/Customers/src/OrderPro.Modules.Customers.Presentation/"]
+COPY ["src/Modules/Customers/src/OrderPro.Modules.Customers.PublicApi/OrderPro.Modules.Customers.PublicApi.csproj","src/Modules/Customers/src/OrderPro.Modules.Customers.PublicApi/"]
 
 COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/OrderPro.Modules.Engagement.Application.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/"]
 COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/"]
@@ -65,6 +66,7 @@ COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Domain/OrderPro.Modules.
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/OrderPro.Modules.Pricing.Infrastructure.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Infrastructure/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/OrderPro.Modules.Pricing.IntegrationEvents.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.IntegrationEvents/"]
 COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/OrderPro.Modules.Pricing.Presentation.csproj", "src/Modules/Pricing/src/OrderPro.Modules.Pricing.Presentation/"]
+COPY ["src/Modules/Pricing/src/OrderPro.Modules.Pricing.PublicApi/OrderPro.Modules.Pricing.PublicApi.csproj","src/Modules/Pricing/src/OrderPro.Modules.Pricing.PublicApi/"]
 
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Application/OrderPro.Modules.Notification.Application.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Application/"]
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/OrderPro.Modules.Notification.Domain.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/"]

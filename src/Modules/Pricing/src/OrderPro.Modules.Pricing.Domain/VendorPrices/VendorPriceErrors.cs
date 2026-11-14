@@ -30,4 +30,10 @@ public static class VendorPriceErrors
 
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("VendorPrices.ConcurrencyConflict", "Vendor price changed since it was loaded");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("VendorPrices.EmptySelection", "Select at least one vendor price");
+
+    public static readonly Error AlreadyExists =
+        Error.Conflict("VendorPrices.AlreadyExists", "Vendor price already exists");
 }

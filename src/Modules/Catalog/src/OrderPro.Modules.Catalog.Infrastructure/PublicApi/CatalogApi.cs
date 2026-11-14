@@ -1,6 +1,9 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
+using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
+using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -18,8 +21,7 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
             return new ImportCatalogProductsResponse([]);
         }
 
-        Result<ImportProductsResult> result = await sender.Send(
-            new ImportProductsCommand(
+        var command = new ImportProductsCommand(
                 [.. request.Items.Select(item => new ImportProductItem(
                     Id: item.Id,
                     Action: item.Action,
@@ -38,14 +40,15 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                     IsActive: item.IsActive,
                     IsFeatured: item.IsFeatured,
                     SortOrder: item.SortOrder,
-                    OutsourceId: item.OutsourceId))]),
-            cancellationToken);
+                    OutsourceId: item.OutsourceId))]);
+
+        Result<ImportProductsResult> result = await sender.Send(command, cancellationToken);
 
         if (result.IsFailure)
         {
             if (logger.IsEnabled(LogLevel.Error))
             {
-                logger.LogError("CatalogApi ImportProductsAsync failed: {ErrorCode} - {ErrorMessage}",result.Error.Code,result.Error.Description);
+                logger.LogError("CatalogApi ImportProductsAsync failed: {ErrorCode} - {ErrorMessage}", result.Error.Code, result.Error.Description);
             }
 
             return new ImportCatalogProductsResponse(
@@ -56,9 +59,137 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
         }
 
         return new ImportCatalogProductsResponse(
-            [.. result.Value.Results.Select(item => new ImportCatalogProductItemResult(
+            [.. result.Value.Results.Select(item => new ImportCatalogProductItemResult(item.Id, item.Succeeded, item.ErrorCode))]);
+    }
+
+    public async Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+        ImportCatalogBrandsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Items.Count == 0)
+        {
+            return new ImportCatalogBrandsResponse([]);
+        }
+        var command = new ImportBrandsCommand(
+                [.. request.Items.Select(item => new ImportBrandItem(
+                    Id: item.Id,
+                    Action: item.Action,
+                    IdempotencyKey: item.IdempotencyKey,
+                    Name: item.Name,
+                    Slug: item.Slug,
+                    LatinName: item.LatinName,
+                    ImagePath: item.ImagePath,
+                    Priority: item.Priority,
+                    IsActive: item.IsActive,
+                    IsFavourite: item.IsFavourite,
+                    OutSourceId: item.OutSourceId))]);
+
+        Result<ImportBrandsResult> result = await sender.Send(command, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError("CatalogApi ImportBrandsAsync failed: {ErrorCode} - {ErrorMessage}", result.Error.Code, result.Error.Description);
+            }
+
+            return new ImportCatalogBrandsResponse(
+                [.. request.Items.Select(item => new ImportCatalogBrandItemResult(item.Id, false, result.Error.Code))]);
+        }
+
+        return new ImportCatalogBrandsResponse([.. result.Value.Results.Select(item => new ImportCatalogBrandItemResult(item.Id, item.Succeeded, item.ErrorCode))]);
+    }
+
+    public async Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+        ImportCatalogCategoriesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Items.Count == 0)
+        {
+            return new ImportCatalogCategoriesResponse([]);
+        }
+
+        var command = new ImportCategoriesCommand(
+            [.. request.Items.Select(item => new ImportCategoryItem(
+                Id: item.Id,
+                Action: item.Action,
+                IdempotencyKey: item.IdempotencyKey,
+                Name: item.Name,
+                Slug: item.Slug,
+                ParentId: item.ParentId,
+                ImagePath: item.ImagePath,
+                SortOrder: item.SortOrder,
+                TaxRateId: item.TaxRateId,
+                IsActive: item.IsActive))]);
+
+        Result<ImportCategoriesResult> result = await sender.Send(command, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi ImportCategoriesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return new ImportCatalogCategoriesResponse(
+                [.. request.Items.Select(item => new ImportCatalogCategoryItemResult(
+                    item.Id,
+                    false,
+                    result.Error.Code))]);
+        }
+
+        return new ImportCatalogCategoriesResponse(
+            [.. result.Value.Results.Select(item => new ImportCatalogCategoryItemResult(
+                item.Id,
+                item.Succeeded,
+                item.ErrorCode))]);
+    }
+
+    public async Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+        ImportCatalogProductCategoriesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Items.Count == 0)
+        {
+            return new ImportCatalogProductCategoriesResponse([]);
+        }
+
+        var command = new ImportProductCategoriesCommand(
+            [.. request.Items.Select(item => new ImportProductCategoryItem(
+                Id: item.Id,
+                Action: item.Action,
+                IdempotencyKey: item.IdempotencyKey,
+                ProductId: item.ProductId,
+                CategoryId: item.CategoryId))]);
+
+        Result<ImportProductCategoriesResult> result = await sender.Send(command, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi ImportProductCategoriesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return new ImportCatalogProductCategoriesResponse(
+                [.. request.Items.Select(item => new ImportCatalogProductCategoryItemResult(
+                    item.Id,
+                    false,
+                    result.Error.Code))]);
+        }
+
+        return new ImportCatalogProductCategoriesResponse(
+            [.. result.Value.Results.Select(item => new ImportCatalogProductCategoryItemResult(
                 item.Id,
                 item.Succeeded,
                 item.ErrorCode))]);
     }
 }
+
+

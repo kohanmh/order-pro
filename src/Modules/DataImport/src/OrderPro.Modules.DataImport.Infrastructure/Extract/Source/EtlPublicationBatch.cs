@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.DataImport.Infrastructure.Extract;
+namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 internal sealed record EtlPublicationBatch(
     long Id,

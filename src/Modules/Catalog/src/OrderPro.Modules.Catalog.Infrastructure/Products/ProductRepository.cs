@@ -141,6 +141,64 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
     public void SetOriginalRowVersion(Product product, byte[] rowVersion) =>
         context.Entry(product).Property(x => x.RowVersion).OriginalValue = rowVersion;
 
+    public async Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.ProductCategories
+            .Where(item => ids.Contains(item.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByPairsAsync(
+        IReadOnlyCollection<(Guid ProductId, Guid CategoryId)> pairs,
+        CancellationToken cancellationToken = default)
+    {
+        if (pairs.Count == 0)
+        {
+            return [];
+        }
+
+        Guid[] productIds = [.. pairs.Select(pair => pair.ProductId).Distinct()];
+        Guid[] categoryIds = [.. pairs.Select(pair => pair.CategoryId).Distinct()];
+
+        List<ProductCategoryMembership> candidates = await context.ProductCategories
+            .Where(item => productIds.Contains(item.ProductId) && categoryIds.Contains(item.CategoryId))
+            .ToListAsync(cancellationToken);
+
+        HashSet<(Guid ProductId, Guid CategoryId)> wanted = [.. pairs];
+        return [.. candidates.Where(item => wanted.Contains((item.ProductId, item.CategoryId)))];
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        List<Guid> existing = await context.Products
+            .AsNoTracking()
+            .Where(product => ids.Contains(product.Id))
+            .Select(product => product.Id)
+            .ToListAsync(cancellationToken);
+
+        return existing.ToHashSet();
+    }
+
+    public void InsertCategoryMembership(ProductCategoryMembership membership) =>
+        context.ProductCategories.Add(membership);
+
+    public void RemoveCategoryMembership(ProductCategoryMembership membership) =>
+        context.ProductCategories.Remove(membership);
+
     public async Task ReplaceCategoryMembershipsAsync(
         Guid productId,
         IReadOnlyList<Guid> categoryIds,

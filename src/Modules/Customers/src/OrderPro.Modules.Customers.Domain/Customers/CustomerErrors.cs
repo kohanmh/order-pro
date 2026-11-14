@@ -95,4 +95,13 @@ public static class CustomerErrors
 
     public static readonly Error OrderingMethodsUnavailable =
         Error.Failure("Customers.OrderingMethodsUnavailable", "Ordering methods could not be validated");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("Customers.EmptySelection", "Select at least one customer");
+
+    public static readonly Error IdRequired =
+        Error.Problem("Customers.IdRequired", "Customer id is required");
+
+    public static readonly Error CodeRequired =
+        Error.Problem("Customers.CodeRequired", "Customer code is required");
 }

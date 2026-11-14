@@ -15,11 +15,125 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             .Include(x => x.CategoryMemberships)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Store>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Stores
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Store>> GetByCustomerCodePairsForUpdateAsync(
+        IReadOnlyCollection<(Guid CustomerId, string Code)> pairs,
+        CancellationToken cancellationToken = default)
+    {
+        if (pairs.Count == 0)
+        {
+            return [];
+        }
+
+        Guid[] customerIds = [.. pairs.Select(pair => pair.CustomerId).Distinct()];
+        string[] codes = [.. pairs.Select(pair => pair.Code).Distinct(StringComparer.Ordinal)];
+
+        List<Store> candidates = await context.Stores
+            .Where(x => customerIds.Contains(x.CustomerId) && codes.Contains(x.Code))
+            .ToListAsync(cancellationToken);
+
+        HashSet<(Guid CustomerId, string Code)> wanted = [.. pairs];
+        return [.. candidates.Where(x => wanted.Contains((x.CustomerId, x.Code)))];
+    }
+
+    public async Task<IReadOnlyDictionary<(Guid CustomerId, string Code), Guid>> GetCustomerCodeOwnersAsync(
+        IReadOnlyCollection<(Guid CustomerId, string Code)> pairs,
+        CancellationToken cancellationToken = default)
+    {
+        if (pairs.Count == 0)
+        {
+            return new Dictionary<(Guid CustomerId, string Code), Guid>();
+        }
+
+        Guid[] customerIds = [.. pairs.Select(pair => pair.CustomerId).Distinct()];
+        string[] codes = [.. pairs.Select(pair => pair.Code).Distinct(StringComparer.Ordinal)];
+
+        var rows = await context.Stores
+            .AsNoTracking()
+            .Where(x => customerIds.Contains(x.CustomerId) && codes.Contains(x.Code))
+            .Select(x => new { x.CustomerId, x.Code, x.Id })
+            .ToListAsync(cancellationToken);
+
+        HashSet<(Guid CustomerId, string Code)> wanted = [.. pairs];
+        return rows
+            .Where(x => wanted.Contains((x.CustomerId, x.Code)))
+            .GroupBy(x => (x.CustomerId, x.Code))
+            .ToDictionary(g => g.Key, g => g.First().Id);
+    }
+
     public void Insert(Store store) =>
         context.Stores.Add(store);
 
+    public void SetOriginalRowVersion(Store store, byte[] rowVersion) =>
+        context.Entry(store).Property(x => x.RowVersion).OriginalValue = rowVersion;
+
     public void InsertVendorBranch(StoreVendorBranch branch) =>
         context.StoreVendorBranches.Add(branch);
+
+    public async Task<IReadOnlyList<StoreVendorBranch>> GetVendorBranchesByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.StoreVendorBranches
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<StoreVendorBranch>> GetVendorBranchesByPairsAsync(
+        IReadOnlyCollection<(Guid StoreId, Guid VendorBranchId)> pairs,
+        CancellationToken cancellationToken = default)
+    {
+        if (pairs.Count == 0)
+        {
+            return [];
+        }
+
+        Guid[] storeIds = [.. pairs.Select(pair => pair.StoreId).Distinct()];
+        Guid[] vendorBranchIds = [.. pairs.Select(pair => pair.VendorBranchId).Distinct()];
+
+        List<StoreVendorBranch> candidates = await context.StoreVendorBranches
+            .Where(x => storeIds.Contains(x.StoreId) && vendorBranchIds.Contains(x.VendorBranchId))
+            .ToListAsync(cancellationToken);
+
+        HashSet<(Guid StoreId, Guid VendorBranchId)> wanted = [.. pairs];
+        return [.. candidates.Where(x => wanted.Contains((x.StoreId, x.VendorBranchId)))];
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        List<Guid> existing = await context.Stores
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return existing.ToHashSet();
+    }
 
     public Task<StoreVendorBranch?> GetVendorBranchAsync(
         Guid storeId,

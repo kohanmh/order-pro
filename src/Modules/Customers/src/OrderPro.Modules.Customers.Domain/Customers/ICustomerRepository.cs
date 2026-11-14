@@ -5,8 +5,26 @@ public interface ICustomerRepository
     Task<Customer?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Customer?> GetWithCreditAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Customer?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Customer>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Customer>> GetByCodesForUpdateAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<string, Guid>> GetCodeOwnersAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken = default);
+
     void Insert(Customer customer);
     void Delete(Customer customer);
+
+    Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
     Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default);

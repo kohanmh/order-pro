@@ -63,8 +63,48 @@ public sealed class Customer : Entity
         string outSourceID,
         string outSourceStatusID,
         int? outSourceCompanyID,
+        DateTime now) =>
+        Create(
+            Guid.NewGuid(),
+            name,
+            code,
+            firstName,
+            lastName,
+            nationalCode,
+            economicCode,
+            registrationNumber,
+            phone,
+            address,
+            postalCode,
+            creditLimit,
+            outSourceID,
+            outSourceStatusID,
+            outSourceCompanyID,
+            now);
+
+    public static Result<Customer> Create(
+        Guid id,
+        string name,
+        string? code,
+        string firstName,
+        string lastName,
+        string nationalCode,
+        string economicCode,
+        string registrationNumber,
+        string phone,
+        string address,
+        string postalCode,
+        decimal creditLimit,
+        string outSourceID,
+        string outSourceStatusID,
+        int? outSourceCompanyID,
         DateTime now)
     {
+        if (id == Guid.Empty)
+        {
+            return Result.Failure<Customer>(CustomerErrors.IdRequired);
+        }
+
         if (creditLimit < 0)
         {
             return Result.Failure<Customer>(CustomerErrors.NegativeCreditLimit);
@@ -76,7 +116,7 @@ public sealed class Customer : Entity
 
         var customer = new Customer
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Code = naturalKey,
             Name = name.Trim(),
             FirstName = firstName.Trim(),
@@ -89,9 +129,9 @@ public sealed class Customer : Entity
             PostalCode = postalCode.Trim(),
             CreditLimit = NormalizeCredit(creditLimit),
             CurrentCredit = 0,
-            OutSourceID=outSourceID,
-            OutSourceStatusID=outSourceStatusID,
-            OutSourceCompanyID=outSourceCompanyID,
+            OutSourceID = outSourceID,
+            OutSourceStatusID = outSourceStatusID,
+            OutSourceCompanyID = outSourceCompanyID,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now

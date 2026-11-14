@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Categories;
 
 namespace OrderPro.Modules.Catalog.Domain.Products;
@@ -22,8 +23,26 @@ public sealed class ProductCategoryMembership
     public Product Product { get; private set; } = null!;
     public Category Category { get; private set; } = null!;
 
-    public static ProductCategoryMembership Create(Guid productId, Guid categoryId)
+    public static ProductCategoryMembership Create(Guid productId, Guid categoryId) =>
+        Create(Guid.NewGuid(), productId, categoryId).Value;
+
+    public static Result<ProductCategoryMembership> Create(Guid id, Guid productId, Guid categoryId)
     {
-        return new ProductCategoryMembership(Guid.NewGuid(), productId, categoryId);
+        if (id == Guid.Empty)
+        {
+            return Result.Failure<ProductCategoryMembership>(ProductErrors.CategoryMembershipIdRequired);
+        }
+
+        if (productId == Guid.Empty)
+        {
+            return Result.Failure<ProductCategoryMembership>(ProductErrors.CategoryMembershipProductRequired);
+        }
+
+        if (categoryId == Guid.Empty)
+        {
+            return Result.Failure<ProductCategoryMembership>(ProductErrors.CategoryMembershipCategoryRequired);
+        }
+
+        return new ProductCategoryMembership(id, productId, categoryId);
     }
 }

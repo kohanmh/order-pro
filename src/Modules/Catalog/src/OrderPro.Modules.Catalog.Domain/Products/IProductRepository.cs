@@ -32,6 +32,21 @@ public interface IProductRepository
     Task<IReadOnlyList<Product>> GetForSearchRebuildAsync(int limit, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(Product product, byte[] rowVersion);
 
+    Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProductCategoryMembership>> GetCategoryMembershipsByPairsAsync(
+        IReadOnlyCollection<(Guid ProductId, Guid CategoryId)> pairs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    void InsertCategoryMembership(ProductCategoryMembership membership);
+    void RemoveCategoryMembership(ProductCategoryMembership membership);
+
     Task ReplaceCategoryMembershipsAsync(
         Guid productId,
         IReadOnlyList<Guid> categoryIds,

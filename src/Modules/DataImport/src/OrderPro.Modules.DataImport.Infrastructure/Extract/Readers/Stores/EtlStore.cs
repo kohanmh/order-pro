@@ -1,0 +1,25 @@
+namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Readers.Stores;
+
+internal sealed record EtlStore(
+    Guid Id,
+    Guid PublicationBatchesGUID,
+    Guid CustomerId,
+    string Name,
+    string Code,
+    string Phone,
+    string? Fax,
+    string Address,
+    string PostalCode,
+    decimal? Latitude,
+    decimal? Longitude,
+    int? CityId,
+    string TagCode,
+    string? NfcTagGuid,
+    string? VisitQrCode,
+    string? Description,
+    decimal DiscountPercent,
+    bool IsActive,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    byte[] RowVersion,
+    int DMLTypeID);

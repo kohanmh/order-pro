@@ -30,4 +30,10 @@ public static class BrandErrors
 
     public static readonly Error ImageNotFound =
         Error.NotFound("Brands.ImageNotFound", "The uploaded image was not found");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("Brands.EmptySelection", "Select at least one brand");
+
+    public static readonly Error SlugRequired =
+        Error.Problem("Brands.SlugRequired", "Brand slug is required");
 }

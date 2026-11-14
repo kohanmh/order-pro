@@ -1,7 +1,7 @@
 using System.Data;
 using Dapper;
 
-namespace OrderPro.Modules.DataImport.Infrastructure.Extract;
+namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 internal static class EtlPublicationBatchReader
 {

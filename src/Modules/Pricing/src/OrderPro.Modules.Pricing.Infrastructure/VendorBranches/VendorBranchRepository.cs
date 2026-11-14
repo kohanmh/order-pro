@@ -16,6 +16,21 @@ internal sealed class VendorBranchRepository(PricingDbContext context) : IVendor
             .Include(x => x.MethodRestrictions)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<VendorBranch>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.VendorBranches
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public void Insert(VendorBranch branch) => context.VendorBranches.Add(branch);
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>

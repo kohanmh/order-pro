@@ -23,7 +23,71 @@ internal sealed class CustomerRepository(CustomersDbContext context) : ICustomer
             .Include(x => x.Memberships)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Customer>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Customers
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Customer>> GetByCodesForUpdateAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken = default)
+    {
+        if (codes.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Customers
+            .Where(x => codes.Contains(x.Code))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> GetCodeOwnersAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken = default)
+    {
+        if (codes.Count == 0)
+        {
+            return new Dictionary<string, Guid>(StringComparer.Ordinal);
+        }
+
+        var rows = await context.Customers
+            .AsNoTracking()
+            .Where(x => codes.Contains(x.Code))
+            .Select(x => new { x.Code, x.Id })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.Code, x => x.Id, StringComparer.Ordinal);
+    }
+
     public void Insert(Customer customer) => context.Customers.Add(customer);
+
+    public async Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        List<Guid> existing = await context.Customers
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && !x.IsDeleted)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return existing.ToHashSet();
+    }
 
     public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.Customers.AnyAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
