@@ -37,16 +37,41 @@ public sealed class VendorPrice : Entity
         DateTime validFromUtc,
         DateTime? validUntilUtc,
         DateTime now,
+        Guid? createdByUserId = null) =>
+        Create(
+            Guid.NewGuid(),
+            vendorProductId,
+            customerId,
+            storeId,
+            minimumQuantity,
+            price,
+            unitCost,
+            validFromUtc,
+            validUntilUtc,
+            now,
+            createdByUserId);
+
+    public static Result<VendorPrice> Create(
+        Guid id,
+        Guid vendorProductId,
+        Guid? customerId,
+        Guid? storeId,
+        int minimumQuantity,
+        decimal price,
+        decimal unitCost,
+        DateTime validFromUtc,
+        DateTime? validUntilUtc,
+        DateTime now,
         Guid? createdByUserId = null)
     {
-        if (vendorProductId == Guid.Empty)
+        if (id == Guid.Empty || vendorProductId == Guid.Empty)
         {
             return Result.Failure<VendorPrice>(VendorPriceErrors.VendorProductRequired);
         }
 
         var vendorPrice = new VendorPrice
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             VendorProductId = vendorProductId,
             CustomerId = customerId,
             StoreId = storeId,

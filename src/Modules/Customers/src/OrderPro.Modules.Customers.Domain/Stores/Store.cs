@@ -100,10 +100,59 @@ public sealed class Store : Entity
         decimal? longitude = null,
         string? description = null,
         decimal discountPercent = 0,
+        bool isActive = true) =>
+        Create(
+            Guid.NewGuid(),
+            customerId,
+            name,
+            code,
+            now,
+            phone,
+            address,
+            postalCode,
+            tagCode,
+            nfcTagGuid,
+            visitQrCode,
+            cityId,
+            fax,
+            latitude,
+            longitude,
+            description,
+            discountPercent,
+            isActive);
+
+    public static Result<Store> Create(
+        Guid id,
+        Guid customerId,
+        string name,
+        string code,
+        DateTime now,
+        string? phone = null,
+        string? address = null,
+        string? postalCode = null,
+        string? tagCode = null,
+        string? nfcTagGuid = null,
+        string? visitQrCode = null,
+        int? cityId = null,
+        string? fax = null,
+        decimal? latitude = null,
+        decimal? longitude = null,
+        string? description = null,
+        decimal discountPercent = 0,
         bool isActive = true)
     {
+        if (id == Guid.Empty || customerId == Guid.Empty)
+        {
+            return Result.Failure<Store>(StoreErrors.CustomerNotFound);
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return Result.Failure<Store>(StoreErrors.CodeRequired);
+        }
+
         var store = new Store(
-            id: Guid.NewGuid(),
+            id: id,
             customerId: customerId,
             name: name.Trim(),
             code: code.Trim(),

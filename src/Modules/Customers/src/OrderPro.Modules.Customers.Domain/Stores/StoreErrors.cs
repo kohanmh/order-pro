@@ -48,4 +48,16 @@ public static class StoreErrors
 
     public static readonly Error InvalidCursor =
         Error.Problem("Stores.InvalidCursor", "Cursor value is invalid.");
+
+    public static readonly Error VendorBranchEmptySelection =
+        Error.Problem("Stores.VendorBranchEmptySelection", "Select at least one store vendor branch");
+
+    public static readonly Error VendorBranchAlreadyExists =
+        Error.Conflict("Stores.VendorBranchAlreadyExists", "Store vendor branch mapping already exists");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("Stores.EmptySelection", "Select at least one store");
+
+    public static readonly Error CodeRequired =
+        Error.Problem("Stores.CodeRequired", "Store code is required");
 }

@@ -33,16 +33,27 @@ public sealed class VendorProduct : Entity
         string? vendorSku,
         int? minimumQuantity,
         bool isActive,
+        DateTime now) =>
+        Create(Guid.NewGuid(), vendorBranchId, vendorId, productId, vendorSku, minimumQuantity, isActive, now);
+
+    public static Result<VendorProduct> Create(
+        Guid id,
+        Guid vendorBranchId,
+        Guid vendorId,
+        Guid productId,
+        string? vendorSku,
+        int? minimumQuantity,
+        bool isActive,
         DateTime now)
     {
-        if (vendorBranchId == Guid.Empty || vendorId == Guid.Empty || productId == Guid.Empty)
+        if (id == Guid.Empty || vendorBranchId == Guid.Empty || vendorId == Guid.Empty || productId == Guid.Empty)
         {
             return Result.Failure<VendorProduct>(VendorProductErrors.IdentifiersRequired);
         }
 
         var vendorProduct = new VendorProduct
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             VendorBranchId = vendorBranchId,
             ProductId = productId,
             VendorSku = string.Empty,

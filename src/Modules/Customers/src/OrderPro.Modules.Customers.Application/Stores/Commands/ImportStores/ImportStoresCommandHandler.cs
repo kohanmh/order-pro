@@ -1,0 +1,254 @@
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Stores;
+
+namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
+
+internal sealed class ImportStoresCommandHandler(
+    IStoreRepository storeRepository,
+    ICustomerRepository customerRepository,
+    IDateTimeProvider dateTimeProvider,
+    IUnitOfWork unitOfWork) : ICommandHandler<ImportStoresCommand, ImportStoresResult>
+{
+    public async Task<Result<ImportStoresResult>> Handle(
+        ImportStoresCommand request,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ImportStoreItem> items = request.Items;
+        if (items.Count == 0)
+        {
+            return Result.Failure<ImportStoresResult>(StoreErrors.EmptySelection);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        var results = new ImportStoreItemResult[items.Count];
+
+        Guid[] ids = [.. items.Select(item => item.Id).Distinct()];
+        (Guid CustomerId, string Code)[] pairs =
+        [
+            .. items
+                .Select(item => (item.CustomerId, item.Code.Trim()))
+                .Where(pair => pair.Item2.Length > 0)
+                .Distinct()
+        ];
+        Guid[] customerIds = [.. items.Select(item => item.CustomerId).Distinct()];
+
+        var byId = (await storeRepository.GetByIdsForUpdateAsync(ids, cancellationToken))
+            .ToDictionary(x => x.Id);
+
+        var byPair = (await storeRepository.GetByCustomerCodePairsForUpdateAsync(pairs, cancellationToken))
+            .GroupBy(x => (x.CustomerId, x.Code))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        foreach (Store store in byPair.Values)
+        {
+            byId.TryAdd(store.Id, store);
+        }
+
+        var codeOwners = new Dictionary<(Guid CustomerId, string Code), Guid>(
+            await storeRepository.GetCustomerCodeOwnersAsync(pairs, cancellationToken));
+
+        IReadOnlySet<Guid> existingCustomerIds =
+            await customerRepository.GetExistingIdsAsync(customerIds, cancellationToken);
+
+        var claimedPairs = new HashSet<(Guid CustomerId, string Code)>();
+        var writtenIndexes = new List<int>();
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            ImportStoreItem item = items[i];
+            Result<bool> apply = item.Action == ImportStoreActions.Archive
+                ? ApplyArchive(item, byId, byPair, now)
+                : ApplyUpsert(
+                    item,
+                    byId,
+                    byPair,
+                    codeOwners,
+                    claimedPairs,
+                    existingCustomerIds,
+                    now);
+
+            if (apply.IsFailure)
+            {
+                results[i] = new ImportStoreItemResult(item.Id, false, apply.Error.Code);
+                continue;
+            }
+
+            results[i] = new ImportStoreItemResult(item.Id, true);
+            if (apply.Value)
+            {
+                writtenIndexes.Add(i);
+            }
+        }
+
+        if (writtenIndexes.Count == 0)
+        {
+            return new ImportStoresResult(results);
+        }
+
+        Result saveResult = await unitOfWork.SaveAsync(
+            StoreErrors.ConcurrencyConflict,
+            StoreErrors.CodeAlreadyExists,
+            cancellationToken);
+
+        if (saveResult.IsFailure)
+        {
+            foreach (int index in writtenIndexes)
+            {
+                results[index] = new ImportStoreItemResult(
+                    items[index].Id,
+                    false,
+                    saveResult.Error.Code);
+            }
+        }
+
+        return new ImportStoresResult(results);
+    }
+
+    private Result<bool> ApplyArchive(
+        ImportStoreItem item,
+        Dictionary<Guid, Store> byId,
+        Dictionary<(Guid CustomerId, string Code), Store> byPair,
+        DateTime now)
+    {
+        Store? store = FindExisting(item, byId, byPair);
+        if (store is null)
+        {
+            return false;
+        }
+
+        storeRepository.SetOriginalRowVersion(store, store.RowVersion);
+        store.SetActive(false, now);
+        return true;
+    }
+
+    private Result<bool> ApplyUpsert(
+        ImportStoreItem item,
+        Dictionary<Guid, Store> byId,
+        Dictionary<(Guid CustomerId, string Code), Store> byPair,
+        Dictionary<(Guid CustomerId, string Code), Guid> codeOwners,
+        HashSet<(Guid CustomerId, string Code)> claimedPairs,
+        IReadOnlySet<Guid> existingCustomerIds,
+        DateTime now)
+    {
+        string code = item.Code.Trim();
+        if (code.Length == 0)
+        {
+            return Result.Failure<bool>(StoreErrors.CodeRequired);
+        }
+
+        if (!existingCustomerIds.Contains(item.CustomerId))
+        {
+            return Result.Failure<bool>(StoreErrors.CustomerNotFound);
+        }
+
+        // City master data is imported separately; FK Restrict would block store staging.
+        int? cityId = null;
+        (Guid CustomerId, string Code) pair = (item.CustomerId, code);
+
+        Store? existing = FindExisting(item, byId, byPair);
+        if (existing is not null)
+        {
+            if (IsTakenByOther(codeOwners, pair, existing.Id) || !claimedPairs.Add(pair))
+            {
+                return Result.Failure<bool>(StoreErrors.CodeAlreadyExists);
+            }
+
+            Result assigned = existing.AssignCustomer(item.CustomerId);
+            if (assigned.IsFailure)
+            {
+                return Result.Failure<bool>(assigned.Error);
+            }
+
+            existing.UpdateIdentity(item.Name, code);
+            Result configured = existing.Configure(
+                item.Phone,
+                item.Fax,
+                item.Address,
+                item.PostalCode,
+                item.Latitude,
+                item.Longitude,
+                cityId,
+                item.TagCode,
+                item.NfcTagGuid,
+                item.VisitQrCode,
+                item.Description,
+                item.DiscountPercent,
+                item.IsActive,
+                now);
+
+            if (configured.IsFailure)
+            {
+                return Result.Failure<bool>(configured.Error);
+            }
+
+            storeRepository.SetOriginalRowVersion(existing, existing.RowVersion);
+            codeOwners[pair] = existing.Id;
+            byId[existing.Id] = existing;
+            byPair[pair] = existing;
+            return true;
+        }
+
+        if (IsTakenByOther(codeOwners, pair, item.Id) || !claimedPairs.Add(pair))
+        {
+            return Result.Failure<bool>(StoreErrors.CodeAlreadyExists);
+        }
+
+        Result<Store> createResult = Store.Create(
+            item.Id,
+            item.CustomerId,
+            item.Name,
+            code,
+            now,
+            item.Phone,
+            item.Address,
+            item.PostalCode,
+            item.TagCode,
+            item.NfcTagGuid,
+            item.VisitQrCode,
+            cityId,
+            item.Fax,
+            item.Latitude,
+            item.Longitude,
+            item.Description,
+            item.DiscountPercent,
+            item.IsActive);
+
+        if (createResult.IsFailure)
+        {
+            return Result.Failure<bool>(createResult.Error);
+        }
+
+        Store store = createResult.Value;
+        storeRepository.Insert(store);
+        byId[store.Id] = store;
+        byPair[pair] = store;
+        codeOwners[pair] = store.Id;
+        return true;
+    }
+
+    private static Store? FindExisting(
+        ImportStoreItem item,
+        Dictionary<Guid, Store> byId,
+        Dictionary<(Guid CustomerId, string Code), Store> byPair)
+    {
+        if (byId.TryGetValue(item.Id, out Store? byStoreId))
+        {
+            return byStoreId;
+        }
+
+        string code = item.Code.Trim();
+        return code.Length > 0 && byPair.TryGetValue((item.CustomerId, code), out Store? byStoreCode)
+            ? byStoreCode
+            : null;
+    }
+
+    private static bool IsTakenByOther(
+        Dictionary<(Guid CustomerId, string Code), Guid> owners,
+        (Guid CustomerId, string Code) key,
+        Guid selfId) =>
+        owners.TryGetValue(key, out Guid ownerId) && ownerId != selfId;
+}

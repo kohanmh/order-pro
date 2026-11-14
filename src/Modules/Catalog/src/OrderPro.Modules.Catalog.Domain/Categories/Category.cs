@@ -40,11 +40,24 @@ public sealed class Category : Entity
         string name,
         string slug,
         Guid? parentId,
+        DateTime now) =>
+        Create(Guid.NewGuid(), name, slug, parentId, now);
+
+    public static Result<Category> Create(
+        Guid id,
+        string name,
+        string slug,
+        Guid? parentId,
         DateTime now)
     {
+        if (id == Guid.Empty)
+        {
+            return Result.Failure<Category>(CategoryErrors.IdRequired);
+        }
+
         var category = new Category
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Name = name.Trim(),
             SearchName = PersianSearchNormalizer.NormalizeCollapsed(name),
             Slug = slug.Trim().ToLowerInvariant(),

@@ -2,8 +2,9 @@ using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.DataImport.Application.Abstractions.Data;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Configuration;
 
-namespace OrderPro.Modules.DataImport.Infrastructure.Extract;
+namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 internal sealed class EtlSourceConnectionFactory(IOptions<SourceOptions> sourceOptions) : IEtlSourceConnectionFactory
 {

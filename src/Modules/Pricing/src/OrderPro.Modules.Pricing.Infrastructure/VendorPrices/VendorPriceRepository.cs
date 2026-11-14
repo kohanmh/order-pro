@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
@@ -7,6 +8,20 @@ internal sealed class VendorPriceRepository(PricingDbContext context) : IVendorP
 {
     public async Task<VendorPrice?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         await context.VendorPrices.FindAsync([id], cancellationToken);
+
+    public async Task<IReadOnlyList<VendorPrice>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.VendorPrices
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
 
     public void Insert(VendorPrice vendorPrice) => context.VendorPrices.Add(vendorPrice);
 

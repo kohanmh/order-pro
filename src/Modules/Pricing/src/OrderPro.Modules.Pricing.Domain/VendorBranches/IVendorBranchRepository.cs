@@ -4,6 +4,11 @@ public interface IVendorBranchRepository
 {
     Task<VendorBranch?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<VendorBranch?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<VendorBranch>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
     void Insert(VendorBranch branch);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsActiveAsync(Guid id, CancellationToken cancellationToken = default);

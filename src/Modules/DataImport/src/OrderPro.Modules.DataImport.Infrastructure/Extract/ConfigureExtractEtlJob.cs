@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using OrderPro.Modules.DataImport.Infrastructure.Extract.Configuration;
 using Quartz;
 
 namespace OrderPro.Modules.DataImport.Infrastructure.Extract;

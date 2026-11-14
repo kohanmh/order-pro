@@ -28,9 +28,17 @@ public sealed class StoreVendorBranch
         Guid storeId,
         Guid vendorId,
         Guid vendorBranchId,
+        Guid actualBranchVendorId) =>
+        Create(Guid.NewGuid(), storeId, vendorId, vendorBranchId, actualBranchVendorId);
+
+    public static Result<StoreVendorBranch> Create(
+        Guid id,
+        Guid storeId,
+        Guid vendorId,
+        Guid vendorBranchId,
         Guid actualBranchVendorId)
     {
-        if (storeId == Guid.Empty || vendorId == Guid.Empty || vendorBranchId == Guid.Empty)
+        if (id == Guid.Empty || storeId == Guid.Empty || vendorId == Guid.Empty || vendorBranchId == Guid.Empty)
         {
             return Result.Failure<StoreVendorBranch>(StoreErrors.VendorIdentifiersRequired);
         }
@@ -40,6 +48,6 @@ public sealed class StoreVendorBranch
             return Result.Failure<StoreVendorBranch>(StoreErrors.VendorBranchMismatch);
         }
 
-        return new StoreVendorBranch(Guid.NewGuid(), storeId, vendorId, vendorBranchId);
+        return new StoreVendorBranch(id, storeId, vendorId, vendorBranchId);
     }
 }

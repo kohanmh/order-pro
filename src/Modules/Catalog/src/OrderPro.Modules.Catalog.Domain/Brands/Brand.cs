@@ -54,12 +54,13 @@ public sealed class Brand : Entity
         string? imagePath,
         int priority,
         bool isActive,
-        bool isFavourite)
+        bool isFavourite,
+        string? outSourceId = null)
     {
         Name = name.Trim();
         SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
         Slug = slug.Trim().ToLowerInvariant();
-        Configure(latinName, imagePath, priority, isActive, isFavourite);
+        Configure(latinName, imagePath, priority, isActive, isFavourite, outSourceId);
     }
 
     public void Configure(
@@ -67,13 +68,18 @@ public sealed class Brand : Entity
         string? imagePath,
         int priority,
         bool isActive,
-        bool isFavourite)
+        bool isFavourite,
+        string? outSourceId = null)
     {
         LatinName = (latinName ?? string.Empty).Trim();
         ImagePath = (imagePath ?? string.Empty).Trim();
         Priority = priority;
         IsActive = isActive;
         IsFavourite = isFavourite;
+        if (outSourceId is not null)
+        {
+            OutSourceID = string.IsNullOrWhiteSpace(outSourceId) ? null : outSourceId.Trim();
+        }
     }
 
     public void Archive() => IsActive = false;

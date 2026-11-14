@@ -14,7 +14,71 @@ internal sealed class CategoryRepository(CatalogDbContext context) : ICategoryRe
             .Include(x => x.MethodRestrictions)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Category>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Categories
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Category>> GetBySlugsForUpdateAsync(
+        IReadOnlyCollection<string> slugs,
+        CancellationToken cancellationToken = default)
+    {
+        if (slugs.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Categories
+            .Where(x => slugs.Contains(x.Slug))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> GetSlugOwnersAsync(
+        IReadOnlyCollection<string> slugs,
+        CancellationToken cancellationToken = default)
+    {
+        if (slugs.Count == 0)
+        {
+            return new Dictionary<string, Guid>(StringComparer.Ordinal);
+        }
+
+        var rows = await context.Categories
+            .AsNoTracking()
+            .Where(x => slugs.Contains(x.Slug))
+            .Select(x => new { x.Slug, x.Id })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(x => x.Slug, x => x.Id, StringComparer.Ordinal);
+    }
+
     public void Insert(Category category) => context.Categories.Add(category);
+
+    public async Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        List<Guid> existing = await context.Categories
+            .AsNoTracking()
+            .Where(category => ids.Contains(category.Id))
+            .Select(category => category.Id)
+            .ToListAsync(cancellationToken);
+
+        return existing.ToHashSet();
+    }
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Categories.AnyAsync(x => x.Id == id, cancellationToken);

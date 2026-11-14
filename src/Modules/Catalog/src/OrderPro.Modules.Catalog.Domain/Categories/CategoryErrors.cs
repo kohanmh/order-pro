@@ -27,4 +27,13 @@ public static class CategoryErrors
 
     public static readonly Error WouldOrphanActiveProduct =
         Error.Problem("Categories.WouldOrphanActiveProduct", "Category archive would orphan an active product");
+
+    public static readonly Error IdRequired =
+        Error.Problem("Categories.IdRequired", "Category id is required");
+
+    public static readonly Error EmptySelection =
+        Error.Problem("Categories.EmptySelection", "Select at least one category");
+
+    public static readonly Error SlugRequired =
+        Error.Problem("Categories.SlugRequired", "Category slug is required");
 }

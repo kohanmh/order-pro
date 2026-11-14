@@ -16,10 +16,12 @@ using OrderPro.Modules.Pricing.Infrastructure.Database;
 using OrderPro.Modules.Pricing.Infrastructure.FieldSales;
 using OrderPro.Modules.Pricing.Infrastructure.Http;
 using OrderPro.Modules.Pricing.Infrastructure.Outbox;
+using OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 using OrderPro.Modules.Pricing.Infrastructure.Receipts;
 using OrderPro.Modules.Pricing.Infrastructure.VendorPrices;
 using OrderPro.Modules.Pricing.Infrastructure.VendorProducts;
 using OrderPro.Modules.Pricing.Infrastructure.Vendors;
+using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -90,6 +92,7 @@ public static class PricingModule
         services.AddScoped<IVendorPriceRepository, VendorPriceRepository>();
         services.AddScoped<IVendorPriceHistoryRepository, VendorPriceHistoryRepository>();
         services.AddScoped<IPricingMutationReceiptRepository, PricingMutationReceiptRepository>();
+        services.AddScoped<IPricingApi, PricingApi>();
 
         //HttpClient
         services.AddHttpContextAccessor();

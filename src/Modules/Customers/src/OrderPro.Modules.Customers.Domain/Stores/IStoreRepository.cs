@@ -6,8 +6,35 @@ public interface IStoreRepository
 {
     Task<Store?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Store?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Store>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Store>> GetByCustomerCodePairsForUpdateAsync(
+        IReadOnlyCollection<(Guid CustomerId, string Code)> pairs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<(Guid CustomerId, string Code), Guid>> GetCustomerCodeOwnersAsync(
+        IReadOnlyCollection<(Guid CustomerId, string Code)> pairs,
+        CancellationToken cancellationToken = default);
+
     void Insert(Store store);
+    void SetOriginalRowVersion(Store store, byte[] rowVersion);
     void InsertVendorBranch(StoreVendorBranch branch);
+
+    Task<IReadOnlyList<StoreVendorBranch>> GetVendorBranchesByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StoreVendorBranch>> GetVendorBranchesByPairsAsync(
+        IReadOnlyCollection<(Guid StoreId, Guid VendorBranchId)> pairs,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
     Task<StoreVendorBranch?> GetVendorBranchAsync(
         Guid storeId,
         Guid id,

@@ -101,6 +101,27 @@ public static class ProductErrors
     public static readonly Error EmptySelection =
         Error.Problem("Products.EmptySelection", "Select at least one product");
 
+    public static readonly Error CategoryMembershipEmptySelection =
+        Error.Problem("Products.CategoryMembershipEmptySelection", "Select at least one product category");
+
+    public static readonly Error CategoryMembershipIdRequired =
+        Error.Problem("Products.CategoryMembershipIdRequired", "Product category id is required");
+
+    public static readonly Error CategoryMembershipProductRequired =
+        Error.Problem("Products.CategoryMembershipProductRequired", "Product id is required");
+
+    public static readonly Error CategoryMembershipCategoryRequired =
+        Error.Problem("Products.CategoryMembershipCategoryRequired", "Category id is required");
+
+    public static readonly Error CategoryMembershipAlreadyExists =
+        Error.Conflict("Products.CategoryMembershipAlreadyExists", "Product category link already exists");
+
+    public static readonly Error CategoryMembershipProductNotFound =
+        Error.NotFound("Products.CategoryMembershipProductNotFound", "Product was not found for category link");
+
+    public static readonly Error CategoryMembershipCategoryNotFound =
+        Error.NotFound("Products.CategoryMembershipCategoryNotFound", "Category was not found for product link");
+
     public static readonly Error ContextRequired =
         Error.Problem(
             "Products.ContextRequired",
