@@ -1,0 +1,23 @@
+{
+  "environment": "Local QA, isolated durable RabbitMQ on port 5674",
+  "orderId": "772f2a50-b125-4120-a439-7f0fd2586662",
+  "duringOutage": {
+    "healthHttpStatus": 503,
+    "checkoutHttpStatus": 200,
+    "checkoutStatus": "PendingReservation",
+    "orderStatus": "Pending"
+  },
+  "afterRecovery": {
+    "healthHttpStatus": 200,
+    "orderingOutboxEvent": "OrderSubmittedDomainEvent",
+    "orderingOutboxProcessed": true,
+    "inventoryInboxEvent": "InventoryReservationRequestedIntegrationEvent",
+    "inventoryInboxProcessed": true,
+    "inventoryOutboxEvent": "InventoryReservedDomainEvent",
+    "inventoryOutboxProcessed": true,
+    "orderStatus": "Approved",
+    "stockAvailable": 0
+  },
+  "result": "PASS",
+  "limitations": "DLQ, prolonged outage, and repeated outages were not tested."
+}

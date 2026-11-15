@@ -1,0 +1,20 @@
+[
+  {
+    "userKind": "user-Customer",
+    "customerId": "0653a2a2-321d-4b70-ad1a-f58fada0016c",
+    "storeId": "6c955a50-725d-47de-8663-7188edb166a6",
+    "cartId": "55db4e92-c70b-4e32-9b1f-38fa75ca3bc1",
+    "rowVersion": "AAAAAAAVFWQ=",
+    "addedCount": 1,
+    "skippedCount": 0
+  },
+  {
+    "userKind": "user-CustomerRace",
+    "customerId": "5d627451-f418-4959-b1ae-10c9eebbabc3",
+    "storeId": "d86c4639-6aea-4b7e-8ec9-b94a7ea322dc",
+    "cartId": "3122ddfa-2626-49c8-81b9-7d1fba6f65fc",
+    "rowVersion": "AAAAAAAVFWc=",
+    "addedCount": 1,
+    "skippedCount": 0
+  }
+]

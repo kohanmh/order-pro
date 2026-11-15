@@ -66,7 +66,10 @@ Add-Check 'Refresh Token rotation' 'new access and refresh token' 'both issued' 
 $auth = @{ Authorization = "Bearer $accessToken"; clientId = $ClientId }
 $deviceId = [Guid]::NewGuid()
 $installation = Invoke-Json 'POST' '/v1/auth/installations' @{ deviceId = $deviceId.ToString('D'); platform = 'qa-identity-smoke' } $auth
-Add-Check 'Device registration' 'success=true or valid response' $(if ($installation.success -eq $false) { 'success=false' } else { 'registered' }) $(if ($installation.success -eq $false) { 'FAIL' } else { 'PASS' })
+Add-Check 'Installation tracking' 'success=true' $(if ($installation.success -eq $false) { 'success=false' } else { 'tracked' }) $(if ($installation.success -eq $false) { 'FAIL' } else { 'PASS' })
+$devices = Invoke-ExpectedStatus 'GET' '/v1/auth/devices' $auth @(200)
+Add-Check 'Device list' 'HTTP 200' "HTTP $($devices.status)" $(if ($devices.expected) { 'PASS' } else { 'FAIL' })
+Add-Check 'Device approval and revocation' 'pending -> approved -> revoked' 'no pending QA device created' 'BLOCKED' 'A verified OTP login with a new device is required to create a Device entity.'
 
 $scope = Invoke-Json 'GET' '/v1/me/customers' $null $auth
 Add-Check 'Own customer scope' 'HTTP 200 and response' $(if ($null -ne $scope) { 'response received' } else { 'empty response' }) $(if ($null -ne $scope) { 'PASS' } else { 'FAIL' })
@@ -79,7 +82,7 @@ if ($OtherCustomerId -ne [Guid]::Empty) {
 if (-not [string]::IsNullOrWhiteSpace($Mobile)) {
     $send = Invoke-ExpectedStatus 'POST' '/v1/auth/send-otp' @{} @(200, 202, 400, 429, 503) @{ mobile = $Mobile }
     if ($send.status -in @(200, 202)) {
-        Add-Check 'OTP provider send' '200/202' "HTTP $($send.status)" 'PASS'
+        Add-Check 'OTP request accepted' '200/202' "HTTP $($send.status)" 'PASS' 'HTTP acceptance does not prove SMS delivery.'
         if ([string]::IsNullOrWhiteSpace($OtpCode)) {
             Add-Check 'Real OTP verification' 'HTTP 200' 'real SMS code not supplied' 'BLOCKED' 'ORDERPRO_E2E_IDENTITY_OTP_CODE is required.'
         } else {
@@ -87,7 +90,7 @@ if (-not [string]::IsNullOrWhiteSpace($Mobile)) {
             Add-Check 'Real OTP verification' '200/201' "HTTP $($otp.status)" $(if ($otp.expected) { 'PASS' } else { 'FAIL' }) $otp.body
         }
     } else {
-        Add-Check 'OTP provider send' '200/202' "HTTP $($send.status)" 'BLOCKED' $send.body
+        Add-Check 'OTP request accepted' '200/202' "HTTP $($send.status)" 'BLOCKED' $send.body
         Add-Check 'Real OTP verification' 'HTTP 200' 'provider did not issue code' 'BLOCKED' 'SMS provider configuration is required.'
     }
 } else {

@@ -1,0 +1,71 @@
+{
+  "module": "Identity",
+  "baseUrl": "http://localhost:5000",
+  "generatedAtUtc": "2026-11-15T05:46:29.8196579Z",
+  "overall": "BLOCKED",
+  "checks": [
+    {
+      "name": "Login",
+      "expected": "accessToken and refreshToken",
+      "actual": "both issued",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Invalid login denied",
+      "expected": "400/401/403",
+      "actual": "HTTP 400",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Refresh Token rotation",
+      "expected": "new access and refresh token",
+      "actual": "both issued",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Device registration",
+      "expected": "success=true or valid response",
+      "actual": "registered",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Own customer scope",
+      "expected": "HTTP 200 and response",
+      "actual": "response received",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Customer data isolation",
+      "expected": "401/403/404",
+      "actual": "HTTP 403",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "OTP provider send",
+      "expected": "200/202",
+      "actual": "HTTP 200",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Real OTP verification",
+      "expected": "HTTP 200",
+      "actual": "real SMS code not supplied",
+      "status": "BLOCKED",
+      "detail": "ORDERPRO_E2E_IDENTITY_OTP_CODE is required."
+    },
+    {
+      "name": "Logout and refresh invalidation",
+      "expected": "400/401/403",
+      "actual": "HTTP 401",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

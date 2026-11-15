@@ -1,0 +1,16 @@
+[
+  {
+    "id": "b4ee2226-f5db-4662-b5e8-d40536e17d80",
+    "stockId": "bd927627-4ac4-4146-a5c7-a0aa14d1b96a",
+    "orderItemId": "a353c685-87a7-4504-a7e4-2246971eac02",
+    "quantity": 1.0,
+    "status": "active"
+  },
+  {
+    "id": "e25d358e-60a4-47e4-8406-f423d7f13f28",
+    "stockId": "bd927627-4ac4-4146-a5c7-a0aa14d1b96a",
+    "orderItemId": "96f82db6-25f2-472b-a06a-c190f4570f1a",
+    "quantity": 1.0,
+    "status": "active"
+  }
+]

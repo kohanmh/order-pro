@@ -1,4 +1,4 @@
-﻿# Security Stage Gate
+# Security Stage Gate
 
 Base URL: http://localhost:5000
 

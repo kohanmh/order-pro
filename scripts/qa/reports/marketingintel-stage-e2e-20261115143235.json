@@ -1,0 +1,119 @@
+{
+  "stamp": "20261115143235",
+  "userId": "fbc77bd0-5cac-44bb-81c8-5599ed13b22f",
+  "customerId": "d0d26ae7-81b4-418b-a457-7ba7d75b3bd7",
+  "segmentId": "f0999957-7cb6-4400-a588-e13670b75845",
+  "journeyId": "7cb4ee24-5bb5-4b42-8696-21c17450a37c",
+  "journeyRunId": "417dd699-6dcc-401d-997b-cec81f117078",
+  "campaignId": "1cbb2419-d081-4f39-bb41-44c4212c5136",
+  "results": [
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/segments",
+      "Status": 200,
+      "Body": "{\"id\":\"f0999957-7cb6-4400-a588-e13670b75845\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/segments/f0999957-7cb6-4400-a588-e13670b75845/members",
+      "Status": 200,
+      "Body": "{\"id\":\"9e8266e0-2617-40d1-995a-534937477f03\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/journeys",
+      "Status": 200,
+      "Body": "{\"id\":\"7cb4ee24-5bb5-4b42-8696-21c17450a37c\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/journey-runs",
+      "Status": 200,
+      "Body": "{\"id\":\"417dd699-6dcc-401d-997b-cec81f117078\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/journey-runs/417dd699-6dcc-401d-997b-cec81f117078/advance",
+      "Status": 204,
+      "Body": ""
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/journey-runs/417dd699-6dcc-401d-997b-cec81f117078",
+      "Status": 200,
+      "Body": "{\"id\":\"417dd699-6dcc-401d-997b-cec81f117078\",\"user\":{\"id\":\"fbc77bd0-5cac-44bb-81c8-5599ed13b22f\",\"name\":\"Mohammad Kiani\"},\"journey\":{\"id\":\"7cb4ee24-5bb5-4b42-8696-21c17450a37c\",\"name\":\"QA-E2E-Journey-20261115143235\"},\"customer\":{\"id\":\"d0d26ae7-81b4-418b-a457-7ba7d75b3bd7\",\"name\":\"QA-20261115065901 Customer\"},\"status\":\"Active\",\"step\":\"notification\",\"waitUntilUtc\":null,\"contextJson\":\"{\\\"trigger\\\":\\\"qa-e2e\\\"}\",\"createdAtUtc\":\"2026-11-15T11:02:36.0385615\",\"updatedAtUtc\":\"2026-11-15T11:02:36.0770161\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/journey-runs/417dd699-6dcc-401d-997b-cec81f117078/complete",
+      "Status": 204,
+      "Body": ""
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/journey-runs/417dd699-6dcc-401d-997b-cec81f117078",
+      "Status": 200,
+      "Body": "{\"id\":\"417dd699-6dcc-401d-997b-cec81f117078\",\"user\":{\"id\":\"fbc77bd0-5cac-44bb-81c8-5599ed13b22f\",\"name\":\"Mohammad Kiani\"},\"journey\":{\"id\":\"7cb4ee24-5bb5-4b42-8696-21c17450a37c\",\"name\":\"QA-E2E-Journey-20261115143235\"},\"customer\":{\"id\":\"d0d26ae7-81b4-418b-a457-7ba7d75b3bd7\",\"name\":\"QA-20261115065901 Customer\"},\"status\":\"Completed\",\"step\":\"notification\",\"waitUntilUtc\":null,\"contextJson\":\"{\\\"trigger\\\":\\\"qa-e2e\\\"}\",\"createdAtUtc\":\"2026-11-15T11:02:36.0385615\",\"updatedAtUtc\":\"2026-11-15T11:02:36.2248949\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/consents",
+      "Status": 200,
+      "Body": "{\"id\":\"8a828cef-2ad1-4561-b1e8-d5bf74d240b1\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/campaigns",
+      "Status": 200,
+      "Body": "{\"id\":\"1cbb2419-d081-4f39-bb41-44c4212c5136\"}"
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/campaigns/1cbb2419-d081-4f39-bb41-44c4212c5136/submit",
+      "Status": 204,
+      "Body": ""
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/campaigns/1cbb2419-d081-4f39-bb41-44c4212c5136/approve",
+      "Status": 204,
+      "Body": ""
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/campaigns/1cbb2419-d081-4f39-bb41-44c4212c5136/launch",
+      "Status": 204,
+      "Body": ""
+    },
+    {
+      "Method": "POST",
+      "Path": "/marketing-intel/campaigns/process-executions",
+      "Status": 200,
+      "Body": "{\"processed\":1}"
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/campaigns/1cbb2419-d081-4f39-bb41-44c4212c5136",
+      "Status": 200,
+      "Body": "{\"id\":\"1cbb2419-d081-4f39-bb41-44c4212c5136\",\"title\":\"QA-E2E-Campaign-20261115143235\",\"objective\":\"Prove trigger to delivery\",\"channel\":\"Push\",\"status\":\"Running\",\"segment\":{\"id\":\"f0999957-7cb6-4400-a588-e13670b75845\",\"name\":\"QA-E2E-Segment-20261115143235\"},\"controlRate\":0.0000,\"frequencyCapCount\":10,\"frequencyCapHours\":24,\"messageTitle\":\"QA offer\",\"messageBody\":\"QA campaign delivery\",\"variantBTitle\":\"\",\"variantBBody\":\"\",\"variantBRate\":0.0000,\"createdBy\":\"fbc77bd0-5cac-44bb-81c8-5599ed13b22f\",\"approvedBy\":\"fbc77bd0-5cac-44bb-81c8-5599ed13b22f\",\"approvedAtUtc\":\"2026-11-15T11:02:36.3718364\",\"killRequested\":false,\"createdAtUtc\":\"2026-11-15T11:02:36.3171358\",\"updatedAtUtc\":\"2026-11-15T11:02:36.3955337\",\"landingUrl\":\"\",\"budgetLimit\":null,\"budgetSpent\":0.0000,\"costPerMessage\":0.0000,\"minChurnScore\":null,\"minPropensityScore\":null,\"requireInStockProductId\":null,\"hypothesis\":\"\",\"scheduledAtUtc\":null,\"kpiName\":\"\",\"conversionWindowDays\":14,\"scenarioType\":\"QA-E2E\"}"
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/records/campaign-assignments",
+      "Status": 200,
+      "Body": "[{\"id\":\"9010527e-dbf1-478b-b178-7d41180f85fd\",\"kind\":\"campaign-assignments\",\"label\":\"fbc77bd0-5cac-44bb-81c8-5599ed13b22f\",\"occurredAtUtc\":\"2026-11-15T11:02:36.4143381\"},{\"id\":\"6eca030a-266d-43a4-ab78-805d41c5b7eb\",\"kind\":\"campaign-assignments\",\"label\":\"9fd1d99d-6f1e-44c2-b2e4-07e64a9c4dfe\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"1b8da13e-2505-4d79-9f7f-86f133f652f0\",\"kind\":\"campaign-assignments\",\"label\":\"34a2849c-4c64-4f3e-84e3-9e64a286cd81\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"7117b47c-57ea-490e-82e1-aad94032085c\",\"kind\":\"campaign-assignments\",\"label\":\"c20cda8f-cd85-48b7-be0e-65493980f955\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"be5aadda-a762-4587-98a7-b37c1f13acd7\",\"kind\":\"campaign-assignments\",\"label\":\"2a4fac86-148b-4e0d-8a56-a948e7c08f2f\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"1720907f-9084-4d2d-8c67-d9c295ec9d45\",\"kind\":\"campaign-assignments\",\"label\":\"4b7d3705-9790-4b31-8307-2e811854b0dc\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"a150a687-29bb-4578-a260-dfa05532e7d8\",\"kind\":\"campaign-assignments\",\"label\":\"c45fa862-64bb-4dfa-bbd7-38a5031a5d18\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"4786b929-f37f-457e-a374-f7f5cf66af3e\",\"kind\":\"campaign-assignments\",\"label\":\"41a7611f-859a-4cfa-932f-afe254416743\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"85782c42-a789-4817-bf8a-08f0a03bfb3c\",\"kind\":\"campaign-assignments\",\"label\":\"bd1891e1-bfdd-4288-8542-6df66a043b0b\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"b53c0804-d21d-4e7b-80b0-0ee9ac2bd361\",\"kind\":\"campaign-assignments\",\"label\":\"b87506e5-2c47-432b-8074-d4f5d304be75\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"88992277-fed8-4ee3-bdc4-0ff2edc37203\",\"kind\":\"campaign-assignments\",\"label\":\"401127da-1b53-43f1-a9dc-9ffaa1f4712d\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"},{\"id\":\"5086fd6c-6f53-4dda-9ce2-709ba577e32e\",\"kind\":\"campaign-assignments\",\"label\":\"a83f8607-b051-4ad6-8fb5-3fc49734de26\",\"occurredAtUtc\":\"2026-11-10T06:38:51.0181676\"}]"
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/records/campaign-executions",
+      "Status": 200,
+      "Body": "[{\"id\":\"5e939c85-8308-44e7-bca7-ecad77bf9899\",\"kind\":\"campaign-executions\",\"label\":\"Sent\",\"occurredAtUtc\":\"2026-11-15T11:02:36.4569658\"},{\"id\":\"539018a5-f8de-4916-9548-18b49634eb10\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"7cdd0313-eb6a-450a-9b6f-3135ff639812\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"478427a0-c63d-4bbd-bf27-3465113b416c\",\"kind\":\"campaign-executions\",\"label\":\"Sent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"4d86ea47-1c7f-42c9-8804-506aad6e94d5\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"827895be-30b5-44f1-9126-8673e50ce93e\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"de1d8e75-c748-4746-b349-90802d815db3\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"9736edf6-38d3-49df-9755-9ef8751c1a09\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"092ef8a6-7371-4921-9ddf-b3719fe052ba\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"ca80e0b4-cc51-4f2e-bb82-c3cfe73fdc10\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"b068f463-2764-49bb-9526-c7c0b6c94c27\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"},{\"id\":\"3d9a4f5e-47fe-4194-b4db-de2181de753e\",\"kind\":\"campaign-executions\",\"label\":\"Skipped:no_consent\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"}]"
+    },
+    {
+      "Method": "GET",
+      "Path": "/marketing-intel/records/deliveries",
+      "Status": 200,
+      "Body": "[{\"id\":\"dd264604-a31c-43b1-ba3f-e962a8882335\",\"kind\":\"deliveries\",\"label\":\"Queued\",\"occurredAtUtc\":\"2026-11-15T11:02:36.4569658\"},{\"id\":\"4ace97ef-4d78-473f-9373-f135def8d65d\",\"kind\":\"deliveries\",\"label\":\"Queued\",\"occurredAtUtc\":\"2026-11-10T06:39:00.9869174\"}]"
+    }
+  ]
+}

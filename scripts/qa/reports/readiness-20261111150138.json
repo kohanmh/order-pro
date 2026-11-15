@@ -1,0 +1,119 @@
+﻿[
+    {
+        "name":  "Catalog/Pricing/Engagement/MarketingIntel capabilities",
+        "area":  "Catalog/Pricing/Engagement/MarketingIntel",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Marketing intelligence dashboard failed: The remote server returned an error: (403) Forbidden.",
+        "durationSeconds":  1.1,
+        "timestampUtc":  "2026-11-11T14:59:03.9578214Z"
+    },
+    {
+        "name":  "Health gate",
+        "area":  "Infrastructure",
+        "kind":  "stage-e2e",
+        "status":  "PASS",
+        "detail":  "Health gate passed for http://localhost:5000",
+        "durationSeconds":  0.92,
+        "timestampUtc":  "2026-11-11T14:59:04.8880428Z"
+    },
+    {
+        "name":  "Assistant E2E",
+        "area":  "Assistant",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "D:\\Projects\\fullorderpro\\OrderPro.Service\\scripts\\qa\\assistant-e2e.ps1 : Exception calling \"Matches\" with \"2\" ",
+        "durationSeconds":  12.76,
+        "timestampUtc":  "2026-11-11T14:59:17.6544643Z"
+    },
+    {
+        "name":  "Assistant quality",
+        "area":  "Assistant",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "exit=1",
+        "durationSeconds":  112.23,
+        "timestampUtc":  "2026-11-11T15:01:09.8784643Z"
+    },
+    {
+        "name":  "Offer to Cart",
+        "area":  "SalesAi/Ordering",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Set ORDERPRO_E2E_ACCESS_TOKEN, ORDERPRO_E2E_CUSTOMER_ID, ORDERPRO_E2E_STORE_ID, ORDERPRO_E2E_OFFER_ID, ",
+        "durationSeconds":  0.73,
+        "timestampUtc":  "2026-11-11T15:01:10.6132664Z"
+    },
+    {
+        "name":  "Notification providers",
+        "area":  "Notification",
+        "kind":  "stage-e2e",
+        "status":  "BLOCKED",
+        "detail":  "Missing environment variables: ORDERPRO_E2E_NOTIFICATION_USER_ID, ORDERPRO_E2E_NOTIFICATION_MOBILE, ORDERPRO_E2E_NOTIFICATION_EMAIL",
+        "durationSeconds":  0,
+        "timestampUtc":  "2026-11-11T15:01:10.6167467Z"
+    },
+    {
+        "name":  "Security surface",
+        "area":  "Security/Identity",
+        "kind":  "stage-e2e",
+        "status":  "PASS",
+        "detail":  "customer cannot access driver routes                      /v1/driver/routes/                  401/403                  \ncustomer cannot access finance admin                      /v1/finance/admin/payments?limit=10 401/403                  \ncustomer permission set excludes admin/driver permissions /v1/identity/session                forbidden permissions ...\nadmin can access finance admin                            /v1/finance/admin/payments?limit=10 200                      \n\n\n\nSecurity gate summary: pass=6 fail=0 blocked=0",
+        "durationSeconds":  0.99,
+        "timestampUtc":  "2026-11-11T15:01:11.6069601Z"
+    },
+    {
+        "name":  "Role and scope",
+        "area":  "Identity/Customers",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Missing token for role \u0027customer\u0027.",
+        "durationSeconds":  0.75,
+        "timestampUtc":  "2026-11-11T15:01:12.3488666Z"
+    },
+    {
+        "name":  "Core order flow",
+        "area":  "Ordering/Finance/Inventory",
+        "kind":  "stage-e2e",
+        "status":  "PASS",
+        "detail":  "CartId                 : 70b9ae00-d604-4133-8035-7c1636ad7546\nOrderId                : f91dd413-bbde-461f-81c9-04cf3e5476cb\nPreviewTotalMinorUnits : 900000\nFinalStatus            : Approved\nStatus                 : PASS",
+        "durationSeconds":  23.65,
+        "timestampUtc":  "2026-11-11T15:01:36.0070680Z"
+    },
+    {
+        "name":  "FieldSales and Driver",
+        "area":  "FieldSales/Driver",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Set ORDERPRO_E2E_ACCESS_TOKEN, ORDERPRO_E2E_VISIT_ID, ORDERPRO_E2E_ROUTE_STOP_ID and ",
+        "durationSeconds":  0.72,
+        "timestampUtc":  "2026-11-11T15:01:36.7275967Z"
+    },
+    {
+        "name":  "Finance",
+        "area":  "Finance",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Set ORDERPRO_E2E_FINANCE_ACCESS_TOKEN and ORDERPRO_E2E_INVOICE_ID.",
+        "durationSeconds":  0.73,
+        "timestampUtc":  "2026-11-11T15:01:37.4490670Z"
+    },
+    {
+        "name":  "Inventory concurrency",
+        "area":  "Inventory",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Set ORDERPRO_E2E_INVENTORY_ACCESS_TOKEN, ORDERPRO_E2E_PRODUCT_ID, ORDERPRO_E2E_WAREHOUSE_ID and two comma-separated ",
+        "durationSeconds":  0.73,
+        "timestampUtc":  "2026-11-11T15:01:38.1783036Z"
+    },
+    {
+        "name":  "Ordering concurrency",
+        "area":  "Ordering",
+        "kind":  "stage-e2e",
+        "status":  "FAIL",
+        "detail":  "Set ORDERPRO_E2E_ACCESS_TOKEN, CART_ID, CART_ROW_VERSION, PAYMENT_METHOD_ID and DELIVERY_METHOD_ID.",
+        "durationSeconds":  0.72,
+        "timestampUtc":  "2026-11-11T15:01:38.8928605Z"
+    }
+]

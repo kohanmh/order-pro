@@ -1,0 +1,9 @@
+﻿{
+    "name":  "Stage gates",
+    "area":  "Stage",
+    "kind":  "stage-e2e",
+    "status":  "BLOCKED",
+    "detail":  "ORDERPRO_E2E_ACCESS_TOKEN is not set; no Stage request was sent.",
+    "durationSeconds":  0,
+    "timestampUtc":  "2026-11-11T14:57:12.4388808Z"
+}
