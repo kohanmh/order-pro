@@ -84,6 +84,9 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Failure(ProductErrors.NotFound(request.Id));
         }
 
+        product.ReplaceCategoryMemberships(categoryIds);
+        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
+
         Result configureResult = product.Configure(
             request.Name,
             request.Slug,
@@ -154,13 +157,6 @@ internal sealed class UpdateProductCommandHandler(
                 return syncResult;
             }
         }
-
-        await productRepository.ReplaceCategoryMembershipsAsync(product.Id, categoryIds, cancellationToken);
-        await productRepository.ReplaceAudienceRestrictionsAsync(
-            product.Id,
-            customerCategoryIds,
-            storeCategoryIds,
-            cancellationToken);
 
         receiptRepository.Insert(CatalogMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
