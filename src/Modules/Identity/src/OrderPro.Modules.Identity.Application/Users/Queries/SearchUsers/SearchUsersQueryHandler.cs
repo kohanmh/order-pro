@@ -67,7 +67,10 @@ internal sealed class SearchUsersQueryHandler(IDbConnectionFactory dbConnectionF
                         FROM [identity].UserRoles AS ur
                         INNER JOIN [identity].Roles AS r ON r.Id = ur.RoleId
                         WHERE ur.UserId = u.Id
-                          AND r.Application = @Application
+                          AND (
+                              r.Application = @Application
+                              OR r.Application = @AllApplication
+                          )
                     )
                 )
             ORDER BY
@@ -89,6 +92,7 @@ internal sealed class SearchUsersQueryHandler(IDbConnectionFactory dbConnectionF
                     createdAt,
                     id,
                     application = application.Value,
+                    allApplication = (int)ApplicationType.All,
                     take = request.All ? MaxLimit : limit + 1
                 },
                 cancellationToken: cancellationToken)))
