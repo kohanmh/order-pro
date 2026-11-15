@@ -7,7 +7,7 @@ internal static class CartInventory
 {
     /// <summary>
     /// Maps inventory client Result to cart stock errors.
-    /// Permission / transport failures keep their codes; zero vs short stock are distinct.
+    /// Permission / transport failures keep their Error (including Type); short/zero stock → InsufficientStock.
     /// </summary>
     public static Result EnsureAvailable(Result<decimal> available, decimal requiredQuantity)
     {
@@ -16,14 +16,8 @@ internal static class CartInventory
             return Result.Failure(available.Error);
         }
 
-        if (available.Value < requiredQuantity)
-        {
-            return Result.Failure(
-                available.Value <= 0m
-                    ? CartErrors.OutOfStock
-                    : CartErrors.InsufficientStock);
-        }
-
-        return Result.Success();
+        return available.Value < requiredQuantity
+            ? Result.Failure(CartErrors.InsufficientStock)
+            : Result.Success();
     }
 }

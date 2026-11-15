@@ -1,10 +1,10 @@
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using OrderPro.Modules.Catalog.Application.Homepage.Commands.ArchiveHomepageSection;
+using OrderPro.Modules.Catalog.Application.Homepage.Commands.DeleteHomepageSection;
 
 namespace OrderPro.Modules.Catalog.Presentation.Homepage;
 
-internal sealed class ArchiveHomepageSection : IEndpoint
+internal sealed class DeleteHomepageSection : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
@@ -15,7 +15,7 @@ internal sealed class ArchiveHomepageSection : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var command = new ArchiveHomepageSectionCommand(
+            var command = new DeleteHomepageSectionCommand(
                 Id: id,
                 RowVersion: rowVersion ?? string.Empty,
                 IdempotencyKey: idempotencyKey ?? string.Empty);

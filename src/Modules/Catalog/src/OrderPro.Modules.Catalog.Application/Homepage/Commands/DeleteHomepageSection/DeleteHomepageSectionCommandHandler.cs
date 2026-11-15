@@ -6,17 +6,17 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Receipts;
 
-namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.ArchiveHomepageSection;
+namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.DeleteHomepageSection;
 
-internal sealed class ArchiveHomepageSectionCommandHandler(
+internal sealed class DeleteHomepageSectionCommandHandler(
     IHomepageSectionRepository homepageSectionRepository,
     ICatalogMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<ArchiveHomepageSectionCommand>
+    IUnitOfWork unitOfWork) : ICommandHandler<DeleteHomepageSectionCommand>
 {
-    public async Task<Result> Handle(ArchiveHomepageSectionCommand request, CancellationToken cancellationToken)
+    public async Task<Result> Handle(DeleteHomepageSectionCommand request, CancellationToken cancellationToken)
     {
-        string fingerprint = IdempotencyFingerprint.Compute("homepage-sections", request.Id);
+        string fingerprint = IdempotencyFingerprint.Compute("homepage-sections-delete", request.Id);
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
             request.IdempotencyKey,
@@ -39,14 +39,14 @@ internal sealed class ArchiveHomepageSectionCommandHandler(
             return Result.Failure(rowVersion.Error);
         }
 
-        HomepageSection? section = await homepageSectionRepository.GetAsync(request.Id, cancellationToken);
+        HomepageSection? section = await homepageSectionRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (section is null)
         {
             return Result.Failure(HomepageSectionErrors.NotFound(request.Id));
         }
 
         homepageSectionRepository.SetOriginalRowVersion(section, rowVersion.Value);
-        section.Archive(dateTimeProvider.UtcNow);
+        homepageSectionRepository.Delete(section);
         receiptRepository.Insert(CatalogMutationReceipt.Create(
             request.IdempotencyKey.Trim(),
             fingerprint,
