@@ -102,11 +102,19 @@ public sealed class HomepageSection : Entity
         return Result.Success();
     }
 
-    public void Archive(DateTime now)
+    public Result SetActive(bool isActive, DateTime now)
     {
-        IsActive = false;
+        if (IsActive == isActive)
+        {
+            return Result.Success();
+        }
+
+        IsActive = isActive;
         UpdatedAtUtc = now;
+        return Result.Success();
     }
+
+    public void Archive(DateTime now) => SetActive(false, now);
 
     /// <summary>
     /// Evaluates only the configured publication window. The operator's active switch is

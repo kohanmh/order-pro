@@ -7,12 +7,13 @@ namespace OrderPro.Modules.Ordering.UnitTests;
 public sealed class CartInventoryTests
 {
     [Fact]
-    public void Zero_available_is_out_of_stock()
+    public void Zero_available_is_insufficient_stock()
     {
         Result result = CartInventory.EnsureAvailable(0m, requiredQuantity: 1);
 
         Assert.True(result.IsFailure);
-        Assert.Equal(CartErrors.OutOfStock.Code, result.Error.Code);
+        Assert.Equal(CartErrors.InsufficientStock.Code, result.Error.Code);
+        Assert.Equal(ErrorType.Problem, result.Error.Type);
     }
 
     [Fact]
@@ -41,6 +42,7 @@ public sealed class CartInventoryTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(CartErrors.InventoryForbidden.Code, result.Error.Code);
+        Assert.Equal(ErrorType.Forbidden, result.Error.Type);
     }
 
     [Fact]

@@ -17,6 +17,13 @@ internal sealed class HomepageSectionRepository(CatalogDbContext context) : IHom
 
     public void Insert(HomepageSection section) => context.HomepageSections.Add(section);
 
+    public void Delete(HomepageSection section)
+    {
+        context.HomepageSectionProducts.RemoveRange(section.Products);
+        context.HomepageAudienceRestrictions.RemoveRange(section.AudienceRestrictions);
+        context.HomepageSections.Remove(section);
+    }
+
     public void SetOriginalRowVersion(HomepageSection section, byte[] rowVersion) =>
         context.Entry(section).Property(x => x.RowVersion).OriginalValue = rowVersion;
 

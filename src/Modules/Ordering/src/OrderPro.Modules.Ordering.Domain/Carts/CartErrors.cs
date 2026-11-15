@@ -74,7 +74,7 @@ public static class CartErrors
         Error.Problem("Carts.InsufficientStock", "موجودی کافی نیست");
 
     public static readonly Error InventoryForbidden =
-        Error.Problem("Carts.InventoryForbidden", "دسترسی به موجودی انبار مجاز نیست");
+        Error.Forbidden("Carts.InventoryForbidden", "دسترسی به موجودی انبار مجاز نیست");
 
     public static readonly Error InventoryUnavailable =
         Error.Problem("Carts.InventoryUnavailable", "سرویس موجودی در دسترس نیست");
