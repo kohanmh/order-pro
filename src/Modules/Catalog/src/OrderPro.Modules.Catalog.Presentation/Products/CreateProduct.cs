@@ -28,7 +28,6 @@ internal sealed class CreateProduct : IEndpoint
                 BrandId: request.BrandId,
                 TaxRateId: request.TaxRateId,
                 Description: request.Description,
-                IsActive: request.IsActive,
                 IsFeatured: request.IsFeatured,
                 SortOrder: request.SortOrder,
                 OutsourceId: request.OutsourceId,
@@ -63,7 +62,6 @@ internal sealed class CreateProduct : IEndpoint
         public int PiecesPerCarton { get; init; }
         public decimal Price { get; init; }
         public decimal ConsumerPrice { get; init; }
-        public bool IsActive { get; init; } = true;
         public bool IsFeatured { get; init; }
         public int SortOrder { get; init; }
         public string? OutsourceId { get; init; }

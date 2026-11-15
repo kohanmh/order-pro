@@ -47,14 +47,10 @@ public interface IProductRepository
     void InsertCategoryMembership(ProductCategoryMembership membership);
     void RemoveCategoryMembership(ProductCategoryMembership membership);
 
-    Task ReplaceCategoryMembershipsAsync(
-        Guid productId,
-        IReadOnlyList<Guid> categoryIds,
-        CancellationToken cancellationToken = default);
+    void ReplaceCategoryMemberships(Product product, IReadOnlyList<Guid> categoryIds);
 
-    Task ReplaceAudienceRestrictionsAsync(
-        Guid productId,
+    void ReplaceAudienceRestrictions(
+        Product product,
         IReadOnlyList<Guid> customerCategoryIds,
-        IReadOnlyList<Guid> storeCategoryIds,
-        CancellationToken cancellationToken = default);
+        IReadOnlyList<Guid> storeCategoryIds);
 }
