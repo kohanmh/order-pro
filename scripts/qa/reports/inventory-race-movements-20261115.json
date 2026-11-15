@@ -1,0 +1,34 @@
+[
+  {
+    "id": "a740a88f-c13f-4e54-ae54-5b2a45812515",
+    "movementType": "reservation",
+    "quantity": 1.0,
+    "correlationId": "59fb11f5-720c-44f5-a714-72875e0a6bd3",
+    "reason": null,
+    "createdAtUtc": "2026-11-15T06:00:05.1666911"
+  },
+  {
+    "id": "f9b6b284-7d65-49b3-aab9-1256204aff14",
+    "movementType": "adjustment",
+    "quantity": 98.0,
+    "correlationId": "814aced1-c985-4a8d-972a-8cc2f1fc44e2",
+    "reason": null,
+    "createdAtUtc": "2026-11-15T05:59:40.6970011"
+  },
+  {
+    "id": "d5fcaed6-07da-4206-ae20-ffd9b54e354f",
+    "movementType": "reservation",
+    "quantity": 1.0,
+    "correlationId": "6756c976-d592-4466-a17f-305bbe1776d4",
+    "reason": null,
+    "createdAtUtc": "2026-11-15T05:54:44.5650999"
+  },
+  {
+    "id": "d6962b4c-5745-4001-9b3d-fa73f16086ff",
+    "movementType": "opening",
+    "quantity": 100.0,
+    "correlationId": "abf2694b-b0cd-4b02-b157-5b5f9d22514e",
+    "reason": null,
+    "createdAtUtc": "2026-11-15T05:54:22.2733139"
+  }
+]

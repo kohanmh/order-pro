@@ -2,6 +2,7 @@
 param(
     [string]$BaseUrl = $(if ($env:ORDERPRO_API_BASE_URL) { $env:ORDERPRO_API_BASE_URL } else { 'http://localhost:5000' }),
     [string]$AccessToken = $env:ORDERPRO_E2E_FINANCE_ACCESS_TOKEN,
+    [string]$CustomerAccessToken = $env:ORDERPRO_E2E_ACCESS_TOKEN,
     [Guid]$InvoiceId = $(if ($env:ORDERPRO_E2E_INVOICE_ID) { [Guid]$env:ORDERPRO_E2E_INVOICE_ID } else { [Guid]::Empty }),
     [Guid]$PaymentId = $(if ($env:ORDERPRO_E2E_PAYMENT_ID) { [Guid]$env:ORDERPRO_E2E_PAYMENT_ID } else { [Guid]::Empty }),
     [Guid]$CustomerId = $(if ($env:ORDERPRO_E2E_CUSTOMER_ID) { [Guid]$env:ORDERPRO_E2E_CUSTOMER_ID } else { [Guid]::Empty }),
@@ -112,7 +113,8 @@ Invoke-Json 'GET' '/v1/finance/admin/credit-accounts?limit=50' | Out-Null
 Invoke-Json 'GET' '/v1/finance/admin/credit-ledger?limit=50' | Out-Null
 Invoke-Json 'GET' '/v1/finance/admin/credit-reservations?limit=50' | Out-Null
 if ($CustomerId -ne [Guid]::Empty) {
-    Invoke-Json 'GET' "/v1/finance/credit-accounts/$CustomerId" | Out-Null
+    if ([string]::IsNullOrWhiteSpace($CustomerAccessToken)) { throw 'Set ORDERPRO_E2E_ACCESS_TOKEN for customer credit account read.' }
+    Invoke-RestMethod -Method Get -Uri "$base/v1/finance/credit-accounts/$CustomerId" -Headers @{ Authorization = "Bearer $CustomerAccessToken"; clientId = 'customer' } | Out-Null
 }
 
 Write-Output 'Finance Stage E2E passed: payment, duplicate/conflict idempotency, optional reversal, credit release and credit/payment listings.'

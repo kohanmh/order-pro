@@ -22,10 +22,19 @@ public sealed class RoleTests
     [Fact]
     public void Create_fails_when_application_is_not_defined()
     {
-        Result<Role> result = Role.Create("Manager", (ApplicationType)0, [], Now);
+        Result<Role> result = Role.Create("Manager", (ApplicationType)999, [], Now);
 
         Assert.True(result.IsFailure);
         Assert.Equal(RoleErrors.InvalidApplication.Code, result.Error.Code);
+    }
+
+    [Fact]
+    public void Create_accepts_all_applications()
+    {
+        Result<Role> result = Role.Create("Manager", ApplicationType.All, [], Now);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationType.All, result.Value.Application);
     }
 
     [Fact]

@@ -1,0 +1,78 @@
+{
+  "module": "Identity",
+  "baseUrl": "http://localhost:5000",
+  "generatedAtUtc": "2026-11-15T05:46:58.0694542Z",
+  "overall": "BLOCKED",
+  "checks": [
+    {
+      "name": "Login",
+      "expected": "accessToken and refreshToken",
+      "actual": "both issued",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Invalid login denied",
+      "expected": "400/401/403",
+      "actual": "HTTP 400",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Refresh Token rotation",
+      "expected": "new access and refresh token",
+      "actual": "both issued",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Installation tracking",
+      "expected": "success=true",
+      "actual": "tracked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Device list",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Device approval and revocation",
+      "expected": "pending -> approved -> revoked",
+      "actual": "no pending QA device created",
+      "status": "BLOCKED",
+      "detail": "A verified OTP login with a new device is required to create a Device entity."
+    },
+    {
+      "name": "Own customer scope",
+      "expected": "HTTP 200 and response",
+      "actual": "response received",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Customer data isolation",
+      "expected": "401/403/404",
+      "actual": "HTTP 403",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Real OTP",
+      "expected": "mobile and SMS code",
+      "actual": "mobile/code parameters missing",
+      "status": "BLOCKED",
+      "detail": "Set ORDERPRO_E2E_IDENTITY_MOBILE and ORDERPRO_E2E_IDENTITY_OTP_CODE."
+    },
+    {
+      "name": "Logout and refresh invalidation",
+      "expected": "400/401/403",
+      "actual": "HTTP 401",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

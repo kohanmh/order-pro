@@ -1,0 +1,13 @@
+{
+  "stockId": "bd927627-4ac4-4146-a5c7-a0aa14d1b96a",
+  "productId": "83e8429e-a831-4928-811b-896d69c5cbfe",
+  "warehouseId": "19c3d7c4-2c36-4952-9d10-79e0c190f9c0",
+  "correlationId": "814aced1-c985-4a8d-972a-8cc2f1fc44e2",
+  "beforeOnHand": 100.0,
+  "beforeReserved": 1.0,
+  "adjustment": -98.0,
+  "afterOnHand": 2.0,
+  "afterReserved": 1.0,
+  "afterAvailable": 1.0,
+  "createdAtUtc": "2026-11-15T05:59:40.7397109Z"
+}

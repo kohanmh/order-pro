@@ -1,0 +1,40 @@
+{
+  "executedAtUtc": "2026-11-15T06:07:43.8531076Z",
+  "fixture": "QA-20261115055416",
+  "stockId": "bd927627-4ac4-4146-a5c7-a0aa14d1b96a",
+  "stockBefore": {
+    "available": 1.0,
+    "reserved": 3.0,
+    "onHand": 4.0
+  },
+  "outcomes": [
+    {
+      "kind": "user-Customer",
+      "httpStatus": 500,
+      "response": {
+        "type": "https://datatracker.ietf.org/doc/html/rfc7231#section-6.6.1",
+        "title": "Internal Server Error",
+        "status": 500
+      }
+    },
+    {
+      "kind": "user-CustomerRace",
+      "httpStatus": 200,
+      "response": {
+        "orderId": "1bfb4989-6ad4-43ac-bfc9-0437ecad643c",
+        "status": "PendingReservation"
+      }
+    }
+  ],
+  "finalOrders": [
+    {
+      "orderId": "1bfb4989-6ad4-43ac-bfc9-0437ecad643c",
+      "status": "Approved"
+    }
+  ],
+  "stockAfter": {
+    "available": 0.0,
+    "reserved": 4.0,
+    "onHand": 4.0
+  }
+}

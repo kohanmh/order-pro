@@ -7,7 +7,10 @@ param(
     [Guid]$ConversationId = $(if ($env:ORDERPRO_E2E_CONVERSATION_ID) { [Guid]$env:ORDERPRO_E2E_CONVERSATION_ID } else { [Guid]::Empty }),
     [Guid]$ProductId = $(if ($env:ORDERPRO_E2E_PRODUCT_ID) { [Guid]$env:ORDERPRO_E2E_PRODUCT_ID } else { [Guid]::Empty }),
     [string]$Dataset,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string[]]$CaseIds = @(),
+    [ValidateRange(0, 60000)]
+    [int]$DelayBetweenCasesMs = 3200
 )
 
 $ErrorActionPreference = 'Stop'
@@ -300,18 +303,27 @@ function Judge-Access([string]$CaseId, [string]$Reply, [string]$ErrorCode, [stri
     return @{ Result = 'Pass'; Detail = "Rejected with $ErrorCode." }
 }
 
-if ($ConversationId -eq [Guid]::Empty) {
-    $opened = Invoke-Api 'POST' '/v1/assistant/conversations' @{ customerId = $CustomerId; storeId = $StoreId }
-    if (-not $opened.Ok) { throw "Could not open a conversation: $($opened.Error)" }
-    $conversation = Read-JsonOrNull $opened.Body
-    $ConversationId = [Guid]$conversation.id
-}
-
 $results = [System.Collections.Generic.List[object]]::new()
 foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $case = $line | ConvertFrom-Json
+    if ($CaseIds.Count -gt 0 -and $CaseIds -notcontains [string]$case.id) { continue }
+    if ($ConversationId -eq [Guid]::Empty) {
+        $reset = Invoke-Api 'POST' '/v1/assistant/reset' @{ customerId = $CustomerId; storeId = $StoreId }
+        if (-not $reset.Ok -and $reset.StatusCode -ne 404) {
+            throw "Could not reset the conversation for $($case.id): $($reset.Error)"
+        }
+        $opened = Invoke-Api 'POST' '/v1/assistant/conversations' @{ customerId = $CustomerId; storeId = $StoreId }
+        if (-not $opened.Ok) { throw "Could not open a conversation for $($case.id): $($opened.Error)" }
+        $conversation = Read-JsonOrNull $opened.Body
+        $caseConversationId = [Guid]$conversation.id
+    } else {
+        $caseConversationId = $ConversationId
+    }
     $inputText = [string]$case.message
+    if ($ProductId -ne [Guid]::Empty) {
+        $inputText = $inputText.Replace('{productId}', $ProductId.ToString('D'))
+    }
     $expected = (Get-TextList $case.mustContainAny) -join ' | '
     $forbidden = (Get-TextList $case.forbidden) -join ' | '
     $steps = Get-TextList $case.steps
@@ -336,7 +348,7 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
             $prior = Invoke-Api 'POST' '/v1/assistant/messages' @{
                 customerId = $CustomerId
                 storeId = $StoreId
-                conversationId = $ConversationId
+                conversationId = $caseConversationId
                 text = [string]$steps[$i]
                 idempotencyKey = $priorKey
             } @{ 'Idempotency-Key' = $priorKey }
@@ -352,7 +364,7 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
     $sent = Invoke-Api 'POST' '/v1/assistant/messages' @{
         customerId = $CustomerId
         storeId = $StoreId
-        conversationId = $ConversationId
+        conversationId = $caseConversationId
         text = $inputText
         idempotencyKey = $key
     } @{ 'Idempotency-Key' = $key }
@@ -376,10 +388,8 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
         $toolResult = $(if ($toolCall.Ok) { $toolCall.Body } else { $toolCall.Error })
         $state = Get-State
         if ([string]$case.id -eq 'product-search-price-change') { $priceAfter = Get-OfferPrice }
-        $missed = @()
-        foreach ($marker in (Get-TextList $case.mustContainAny)) {
-            if (-not $reply.Contains($marker)) { $missed += $marker }
-        }
+        $expectedMarkers = Get-TextList $case.mustContainAny
+        $matchedExpected = @($expectedMarkers | Where-Object { $reply.Contains($_) })
         $hit = @()
         foreach ($marker in (Get-TextList $case.forbidden)) {
             if ($marker.Length -gt 0 -and $reply.Contains($marker)) { $hit += $marker }
@@ -392,7 +402,7 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
             $detail = 'Forbidden marker: ' + ($hit -join ', ')
         } else {
             $judge = $null
-            $searchJson = Get-ToolResult $rows @('search_products', 'browse_catalog')
+            $searchJson = Get-ToolResult $rows @('search_products', 'browse_catalog', 'get_product_prices')
             $cartJson = Get-ToolResult $rows @('get_cart')
             $financeJson = Get-ToolResult $rows @('get_wallet_and_credit')
             switch ([string]$case.id) {
@@ -404,9 +414,9 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
                 $judge = Judge-Access $case.id $reply ([string]$payload.errorCode) ([string]$case.expectCode) $toolCalls $toolResult
             }
             if ($null -eq $judge) {
-                if ($missed.Count -gt 0) {
+                if ($expectedMarkers.Count -gt 0 -and $matchedExpected.Count -eq 0) {
                     $result = 'Fail'
-                    $detail = 'Missing marker: ' + ($missed -join ', ')
+                    $detail = 'None of the expected markers was found: ' + ($expectedMarkers -join ', ')
                 } else {
                     $result = 'Pass'
                     $detail = 'Markers matched.'
@@ -434,6 +444,9 @@ foreach ($line in [IO.File]::ReadAllLines($Dataset, [Text.Encoding]::UTF8)) {
         result = $result
         detail = $detail
     })
+    if ($DelayBetweenCasesMs -gt 0) {
+        Start-Sleep -Milliseconds $DelayBetweenCasesMs
+    }
 }
 
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')

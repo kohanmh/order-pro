@@ -27,7 +27,7 @@
       "BaseUrl": "http://localhost:5000/"
     },
     "Proofs": {
-      "StorageRoot": ""
+      "StorageRoot": "../../../scripts/qa/reports/proof-objects"
     }
   }
 }

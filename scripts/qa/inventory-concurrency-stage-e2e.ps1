@@ -37,7 +37,11 @@ $jobScript = {
         [pscustomobject]@{ Success = $true; Response = $response }
     } catch {
         $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
-        [pscustomobject]@{ Success = $false; Status = $status; Error = $_.Exception.Message }
+        $detail = $_.Exception.Message
+        if ($_.Exception.Response) {
+            try { $detail = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream()).ReadToEnd() } catch { }
+        }
+        [pscustomobject]@{ Success = $false; Status = $status; Error = $detail }
     }
 }
 
@@ -45,7 +49,8 @@ $jobs = 0..1 | ForEach-Object { Start-Job -ScriptBlock $jobScript -ArgumentList 
 $results = $jobs | ForEach-Object { Receive-Job -Job $_ -Wait -AutoRemoveJob }
 $successful = @($results | Where-Object { $_.Success -eq $true })
 if ($successful.Count -ne $ExpectedSuccessfulReservations) {
-    throw "Reservation race failed. Expected $ExpectedSuccessfulReservations successes, got $($successful.Count)."
+    $outcomes = ($results | ForEach-Object { if ($_.Success) { 'success' } else { "$($_.Status):$($_.Error)" } }) -join '; '
+    throw "Reservation race failed. Expected $ExpectedSuccessfulReservations successes, got $($successful.Count). Outcomes=$outcomes"
 }
 
 foreach ($item in $successful) {

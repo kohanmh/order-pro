@@ -1,0 +1,9 @@
+{
+  "executedAtUtc": "2026-11-15T06:24:41.3954373Z",
+  "httpStatus": 200,
+  "response": {
+    "orderId": "3727d0b5-d39c-4618-ac7f-c03a9247c9f5",
+    "status": "PendingReservation"
+  },
+  "cartId": "cbf0134e-8d45-401f-a2d8-b98bad49d891"
+}

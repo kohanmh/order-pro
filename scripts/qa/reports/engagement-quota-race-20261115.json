@@ -1,0 +1,50 @@
+{
+  "code": "QA-20261115055158-QUOTA-RACE",
+  "promotionId": "a5b5ccfc-90c0-4543-a659-6ef4707a34fd",
+  "createdAtUtc": "2026-11-15T05:51:58.4210838Z",
+  "customer1Status": 400,
+  "customer2Status": 400,
+  "customer1Response": {
+    "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+    "title": "Promotions.AttributionMismatch",
+    "status": 400,
+    "detail": "Order and customer attribution must be supplied together",
+    "traceId": "00-d71822cd57160ab55ec3fe5cbd82a203-dc2644758b44d6b5-00"
+  },
+  "customer2Response": {
+    "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+    "title": "Promotions.AttributionMismatch",
+    "status": 400,
+    "detail": "Order and customer attribution must be supplied together",
+    "traceId": "00-81d8f162b2a9c4ce673cbf8402d671a6-0d2caa962ac5fbfb-00"
+  },
+  "usageLimit": 1,
+  "reservedUses": 0,
+  "committedUses": 0,
+  "correctedRun": {
+    "customer1Status": 200,
+    "customer2Status": 409,
+    "customer1Response": {
+      "reservationId": "c4ed2a63-fac9-4e3c-9710-164d4bae4088",
+      "promotionId": "a5b5ccfc-90c0-4543-a659-6ef4707a34fd",
+      "amount": 50000.0,
+      "state": "Reserved"
+    },
+    "customer2Response": {
+      "type": "https://tools.ietf.org/html/rfc7231#section-6.5.8",
+      "title": "Promotions.ConcurrencyConflict",
+      "status": 409,
+      "detail": "Promotion changed since it was loaded",
+      "traceId": "00-76ec708c19d38a80c475ee292fce586f-4674ce38bc461bcb-00"
+    },
+    "executedAtUtc": "2026-11-15T05:52:14.0554529Z"
+  },
+  "verifiedState": {
+    "usageLimit": 1,
+    "reservedBeforeRelease": 1,
+    "committedBeforeRelease": 0,
+    "releaseState": "Released",
+    "reservedAfterRelease": 0,
+    "committedAfterRelease": 0
+  }
+}

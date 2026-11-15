@@ -30,8 +30,17 @@ function Get-CartBody {
 }
 
 function Get-CartCount([object]$Cart) {
-    $text = $Cart | ConvertTo-Json -Depth 20
-    return ([regex]::Matches($text, [regex]::Escape($ProductId.ToString()))).Count
+    $quantity = 0
+    foreach ($cartRow in @($Cart)) {
+        foreach ($branch in @($cartRow.vendorBranches)) {
+            foreach ($item in @($branch.items)) {
+                if ([Guid]$item.product.id -eq $ProductId) {
+                    $quantity += [int]$item.quantity
+                }
+            }
+        }
+    }
+    return $quantity
 }
 
 function Invoke-DbScalar([string]$Sql, [hashtable]$Parameters) {
@@ -42,7 +51,8 @@ function Invoke-DbScalar([string]$Sql, [hashtable]$Parameters) {
         $command = $connection.CreateCommand()
         $command.CommandText = $Sql
         foreach ($name in $Parameters.Keys) {
-            [void]$command.Parameters.Add("@$name", $Parameters[$name])
+            $value = $Parameters[$name]
+            [void]$command.Parameters.AddWithValue("@$name", $(if ($null -eq $value) { [DBNull]::Value } else { $value }))
         }
         return $command.ExecuteScalar()
     } finally {
@@ -63,7 +73,7 @@ function Assert-Step([string]$Name, [object]$Api, [string]$TurnId, [object]$Cart
         if ($status -ne 'Completed') { throw "$Name database turn status is '$status'." }
     }
     $rows = [int](Invoke-DbScalar @'
-SELECT COUNT(*)
+SELECT COALESCE(SUM(item.Quantity), 0)
 FROM ordering.CartItems item
 INNER JOIN ordering.Carts cart ON cart.Id = item.CartId
 WHERE cart.CustomerId = @customerId AND cart.StoreId = @storeId AND item.ProductId = @productId
@@ -79,7 +89,7 @@ if ($ConversationId -eq [Guid]::Empty) {
 
 $search = Invoke-Json 'POST' '/v1/assistant/messages' @{
     customerId = $CustomerId; storeId = $StoreId; conversationId = $ConversationId
-    text = 'قیمت و موجودی محصول را بررسی کن'; idempotencyKey = "qa-search-$([Guid]::NewGuid().ToString('N'))"
+    text = 'محصولات موجود در کاتالوگ را فهرست کن و قیمت و موجودی واقعی آن‌ها را بررسی کن'; idempotencyKey = "qa-search-$([Guid]::NewGuid().ToString('N'))"
 }
 if ($search.status -ne 'Completed') { throw "Assistant search did not complete: $($search.status)" }
 
@@ -103,7 +113,7 @@ Assert-Step 'Send message' $hello $hello.turnId (Get-CartBody) $beforeHits
 
 $found = Invoke-Json 'POST' '/v1/mobile/assistant/turns' @{
     conversationId = $mobileId; customerId = $CustomerId; storeId = $StoreId
-    message = 'قیمت و موجودی محصول را بررسی کن'; idempotencyKey = "qa-mobile-search-$([Guid]::NewGuid().ToString('N'))"
+    message = 'محصولات موجود در کاتالوگ را فهرست کن و قیمت و موجودی واقعی آن‌ها را بررسی کن'; idempotencyKey = "qa-mobile-search-$([Guid]::NewGuid().ToString('N'))"
 }
 if ($found.status -ne 'Completed') { throw "Mobile search did not complete: $($found.status)" }
 $searchTools = Invoke-Json 'GET' "/v1/assistant/turns/$($found.turnId)/tools" $null

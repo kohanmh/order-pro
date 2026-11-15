@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "id": "b525ffae-cc4e-434f-ad3a-c6ab5ffbeb9d",
+      "invoiceNumber": "INV-20261115-B525FFAECC4E434FAD3AC6AB5FFBEB9D",
+      "customerId": "0653a2a2-321d-4b70-ad1a-f58fada0016c",
+      "orderId": "6756c976-d592-4466-a17f-305bbe1776d4",
+      "currency": "IRR",
+      "totalMinorUnits": 900000,
+      "paidMinorUnits": 0,
+      "creditedMinorUnits": 0,
+      "status": "unpaid",
+      "documentStatus": "Issued",
+      "issuedAtUtc": "2026-11-15T05:54:49.5771104",
+      "dueDate": "2026-12-15",
+      "customerNameSnapshot": "QA-20261115055416 Customer",
+      "storeNameSnapshot": "QA-20261115055416 Store",
+      "vendorNameSnapshot": "QA-20261115055416 Vendor",
+      "customerNationalCodeSnapshot": "",
+      "customerEconomicCodeSnapshot": "",
+      "customerAddressSnapshot": "",
+      "customerPostalCodeSnapshot": "",
+      "storeAddressSnapshot": "",
+      "voidedBy": null,
+      "voidedAtUtc": null,
+      "voidReason": "",
+      "rowVersion": "AAAAAAAVFV8=",
+      "lines": [],
+      "payments": []
+    }
+  ],
+  "nextCursor": "b525ffae-cc4e-434f-ad3a-c6ab5ffbeb9d",
+  "hasMore": false
+}

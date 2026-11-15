@@ -1,0 +1,10 @@
+{
+  "executedAtUtc": "2026-11-15T06:26:03.3770642Z",
+  "orderId": "3727d0b5-d39c-4618-ac7f-c03a9247c9f5",
+  "orderStatus": "Pending",
+  "stockId": "bd927627-4ac4-4146-a5c7-a0aa14d1b96a",
+  "onHand": 5.0,
+  "reserved": 4.0,
+  "available": 1.0,
+  "healthAfter": 200
+}

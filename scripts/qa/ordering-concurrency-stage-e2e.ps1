@@ -5,6 +5,8 @@ param(
     [Guid]$CartId = $(if ($env:ORDERPRO_E2E_CART_ID) { [Guid]$env:ORDERPRO_E2E_CART_ID } else { [Guid]::Empty }),
     [Guid]$PaymentMethodId = $(if ($env:ORDERPRO_E2E_PAYMENT_METHOD_ID) { [Guid]$env:ORDERPRO_E2E_PAYMENT_METHOD_ID } else { [Guid]::Empty }),
     [Guid]$DeliveryMethodId = $(if ($env:ORDERPRO_E2E_DELIVERY_METHOD_ID) { [Guid]$env:ORDERPRO_E2E_DELIVERY_METHOD_ID } else { [Guid]::Empty }),
+    [Guid]$VendorId = $(if ($env:ORDERPRO_E2E_VENDOR_ID) { [Guid]$env:ORDERPRO_E2E_VENDOR_ID } else { [Guid]::Empty }),
+    [Guid]$VendorBranchId = $(if ($env:ORDERPRO_E2E_VENDOR_BRANCH_ID) { [Guid]$env:ORDERPRO_E2E_VENDOR_BRANCH_ID } else { [Guid]::Empty }),
     [string]$CartRowVersion = $env:ORDERPRO_E2E_CART_ROW_VERSION
 )
 
@@ -15,11 +17,13 @@ if ([string]::IsNullOrWhiteSpace($AccessToken) -or $CartId -eq [Guid]::Empty -or
 $base = $BaseUrl.TrimEnd('/')
 $headers = @{ Authorization = "Bearer $AccessToken"; clientId = 'customer' }
 $jobScript = {
-    param($Base, $Headers, $Cart, $Payment, $Delivery, $Version)
+    param($Base, $Headers, $Cart, $Payment, $Delivery, $Version, $Vendor, $Branch)
     $body = @{
         paymentMethodId = $Payment
         deliveryMethodId = $Delivery
         cartRowVersion = $Version
+        vendorId = $Vendor
+        vendorBranchId = $Branch
         idempotencyKey = "qa-concurrent-checkout-$([Guid]::NewGuid().ToString('N'))"
     } | ConvertTo-Json
     try {
@@ -27,15 +31,20 @@ $jobScript = {
         [pscustomobject]@{ Success = $true; Response = $result }
     } catch {
         $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
-        [pscustomobject]@{ Success = $false; Status = $status }
+        $detail = $_.Exception.Message
+        if ($_.Exception.Response) {
+            try { $detail = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream()).ReadToEnd() } catch { }
+        }
+        [pscustomobject]@{ Success = $false; Status = $status; Detail = $detail }
     }
 }
 
-$jobs = 1..2 | ForEach-Object { Start-Job -ScriptBlock $jobScript -ArgumentList $base, $headers, $CartId, $PaymentMethodId, $DeliveryMethodId, $CartRowVersion }
+$jobs = 1..2 | ForEach-Object { Start-Job -ScriptBlock $jobScript -ArgumentList $base, $headers, $CartId, $PaymentMethodId, $DeliveryMethodId, $CartRowVersion, $VendorId, $VendorBranchId }
 $results = $jobs | ForEach-Object { Receive-Job -Job $_ -Wait -AutoRemoveJob }
 $successes = @($results | Where-Object { $_.Success -eq $true })
 $conflicts = @($results | Where-Object { $_.Status -in @(409, 422) })
 if ($successes.Count -ne 1 -or $conflicts.Count -ne 1) {
-    throw "Concurrent checkout invariant failed. Successes=$($successes.Count), conflicts=$($conflicts.Count)."
+    $statuses = ($results | ForEach-Object { if ($_.Success) { 'success' } else { "$($_.Status):$($_.Detail)" } }) -join ','
+    throw "Concurrent checkout invariant failed. Successes=$($successes.Count), conflicts=$($conflicts.Count), outcomes=$statuses."
 }
 Write-Output 'Ordering concurrency gate passed: exactly one checkout succeeded and one was rejected.'

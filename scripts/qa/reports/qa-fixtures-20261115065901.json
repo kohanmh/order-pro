@@ -1,0 +1,247 @@
+{
+  "prefix": "QA-20261115065901",
+  "createdAtUtc": "2026-11-15T06:59:01.0989720Z",
+  "baseUrl": "http://localhost:5000",
+  "environment": "Local QA/Development only",
+  "entities": {
+    "user-Customer": {
+      "type": "Identity.User",
+      "id": "2b1aa6af-5e76-4e21-9916-0024f60a5303",
+      "createdAtUtc": "2026-11-15T06:59:01.7208221Z",
+      "details": {
+        "mobile": "09870397169",
+        "email": "qa.customer.20261115065901@example.com",
+        "clientId": "customer"
+      }
+    },
+    "user-CustomerRace": {
+      "type": "Identity.User",
+      "id": "7ccf2fd7-b9f0-41d8-9340-7c98beca33b8",
+      "createdAtUtc": "2026-11-15T06:59:01.9433728Z",
+      "details": {
+        "mobile": "09420815883",
+        "email": "qa.customerrace.20261115065901@example.com",
+        "clientId": "customer"
+      }
+    },
+    "user-Visitor": {
+      "type": "Identity.User",
+      "id": "49bb205f-fd06-4072-b4db-448ec4353ccb",
+      "createdAtUtc": "2026-11-15T06:59:02.2558718Z",
+      "details": {
+        "mobile": "09870323266",
+        "email": "qa.visitor.20261115065901@example.com",
+        "clientId": "sales"
+      }
+    },
+    "user-Driver": {
+      "type": "Identity.User",
+      "id": "14f49f75-7392-44e1-b29b-c527c3345af2",
+      "createdAtUtc": "2026-11-15T06:59:02.4740534Z",
+      "details": {
+        "mobile": "09834483233",
+        "email": "qa.driver.20261115065901@example.com",
+        "clientId": "driver"
+      }
+    },
+    "user-Admin": {
+      "type": "Identity.User",
+      "id": "cf42d662-60da-46bd-a2be-5ee7da38088b",
+      "createdAtUtc": "2026-11-15T06:59:02.6615542Z",
+      "details": {
+        "mobile": "09537770727",
+        "email": "qa.admin.20261115065901@example.com",
+        "clientId": "admin"
+      }
+    },
+    "customer": {
+      "type": "Customers.Customer",
+      "id": "d0d26ae7-81b4-418b-a457-7ba7d75b3bd7",
+      "createdAtUtc": "2026-11-15T06:59:02.8981254Z"
+    },
+    "raceCustomer": {
+      "type": "Customers.Customer",
+      "id": "5b65ea75-226c-4bf4-9eaf-bc4fbf2f2cca",
+      "createdAtUtc": "2026-11-15T06:59:02.9148442Z"
+    },
+    "vendor": {
+      "type": "Pricing.Vendor",
+      "id": "327444f6-6a27-465f-82f0-9dfa34dc7a73",
+      "createdAtUtc": "2026-11-15T06:59:03.0279252Z"
+    },
+    "vendorBranch": {
+      "type": "Pricing.VendorBranch",
+      "id": "047bb83b-544b-4c3e-8950-fc7e5254da07",
+      "createdAtUtc": "2026-11-15T06:59:03.0694748Z"
+    },
+    "category": {
+      "type": "Catalog.Category",
+      "id": "63bef5a7-88e5-4989-846c-bb6cc7f39820",
+      "createdAtUtc": "2026-11-15T06:59:03.2063098Z"
+    },
+    "product": {
+      "type": "Catalog.Product",
+      "id": "1543de9e-2e29-4726-939c-87d152483b97",
+      "createdAtUtc": "2026-11-15T06:59:03.2889898Z"
+    },
+    "vendorProduct": {
+      "type": "Pricing.VendorProduct",
+      "id": "2f12b33c-308e-4170-b71a-0ae0d54ad0b9",
+      "createdAtUtc": "2026-11-15T06:59:03.4918426Z"
+    },
+    "store": {
+      "type": "Customers.Store",
+      "id": "ce99e03d-18af-4962-984d-152e8973bb26",
+      "createdAtUtc": "2026-11-15T06:59:03.6228495Z"
+    },
+    "raceStore": {
+      "type": "Customers.Store",
+      "id": "eab0a6cd-6475-42ae-91c9-e28579d46af5",
+      "createdAtUtc": "2026-11-15T06:59:03.6360982Z"
+    },
+    "paymentMethod": {
+      "type": "Ordering.PaymentMethod",
+      "id": "f09c5a54-2384-41f0-bb39-9885198a671e",
+      "createdAtUtc": "2026-11-15T06:59:03.9578746Z"
+    },
+    "deliveryMethod": {
+      "type": "Ordering.DeliveryMethod",
+      "id": "0b0ba3b4-5109-46de-b6c4-2339b97d6039",
+      "createdAtUtc": "2026-11-15T06:59:03.9999778Z"
+    },
+    "warehouse": {
+      "type": "Inventory.Warehouse",
+      "id": "9f7436de-7625-4ed2-bf17-46ef0e1108e1",
+      "createdAtUtc": "2026-11-15T06:59:04.1176405Z"
+    },
+    "stock": {
+      "type": "Inventory.Stock",
+      "id": "f48e7380-f821-4e08-ad69-df29c9e2a326",
+      "createdAtUtc": "2026-11-15T06:59:04.1741030Z"
+    },
+    "creditAccount": {
+      "type": "Finance.CreditAccount",
+      "id": "29d3b221-5f21-4480-924c-fd8fccb0d1b8",
+      "createdAtUtc": "2026-11-15T06:59:04.3286567Z"
+    },
+    "promotion": {
+      "type": "Engagement.Promotion",
+      "id": "20a83c58-b7ee-4bc9-9816-0002c10c2373",
+      "createdAtUtc": "2026-11-15T06:59:04.5193324Z"
+    },
+    "discount": {
+      "type": "Engagement.Discount",
+      "id": "686de4ec-a676-4e74-9aea-d3433578bfd4",
+      "createdAtUtc": "2026-11-15T06:59:04.6138419Z"
+    },
+    "segment": {
+      "type": "MarketingIntel.Segment",
+      "id": "0c5fab47-f091-4820-a317-36b2a62d169a",
+      "createdAtUtc": "2026-11-15T06:59:04.7233313Z"
+    },
+    "journey": {
+      "type": "MarketingIntel.Journey",
+      "id": "973e4451-dad5-4011-945c-251df76314f2",
+      "createdAtUtc": "2026-11-15T06:59:04.7477714Z"
+    },
+    "campaign": {
+      "type": "MarketingIntel.Campaign",
+      "id": "c51aadd1-3f18-4809-9656-dce637fd82d0",
+      "createdAtUtc": "2026-11-15T06:59:04.8112721Z"
+    },
+    "salesRoute": {
+      "type": "FieldSales.SalesRoute",
+      "id": "1b7a7c76-c1d4-44ed-bbdd-255e64bd7f9e",
+      "createdAtUtc": "2026-11-15T06:59:04.8984276Z"
+    },
+    "visitorProfile": {
+      "type": "FieldSales.VisitorProfile",
+      "id": "a9a9a3cb-ebc0-453d-a5c4-59bcacc60815",
+      "createdAtUtc": "2026-11-15T06:59:04.9391736Z"
+    },
+    "routeStore": {
+      "type": "FieldSales.RouteStore",
+      "id": "299991b9-661d-4dd0-9d0e-a45e61e67fa5",
+      "createdAtUtc": "2026-11-15T06:59:04.9775525Z"
+    },
+    "visit": {
+      "type": "FieldSales.Visit",
+      "id": "fae73170-6906-4c9b-a9a2-ee3111ac59e3",
+      "createdAtUtc": "2026-11-15T06:59:05.0534648Z"
+    },
+    "deviceToken": {
+      "type": "Identity.PushSubscription",
+      "id": "1e37b4a3-39f9-4e1f-8111-32e703f5450b",
+      "createdAtUtc": "2026-11-15T06:59:05.1110750Z"
+    },
+    "invalidCoupon": {
+      "type": "Engagement.InvalidCoupon",
+      "id": "QA-20261115065901-INVALID-COUPON",
+      "createdAtUtc": "2026-11-15T06:59:05.1111246Z",
+      "details": {
+        "expectedValidation": "invalid_or_expired"
+      }
+    },
+    "expiredPromotion": {
+      "type": "Engagement.Promotion",
+      "id": "4e367499-f30f-4a63-837c-490cfd8a3929",
+      "createdAtUtc": "2026-11-15T06:59:05.1282484Z"
+    },
+    "quotaPromotion": {
+      "type": "Engagement.Promotion",
+      "id": "30d779d6-e0c8-4e6a-81c6-ac20a1582638",
+      "createdAtUtc": "2026-11-15T06:59:05.1431929Z",
+      "details": {
+        "expectedQuota": 1,
+        "raceCustomers": [
+          "d0d26ae7-81b4-418b-a457-7ba7d75b3bd7",
+          "5b65ea75-226c-4bf4-9eaf-bc4fbf2f2cca"
+        ]
+      }
+    }
+  },
+  "failures": [
+    {
+      "name": "roles-Visitor",
+      "method": "POST",
+      "path": "/v1/users/49bb205f-fd06-4072-b4db-448ec4353ccb/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "roles-Driver",
+      "method": "POST",
+      "path": "/v1/users/14f49f75-7392-44e1-b29b-c527c3345af2/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "roles-Admin",
+      "method": "POST",
+      "path": "/v1/users/cf42d662-60da-46bd-a2be-5ee7da38088b/roles",
+      "status": 404,
+      "error": "Response status code does not indicate success: 404 (Not Found)."
+    },
+    {
+      "name": "customer-me",
+      "method": "GET",
+      "path": "/v1/me/customers",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "race-customer-me",
+      "method": "GET",
+      "path": "/v1/me/customers",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "name": "cart",
+      "method": "POST",
+      "path": "/v1/ordering/carts/",
+      "status": 403,
+      "error": "Response status code does not indicate success: 403 (Forbidden)."
+    }
+  ]
+}

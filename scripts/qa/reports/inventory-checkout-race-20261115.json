@@ -1,0 +1,19 @@
+[
+  {
+    "userKind": "user-Customer",
+    "httpStatus": 500,
+    "response": {
+      "type": "https://datatracker.ietf.org/doc/html/rfc7231#section-6.6.1",
+      "title": "Internal Server Error",
+      "status": 500
+    }
+  },
+  {
+    "userKind": "user-CustomerRace",
+    "httpStatus": 200,
+    "response": {
+      "orderId": "59fb11f5-720c-44f5-a714-72875e0a6bd3",
+      "status": "PendingReservation"
+    }
+  }
+]
