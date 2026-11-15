@@ -22,12 +22,12 @@ internal sealed class ApplyImportJob(
     public async Task Execute(IJobExecutionContext context)
     {
         ApplyOptions options = applyOptions.Value;
-        int batchSize = options.BatchSize <= 0 ? 100 : options.BatchSize;
-        int maxAttempts = options.MaxAttempts <= 0 ? 5 : options.MaxAttempts;
+        int batchSize = options.BatchSize <= 0 ? 5000 : options.BatchSize;
+        int maxAttempts = options.MaxAttempts <= 0 ? 2 : options.MaxAttempts;
         int retryDelaySeconds = options.RetryDelaySeconds <= 0 ? 60 : options.RetryDelaySeconds;
         DateTime now = dateTimeProvider.UtcNow;
 
-        foreach (IImportEntityApplicator applicator in applicators)
+        foreach (IImportEntityApplicator applicator in applicators.OrderBy(x => x.Order).ThenBy(x => x.EntityType))
         {
             IReadOnlyList<ImportRecord> records = await importRecords.GetReadyToApplyAsync(
                 applicator.EntityType,

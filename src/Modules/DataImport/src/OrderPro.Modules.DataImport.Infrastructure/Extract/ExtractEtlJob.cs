@@ -31,7 +31,7 @@ internal sealed class ExtractEtlJob(
 
         await using DbConnection connection = await etlSourceConnectionFactory.OpenConnectionAsync(context.CancellationToken);
 
-        int batchSize = extractOptions.Value.BatchSize <= 0 ? 500 : extractOptions.Value.BatchSize;
+        int batchSize = extractOptions.Value.BatchSize <= 0 ? 5000 : extractOptions.Value.BatchSize;
 
         foreach (IEtlTableReader reader in tableReaders)
         {

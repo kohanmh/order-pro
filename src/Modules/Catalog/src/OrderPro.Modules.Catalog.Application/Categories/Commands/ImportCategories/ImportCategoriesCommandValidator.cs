@@ -4,7 +4,7 @@ namespace OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategor
 
 internal sealed class ImportCategoriesCommandValidator : AbstractValidator<ImportCategoriesCommand>
 {
-    public const int MaxItems = 500;
+    public const int MaxItems = 5000;
 
     public ImportCategoriesCommandValidator()
     {

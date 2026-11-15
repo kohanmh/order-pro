@@ -5,7 +5,8 @@ namespace OrderPro.Modules.DataImport.Infrastructure.Extract.Source;
 
 internal static class EtlPublicationBatchReader
 {
-    private const int CompletedStatus = 2;
+    // OrderPro_ETL: Status = 0 means PublicationBatch is ready for Extract.
+    private const int ReadyForExtractStatus = 0;
 
     public static async Task<IReadOnlyList<EtlPublicationBatch>> GetCompletedAsync(
         IDbConnection connection,
@@ -22,14 +23,14 @@ internal static class EtlPublicationBatchReader
                 [Status]
             FROM [dbo].[PublicationBatches]
             WHERE [TableName] = @TableName
-              AND Status = @CompletedStatus
+              AND Status = @ReadyForExtractStatus
             ORDER BY [StartDate], [ID]
             """;
 
         IEnumerable<EtlPublicationBatch> batches = await connection.QueryAsync<EtlPublicationBatch>(
             new CommandDefinition(
                 sql,
-                new { TableName = tableName, CompletedStatus },
+                new { TableName = tableName, ReadyForExtractStatus },
                 cancellationToken: cancellationToken));
 
         return [.. batches];

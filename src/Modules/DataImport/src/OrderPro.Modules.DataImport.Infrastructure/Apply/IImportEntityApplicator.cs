@@ -6,6 +6,9 @@ internal interface IImportEntityApplicator
 {
     string EntityType { get; }
 
+    /// <summary>Lower values run first so dependents (e.g. Stores) follow parents (Customers).</summary>
+    int Order { get; }
+
     Task<IReadOnlyDictionary<long, ApplyOutcome>> ApplyManyAsync(
         IReadOnlyList<ImportRecord> records,
         CancellationToken cancellationToken);

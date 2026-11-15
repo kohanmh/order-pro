@@ -4,7 +4,7 @@ namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendo
 
 internal sealed class ImportVendorPricesCommandValidator : AbstractValidator<ImportVendorPricesCommand>
 {
-    public const int MaxItems = 500;
+    public const int MaxItems = 5000;
 
     public ImportVendorPricesCommandValidator()
     {

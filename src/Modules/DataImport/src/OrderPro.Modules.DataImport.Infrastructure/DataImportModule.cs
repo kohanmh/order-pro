@@ -7,7 +7,13 @@ using OrderPro.Modules.DataImport.Domain.ImportBatches;
 using OrderPro.Modules.DataImport.Domain.ImportRecords;
 using OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 using OrderPro.Modules.DataImport.Infrastructure.Apply;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.Brands;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.Categories;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.Customers;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.ProductCategories;
 using OrderPro.Modules.DataImport.Infrastructure.Apply.Products;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.Stores;
+using OrderPro.Modules.DataImport.Infrastructure.Apply.StoreVendorBranches;
 using OrderPro.Modules.DataImport.Infrastructure.Database;
 using OrderPro.Modules.DataImport.Infrastructure.Extract;
 using OrderPro.Modules.DataImport.Infrastructure.Extract.Configuration;
@@ -68,7 +74,13 @@ public static class DataImportModule
         services.ConfigureOptions<ConfigureExtractEtlJob>();
 
         services.Configure<ApplyOptions>(configuration.GetSection(ApplyOptions.SectionName));
+        services.AddScoped<IImportEntityApplicator, BrandsImportApplicator>();
+        services.AddScoped<IImportEntityApplicator, CategoriesImportApplicator>();
         services.AddScoped<IImportEntityApplicator, ProductsImportApplicator>();
+        services.AddScoped<IImportEntityApplicator, ProductCategoriesImportApplicator>();
+        services.AddScoped<IImportEntityApplicator, CustomersImportApplicator>();
+        services.AddScoped<IImportEntityApplicator, StoresImportApplicator>();
+        services.AddScoped<IImportEntityApplicator, StoreVendorBranchesImportApplicator>();
         services.ConfigureOptions<ConfigureApplyImportJob>();
     }
 }

@@ -5,7 +5,7 @@ namespace OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVend
 internal sealed class ImportStoreVendorBranchesCommandValidator
     : AbstractValidator<ImportStoreVendorBranchesCommand>
 {
-    public const int MaxItems = 500;
+    public const int MaxItems = 5000;
 
     public ImportStoreVendorBranchesCommandValidator()
     {

@@ -25,6 +25,7 @@ internal sealed class GetAdminVendorProductQueryHandler(
                 p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
                 p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
                 b.Name AS VendorBranchName,
+                b.VendorId AS VendorId,
                 v.Name AS VendorName
             FROM [pricing].VendorProducts AS p
             LEFT JOIN [pricing].VendorBranches AS b ON b.Id = p.VendorBranchId

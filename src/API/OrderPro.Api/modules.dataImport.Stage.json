@@ -5,12 +5,12 @@
     },
     "Extract": {
       "IntervalInSeconds": 86400,
-      "BatchSize": 500
+      "BatchSize": 5000
     },
     "Apply": {
       "IntervalInSeconds": 15,
-      "BatchSize": 500,
-      "MaxAttempts": 5,
+      "BatchSize": 5000,
+      "MaxAttempts": 2,
       "RetryDelaySeconds": 60
     }
   }
