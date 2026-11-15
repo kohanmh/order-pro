@@ -6,9 +6,9 @@ internal sealed class ApplyOptions
 
     public int IntervalInSeconds { get; init; } = 15;
 
-    public int BatchSize { get; init; } = 500;
+    public int BatchSize { get; init; } = 5000;
 
-    public int MaxAttempts { get; init; } = 5;
+    public int MaxAttempts { get; init; } = 2;
 
     public int RetryDelaySeconds { get; init; } = 60;
 }

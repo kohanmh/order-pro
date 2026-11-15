@@ -4,7 +4,7 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
 
 internal sealed class ImportBrandsCommandValidator : AbstractValidator<ImportBrandsCommand>
 {
-    public const int MaxItems = 500;
+    public const int MaxItems = 5000;
 
     public ImportBrandsCommandValidator()
     {

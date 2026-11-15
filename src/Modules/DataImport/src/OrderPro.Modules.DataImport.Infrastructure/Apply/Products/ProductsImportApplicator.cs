@@ -13,6 +13,8 @@ internal sealed partial class ProductsImportApplicator(
 
     public string EntityType => "Products";
 
+    public int Order => 10;
+
     public async Task<IReadOnlyDictionary<long, ApplyOutcome>> ApplyManyAsync(
         IReadOnlyList<ImportRecord> records,
         CancellationToken cancellationToken)
