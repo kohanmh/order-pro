@@ -11,6 +11,12 @@ internal sealed class ImportCustomersCommandHandler(
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportCustomersCommand, ImportCustomersResult>
 {
+    /// <summary>
+    /// Caps how many tracked writes share one SaveAsync so a single concurrency/unique
+    /// failure cannot mark an entire Apply page (e.g. 5000) as failed.
+    /// </summary>
+    private const int SaveChunkSize = 200;
+
     public async Task<Result<ImportCustomersResult>> Handle(
         ImportCustomersCommand request,
         CancellationToken cancellationToken)
@@ -23,11 +29,39 @@ internal sealed class ImportCustomersCommandHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         var results = new ImportCustomerItemResult[items.Count];
+        var claimedCodes = new HashSet<string>(StringComparer.Ordinal);
 
-        Guid[] ids = [.. items.Select(item => item.Id).Distinct()];
+        for (int offset = 0; offset < items.Count; offset += SaveChunkSize)
+        {
+            int length = Math.Min(SaveChunkSize, items.Count - offset);
+            await ProcessChunkAsync(items, offset, length, results, claimedCodes, now, cancellationToken);
+        }
+
+        return new ImportCustomersResult(results);
+    }
+
+    private async Task ProcessChunkAsync(
+        IReadOnlyList<ImportCustomerItem> items,
+        int offset,
+        int length,
+        ImportCustomerItemResult[] results,
+        HashSet<string> claimedCodes,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        List<ImportCustomerItem> chunk = [];
+        List<int> chunkIndexes = [];
+        for (int i = 0; i < length; i++)
+        {
+            int index = offset + i;
+            chunk.Add(items[index]);
+            chunkIndexes.Add(index);
+        }
+
+        Guid[] ids = [.. chunk.Select(item => item.Id).Distinct()];
         string[] codes =
         [
-            .. items
+            .. chunk
                 .Select(item => item.Code.Trim().ToUpperInvariant())
                 .Where(code => code.Length > 0)
                 .Distinct(StringComparer.Ordinal)
@@ -49,32 +83,43 @@ internal sealed class ImportCustomersCommandHandler(
             await customerRepository.GetCodeOwnersAsync(codes, cancellationToken),
             StringComparer.Ordinal);
 
-        var claimedCodes = new HashSet<string>(StringComparer.Ordinal);
         var writtenIndexes = new List<int>();
+        var newlyClaimedCodes = new List<string>();
 
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < chunk.Count; i++)
         {
-            ImportCustomerItem item = items[i];
+            int index = chunkIndexes[i];
+            ImportCustomerItem item = chunk[i];
+            int claimedBefore = claimedCodes.Count;
+
             Result<bool> apply = item.Action == ImportCustomerActions.Archive || item.IsDeleted
                 ? ApplyArchive(item, byId, byCode, now)
                 : ApplyUpsert(item, byId, byCode, codeOwners, claimedCodes, now);
 
             if (apply.IsFailure)
             {
-                results[i] = new ImportCustomerItemResult(item.Id, false, apply.Error.Code);
+                results[index] = new ImportCustomerItemResult(item.Id, false, apply.Error.Code);
                 continue;
             }
 
-            results[i] = new ImportCustomerItemResult(item.Id, true);
+            results[index] = new ImportCustomerItemResult(item.Id, true);
             if (apply.Value)
             {
-                writtenIndexes.Add(i);
+                writtenIndexes.Add(index);
+                if (claimedCodes.Count > claimedBefore)
+                {
+                    string code = item.Code.Trim().ToUpperInvariant();
+                    if (code.Length > 0)
+                    {
+                        newlyClaimedCodes.Add(code);
+                    }
+                }
             }
         }
 
         if (writtenIndexes.Count == 0)
         {
-            return new ImportCustomersResult(results);
+            return;
         }
 
         Result saveResult = await unitOfWork.SaveAsync(
@@ -82,18 +127,26 @@ internal sealed class ImportCustomersCommandHandler(
             CustomerErrors.CodeAlreadyExists(string.Empty),
             cancellationToken);
 
-        if (saveResult.IsFailure)
+        if (saveResult.IsSuccess)
         {
-            foreach (int index in writtenIndexes)
-            {
-                results[index] = new ImportCustomerItemResult(
-                    items[index].Id,
-                    false,
-                    saveResult.Error.Code);
-            }
+            unitOfWork.ClearChanges();
+            return;
         }
 
-        return new ImportCustomersResult(results);
+        foreach (string code in newlyClaimedCodes)
+        {
+            claimedCodes.Remove(code);
+        }
+
+        foreach (int index in writtenIndexes)
+        {
+            results[index] = new ImportCustomerItemResult(
+                items[index].Id,
+                false,
+                saveResult.Error.Code);
+        }
+
+        unitOfWork.ClearChanges();
     }
 
     private Result<bool> ApplyArchive(

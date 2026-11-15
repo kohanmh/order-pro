@@ -11,6 +11,8 @@ internal sealed class ImportProductsCommandHandler(
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportProductsCommand, ImportProductsResult>
 {
+    private const int SaveChunkSize = 200;
+
     public async Task<Result<ImportProductsResult>> Handle(
         ImportProductsCommand request,
         CancellationToken cancellationToken)
@@ -23,11 +25,52 @@ internal sealed class ImportProductsCommandHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         var results = new ImportProductItemResult[items.Count];
+        var claimedSkus = new HashSet<string>(StringComparer.Ordinal);
+        var claimedSlugs = new HashSet<string>(StringComparer.Ordinal);
 
-        string[] skus = [.. items
-            .Select(item => item.Sku.Trim().ToUpperInvariant())
-            .Where(sku => sku.Length > 0)
-            .Distinct(StringComparer.Ordinal)];
+        for (int offset = 0; offset < items.Count; offset += SaveChunkSize)
+        {
+            int length = Math.Min(SaveChunkSize, items.Count - offset);
+            await ProcessChunkAsync(
+                items,
+                offset,
+                length,
+                results,
+                claimedSkus,
+                claimedSlugs,
+                now,
+                cancellationToken);
+        }
+
+        return new ImportProductsResult(results);
+    }
+
+    private async Task ProcessChunkAsync(
+        IReadOnlyList<ImportProductItem> items,
+        int offset,
+        int length,
+        ImportProductItemResult[] results,
+        HashSet<string> claimedSkus,
+        HashSet<string> claimedSlugs,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        List<ImportProductItem> chunk = [];
+        List<int> chunkIndexes = [];
+        for (int i = 0; i < length; i++)
+        {
+            int index = offset + i;
+            chunk.Add(items[index]);
+            chunkIndexes.Add(index);
+        }
+
+        string[] skus =
+        [
+            .. chunk
+                .Select(item => item.Sku.Trim().ToUpperInvariant())
+                .Where(sku => sku.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+        ];
 
         var productsBySku = (await productRepository.GetBySkusForUpdateAsync(skus, cancellationToken))
             .GroupBy(x => x.Sku, StringComparer.Ordinal)
@@ -35,11 +78,13 @@ internal sealed class ImportProductsCommandHandler(
 
         var slugOwners = new Dictionary<string, Guid>(
             await productRepository.GetSlugOwnersAsync(
-                [.. items
-                    .Where(item => item.Action != ImportProductActions.Archive)
-                    .Select(item => item.Slug.Trim().ToLowerInvariant())
-                    .Where(slug => slug.Length > 0)
-                    .Distinct(StringComparer.Ordinal)],
+                [
+                    .. chunk
+                        .Where(item => item.Action != ImportProductActions.Archive)
+                        .Select(item => item.Slug.Trim().ToLowerInvariant())
+                        .Where(slug => slug.Length > 0)
+                        .Distinct(StringComparer.Ordinal)
+                ],
                 cancellationToken),
             StringComparer.Ordinal);
 
@@ -47,33 +92,56 @@ internal sealed class ImportProductsCommandHandler(
             await productRepository.GetSkuOwnersAsync(skus, cancellationToken),
             StringComparer.Ordinal);
 
-        var claimedSkus = new HashSet<string>(StringComparer.Ordinal);
-        var claimedSlugs = new HashSet<string>(StringComparer.Ordinal);
         var writtenIndexes = new List<int>();
+        var newlyClaimedSkus = new List<string>();
+        var newlyClaimedSlugs = new List<string>();
 
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < chunk.Count; i++)
         {
-            ImportProductItem item = items[i];
+            int index = chunkIndexes[i];
+            ImportProductItem item = chunk[i];
+            int skusBefore = claimedSkus.Count;
+            int slugsBefore = claimedSlugs.Count;
+
             Result<bool> apply = item.Action == ImportProductActions.Archive
                 ? ApplyArchive(item, productsBySku, now)
                 : ApplyUpsert(item, productsBySku, slugOwners, skuOwners, claimedSlugs, claimedSkus, now);
 
             if (apply.IsFailure)
             {
-                results[i] = new ImportProductItemResult(item.Id, false, apply.Error.Code);
+                results[index] = new ImportProductItemResult(item.Id, false, apply.Error.Code);
                 continue;
             }
 
-            results[i] = new ImportProductItemResult(item.Id, true);
-            if (apply.Value)
+            results[index] = new ImportProductItemResult(item.Id, true);
+            if (!apply.Value)
             {
-                writtenIndexes.Add(i);
+                continue;
+            }
+
+            writtenIndexes.Add(index);
+            if (claimedSkus.Count > skusBefore)
+            {
+                string sku = item.Sku.Trim().ToUpperInvariant();
+                if (sku.Length > 0)
+                {
+                    newlyClaimedSkus.Add(sku);
+                }
+            }
+
+            if (claimedSlugs.Count > slugsBefore)
+            {
+                string slug = item.Slug.Trim().ToLowerInvariant();
+                if (slug.Length > 0)
+                {
+                    newlyClaimedSlugs.Add(slug);
+                }
             }
         }
 
         if (writtenIndexes.Count == 0)
         {
-            return new ImportProductsResult(results);
+            return;
         }
 
         Result saveResult = await unitOfWork.SaveAsync(
@@ -81,15 +149,31 @@ internal sealed class ImportProductsCommandHandler(
             ProductErrors.SlugAlreadyExists,
             cancellationToken);
 
-        if (saveResult.IsFailure)
+        if (saveResult.IsSuccess)
         {
-            foreach (int index in writtenIndexes)
-            {
-                results[index] = new ImportProductItemResult(items[index].Id, false, saveResult.Error.Code);
-            }
+            unitOfWork.ClearChanges();
+            return;
         }
 
-        return new ImportProductsResult(results);
+        foreach (string sku in newlyClaimedSkus)
+        {
+            claimedSkus.Remove(sku);
+        }
+
+        foreach (string slug in newlyClaimedSlugs)
+        {
+            claimedSlugs.Remove(slug);
+        }
+
+        foreach (int index in writtenIndexes)
+        {
+            results[index] = new ImportProductItemResult(
+                items[index].Id,
+                false,
+                saveResult.Error.Code);
+        }
+
+        unitOfWork.ClearChanges();
     }
 
     private Result<bool> ApplyArchive(
@@ -100,7 +184,6 @@ internal sealed class ImportProductsCommandHandler(
         string sku = item.Sku.Trim().ToUpperInvariant();
         if (sku.Length == 0 || !productsBySku.TryGetValue(sku, out Product? product))
         {
-            // Delete target absent — ok, but no DB write.
             return false;
         }
 
