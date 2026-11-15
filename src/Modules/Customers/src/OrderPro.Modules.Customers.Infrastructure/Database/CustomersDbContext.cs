@@ -41,9 +41,8 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
             await SaveChangesAsync(cancellationToken);
             return Result.Success();
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException)
         {
-            Console.WriteLine(ex);
             return Result.Failure(concurrencyError);
         }
         catch (DbUpdateException)
@@ -51,6 +50,8 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
             return Result.Failure(conflictError);
         }
     }
+
+    public void ClearChanges() => ChangeTracker.Clear();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

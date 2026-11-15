@@ -51,6 +51,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         }
     }
 
+    public void ClearChanges() => ChangeTracker.Clear();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schemas.Catalog);

@@ -13,6 +13,8 @@ internal sealed class ImportStoresCommandHandler(
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportStoresCommand, ImportStoresResult>
 {
+    private const int SaveChunkSize = 200;
+
     public async Task<Result<ImportStoresResult>> Handle(
         ImportStoresCommand request,
         CancellationToken cancellationToken)
@@ -25,16 +27,56 @@ internal sealed class ImportStoresCommandHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         var results = new ImportStoreItemResult[items.Count];
+        var claimedPairs = new HashSet<(Guid CustomerId, string Code)>();
 
-        Guid[] ids = [.. items.Select(item => item.Id).Distinct()];
+        Guid[] allCustomerIds = [.. items.Select(item => item.CustomerId).Distinct()];
+        IReadOnlySet<Guid> existingCustomerIds =
+            await customerRepository.GetExistingIdsAsync(allCustomerIds, cancellationToken);
+
+        for (int offset = 0; offset < items.Count; offset += SaveChunkSize)
+        {
+            int length = Math.Min(SaveChunkSize, items.Count - offset);
+            await ProcessChunkAsync(
+                items,
+                offset,
+                length,
+                results,
+                claimedPairs,
+                existingCustomerIds,
+                now,
+                cancellationToken);
+        }
+
+        return new ImportStoresResult(results);
+    }
+
+    private async Task ProcessChunkAsync(
+        IReadOnlyList<ImportStoreItem> items,
+        int offset,
+        int length,
+        ImportStoreItemResult[] results,
+        HashSet<(Guid CustomerId, string Code)> claimedPairs,
+        IReadOnlySet<Guid> existingCustomerIds,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        List<ImportStoreItem> chunk = [];
+        List<int> chunkIndexes = [];
+        for (int i = 0; i < length; i++)
+        {
+            int index = offset + i;
+            chunk.Add(items[index]);
+            chunkIndexes.Add(index);
+        }
+
+        Guid[] ids = [.. chunk.Select(item => item.Id).Distinct()];
         (Guid CustomerId, string Code)[] pairs =
         [
-            .. items
+            .. chunk
                 .Select(item => (item.CustomerId, item.Code.Trim()))
                 .Where(pair => pair.Item2.Length > 0)
                 .Distinct()
         ];
-        Guid[] customerIds = [.. items.Select(item => item.CustomerId).Distinct()];
 
         var byId = (await storeRepository.GetByIdsForUpdateAsync(ids, cancellationToken))
             .ToDictionary(x => x.Id);
@@ -51,15 +93,15 @@ internal sealed class ImportStoresCommandHandler(
         var codeOwners = new Dictionary<(Guid CustomerId, string Code), Guid>(
             await storeRepository.GetCustomerCodeOwnersAsync(pairs, cancellationToken));
 
-        IReadOnlySet<Guid> existingCustomerIds =
-            await customerRepository.GetExistingIdsAsync(customerIds, cancellationToken);
-
-        var claimedPairs = new HashSet<(Guid CustomerId, string Code)>();
         var writtenIndexes = new List<int>();
+        var newlyClaimedPairs = new List<(Guid CustomerId, string Code)>();
 
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < chunk.Count; i++)
         {
-            ImportStoreItem item = items[i];
+            int index = chunkIndexes[i];
+            ImportStoreItem item = chunk[i];
+            int claimedBefore = claimedPairs.Count;
+
             Result<bool> apply = item.Action == ImportStoreActions.Archive
                 ? ApplyArchive(item, byId, byPair, now)
                 : ApplyUpsert(
@@ -73,20 +115,28 @@ internal sealed class ImportStoresCommandHandler(
 
             if (apply.IsFailure)
             {
-                results[i] = new ImportStoreItemResult(item.Id, false, apply.Error.Code);
+                results[index] = new ImportStoreItemResult(item.Id, false, apply.Error.Code);
                 continue;
             }
 
-            results[i] = new ImportStoreItemResult(item.Id, true);
+            results[index] = new ImportStoreItemResult(item.Id, true);
             if (apply.Value)
             {
-                writtenIndexes.Add(i);
+                writtenIndexes.Add(index);
+                if (claimedPairs.Count > claimedBefore)
+                {
+                    string code = item.Code.Trim();
+                    if (code.Length > 0)
+                    {
+                        newlyClaimedPairs.Add((item.CustomerId, code));
+                    }
+                }
             }
         }
 
         if (writtenIndexes.Count == 0)
         {
-            return new ImportStoresResult(results);
+            return;
         }
 
         Result saveResult = await unitOfWork.SaveAsync(
@@ -94,18 +144,26 @@ internal sealed class ImportStoresCommandHandler(
             StoreErrors.CodeAlreadyExists,
             cancellationToken);
 
-        if (saveResult.IsFailure)
+        if (saveResult.IsSuccess)
         {
-            foreach (int index in writtenIndexes)
-            {
-                results[index] = new ImportStoreItemResult(
-                    items[index].Id,
-                    false,
-                    saveResult.Error.Code);
-            }
+            unitOfWork.ClearChanges();
+            return;
         }
 
-        return new ImportStoresResult(results);
+        foreach ((Guid CustomerId, string Code) pair in newlyClaimedPairs)
+        {
+            claimedPairs.Remove(pair);
+        }
+
+        foreach (int index in writtenIndexes)
+        {
+            results[index] = new ImportStoreItemResult(
+                items[index].Id,
+                false,
+                saveResult.Error.Code);
+        }
+
+        unitOfWork.ClearChanges();
     }
 
     private Result<bool> ApplyArchive(

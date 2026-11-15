@@ -260,14 +260,21 @@ internal sealed class CheckoutCartCommandHandler(
             request.VendorBranchId);
         if (scoped.IsFailure)
         {
-            return Result.Failure<CheckoutResponse>(scoped.Error);
+            // Preflight already saw items; empty scope here means a concurrent checkout won.
+            return Result.Failure<CheckoutResponse>(
+                scoped.Error == CartErrors.Empty
+                    ? CartErrors.ConcurrencyConflict
+                    : scoped.Error);
         }
 
         DateTime now = dateTimeProvider.UtcNow;
         Result itemsValid = CartPricing.ValidateItems(scoped.Value, now);
         if (itemsValid.IsFailure)
         {
-            return Result.Failure<CheckoutResponse>(itemsValid.Error);
+            return Result.Failure<CheckoutResponse>(
+                itemsValid.Error == CartErrors.Empty
+                    ? CartErrors.ConcurrencyConflict
+                    : itemsValid.Error);
         }
 
         if (CartPricing.ItemsFingerprint(scoped.Value) != preview.SnapshotFingerprint)
