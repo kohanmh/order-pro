@@ -13,7 +13,6 @@ public sealed record UpdateProductCommand(
     int PackSize,
     int PiecesPerCarton,
     decimal Price,
-    bool IsActive,
     bool IsFeatured,
     int SortOrder,
     string RowVersion,

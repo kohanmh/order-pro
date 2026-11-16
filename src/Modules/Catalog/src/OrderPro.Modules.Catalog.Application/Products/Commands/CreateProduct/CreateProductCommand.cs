@@ -17,7 +17,6 @@ public sealed record CreateProductCommand(
     Guid? BrandId = null,
     Guid? TaxRateId = null,
     string? Description = null,
-    bool IsActive = true,
     bool IsFeatured = false,
     int SortOrder = 0,
     string? OutsourceId = null,

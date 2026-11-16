@@ -25,7 +25,6 @@ internal sealed class UpdateProduct : IEndpoint
                 PackSize: request.PackSize,
                 PiecesPerCarton: request.PiecesPerCarton,
                 Price: request.Price,
-                IsActive: request.IsActive,
                 IsFeatured: request.IsFeatured,
                 SortOrder: request.SortOrder,
                 RowVersion: request.RowVersion ?? string.Empty,
@@ -66,7 +65,6 @@ internal sealed class UpdateProduct : IEndpoint
         public int PiecesPerCarton { get; init; }
         public decimal Price { get; init; }
         public decimal ConsumerPrice { get; init; }
-        public bool IsActive { get; init; } = true;
         public bool IsFeatured { get; init; }
         public int SortOrder { get; init; }
         public string? OutsourceId { get; init; }

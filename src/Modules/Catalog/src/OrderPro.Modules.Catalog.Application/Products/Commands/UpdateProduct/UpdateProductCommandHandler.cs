@@ -38,7 +38,6 @@ internal sealed class UpdateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            request.IsActive,
             request.IsFeatured,
             request.SortOrder,
             request.OutsourceId,
@@ -84,8 +83,24 @@ internal sealed class UpdateProductCommandHandler(
             return Result.Failure(ProductErrors.NotFound(request.Id));
         }
 
-        product.ReplaceCategoryMemberships(categoryIds);
-        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
+        bool keepActive = product.IsActive;
+        Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(
+            keepActive,
+            categoryIds.Length);
+        if (categoryRule.IsFailure)
+        {
+            return categoryRule;
+        }
+
+        productRepository.SetOriginalRowVersion(
+            product,
+            RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
+
+        productRepository.ReplaceCategoryMemberships(product, categoryIds);
+        productRepository.ReplaceAudienceRestrictions(
+            product,
+            customerCategoryIds,
+            storeCategoryIds);
 
         Result configureResult = product.Configure(
             request.Name,
@@ -101,7 +116,7 @@ internal sealed class UpdateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            request.IsActive,
+            keepActive,
             request.IsFeatured,
             request.SortOrder,
             request.OutsourceId,
@@ -163,10 +178,6 @@ internal sealed class UpdateProductCommandHandler(
             fingerprint,
             product.Id,
             dateTimeProvider.UtcNow));
-
-        productRepository.SetOriginalRowVersion(
-            product,
-            RowVersionParser.AlignWithLoaded(product.RowVersion, rowVersion.Value));
 
         Result saveResult = await unitOfWork.SaveAsync(
             ProductErrors.ConcurrencyConflict,

@@ -199,41 +199,33 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
     public void RemoveCategoryMembership(ProductCategoryMembership membership) =>
         context.ProductCategories.Remove(membership);
 
-    public async Task ReplaceCategoryMembershipsAsync(
-        Guid productId,
-        IReadOnlyList<Guid> categoryIds,
-        CancellationToken cancellationToken = default)
+    public void ReplaceCategoryMemberships(Product product, IReadOnlyList<Guid> categoryIds)
     {
-        List<ProductCategoryMembership> current = await context.ProductCategories
-            .Where(item => item.ProductId == productId)
-            .ToListAsync(cancellationToken);
-
         HashSet<Guid> desired = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
-        List<ProductCategoryMembership> toRemove = [.. current.Where(item => !desired.Contains(item.CategoryId))];
-        context.ProductCategories.RemoveRange(toRemove);
 
-        var existing = current.Select(item => item.CategoryId).ToHashSet();
-        foreach (Guid categoryId in desired)
+        foreach (ProductCategoryMembership membership in product.CategoryMemberships
+            .Where(item => !desired.Contains(item.CategoryId))
+            .ToList())
         {
-            if (!existing.Add(categoryId))
-            {
-                continue;
-            }
+            context.ProductCategories.Remove(membership);
+        }
 
-            context.ProductCategories.Add(ProductCategoryMembership.Create(productId, categoryId));
+        product.ReplaceCategoryMemberships(categoryIds);
+
+        foreach (ProductCategoryMembership membership in product.CategoryMemberships)
+        {
+            if (context.Entry(membership).State == EntityState.Detached)
+            {
+                context.ProductCategories.Add(membership);
+            }
         }
     }
 
-    public async Task ReplaceAudienceRestrictionsAsync(
-        Guid productId,
+    public void ReplaceAudienceRestrictions(
+        Product product,
         IReadOnlyList<Guid> customerCategoryIds,
-        IReadOnlyList<Guid> storeCategoryIds,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<Guid> storeCategoryIds)
     {
-        List<ProductAudienceRestriction> current = await context.ProductAudienceRestrictions
-            .Where(item => item.ProductId == productId)
-            .ToListAsync(cancellationToken);
-
         HashSet<(CatalogAudienceKind Kind, Guid AudienceId)> desired = [];
         foreach (Guid audienceId in customerCategoryIds.Where(id => id != Guid.Empty).Distinct())
         {
@@ -245,20 +237,21 @@ internal sealed class ProductRepository(CatalogDbContext context) : IProductRepo
             desired.Add((CatalogAudienceKind.StoreCategory, audienceId));
         }
 
-        List<ProductAudienceRestriction> toRemove =
-            [.. current.Where(item => !desired.Contains((item.Kind, item.AudienceId)))];
-        context.ProductAudienceRestrictions.RemoveRange(toRemove);
-
-        var existing = current.Select(item => (item.Kind, item.AudienceId)).ToHashSet();
-        foreach ((CatalogAudienceKind kind, Guid audienceId) in desired)
+        foreach (ProductAudienceRestriction restriction in product.AudienceRestrictions
+            .Where(item => !desired.Contains((item.Kind, item.AudienceId)))
+            .ToList())
         {
-            if (!existing.Add((kind, audienceId)))
-            {
-                continue;
-            }
+            context.ProductAudienceRestrictions.Remove(restriction);
+        }
 
-            context.ProductAudienceRestrictions.Add(
-                ProductAudienceRestriction.Create(productId, kind, audienceId));
+        product.ReplaceAudienceRestrictions(customerCategoryIds, storeCategoryIds);
+
+        foreach (ProductAudienceRestriction restriction in product.AudienceRestrictions)
+        {
+            if (context.Entry(restriction).State == EntityState.Detached)
+            {
+                context.ProductAudienceRestrictions.Add(restriction);
+            }
         }
     }
 }
