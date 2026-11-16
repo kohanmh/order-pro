@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -16,16 +17,23 @@ internal sealed class Endpoint : IEndpoint
         app.MapGet("fieldsales/admin/profiles", async (
             HttpContext httpContext,
             ISender sender,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int page = 1,
+            int? pageSize = 10,
+            string? searchTerm = null) =>
         {
-            Result<IReadOnlyList<VisitorProfileListItemResponse>> result =
+            Result<PaginatedResult<VisitorProfileListItemResponse>> result =
                 await sender.Send(
-                    new GetVisitorProfilesQuery(CurrentUser.AccessToken(httpContext)),
+                    new GetVisitorProfilesQuery(
+                        Page: page,
+                        PageSize: pageSize ?? 10,
+                        SearchTerm: searchTerm ?? string.Empty,
+                        AccessToken: CurrentUser.AccessToken(httpContext)),
                     cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadFieldSales)
-        .Produces<Result<IReadOnlyList<VisitorProfileListItemResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VisitorProfileListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visitors);
     }

@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorProfiles;
 
@@ -16,5 +17,9 @@ public sealed record VisitorProfileListItemResponse(
     DateTime CreatedAtUtc,
     string RowVersion);
 
-public sealed record GetVisitorProfilesQuery(string AccessToken = "")
-    : IQuery<IReadOnlyList<VisitorProfileListItemResponse>>;
+public sealed record GetVisitorProfilesQuery(
+    int Page,
+    int PageSize,
+    string SearchTerm = "",
+    string AccessToken = "")
+    : IQuery<PaginatedResult<VisitorProfileListItemResponse>>;

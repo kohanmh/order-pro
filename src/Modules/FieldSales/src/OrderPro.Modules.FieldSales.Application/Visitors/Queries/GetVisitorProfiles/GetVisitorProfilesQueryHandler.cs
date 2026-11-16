@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Identity;
 
@@ -10,15 +11,49 @@ namespace OrderPro.Modules.FieldSales.Application.Visitors.Queries.GetVisitorPro
 internal sealed class GetVisitorProfilesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserDirectoryClient users)
-    : IQueryHandler<GetVisitorProfilesQuery, IReadOnlyList<VisitorProfileListItemResponse>>
+    : IQueryHandler<GetVisitorProfilesQuery, PaginatedResult<VisitorProfileListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<VisitorProfileListItemResponse>>> Handle(
+    public async Task<Result<PaginatedResult<VisitorProfileListItemResponse>>> Handle(
         GetVisitorProfilesQuery request,
         CancellationToken cancellationToken)
     {
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+
+        const string baseSql =
             """
+            FROM [fieldsales].VisitorProfiles AS p
+            LEFT JOIN [fieldsales].VisitorProfiles AS supervisor ON supervisor.Id = p.SupervisorId
+            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = p.SalesLineId
+            WHERE
+                (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR p.Code LIKE N'%' + @Search + N'%'
+                    OR ISNULL(supervisor.Code, N'') LIKE N'%' + @Search + N'%'
+                    OR ISNULL(line.Name, N'') LIKE N'%' + @Search + N'%'
+                )
+            """;
+
+        var parameters = new { Search = term };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                $"SELECT COUNT(*) {baseSql};",
+                parameters,
+                cancellationToken: cancellationToken));
+
+        if (totalCount == 0)
+        {
+            return new PaginatedResult<VisitorProfileListItemResponse>([], page, pageSize, 0);
+        }
+
+        string dataSql =
+            $"""
             SELECT
                 p.Id,
                 p.UserId,
@@ -32,16 +67,26 @@ internal sealed class GetVisitorProfilesQueryHandler(
                 p.IsActive,
                 p.CreatedAtUtc,
                 p.RowVersion
-            FROM [fieldsales].VisitorProfiles AS p
-            LEFT JOIN [fieldsales].VisitorProfiles AS supervisor ON supervisor.Id = p.SupervisorId
-            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = p.SalesLineId
-            ORDER BY p.Code;
+            {baseSql}
+            ORDER BY p.Code
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<VisitorListRow> rows = (await connection.QueryAsync<VisitorListRow>(sql)).AsList();
+        List<VisitorListRow> rows = (await connection.QueryAsync<VisitorListRow>(
+            new CommandDefinition(
+                dataSql,
+                new
+                {
+                    Search = term,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
+                cancellationToken: cancellationToken))).AsList();
+
         if (rows.Count == 0)
         {
-            return Array.Empty<VisitorProfileListItemResponse>();
+            return new PaginatedResult<VisitorProfileListItemResponse>([], page, pageSize, totalCount);
         }
 
         Guid[] userIds = [.. rows.Select(row => row.UserId).Distinct()];
@@ -50,7 +95,8 @@ internal sealed class GetVisitorProfilesQueryHandler(
             request.AccessToken,
             cancellationToken);
 
-        return rows.Select(row => Map(row, userNames)).ToList();
+        List<VisitorProfileListItemResponse> items = [.. rows.Select(row => Map(row, userNames))];
+        return new PaginatedResult<VisitorProfileListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static VisitorProfileListItemResponse Map(

@@ -13,14 +13,9 @@ internal sealed class SearchUsers : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<SearchUsersResponse> result = await sender.Send(
-                new SearchUsersQuery(
-                    request.Q ?? "",
-                    request.All,
-                    request.Limit ?? 20,
-                    request.Cursor,
-                    request.Role),
-                cancellationToken);
+            var query = new SearchUsersQuery(request.Q ?? "", request.All, request.Limit ?? 20, request.Cursor, request.Role);
+
+            Result<SearchUsersResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
