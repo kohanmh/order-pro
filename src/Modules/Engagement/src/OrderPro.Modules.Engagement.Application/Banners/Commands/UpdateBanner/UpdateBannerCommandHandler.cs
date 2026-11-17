@@ -19,6 +19,8 @@ internal sealed class UpdateBannerCommandHandler(
 {
     public async Task<Result> Handle(UpdateBannerCommand request, CancellationToken cancellationToken)
     {
+        Guid[] customerIds = IdentifierNormalizer.Normalize(request.CustomerIds);
+        Guid[] customerCategoryIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         string fingerprint = IdempotencyFingerprint.Compute(
             request.Id,
             request.Title,
@@ -29,7 +31,8 @@ internal sealed class UpdateBannerCommandHandler(
             request.EndsAtUtc,
             request.IsActive,
             request.RowVersion,
-            request.AudienceJson);
+            string.Join(',', customerIds),
+            string.Join(',', customerCategoryIds));
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -85,7 +88,8 @@ internal sealed class UpdateBannerCommandHandler(
             request.EndsAtUtc,
             request.IsActive,
             dateTimeProvider.UtcNow,
-            request.AudienceJson);
+            customerIds,
+            customerCategoryIds);
         if (configured.IsFailure)
         {
             return configured;

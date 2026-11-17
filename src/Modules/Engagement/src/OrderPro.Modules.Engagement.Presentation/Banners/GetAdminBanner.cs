@@ -16,11 +16,14 @@ internal sealed class GetAdminBanner : IEndpoint
     {
         app.MapGet("engagement/admin/banners/{id:guid}", async (
             Guid id,
+            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<BannerAdminResponse> result =
-                await sender.Send(new GetAdminBannerQuery(id), cancellationToken);
+                await sender.Send(
+                    new GetAdminBannerQuery(id, AccessToken.From(httpContext)),
+                    cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

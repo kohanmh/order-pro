@@ -18,24 +18,52 @@ internal sealed class GetHomepageBannersQueryHandler(
         CancellationToken cancellationToken)
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        Guid customerId = request.CustomerId ?? Guid.Empty;
+        Guid[] customerCategoryIds = request.CustomerCategoryIds?
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .ToArray() ?? [];
         const string sql =
             """
-            SELECT TOP (50)
-                b.Id, b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.AudienceJson
+            SELECT TOP (5)
+                b.Id, b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder
             FROM [engagement].Banners AS b
             WHERE b.IsActive = 1
               AND (b.StartsAtUtc IS NULL OR b.StartsAtUtc <= @Now)
               AND (b.EndsAtUtc IS NULL OR b.EndsAtUtc >= @Now)
+              AND (
+                    @HasAudienceContext = 0
+                    OR
+                    (
+                        NOT EXISTS (
+                            SELECT 1 FROM [engagement].BannerCustomers AS bc
+                            WHERE bc.BannerId = b.Id)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM [engagement].BannerCustomerCategories AS bcc
+                            WHERE bcc.BannerId = b.Id)
+                    )
+                    OR (@CustomerId <> '00000000-0000-0000-0000-000000000000' AND EXISTS (
+                        SELECT 1 FROM [engagement].BannerCustomers AS bc
+                        WHERE bc.BannerId = b.Id AND bc.CustomerId = @CustomerId))
+                    OR (@HasCustomerCategories = 1 AND EXISTS (
+                        SELECT 1 FROM [engagement].BannerCustomerCategories AS bcc
+                        WHERE bcc.BannerId = b.Id AND bcc.CustomerCategoryId IN @CustomerCategoryIds))
+              )
             ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC;
             """;
 
         List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(
             sql,
-            new { Now = dateTimeProvider.UtcNow })).AsList();
+            new
+            {
+                Now = dateTimeProvider.UtcNow,
+                CustomerId = customerId,
+                HasAudienceContext = customerId != Guid.Empty || customerCategoryIds.Length > 0 ? 1 : 0,
+                HasCustomerCategories = customerCategoryIds.Length > 0 ? 1 : 0,
+                CustomerCategoryIds = customerCategoryIds.Length > 0 ? customerCategoryIds : [Guid.Empty]
+            })).AsList();
 
         HomepageBannerResponse[] items = rows
-            .Where(x => BannerAudienceJson.Matches(x.AudienceJson, request.CustomerId, request.CustomerCategoryIds))
-            .Take(5)
             .Select(x => new HomepageBannerResponse(
                 x.Id,
                 x.Title,
@@ -54,6 +82,5 @@ internal sealed class GetHomepageBannersQueryHandler(
         string Title,
         string MediaObjectKey,
         string TargetPath,
-        int SortOrder,
-        string? AudienceJson);
+        int SortOrder);
 }

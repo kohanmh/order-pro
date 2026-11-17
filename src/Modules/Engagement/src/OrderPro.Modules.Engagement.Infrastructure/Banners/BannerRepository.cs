@@ -7,7 +7,10 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Banners;
 internal sealed class BannerRepository(EngagementDbContext context) : IBannerRepository
 {
     public async Task<Banner?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await context.Banners.FindAsync([id], cancellationToken);
+        await context.Banners
+            .Include(x => x.Customers)
+            .Include(x => x.CustomerCategories)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public void Insert(Banner banner) => context.Banners.Add(banner);
 

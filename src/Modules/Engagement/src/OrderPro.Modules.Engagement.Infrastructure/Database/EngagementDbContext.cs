@@ -31,6 +31,8 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
     internal DbSet<Promotion> Promotions { get; set; }
     internal DbSet<PromotionReservation> PromotionReservations { get; set; }
     internal DbSet<Banner> Banners { get; set; }
+    internal DbSet<BannerCustomer> BannerCustomers { get; set; }
+    internal DbSet<BannerCustomerCategory> BannerCustomerCategories { get; set; }
     internal DbSet<PushCampaign> PushCampaigns { get; set; }
     internal DbSet<PushCampaignRecipient> PushCampaignRecipients { get; set; }
     internal DbSet<CampaignMutationReceipt> CampaignMutationReceipts { get; set; }

@@ -67,7 +67,13 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
     {
         const string sql =
             """
-            SELECT b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.IsActive, b.StartsAtUtc, b.EndsAtUtc, b.AudienceJson
+            SELECT b.Title, b.MediaObjectKey, b.TargetPath, b.SortOrder, b.IsActive, b.StartsAtUtc, b.EndsAtUtc,
+                   (SELECT STRING_AGG(CONVERT(nvarchar(36), bc.CustomerId), ',')
+                    FROM [engagement].BannerCustomers AS bc
+                    WHERE bc.BannerId = b.Id) AS CustomerIds,
+                   (SELECT STRING_AGG(CONVERT(nvarchar(36), bcc.CustomerCategoryId), ',')
+                    FROM [engagement].BannerCustomerCategories AS bcc
+                    WHERE bcc.BannerId = b.Id) AS CustomerCategoryIds
             FROM [engagement].Banners AS b
             WHERE (@ActiveOnly = 0 OR b.IsActive = 1)
             ORDER BY b.SortOrder, b.CreatedAtUtc DESC;
@@ -75,9 +81,9 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(sql, new { ActiveOnly = activeOnly ? 1 : 0 })).AsList();
         List<string> lines =
         [
-            "title,mediaObjectKey,targetPath,sortOrder,isActive,startsAtUtc,endsAtUtc,audienceJson",
+            "title,mediaObjectKey,targetPath,sortOrder,isActive,startsAtUtc,endsAtUtc,customerIds,customerCategoryIds",
             .. rows.Select(x =>
-                $"{Csv(x.Title)},{Csv(x.MediaObjectKey)},{Csv(x.TargetPath)},{x.SortOrder},{x.IsActive},{Csv(x.StartsAtUtc)},{Csv(x.EndsAtUtc)},{Csv(x.AudienceJson)}")
+                $"{Csv(x.Title)},{Csv(x.MediaObjectKey)},{Csv(x.TargetPath)},{x.SortOrder},{x.IsActive},{Csv(x.StartsAtUtc)},{Csv(x.EndsAtUtc)},{Csv(x.CustomerIds)},{Csv(x.CustomerCategoryIds)}")
         ];
         return ("banners", lines);
     }
@@ -116,5 +122,6 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         bool IsActive,
         DateTime? StartsAtUtc,
         DateTime? EndsAtUtc,
-        string AudienceJson);
+        string? CustomerIds,
+        string? CustomerCategoryIds);
 }

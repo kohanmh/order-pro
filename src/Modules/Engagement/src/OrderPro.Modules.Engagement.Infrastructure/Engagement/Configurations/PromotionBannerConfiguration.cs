@@ -43,17 +43,22 @@ internal sealed class PromotionReservationConfiguration : IEntityTypeConfigurati
     }
 }
 
-internal sealed class BannerConfiguration : IEntityTypeConfiguration<Banner>
+internal sealed class BannerCustomerConfiguration : IEntityTypeConfiguration<BannerCustomer>
 {
-    public void Configure(EntityTypeBuilder<Banner> builder)
+    public void Configure(EntityTypeBuilder<BannerCustomer> builder)
     {
-        builder.ToTable("Banners");
+        builder.ToTable("BannerCustomers");
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
-        builder.Property(x => x.MediaObjectKey).HasMaxLength(1000).IsRequired();
-        builder.Property(x => x.TargetPath).HasMaxLength(500).IsRequired();
-        builder.Property(x => x.AudienceJson).HasMaxLength(8000).IsRequired();
-        builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => new { x.IsActive, x.SortOrder });
+        builder.HasIndex(x => new { x.BannerId, x.CustomerId }).IsUnique();
+    }
+}
+
+internal sealed class BannerCustomerCategoryConfiguration : IEntityTypeConfiguration<BannerCustomerCategory>
+{
+    public void Configure(EntityTypeBuilder<BannerCustomerCategory> builder)
+    {
+        builder.ToTable("BannerCustomerCategories");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.BannerId, x.CustomerCategoryId }).IsUnique();
     }
 }

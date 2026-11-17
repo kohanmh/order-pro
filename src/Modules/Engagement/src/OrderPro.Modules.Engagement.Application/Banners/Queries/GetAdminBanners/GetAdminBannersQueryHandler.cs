@@ -5,16 +5,15 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanners;
 
 internal sealed class GetAdminBannersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IStorageProvider storage)
-    : IQueryHandler<GetAdminBannersQuery, PaginatedResult<BannerAdminResponse>>
+    : IQueryHandler<GetAdminBannersQuery, PaginatedResult<BannerAdminListItemResponse>>
 {
-    public async Task<Result<PaginatedResult<BannerAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<BannerAdminListItemResponse>>> Handle(
         GetAdminBannersQuery request,
         CancellationToken cancellationToken)
     {
@@ -43,8 +42,6 @@ internal sealed class GetAdminBannersQueryHandler(
                 b.[IsActive],
                 b.[StartsAtUtc],
                 b.[EndsAtUtc],
-                b.[CreatedAtUtc],
-                b.[UpdatedAtUtc],
                 b.[RowVersion]
             {baseSql}
             ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC
@@ -52,13 +49,22 @@ internal sealed class GetAdminBannersQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<BannerAdminRow> rows = (await connection.QueryAsync<BannerAdminRow>(
+        List<BannerAdminListRow> rows = (await connection.QueryAsync<BannerAdminListRow>(
             dataSql,
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
-        var items = rows.Select(row => BannerAdminMapping.ToResponse(row, storage)).ToList();
-        return new PaginatedResult<BannerAdminResponse>(items, page, pageSize, totalCount);
+        var items = rows.Select(row => BannerAdminMapping.ToListResponse(row, storage)).ToList();
+        return new PaginatedResult<BannerAdminListItemResponse>(items, page, pageSize, totalCount);
     }
 }
+
+internal sealed record BannerAdminListRow(
+    Guid Id,
+    string Title,
+    string MediaObjectKey,
+    bool IsActive,
+    DateTime? StartsAtUtc,
+    DateTime? EndsAtUtc,
+    byte[] RowVersion);
 
 internal sealed record BannerAdminRow(
     Guid Id,
@@ -73,7 +79,25 @@ internal sealed record BannerAdminRow(
 
 internal static class BannerAdminMapping
 {
-    public static BannerAdminResponse ToResponse(BannerAdminRow row, IStorageProvider storage) =>
+    public static BannerAdminListItemResponse ToListResponse(
+        BannerAdminListRow row,
+        IStorageProvider storage) =>
+        new(
+            row.Id,
+            row.Title,
+            storage.ToPublicPath(row.MediaObjectKey),
+            row.IsActive,
+            row.StartsAtUtc,
+            row.EndsAtUtc,
+            Convert.ToBase64String(row.RowVersion ?? []));
+
+    public static BannerAdminResponse ToResponse(
+        BannerAdminRow row,
+        IStorageProvider storage,
+        IReadOnlyList<Guid>? customerIds = null,
+        IReadOnlyList<Guid>? customerCategoryIds = null,
+        IReadOnlyDictionary<Guid, string>? customerNames = null,
+        IReadOnlyDictionary<Guid, string>? customerCategoryNames = null) =>
         new(
             row.Id,
             row.Title,
@@ -83,5 +107,13 @@ internal static class BannerAdminMapping
             row.EndsAtUtc,
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            Convert.ToBase64String(row.RowVersion ?? []));
+            Convert.ToBase64String(row.RowVersion ?? []),
+            [.. (customerIds ?? []).Select(id =>
+                new BannerCustomerAdminResponse(
+                    id,
+                    customerNames?.GetValueOrDefault(id) ?? string.Empty))],
+            [.. (customerCategoryIds ?? []).Select(id =>
+                new BannerCustomerCategoryAdminResponse(
+                    id,
+                    customerCategoryNames?.GetValueOrDefault(id) ?? string.Empty))]);
 }

@@ -9,6 +9,6 @@ public sealed record CreateBannerCommand(
     int SortOrder,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,
-    bool IsActive,
     string IdempotencyKey,
-    string AudienceJson = "{}") : ICommand<Guid>;
+    IReadOnlyList<Guid>? CustomerIds = null,
+    IReadOnlyList<Guid>? CustomerCategoryIds = null) : ICommand<Guid>;

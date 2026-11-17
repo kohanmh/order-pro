@@ -12,5 +12,7 @@ internal sealed class UpdateBannerCommandValidator : AbstractValidator<UpdateBan
         RuleFor(x => x.TargetPath).MaximumLength(500);
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
         RuleFor(x => x.RowVersion).NotEmpty();
+        RuleForEach(x => x.CustomerIds).NotEmpty();
+        RuleForEach(x => x.CustomerCategoryIds).NotEmpty();
     }
 }

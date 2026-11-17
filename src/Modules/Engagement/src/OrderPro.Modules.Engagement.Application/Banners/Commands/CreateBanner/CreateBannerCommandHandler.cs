@@ -18,6 +18,8 @@ internal sealed class CreateBannerCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateBannerCommand request, CancellationToken cancellationToken)
     {
+        Guid[] customerIds = IdentifierNormalizer.Normalize(request.CustomerIds);
+        Guid[] customerCategoryIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         string fingerprint = IdempotencyFingerprint.Compute(
             request.Title,
             request.MediaObjectKey,
@@ -25,14 +27,11 @@ internal sealed class CreateBannerCommandHandler(
             request.SortOrder,
             request.StartsAtUtc,
             request.EndsAtUtc,
-            request.IsActive,
-            request.AudienceJson);
+            string.Join(',', customerIds),
+            string.Join(',', customerCategoryIds));
 
-        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
-            receiptRepository,
-            request.IdempotencyKey,
-            fingerprint,
-            cancellationToken);
+        IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(receiptRepository, request.IdempotencyKey, fingerprint, cancellationToken);
+
         if (replay.Error is not null)
         {
             return Result.Failure<Guid>(replay.Error);
@@ -43,10 +42,8 @@ internal sealed class CreateBannerCommandHandler(
             return replay.ResourceId;
         }
 
-        Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(
-            storage,
-            request.TargetPath,
-            cancellationToken);
+        Result<BannerImagePlan> imagePlan = await BannerImagePlanner.PlanAsync(storage, request.TargetPath, cancellationToken);
+
         if (imagePlan.IsFailure)
         {
             return Result.Failure<Guid>(imagePlan.Error);
@@ -60,18 +57,15 @@ internal sealed class CreateBannerCommandHandler(
             request.StartsAtUtc,
             request.EndsAtUtc,
             dateTimeProvider.UtcNow,
-            request.AudienceJson);
+            customerIds,
+            customerCategoryIds);
+
         if (created.IsFailure)
         {
             return Result.Failure<Guid>(created.Error);
         }
 
         Banner banner = created.Value;
-        if (!request.IsActive)
-        {
-            banner.Archive();
-        }
-
         Result receipt = MutationReceiptWriter.Insert(
             receiptRepository,
             request.IdempotencyKey,
@@ -85,10 +79,8 @@ internal sealed class CreateBannerCommandHandler(
         }
 
         bannerRepository.Insert(banner);
-        Result saveResult = await unitOfWork.SaveAsync(
-            BannerErrors.ConcurrencyConflict,
-            BannerErrors.ConcurrencyConflict,
-            cancellationToken);
+        Result saveResult = await unitOfWork.SaveAsync(BannerErrors.ConcurrencyConflict, BannerErrors.ConcurrencyConflict, cancellationToken);
+
         if (saveResult.IsFailure)
         {
             return Result.Failure<Guid>(saveResult.Error);

@@ -26,9 +26,9 @@ internal sealed class CreateBanner : IEndpoint
                     request.SortOrder,
                     request.StartsAtUtc,
                     request.EndsAtUtc,
-                    request.IsActive,
                     request.IdempotencyKey,
-                    request.AudienceJson ?? "{}"),
+                    request.CustomerIds,
+                    request.CustomerCategoryIds),
                 cancellationToken);
 
             return result.Match(id => Results.Created($"/engagement/admin/banners/{id}", new { id }), ApiResults.Problem);
@@ -46,8 +46,8 @@ internal sealed class CreateBanner : IEndpoint
         public int SortOrder { get; init; }
         public DateTime? StartsAtUtc { get; init; }
         public DateTime? EndsAtUtc { get; init; }
-        public bool IsActive { get; init; } = true;
         public string IdempotencyKey { get; init; } = string.Empty;
-        public string? AudienceJson { get; init; }
+        public IReadOnlyList<Guid> CustomerIds { get; init; } = [];
+        public IReadOnlyList<Guid> CustomerCategoryIds { get; init; } = [];
     }
 }

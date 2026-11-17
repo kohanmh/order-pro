@@ -21,13 +21,13 @@ internal sealed class GetAdminBanners : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedResult<BannerAdminResponse>> result =
+            Result<PaginatedResult<BannerAdminListItemResponse>> result =
                 await sender.Send(new GetAdminBannersQuery(page, pageSize, searchTerm ?? string.Empty), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.Read)
-        .Produces<Result<PaginatedResult<BannerAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<BannerAdminListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Banners);
     }
