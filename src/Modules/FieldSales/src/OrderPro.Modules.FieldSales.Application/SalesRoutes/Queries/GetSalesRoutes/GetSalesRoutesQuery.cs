@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.GetSalesRoutes;
 
@@ -15,4 +16,7 @@ public sealed record SalesRouteListItemResponse(
     DateTime CreatedAtUtc,
     string RowVersion);
 
-public sealed record GetSalesRoutesQuery() : IQuery<IReadOnlyList<SalesRouteListItemResponse>>;
+public sealed record GetSalesRoutesQuery(
+    int Page,
+    int PageSize,
+    string SearchTerm = "") : IQuery<PaginatedResult<SalesRouteListItemResponse>>;

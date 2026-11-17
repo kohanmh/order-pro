@@ -2,20 +2,55 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesRoutes.Queries.GetSalesRoutes;
 
 internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetSalesRoutesQuery, IReadOnlyList<SalesRouteListItemResponse>>
+    : IQueryHandler<GetSalesRoutesQuery, PaginatedResult<SalesRouteListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<SalesRouteListItemResponse>>> Handle(
+    public async Task<Result<PaginatedResult<SalesRouteListItemResponse>>> Handle(
         GetSalesRoutesQuery request,
         CancellationToken cancellationToken)
     {
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        const string sql =
+
+        const string baseSql =
             """
+            FROM [fieldsales].SalesRoutes AS r
+            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = r.SalesLineId
+            LEFT JOIN [fieldsales].VisitVerificationPolicies AS policy ON policy.Id = r.VerificationPolicyId
+            WHERE
+                (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR r.Name LIKE N'%' + @Search + N'%'
+                    OR r.Code LIKE N'%' + @Search + N'%'
+                    OR ISNULL(line.Name, N'') LIKE N'%' + @Search + N'%'
+                )
+            """;
+
+        var parameters = new { Search = term };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                $"SELECT COUNT(*) {baseSql};",
+                parameters,
+                cancellationToken: cancellationToken));
+
+        if (totalCount == 0)
+        {
+            return new PaginatedResult<SalesRouteListItemResponse>([], page, pageSize, 0);
+        }
+
+        string dataSql =
+            $"""
             SELECT
                 r.Id,
                 r.Name,
@@ -28,14 +63,25 @@ internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnecti
                 policy.Name AS VerificationPolicyName,
                 r.CreatedAtUtc,
                 r.RowVersion
-            FROM [fieldsales].SalesRoutes AS r
-            LEFT JOIN [fieldsales].SalesLines AS line ON line.Id = r.SalesLineId
-            LEFT JOIN [fieldsales].VisitVerificationPolicies AS policy ON policy.Id = r.VerificationPolicyId
-            ORDER BY r.Code;
+            {baseSql}
+            ORDER BY r.Code
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<SalesRouteListRow> rows = (await connection.QueryAsync<SalesRouteListRow>(sql)).AsList();
-        return rows.Select(Map).ToList();
+        List<SalesRouteListRow> rows = (await connection.QueryAsync<SalesRouteListRow>(
+            new CommandDefinition(
+                dataSql,
+                new
+                {
+                    Search = term,
+                    Offset = (page - 1) * pageSize,
+                    PageSize = pageSize
+                },
+                cancellationToken: cancellationToken))).AsList();
+
+        List<SalesRouteListItemResponse> items = [.. rows.Select(Map)];
+        return new PaginatedResult<SalesRouteListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static SalesRouteListItemResponse Map(SalesRouteListRow row) =>
