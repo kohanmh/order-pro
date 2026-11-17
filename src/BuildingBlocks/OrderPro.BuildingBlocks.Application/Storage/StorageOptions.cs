@@ -26,6 +26,7 @@ public sealed class StorageOptions
             (StorageFolderKeys.Product, map.Product),
             (StorageFolderKeys.Category, map.Category),
             (StorageFolderKeys.Vendor, map.Vendor),
+            (StorageFolderKeys.PushCampaign, map.PushCampaign),
             (StorageFolderKeys.Global, map.Global),
             (StorageFolderKeys.Temp, map.Temp)
         ];
@@ -52,17 +53,12 @@ public sealed class StorageOptions
 public sealed class StorageFolderMap
 {
     public string Banner { get; set; } = string.Empty;
-
     public string Brand { get; set; } = string.Empty;
-
     public string Product { get; set; } = string.Empty;
-
     public string Category { get; set; } = string.Empty;
-
     public string Vendor { get; set; } = string.Empty;
-
+    public string PushCampaign { get; set; } = string.Empty;
     public string Global { get; set; } = string.Empty;
-
     public string Temp { get; set; } = string.Empty;
 }
 
@@ -73,6 +69,7 @@ public static class StorageFolderKeys
     public const string Product = "product";
     public const string Category = "category";
     public const string Vendor = "vendor";
+    public const string PushCampaign = "pushcampaign";
     public const string Global = "global";
     public const string Temp = "temp";
 }

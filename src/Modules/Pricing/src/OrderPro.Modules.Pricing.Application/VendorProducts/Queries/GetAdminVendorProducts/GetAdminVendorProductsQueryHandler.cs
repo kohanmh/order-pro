@@ -5,7 +5,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
-using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 
@@ -27,8 +26,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         Guid[]? catalogProductIds = null;
         if (!string.IsNullOrWhiteSpace(term))
         {
-            IReadOnlyList<ProductLookupDto> matched =
-                await catalogClient.SearchProductsAsync(term, cancellationToken);
+            IReadOnlyList<ProductLookupDto> matched = await catalogClient.SearchProductsAsync(term, cancellationToken);
             catalogProductIds = [.. matched.Select(x => x.Id).Where(x => x != Guid.Empty).Distinct()];
         }
 
@@ -64,20 +62,18 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             CatalogProductIds = catalogProductIds is { Length: > 0 } ? catalogProductIds : [Guid.Empty]
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) {baseSql};",
-            parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
 
         string dataSql =
             $"""
             SELECT
-                p.Id, p.VendorBranchId, p.ProductId, p.VendorSku, p.MinimumQuantity,
-                p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc, p.RowVersion,
-                b.Name AS VendorBranchName,
-                b.VendorId AS VendorId,
-                v.Name AS VendorName
+                p.[Id], p.[VendorBranchId], p.[ProductId], p.[VendorSku], p.[MinimumQuantity],
+                p.[IsActive], p.[RowVersion],
+                b.[Name] AS VendorBranchName,
+                b.[VendorId] AS VendorId,
+                v.[Name] AS VendorName
             {baseSql}
-            ORDER BY p.VendorBranchId, p.VendorSku
+            ORDER BY p.[VendorBranchId], p.[VendorSku]
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -120,8 +116,6 @@ internal sealed record VendorProductRow(
     string VendorSku,
     int? MinimumQuantity,
     bool IsActive,
-    DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc,
     byte[] RowVersion,
     string? VendorBranchName,
     Guid? VendorId,
@@ -137,10 +131,6 @@ internal static class VendorProductAdminMapping
             string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku,
             row.MinimumQuantity,
             row.IsActive,
-            row.CreatedAtUtc,
-            row.UpdatedAtUtc,
             Convert.ToBase64String(row.RowVersion),
-            row.VendorId is Guid vendorId && vendorId != Guid.Empty
-                ? new VendorProductNamedRef(vendorId, row.VendorName ?? string.Empty)
-                : null);
+            row.VendorId is Guid vendorId && vendorId != Guid.Empty ? new VendorProductNamedRef(vendorId, row.VendorName ?? string.Empty) : null);
 }

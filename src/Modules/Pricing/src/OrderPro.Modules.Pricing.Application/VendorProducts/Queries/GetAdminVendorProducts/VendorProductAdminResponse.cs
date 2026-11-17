@@ -9,7 +9,5 @@ public sealed record VendorProductAdminResponse(
     string? VendorSku,
     int? MinimumQuantity,
     bool IsActive,
-    DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc,
     string RowVersion,
     VendorProductNamedRef? Vendor);

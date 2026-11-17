@@ -6,7 +6,6 @@ public sealed record VendorPriceNamedRef(Guid Id, string Name);
 
 public sealed record VendorPriceAdminResponse(
     Guid Id,
-    Guid VendorProductId,
     int MinimumQuantity,
     decimal Price,
     decimal UnitCost,
@@ -17,20 +16,12 @@ public sealed record VendorPriceAdminResponse(
     DateTime CreatedAtUtc,
     string RowVersion,
     string ScopeKind,
-    Guid? CustomerId,
-    string? CustomerName,
-    Guid? StoreId,
-    string? StoreName,
-    Guid? CreatedByUserId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VendorPriceNamedRef? Customer,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VendorPriceNamedRef? Store,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? Product,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VendorPriceNamedRef? Vendor,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? VendorProduct,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? VendorProductLabel);
+    VendorPriceNamedRef? VendorBranch,
+    VendorPriceNamedRef VendorProduct);

@@ -32,6 +32,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 
 namespace OrderPro.Modules.Engagement.Infrastructure;
@@ -186,11 +187,12 @@ public static class EngagementModule
         {
             IHostEnvironment environment = serviceProvider.GetRequiredService<IHostEnvironment>();
             IConfiguration config = serviceProvider.GetRequiredService<IConfiguration>();
+            IOptions<StorageOptions> storageOptions = serviceProvider.GetRequiredService<IOptions<StorageOptions>>();
             string? configured = config["Engagement:PublicMediaRoot"];
             string root = string.IsNullOrWhiteSpace(configured)
                 ? Path.Combine(environment.ContentRootPath, "public-media")
                 : configured;
-            return new PushMediaStore(root);
+            return new PushMediaStore(root, storageOptions);
         });
 
         services.AddDbContext<EngagementDbContext>(options =>
