@@ -13,4 +13,5 @@ public sealed record UpdateBannerCommand(
     bool IsActive,
     string IdempotencyKey,
     string RowVersion,
-    string AudienceJson = "{}") : ICommand;
+    IReadOnlyList<Guid>? CustomerIds = null,
+    IReadOnlyList<Guid>? CustomerCategoryIds = null) : ICommand;

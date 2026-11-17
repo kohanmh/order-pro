@@ -116,11 +116,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("AudienceJson")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -148,7 +143,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("TargetPath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
@@ -165,6 +159,46 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasIndex("IsActive", "SortOrder");
 
                     b.ToTable("Banners", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Banners.BannerCustomer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BannerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BannerId", "CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("BannerCustomers", "engagement");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BannerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BannerId", "CustomerCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("BannerCustomerCategories", "engagement");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Campaigns.CampaignMutationReceipt", b =>
@@ -953,6 +987,28 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.ToTable("PromotionReservations", "engagement");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Banners.BannerCustomer", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Banners.Banner", "Banner")
+                        .WithMany("Customers")
+                        .HasForeignKey("BannerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Banner");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategory", b =>
+                {
+                    b.HasOne("OrderPro.Modules.Engagement.Domain.Banners.Banner", "Banner")
+                        .WithMany("CustomerCategories")
+                        .HasForeignKey("BannerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Banner");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Campaigns.PushCampaignRecipient", b =>
                 {
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Campaigns.PushCampaign", "Campaign")
@@ -1104,6 +1160,13 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("Promotion");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Banners.Banner", b =>
+                {
+                    b.Navigation("CustomerCategories");
+
+                    b.Navigation("Customers");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Engagement.Domain.Campaigns.PushCampaign", b =>

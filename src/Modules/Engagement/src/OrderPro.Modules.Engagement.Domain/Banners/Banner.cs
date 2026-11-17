@@ -22,6 +22,9 @@ public static class BannerErrors
 
 public sealed class Banner : Entity
 {
+    private readonly List<BannerCustomer> _customers = [];
+    private readonly List<BannerCustomerCategory> _customerCategories = [];
+
     private Banner()
     {
     }
@@ -29,15 +32,17 @@ public sealed class Banner : Entity
     public Guid Id { get; private set; }
     public string Title { get; private set; } = null!;
     public string MediaObjectKey { get; private set; } = null!;
-    public string TargetPath { get; private set; } = null!;
+    public string? TargetPath { get; private set; }
     public int SortOrder { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTime? StartsAtUtc { get; private set; }
     public DateTime? EndsAtUtc { get; private set; }
-    public string AudienceJson { get; private set; } = "{}";
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+
+    public IReadOnlyCollection<BannerCustomer> Customers => _customers.AsReadOnly();
+    public IReadOnlyCollection<BannerCustomerCategory> CustomerCategories => _customerCategories.AsReadOnly();
 
     public static Result<Banner> Create(
         string title,
@@ -47,26 +52,32 @@ public sealed class Banner : Entity
         DateTime? start,
         DateTime? end,
         DateTime now,
-        string? audienceJson = null)
+        IReadOnlyList<Guid>? customerIds = null,
+        IReadOnlyList<Guid>? customerCategoryIds = null)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
         {
             return Result.Failure<Banner>(BannerErrors.InvalidBanner);
         }
 
-        return new Banner
+        var banner = new Banner
         {
             Id = Guid.NewGuid(),
             Title = (title ?? string.Empty).Trim(),
             MediaObjectKey = objectKey.Trim(),
             TargetPath = (targetPath ?? string.Empty).Trim(),
             SortOrder = sort,
+            IsActive = true,
             StartsAtUtc = start,
             EndsAtUtc = end,
-            AudienceJson = NormalizeAudience(audienceJson),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+
+        Result audienceResult = banner.SetAudience(customerIds, customerCategoryIds);
+        return audienceResult.IsFailure
+            ? Result.Failure<Banner>(audienceResult.Error)
+            : banner;
     }
 
     public bool IsVisible(DateTime now) =>
@@ -83,7 +94,8 @@ public sealed class Banner : Entity
         DateTime? end,
         bool isActive,
         DateTime now,
-        string? audienceJson = null)
+        IReadOnlyList<Guid>? customerIds = null,
+        IReadOnlyList<Guid>? customerCategoryIds = null)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
         {
@@ -97,16 +109,44 @@ public sealed class Banner : Entity
         StartsAtUtc = start;
         EndsAtUtc = end;
         IsActive = isActive;
-        AudienceJson = NormalizeAudience(audienceJson);
+        Result audienceResult = SetAudience(customerIds, customerCategoryIds);
+        if (audienceResult.IsFailure)
+        {
+            return audienceResult;
+        }
+
         UpdatedAtUtc = now;
         return Result.Success();
     }
 
     public void Archive() => IsActive = false;
 
-    private static string NormalizeAudience(string? audienceJson)
+    private Result SetAudience(
+        IReadOnlyList<Guid>? customerIds,
+        IReadOnlyList<Guid>? customerCategoryIds)
     {
-        string value = string.IsNullOrWhiteSpace(audienceJson) ? "{}" : audienceJson.Trim();
-        return value.Length > 8000 ? "{}" : value;
+        if (customerIds?.Any(x => x == Guid.Empty) == true
+            || customerCategoryIds?.Any(x => x == Guid.Empty) == true)
+        {
+            return Result.Failure(BannerErrors.InvalidBanner);
+        }
+
+        var customers = (customerIds ?? []).ToHashSet();
+        var categories = (customerCategoryIds ?? []).ToHashSet();
+
+        _customers.RemoveAll(x => !customers.Contains(x.CustomerId));
+        _customerCategories.RemoveAll(x => !categories.Contains(x.CustomerCategoryId));
+
+        foreach (Guid customerId in customers.Except(_customers.Select(x => x.CustomerId)))
+        {
+            _customers.Add(BannerCustomer.Create(Id, customerId));
+        }
+
+        foreach (Guid categoryId in categories.Except(_customerCategories.Select(x => x.CustomerCategoryId)))
+        {
+            _customerCategories.Add(BannerCustomerCategory.Create(Id, categoryId));
+        }
+
+        return Result.Success();
     }
 }
