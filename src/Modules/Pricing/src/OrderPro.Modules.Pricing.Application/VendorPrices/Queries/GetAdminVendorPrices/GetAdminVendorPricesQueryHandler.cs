@@ -6,7 +6,6 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
-using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrices;
 
@@ -56,9 +55,7 @@ internal sealed class GetAdminVendorPricesQueryHandler(
             CatalogProductIds = catalogProductIds is { Length: > 0 } ? catalogProductIds : [Guid.Empty]
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) {VendorPriceAdminSql.FromAndWhere};",
-            parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {VendorPriceAdminSql.FromAndWhere};", parameters);
 
         string dataSql =
             $"""
@@ -117,11 +114,11 @@ internal static class VendorPriceAdminSql
             p.ValidFromUtc,
             p.ValidUntilUtc,
             p.IsActive,
-            p.CreatedByUserId,
             p.CreatedAtUtc,
             p.RowVersion,
             vp.ProductId,
-            vp.VendorSku,
+            b.Id AS VendorBranchId,
+            b.Name AS VendorBranchName,
             v.Id AS VendorId,
             v.Name AS VendorName
         """;
@@ -148,7 +145,7 @@ internal static class VendorPriceAdminSql
                 OR CONVERT(nvarchar(36), p.VendorProductId) LIKE '%' + @Search + '%'
                 OR CONVERT(nvarchar(36), vp.ProductId) LIKE '%' + @Search + '%'
                 OR LOWER(v.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(vp.VendorSku, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(b.Name, '')) LIKE '%' + LOWER(@Search) + '%'
                 OR (
                     @HasCatalogMatches = 1
                     AND vp.ProductId IN @CatalogProductIds
@@ -168,11 +165,11 @@ internal sealed record VendorPriceRow(
     DateTime ValidFromUtc,
     DateTime? ValidUntilUtc,
     bool IsActive,
-    Guid? CreatedByUserId,
     DateTime CreatedAtUtc,
     byte[] RowVersion,
     Guid ProductId,
-    string? VendorSku,
+    Guid? VendorBranchId,
+    string? VendorBranchName,
     Guid? VendorId,
     string? VendorName);
 
@@ -242,7 +239,7 @@ internal static class VendorPriceAdminMapping
         var products = (await productsTask)
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First());
+            .ToDictionary(group => group.Key, group => group.First().Name);
 
         return rows.Select(row => ToResponse(row, customers, stores, products)).ToList();
     }
@@ -251,26 +248,12 @@ internal static class VendorPriceAdminMapping
         VendorPriceRow row,
         IReadOnlyDictionary<Guid, string> customers,
         IReadOnlyDictionary<Guid, string> stores,
-        Dictionary<Guid, ProductLookupDto> products)
+        IReadOnlyDictionary<Guid, string> products)
     {
-        string? customerName = row.CustomerId is Guid customerId
-            ? customers.GetValueOrDefault(customerId)
-            : null;
-        string? storeName = row.StoreId is Guid storeId
-            ? stores.GetValueOrDefault(storeId)
-            : null;
-        products.TryGetValue(row.ProductId, out ProductLookupDto? product);
-        string productName = product?.Name ?? string.Empty;
-        string sku = string.IsNullOrWhiteSpace(row.VendorSku) ? product?.Sku ?? string.Empty : row.VendorSku;
-        string vendorProductLabel = string.IsNullOrWhiteSpace(sku)
-            ? productName
-            : $"{productName} ({sku})".Trim();
-
-        string scopeKind = ResolveScopeKind(row.CustomerId, row.StoreId);
+        string productName = products.GetValueOrDefault(row.ProductId) ?? string.Empty;
 
         return new VendorPriceAdminResponse(
             row.Id,
-            row.VendorProductId,
             row.MinimumQuantity,
             row.Price,
             row.UnitCost,
@@ -280,22 +263,16 @@ internal static class VendorPriceAdminMapping
             row.IsActive,
             row.CreatedAtUtc,
             row.RowVersion is { Length: > 0 } ? Convert.ToBase64String(row.RowVersion) : string.Empty,
-            scopeKind,
-            row.CustomerId,
-            customerName,
-            row.StoreId,
-            storeName,
-            row.CreatedByUserId,
+            ResolveScopeKind(row.CustomerId, row.StoreId),
             Named(row.CustomerId, customers),
             Named(row.StoreId, stores),
-            row.ProductId == Guid.Empty
-                ? null
-                : new VendorPriceNamedRef(row.ProductId, productName),
             row.VendorId is Guid vendorId && vendorId != Guid.Empty
                 ? new VendorPriceNamedRef(vendorId, row.VendorName ?? string.Empty)
                 : null,
-            new VendorPriceNamedRef(row.VendorProductId, vendorProductLabel),
-            string.IsNullOrWhiteSpace(vendorProductLabel) ? null : vendorProductLabel);
+            row.VendorBranchId is Guid branchId && branchId != Guid.Empty
+                ? new VendorPriceNamedRef(branchId, row.VendorBranchName ?? string.Empty)
+                : null,
+            new VendorPriceNamedRef(row.VendorProductId, productName));
     }
 
     private static string ResolveScopeKind(Guid? customerId, Guid? storeId)

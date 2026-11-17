@@ -7,5 +7,3 @@ public sealed record UploadFileCommand(
     string FileName,
     string ContentType,
     string Group) : ICommand<UploadFileResponse>;
-
-public sealed record UploadFileResponse(string FullPath, string VirtualPath);

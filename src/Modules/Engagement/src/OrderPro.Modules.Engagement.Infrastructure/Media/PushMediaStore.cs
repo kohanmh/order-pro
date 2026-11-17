@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Media;
 using OrderPro.Modules.Engagement.Domain.Campaigns;
@@ -7,11 +9,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Media;
 internal sealed class PushMediaStore : IPushMediaStore
 {
     private readonly string _root;
+    private readonly string _pushCampaignFolder;
+    private readonly string _bannerFolder;
 
-    public PushMediaStore(string root)
+    public PushMediaStore(string root, IOptions<StorageOptions> storageOptions)
     {
         _root = Path.GetFullPath(root);
         Directory.CreateDirectory(_root);
+
+        StorageOptions storage = storageOptions.Value;
+        _pushCampaignFolder = storage.ResolveFolder(StorageFolderKeys.PushCampaign) ?? "push_campaigns";
+        _bannerFolder = storage.ResolveFolder(StorageFolderKeys.Banner) ?? "banners";
     }
 
     public async Task<Result<PushMediaSaveResult>> SaveAsync(
@@ -29,10 +37,10 @@ internal sealed class PushMediaStore : IPushMediaStore
             return Result.Failure<PushMediaSaveResult>(validation.Error);
         }
 
-        string key = await WriteAsync(content, Path.GetExtension(fileName).ToLowerInvariant(), cancellationToken);
+        string key = await WriteAsync(content, Path.GetExtension(fileName).ToLowerInvariant(), _pushCampaignFolder, cancellationToken);
         string? posterKey = posterBytes.Length == 0
             ? null
-            : await WriteAsync(posterBytes, Path.GetExtension(posterName ?? string.Empty).ToLowerInvariant(), cancellationToken);
+            : await WriteAsync(posterBytes, Path.GetExtension(posterName ?? string.Empty).ToLowerInvariant(), _pushCampaignFolder, cancellationToken);
 
         return new PushMediaSaveResult(key, posterKey, kind.ToString(), PushMediaPolicy.PublicAssetWarning);
     }
@@ -55,7 +63,9 @@ internal sealed class PushMediaStore : IPushMediaStore
     private string? Resolve(string key)
     {
         if (string.IsNullOrWhiteSpace(key)
-            || !(key.StartsWith("push_campaigns/", StringComparison.Ordinal)
+            || !(key.StartsWith($"{_pushCampaignFolder}/", StringComparison.Ordinal)
+                || key.StartsWith($"{_bannerFolder}/", StringComparison.Ordinal)
+                || key.StartsWith("push_campaigns/", StringComparison.Ordinal)
                 || key.StartsWith("banners/", StringComparison.Ordinal))
             || key.Contains("..", StringComparison.Ordinal)
             || key.Contains('\\'))
@@ -83,13 +93,10 @@ internal sealed class PushMediaStore : IPushMediaStore
         string key = await WriteAsync(
             content,
             Path.GetExtension(fileName).ToLowerInvariant(),
-            "banners",
+            _bannerFolder,
             cancellationToken);
         return new PushMediaSaveResult(key, null, PushMediaKind.Image.ToString(), PushMediaPolicy.PublicAssetWarning);
     }
-
-    private async Task<string> WriteAsync(byte[] bytes, string extension, CancellationToken cancellationToken) =>
-        await WriteAsync(bytes, extension, "push_campaigns", cancellationToken);
 
     private async Task<string> WriteAsync(
         byte[] bytes,
