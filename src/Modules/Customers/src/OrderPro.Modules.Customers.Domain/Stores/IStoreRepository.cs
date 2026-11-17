@@ -56,4 +56,9 @@ public interface IStoreRepository
         CancellationToken cancellationToken = default);
     void AddCategoryMembership(StoreCategoryMembership membership);
     void RemoveCategoryMembership(StoreCategoryMembership membership);
+
+    /// <summary>
+    /// Replaces store categories via explicit EF remove/add (avoids RemoveAll + unique-index concurrency).
+    /// </summary>
+    void ReplaceCategories(Store store, IReadOnlyList<Guid> categoryIds);
 }
