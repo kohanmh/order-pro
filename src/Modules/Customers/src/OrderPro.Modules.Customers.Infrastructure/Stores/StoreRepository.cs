@@ -211,4 +211,29 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
 
     public void RemoveCategoryMembership(StoreCategoryMembership membership) =>
         context.StoreCategoryMemberships.Remove(membership);
+
+    public void ReplaceCategories(Store store, IReadOnlyList<Guid> categoryIds)
+    {
+        var desired = categoryIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToHashSet();
+
+        foreach (StoreCategoryMembership item in store.CategoryMemberships
+            .Where(x => !desired.Contains(x.CategoryId))
+            .ToList())
+        {
+            context.StoreCategoryMemberships.Remove(item);
+        }
+
+        store.ReplaceCategories(categoryIds);
+
+        foreach (StoreCategoryMembership item in store.CategoryMemberships)
+        {
+            if (context.Entry(item).State == EntityState.Detached)
+            {
+                context.StoreCategoryMemberships.Add(item);
+            }
+        }
+    }
 }

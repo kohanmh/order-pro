@@ -99,11 +99,23 @@ internal sealed class UpdateStoreCommandHandler(
             return Result.Failure(CustomerErrors.InvalidDeliveryMethods);
         }
 
+        byte[] rowVersion;
+        try
+        {
+            rowVersion = Convert.FromBase64String(request.RowVersion);
+        }
+        catch (FormatException)
+        {
+            return Result.Failure(StoreErrors.InvalidRowVersion);
+        }
+
         Store? store = await storeRepository.GetForUpdateAsync(request.Id, cancellationToken);
         if (store is null)
         {
             return Result.Failure(StoreErrors.NotFound(request.Id));
         }
+
+        storeRepository.SetOriginalRowVersion(store, rowVersion);
 
         if (request.CustomerId is Guid nextCustomerId)
         {
@@ -149,7 +161,7 @@ internal sealed class UpdateStoreCommandHandler(
             return configureResult;
         }
 
-        store.ReplaceCategories(categories);
+        storeRepository.ReplaceCategories(store, categories);
         await storeRepository.ReplaceMethodRestrictionsAsync(store.Id, payments, deliveries, cancellationToken);
 
         receiptRepository.Insert(CustomerMutationReceipt.Create(
