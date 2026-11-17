@@ -61,6 +61,11 @@ internal sealed class UpdateBannerCommandHandler(
             return Result.Failure(BannerErrors.NotFound(request.Id));
         }
 
+        if (!RowVersionParser.MatchesLoaded(banner.RowVersion, rowVersion.Value))
+        {
+            return Result.Failure(BannerErrors.ConcurrencyConflict);
+        }
+
         string previousPath = BannerImagePlanner.Normalize(storage, banner.MediaObjectKey);
         string? logicalPath = previousPath.Length == 0 ? null : previousPath;
         string? tempSource = null;
@@ -79,6 +84,8 @@ internal sealed class UpdateBannerCommandHandler(
             tempSource = imagePlan.Value.TempSource;
         }
 
+        bannerRepository.SetOriginalRowVersion(banner, banner.RowVersion);
+
         Result configured = banner.Configure(
             request.Title,
             logicalPath ?? string.Empty,
@@ -87,15 +94,18 @@ internal sealed class UpdateBannerCommandHandler(
             request.StartsAtUtc,
             request.EndsAtUtc,
             request.IsActive,
-            dateTimeProvider.UtcNow,
-            customerIds,
-            customerCategoryIds);
+            dateTimeProvider.UtcNow);
         if (configured.IsFailure)
         {
             return configured;
         }
 
-        bannerRepository.SetOriginalRowVersion(banner, rowVersion.Value);
+        Result audience = bannerRepository.ReplaceAudience(banner, customerIds, customerCategoryIds);
+        if (audience.IsFailure)
+        {
+            return audience;
+        }
+
         Result receipt = MutationReceiptWriter.Insert(
             receiptRepository,
             request.IdempotencyKey,
@@ -110,7 +120,7 @@ internal sealed class UpdateBannerCommandHandler(
 
         Result saveResult = await unitOfWork.SaveAsync(
             BannerErrors.ConcurrencyConflict,
-            BannerErrors.ConcurrencyConflict,
+            BannerErrors.AudienceConflict,
             cancellationToken);
 
         if (saveResult.IsFailure)

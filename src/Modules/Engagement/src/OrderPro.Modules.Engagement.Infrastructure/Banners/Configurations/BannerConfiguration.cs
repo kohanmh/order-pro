@@ -29,6 +29,6 @@ internal sealed class BannerConfiguration : IEntityTypeConfiguration<Banner>
         builder.HasMany(navigation)
             .WithOne(nameof(BannerCustomer.Banner))
             .HasForeignKey(nameof(BannerCustomer.BannerId))
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientCascade);
     }
 }
