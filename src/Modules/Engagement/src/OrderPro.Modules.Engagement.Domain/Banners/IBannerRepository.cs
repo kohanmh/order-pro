@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Engagement.Domain.Banners;
 
 public interface IBannerRepository
@@ -9,6 +11,11 @@ public interface IBannerRepository
     void Delete(Banner banner);
 
     void SetOriginalRowVersion(Banner banner, byte[] rowVersion);
+
+    Result ReplaceAudience(
+        Banner banner,
+        IReadOnlyList<Guid> customerIds,
+        IReadOnlyList<Guid> customerCategoryIds);
 
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 }

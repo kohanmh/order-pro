@@ -13,6 +13,9 @@ public static class BannerErrors
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Banners.ConcurrencyConflict", "Banner changed since it was loaded");
 
+    public static readonly Error AudienceConflict =
+        Error.Conflict("Banners.AudienceConflict", "Banner audience could not be updated");
+
     public static readonly Error InvalidImagePath =
         Error.Problem("Banners.InvalidImagePath", "The image path is invalid");
 
@@ -74,7 +77,7 @@ public sealed class Banner : Entity
             UpdatedAtUtc = now
         };
 
-        Result audienceResult = banner.SetAudience(customerIds, customerCategoryIds);
+        Result audienceResult = banner.ReplaceAudience(customerIds, customerCategoryIds);
         return audienceResult.IsFailure
             ? Result.Failure<Banner>(audienceResult.Error)
             : banner;
@@ -93,9 +96,7 @@ public sealed class Banner : Entity
         DateTime? start,
         DateTime? end,
         bool isActive,
-        DateTime now,
-        IReadOnlyList<Guid>? customerIds = null,
-        IReadOnlyList<Guid>? customerCategoryIds = null)
+        DateTime now)
     {
         if (string.IsNullOrWhiteSpace(objectKey) || end.HasValue && start.HasValue && end <= start)
         {
@@ -109,19 +110,34 @@ public sealed class Banner : Entity
         StartsAtUtc = start;
         EndsAtUtc = end;
         IsActive = isActive;
-        Result audienceResult = SetAudience(customerIds, customerCategoryIds);
-        if (audienceResult.IsFailure)
-        {
-            return audienceResult;
-        }
-
         UpdatedAtUtc = now;
         return Result.Success();
     }
 
+    public Result Configure(
+        string title,
+        string objectKey,
+        string targetPath,
+        int sort,
+        DateTime? start,
+        DateTime? end,
+        bool isActive,
+        DateTime now,
+        IReadOnlyList<Guid>? customerIds,
+        IReadOnlyList<Guid>? customerCategoryIds)
+    {
+        Result configured = Configure(title, objectKey, targetPath, sort, start, end, isActive, now);
+        if (configured.IsFailure)
+        {
+            return configured;
+        }
+
+        return ReplaceAudience(customerIds, customerCategoryIds);
+    }
+
     public void Archive() => IsActive = false;
 
-    private Result SetAudience(
+    public Result ReplaceAudience(
         IReadOnlyList<Guid>? customerIds,
         IReadOnlyList<Guid>? customerCategoryIds)
     {
