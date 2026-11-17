@@ -6,31 +6,36 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetTodayPlan;
+using OrderPro.Modules.FieldSales.Application.Visits.Queries.GetWeeklyPlans;
 
 namespace OrderPro.Modules.FieldSales.Presentation.Visits;
 
-internal sealed class GetTodayPlan : IEndpoint
+internal sealed class GetWeeklyPlans : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("fieldsales/today-plan", async (
-            DateOnly? day,
+        app.MapGet("fieldsales/weekly-plans", async (
             ClaimsPrincipal claims,
+            HttpContext httpContext,
             ISender sender,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int weekOffset = 0) =>
         {
             if (!CurrentUser.TryGetId(claims, out Guid subjectId))
             {
                 return Results.Unauthorized();
             }
 
-            Result<DailyVisitSummaryResponse> result =
-                await sender.Send(new GetTodayPlanQuery(subjectId, day), cancellationToken);
+            Result<WeeklyPlansResponse> result = await sender.Send(
+                new GetWeeklyPlansQuery(
+                    subjectId,
+                    weekOffset,
+                    CurrentUser.AccessToken(httpContext)),
+                cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.VisitorAppAccess)
-        .Produces<Result<DailyVisitSummaryResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<WeeklyPlansResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Visits);
     }

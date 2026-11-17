@@ -81,7 +81,7 @@ internal sealed class OpenVisitorStoreSession : IEndpoint
             string handle = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var scope = new VisitorStoreSession(
                 subjectId,
-                Guid.NewGuid(),
+                visitor.UserId,
                 visit.Value.Id,
                 visit.Value.CustomerId,
                 visit.Value.StoreId);

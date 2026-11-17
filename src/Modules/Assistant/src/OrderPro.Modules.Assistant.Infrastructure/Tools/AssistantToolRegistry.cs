@@ -150,7 +150,7 @@ internal sealed class AssistantToolRegistry(
             "apply_personalized_offer" => await OfferAction(root, scope, "apply", cancellationToken),
             "reject_personalized_offer" => await OfferAction(root, scope, "reject", cancellationToken),
             "preview_checkout" => await PreviewCheckout(root, scope, cancellationToken),
-            "get_visit_plan" => await Get("Assistant.FieldSales", "v1/fieldsales/today-plan", scope.Bearer, cancellationToken),
+            "get_visit_plan" => await Get("Assistant.FieldSales", "v1/fieldsales/weekly-plans", scope.Bearer, cancellationToken),
             "complete_visit_mission" => await CompleteFieldSalesVisit(root, scope, cancellationToken),
             "check_availability" => await ProductPath(root, scope, id => $"v1/inventory/assistant/customer/products/{id}/availability", "Assistant.Inventory", cancellationToken),
             "suggest_substitutes" => await ProductPath(
