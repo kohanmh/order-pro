@@ -36,7 +36,8 @@ internal sealed class ListMobileDevicesQueryHandler(
                 return new MobileDeviceResponse(
                     item.Id,
                     TruncateDeviceId(item.DeviceId),
-                    item.DeviceName,
+                    DeviceDisplayName.ForList(item.DeviceName),
+                    DeviceApplication.Resolve(item.DeviceName, item.UserAgent),
                     item.IpAddress,
                     item.IsActive,
                     item.IsApproved,

@@ -7,6 +7,7 @@ public sealed record DeviceAdminItemResponse(
     string? UserName,
     string DeviceId,
     string DeviceName,
+    string Application,
     string? IpAddress,
     bool IsActive,
     bool IsApproved,

@@ -10,6 +10,7 @@ public sealed record MobileDeviceResponse(
     Guid Id,
     string DeviceId,
     string DeviceName,
+    string Application,
     string? IpAddress,
     bool IsActive,
     bool IsApproved,
