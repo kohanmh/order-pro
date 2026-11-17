@@ -26,7 +26,7 @@ function Check-Path([string]$Role, [string]$Token, [string]$Path, [int[]]$Expect
 $results = @()
 $results += Check-Path 'customer' $CustomerToken '/v1/me/customers' @(200)
 $results += Check-Path 'customer' $CustomerToken '/v1/driver/routes/' @(401, 403)
-$results += Check-Path 'sales' $VisitorToken '/v1/fieldsales/today-plan' @(200, 403)
+$results += Check-Path 'sales' $VisitorToken '/v1/fieldsales/weekly-plans' @(200, 403)
 $results += Check-Path 'sales' $VisitorToken '/v1/finance/admin/payments?limit=10' @(401, 403)
 $results += Check-Path 'driver' $DriverToken '/v1/driver/routes/' @(200, 403)
 $results += Check-Path 'driver' $DriverToken '/v1/finance/admin/payments?limit=10' @(401, 403)

@@ -26,7 +26,7 @@ function Invoke-Json([string]$Method, [string]$Path, [object]$Body = $null) {
 }
 
 Invoke-Json 'GET' "/v1/fieldsales/visits/$VisitId" | Out-Null
-Invoke-Json 'GET' '/v1/fieldsales/today-plan' | Out-Null
+Invoke-Json 'GET' '/v1/fieldsales/weekly-plans' | Out-Null
 Invoke-Json 'GET' '/v1/fieldsales/sync?limit=100' | Out-Null
 
 if ($AllowVisitMutation) {

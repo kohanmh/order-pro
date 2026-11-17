@@ -22,7 +22,7 @@ function Invoke-Json([string]$Method, [string]$Path, [object]$Body = $null) {
 }
 
 $profile = Invoke-Json 'GET' '/v1/fieldsales/profile'
-$plan = Invoke-Json 'GET' '/v1/fieldsales/today-plan'
+$plan = Invoke-Json 'GET' '/v1/fieldsales/weekly-plans'
 $sync = Invoke-Json 'GET' '/v1/fieldsales/sync?limit=100'
 $before = Invoke-Json 'GET' "/v1/fieldsales/visits/$VisitId"
 
@@ -60,5 +60,5 @@ if ($after.status -ne 'done' -or $after.outcome -ne 'ordered') {
     throw "Visit lifecycle did not complete: $($after | ConvertTo-Json -Compress)"
 }
 
-Write-Output "FieldSales Stage E2E passed: profile, today-plan, sync, GPS check-in, assisted order idempotency and ordered visit completion. Visit=$VisitId; AssistedOrder=$assistedOrderId"
+Write-Output "FieldSales Stage E2E passed: profile, weekly-plans, sync, GPS check-in, assisted order idempotency and ordered visit completion. Visit=$VisitId; AssistedOrder=$assistedOrderId"
 
