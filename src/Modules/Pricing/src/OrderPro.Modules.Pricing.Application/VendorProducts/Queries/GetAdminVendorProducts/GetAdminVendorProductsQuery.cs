@@ -9,4 +9,4 @@ public sealed record GetAdminVendorProductsQuery(
     string SearchTerm = "",
     Guid? VendorId = null,
     Guid? BranchId = null,
-    bool? IsActive = null) : IQuery<PaginatedResult<VendorProductAdminResponse>>;
+    bool? IsActive = null) : IQuery<PaginatedResult<VendorProductAdminItemResponse>>;

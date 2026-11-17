@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProduct;
-using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorProducts;
 

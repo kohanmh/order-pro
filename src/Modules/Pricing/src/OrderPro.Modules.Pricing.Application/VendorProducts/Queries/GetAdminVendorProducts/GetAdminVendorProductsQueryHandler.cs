@@ -9,9 +9,9 @@ using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 
 internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory, ICatalogClient catalogClient)
-    : IQueryHandler<GetAdminVendorProductsQuery, PaginatedResult<VendorProductAdminResponse>>
+    : IQueryHandler<GetAdminVendorProductsQuery, PaginatedResult<VendorProductAdminItemResponse>>
 {
-    public async Task<Result<PaginatedResult<VendorProductAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<VendorProductAdminItemResponse>>> Handle(
         GetAdminVendorProductsQuery request,
         CancellationToken cancellationToken)
     {
@@ -78,7 +78,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<VendorProductRow> rows = (await connection.QueryAsync<VendorProductRow>(
+        List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(
             dataSql,
             new
             {
@@ -94,7 +94,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         if (rows.Count == 0)
         {
-            return new PaginatedResult<VendorProductAdminResponse>([], page, pageSize, totalCount);
+            return new PaginatedResult<VendorProductAdminItemResponse>([], page, pageSize, totalCount);
         }
 
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
@@ -102,14 +102,14 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         var productNames = products.ToDictionary(p => p.Id, p => p.Name);
 
         var items = rows
-           .Select(r => VendorProductAdminMapping.ToResponse(r, productNames.GetValueOrDefault(r.ProductId)))
-           .ToList();
+            .Select(r => r.ToListItemResponse(productNames.GetValueOrDefault(r.ProductId)))
+            .ToList();
 
-        return new PaginatedResult<VendorProductAdminResponse>(items, page, pageSize, totalCount);
+        return new PaginatedResult<VendorProductAdminItemResponse>(items, page, pageSize, totalCount);
     }
 }
 
-internal sealed record VendorProductRow(
+internal sealed record VendorProductListRow(
     Guid Id,
     Guid VendorBranchId,
     Guid ProductId,
@@ -121,16 +121,20 @@ internal sealed record VendorProductRow(
     Guid? VendorId,
     string? VendorName);
 
-internal static class VendorProductAdminMapping
+file static class VendorProductListRowMapping
 {
-    public static VendorProductAdminResponse ToResponse(VendorProductRow row, string? productName) =>
+    public static VendorProductAdminItemResponse ToListItemResponse(
+        this VendorProductListRow row,
+        string? productName) =>
         new(
             row.Id,
-            new VendorProductNamedRef(row.VendorBranchId, row.VendorBranchName ?? string.Empty),
-            new VendorProductNamedRef(row.ProductId, productName ?? string.Empty),
+            new VendorProductListNamedRef(row.VendorBranchId, row.VendorBranchName ?? string.Empty),
+            new VendorProductListNamedRef(row.ProductId, productName ?? string.Empty),
             string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku,
             row.MinimumQuantity,
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
-            row.VendorId is Guid vendorId && vendorId != Guid.Empty ? new VendorProductNamedRef(vendorId, row.VendorName ?? string.Empty) : null);
+            row.VendorId is Guid vendorId && vendorId != Guid.Empty
+                ? new VendorProductListNamedRef(vendorId, row.VendorName ?? string.Empty)
+                : null);
 }

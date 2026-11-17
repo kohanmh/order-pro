@@ -31,13 +31,13 @@ internal sealed class GetAdminVendorProducts : IEndpoint
                 vendorId,
                 branchId,
                 isActive);
-            Result<PaginatedResult<VendorProductAdminResponse>> result =
+            Result<PaginatedResult<VendorProductAdminItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadVendorProducts)
-        .Produces<Result<PaginatedResult<VendorProductAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VendorProductAdminItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorProducts);
     }

@@ -40,6 +40,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                 LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
                 d.DeviceId,
                 d.DeviceName,
+                d.UserAgent,
                 d.IpAddress,
                 d.IsActive,
                 d.IsApproved,
@@ -50,10 +51,40 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<DeviceAdminItemResponse> items = (await connection.QueryAsync<DeviceAdminItemResponse>(
+        List<DeviceAdminListRow> rows = (await connection.QueryAsync<DeviceAdminListRow>(
             dataSql,
             new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
-        items = [.. items.Select(item => item with { DeviceName = DeviceDisplayName.ForList(item.DeviceName) })];
+        List<DeviceAdminItemResponse> items =
+        [
+            .. rows.Select(row => new DeviceAdminItemResponse(
+                row.Id,
+                row.UserId,
+                row.UserMobile,
+                row.UserName,
+                row.DeviceId,
+                DeviceDisplayName.ForList(row.DeviceName),
+                DeviceApplication.Resolve(row.DeviceName, row.UserAgent),
+                row.IpAddress,
+                row.IsActive,
+                row.IsApproved,
+                row.LastSeen,
+                row.CreatedAt))
+        ];
         return new PaginatedResult<DeviceAdminItemResponse>(items, page, pageSize, totalCount);
     }
 }
+
+internal sealed record DeviceAdminListRow(
+    Guid Id,
+    Guid UserId,
+    string? UserMobile,
+    string? UserName,
+    string DeviceId,
+    string DeviceName,
+    string UserAgent,
+    string? IpAddress,
+    bool IsActive,
+    bool IsApproved,
+    DateTime LastSeen,
+    DateTime CreatedAt);
+
