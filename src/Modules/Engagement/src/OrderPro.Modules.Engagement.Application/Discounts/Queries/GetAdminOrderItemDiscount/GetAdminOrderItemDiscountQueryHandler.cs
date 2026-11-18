@@ -12,9 +12,9 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrde
 internal sealed class GetAdminOrderItemDiscountQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IOrderingClient ordering)
-    : IQueryHandler<GetAdminOrderItemDiscountQuery, OrderItemDiscountAdminResponse>
+    : IQueryHandler<GetAdminOrderItemDiscountQuery, OrderItemGetAdminDiscountsResponse>
 {
-    public async Task<Result<OrderItemDiscountAdminResponse>> Handle(
+    public async Task<Result<OrderItemGetAdminDiscountsResponse>> Handle(
         GetAdminOrderItemDiscountQuery request,
         CancellationToken cancellationToken)
     {
@@ -41,7 +41,7 @@ internal sealed class GetAdminOrderItemDiscountQueryHandler(
             new { request.Id });
         if (row is null)
         {
-            return Result.Failure<OrderItemDiscountAdminResponse>(DiscountErrors.NotFound(request.Id));
+            return Result.Failure<OrderItemGetAdminDiscountsResponse>(DiscountErrors.NotFound(request.Id));
         }
 
         IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems = await ordering.GetOrderItemsAsync(
@@ -52,3 +52,4 @@ internal sealed class GetAdminOrderItemDiscountQueryHandler(
         return OrderItemDiscountAdminMapping.Map(row, orderItems);
     }
 }
+

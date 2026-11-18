@@ -34,24 +34,23 @@ internal sealed class GetAdminDiscounts : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedResult<DiscountAdminResponse>> result = await sender.Send(
+            Result<PaginatedResult<GetAdminDiscountsResponse>> result = await sender.Send(
                 new GetAdminDiscountsQuery(
                     page,
                     pageSize,
                     searchTerm ?? string.Empty,
-                    category,
-                    AccessToken.From(httpContext)),
+                    category),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetDiscounts)
-        .Produces<Result<PaginatedResult<DiscountAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<GetAdminDiscountsResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(tag);
     }
 }
+

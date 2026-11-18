@@ -11,9 +11,9 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrde
 internal sealed class GetAdminOrderItemDiscountsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IOrderingClient ordering)
-    : IQueryHandler<GetAdminOrderItemDiscountsQuery, PaginatedResult<OrderItemDiscountAdminResponse>>
+    : IQueryHandler<GetAdminOrderItemDiscountsQuery, PaginatedResult<OrderItemGetAdminDiscountsResponse>>
 {
-    public async Task<Result<PaginatedResult<OrderItemDiscountAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<OrderItemGetAdminDiscountsResponse>>> Handle(
         GetAdminOrderItemDiscountsQuery request,
         CancellationToken cancellationToken)
     {
@@ -67,6 +67,7 @@ internal sealed class GetAdminOrderItemDiscountsQueryHandler(
             cancellationToken);
 
         var items = rows.Select(row => OrderItemDiscountAdminMapping.Map(row, orderItems)).ToList();
-        return new PaginatedResult<OrderItemDiscountAdminResponse>(items, page, pageSize, totalCount);
+        return new PaginatedResult<OrderItemGetAdminDiscountsResponse>(items, page, pageSize, totalCount);
     }
 }
+

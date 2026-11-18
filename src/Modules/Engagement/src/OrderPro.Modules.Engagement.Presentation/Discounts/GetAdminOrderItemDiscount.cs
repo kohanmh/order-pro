@@ -20,7 +20,7 @@ internal sealed class GetAdminOrderItemDiscount : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<OrderItemDiscountAdminResponse> result =
+            Result<OrderItemGetAdminDiscountsResponse> result =
                 await sender.Send(
                     new GetAdminOrderItemDiscountQuery(id, AccessToken.From(httpContext)),
                     cancellationToken);
@@ -28,8 +28,9 @@ internal sealed class GetAdminOrderItemDiscount : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetDiscounts)
-        .Produces<Result<OrderItemDiscountAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<OrderItemGetAdminDiscountsResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);
     }
 }
+

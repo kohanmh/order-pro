@@ -138,18 +138,7 @@ public sealed class Discount : Entity
         int maximumDiscountedQuantity,
         int discountedQuantity,
         int reservedDiscountedQuantity,
-        DateTime createdAtUtc,
-        byte[] rowVersion,
-        decimal? outsourceId = null,
-        decimal? outsourceProductDiscountGroupId = null,
-        decimal? outsourceProductId = null,
-        IReadOnlyList<DiscountTier>? tiers = null,
-        IReadOnlyList<DiscountProduct>? products = null,
-        IReadOnlyList<DiscountCatalogCategory>? catalogCategories = null,
-        IReadOnlyList<DiscountCustomer>? customers = null,
-        IReadOnlyList<DiscountCustomerCategory>? customerCategories = null,
-        IReadOnlyList<DiscountStoreCategory>? storeCategories = null,
-        IReadOnlyList<DiscountVendor>? vendors = null)
+        IReadOnlyList<DiscountTier>? tiers = null)
     {
         var discount = new Discount
         {
@@ -175,47 +164,12 @@ public sealed class Discount : Entity
             ReservedUsageCount = reservedUsageCount,
             MaximumDiscountedQuantity = maximumDiscountedQuantity,
             DiscountedQuantity = discountedQuantity,
-            ReservedDiscountedQuantity = reservedDiscountedQuantity,
-            OutsourceId = outsourceId,
-            OutsourceProductDiscountGroupId = outsourceProductDiscountGroupId,
-            OutsourceProductId = outsourceProductId,
-            CreatedAtUtc = createdAtUtc,
-            RowVersion = rowVersion ?? []
+            ReservedDiscountedQuantity = reservedDiscountedQuantity
         };
 
         if (tiers is not null)
         {
             discount._tiers.AddRange(tiers);
-        }
-
-        if (products is not null)
-        {
-            discount._products.AddRange(products);
-        }
-
-        if (catalogCategories is not null)
-        {
-            discount._catalogCategories.AddRange(catalogCategories);
-        }
-
-        if (customers is not null)
-        {
-            discount._customers.AddRange(customers);
-        }
-
-        if (customerCategories is not null)
-        {
-            discount._customerCategories.AddRange(customerCategories);
-        }
-
-        if (storeCategories is not null)
-        {
-            discount._storeCategories.AddRange(storeCategories);
-        }
-
-        if (vendors is not null)
-        {
-            discount._vendors.AddRange(vendors);
         }
 
         return discount;

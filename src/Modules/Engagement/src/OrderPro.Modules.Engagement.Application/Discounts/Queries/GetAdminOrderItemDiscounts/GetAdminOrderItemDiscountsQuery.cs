@@ -7,4 +7,5 @@ public sealed record GetAdminOrderItemDiscountsQuery(
     int Page,
     int PageSize,
     string SearchTerm = "",
-    string AccessToken = "") : IQuery<PaginatedResult<OrderItemDiscountAdminResponse>>;
+    string AccessToken = "") : IQuery<PaginatedResult<OrderItemGetAdminDiscountsResponse>>;
+

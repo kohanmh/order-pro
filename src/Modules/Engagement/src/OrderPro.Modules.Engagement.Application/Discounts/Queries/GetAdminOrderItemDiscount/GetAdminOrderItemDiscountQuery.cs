@@ -4,4 +4,5 @@ using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrderIte
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrderItemDiscount;
 
 public sealed record GetAdminOrderItemDiscountQuery(Guid Id, string AccessToken = "")
-    : IQuery<OrderItemDiscountAdminResponse>;
+    : IQuery<OrderItemGetAdminDiscountsResponse>;
+
