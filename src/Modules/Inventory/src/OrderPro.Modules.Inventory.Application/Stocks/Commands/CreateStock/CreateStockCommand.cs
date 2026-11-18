@@ -49,13 +49,7 @@ internal sealed class CreateStockCommandHandler(
 
         if (existing is not null)
         {
-            if (existing.OnHandQuantity != request.OpeningQuantity
-                || existing.QuarantinedQuantity != request.QuarantinedQuantity)
-            {
-                return Result.Failure<StockAdminResponse>(InventoryErrors.IdempotencyConflict);
-            }
-
-            return Map(existing);
+            return Result.Failure<StockAdminResponse>(StockErrors.AlreadyExists);
         }
 
         if (!await warehouseRepository.IsActiveAsync(request.WarehouseId, cancellationToken))
@@ -99,7 +93,7 @@ internal sealed class CreateStockCommandHandler(
 
         Result save = await unitOfWork.SaveAsync(
             InventoryErrors.ConcurrencyConflict,
-            InventoryErrors.IdempotencyConflict,
+            StockErrors.AlreadyExists,
             cancellationToken);
 
         return save.IsFailure ? Result.Failure<StockAdminResponse>(save.Error) : Map(stock);

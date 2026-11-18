@@ -90,7 +90,8 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
         }
 
-        string deviceKey = request.DeviceId.ToString("D");
+        // Same client installation → Touch only; never Insert another Devices row.
+        string deviceKey = Device.NormalizeClientDeviceId(request.DeviceId.ToString("D"));
         Device? existing = await devices.GetByUserAndDeviceIdAsync(user.Id, deviceKey, cancellationToken);
         int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
         bool pending;

@@ -31,7 +31,7 @@ public sealed class Device
         int maxActiveDevices,
         DateTime now)
     {
-        string normalizedDeviceId = (deviceId ?? string.Empty).Trim();
+        string normalizedDeviceId = NormalizeClientDeviceId(deviceId);
         if (userId == Guid.Empty || normalizedDeviceId.Length is 0 or > 255)
         {
             return Result.Failure<Device>(DeviceErrors.InvalidIdentity);
@@ -114,6 +114,23 @@ public sealed class Device
         IsApproved = false;
         ApprovedAt = null;
         ApprovalRequestedAt = null;
+    }
+
+    /// <summary>
+    /// Client installation key: Guid forms collapse to lowercase "D" so OTP
+    /// verify reuses the same Devices row across logins.
+    /// </summary>
+    public static string NormalizeClientDeviceId(string? deviceId)
+    {
+        string text = (deviceId ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return Guid.TryParse(text, out Guid parsed) && parsed != Guid.Empty
+            ? parsed.ToString("D")
+            : text;
     }
 
     private static string TrimTo(string? value, int max)
