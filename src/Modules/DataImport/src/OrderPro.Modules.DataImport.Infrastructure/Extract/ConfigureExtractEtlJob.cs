@@ -11,7 +11,13 @@ internal sealed class ConfigureExtractEtlJob(IOptions<ExtractOptions> extractOpt
 
     public void Configure(QuartzOptions options)
     {
+        if (!_extractOptions.Enabled)
+        {
+            return;
+        }
+
         string jobName = typeof(ExtractEtlJob).FullName!;
+        int interval = _extractOptions.IntervalInSeconds <= 0 ? 86400 : _extractOptions.IntervalInSeconds;
 
         options
             .AddJob<ExtractEtlJob>(configure => configure.WithIdentity(jobName))
@@ -19,6 +25,6 @@ internal sealed class ConfigureExtractEtlJob(IOptions<ExtractOptions> extractOpt
                 configure
                     .ForJob(jobName)
                     .WithSimpleSchedule(schedule =>
-                        schedule.WithIntervalInSeconds(_extractOptions.IntervalInSeconds).RepeatForever()));
+                        schedule.WithIntervalInSeconds(interval).RepeatForever()));
     }
 }

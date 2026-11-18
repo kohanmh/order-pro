@@ -10,6 +10,11 @@ internal sealed class ConfigureApplyImportJob(IOptions<ApplyOptions> applyOption
 
     public void Configure(QuartzOptions options)
     {
+        if (!_applyOptions.Enabled)
+        {
+            return;
+        }
+
         string jobName = typeof(ApplyImportJob).FullName!;
         int interval = _applyOptions.IntervalInSeconds <= 0 ? 60 : _applyOptions.IntervalInSeconds;
 
