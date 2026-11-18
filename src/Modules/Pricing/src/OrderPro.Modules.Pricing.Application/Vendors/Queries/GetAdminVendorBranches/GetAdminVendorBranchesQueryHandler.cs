@@ -29,11 +29,13 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
         const string baseSql =
             """
             FROM [pricing].VendorBranches AS b
+            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
                 @Search IS NULL
                 OR @Search = ''
                 OR b.Name LIKE '%' + @Search + '%'
                 OR b.Code LIKE '%' + @Search + '%'
+                OR v.Name LIKE '%' + @Search + '%'
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
@@ -42,7 +44,9 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
 
         string dataSql =
             $"""
-            SELECT b.Id, b.VendorId, b.Name, b.Code, b.Phone, b.Address, b.IsActive, b.RowVersion
+            SELECT
+                b.Id, b.VendorId, b.Name, b.Code, b.Phone, b.Address, b.IsActive, b.RowVersion,
+                v.Name AS VendorName
             {baseSql}
             ORDER BY b.Name ASC
             OFFSET @Offset ROWS
@@ -95,7 +99,8 @@ internal sealed record BranchRow(
     string Phone,
     string Address,
     bool IsActive,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    string? VendorName);
 
 internal sealed record RestrictionRow(Guid VendorBranchId, string Kind, Guid MethodId);
 
@@ -108,7 +113,7 @@ internal static class VendorBranchAdminMapping
         IReadOnlyDictionary<Guid, string> deliveryNames) =>
         new(
             row.Id,
-            row.VendorId,
+            new VendorBranchAdminNamedRef(row.VendorId, row.VendorName ?? string.Empty),
             row.Name,
             row.Code,
             NullIfEmpty(row.Phone),
