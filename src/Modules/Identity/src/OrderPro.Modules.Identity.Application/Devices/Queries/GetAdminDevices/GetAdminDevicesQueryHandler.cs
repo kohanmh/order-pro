@@ -16,21 +16,40 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+        Guid? userId = request.UserId is Guid id && id != Guid.Empty ? id : null;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
             """
             FROM [identity].Devices AS d
             LEFT JOIN [identity].Users AS u ON u.Id = d.UserId
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(d.DeviceName) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(d.DeviceId) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(d.IpAddress, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Mobile, '')) LIKE '%' + LOWER(@Search) + '%'
+                (@UserId IS NULL OR d.UserId = @UserId)
+                AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR LOWER(d.DeviceName) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(d.DeviceId) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(d.IpAddress, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(u.Mobile, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(u.Username, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(u.FirstName, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(u.LastName, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
+                        LIKE '%' + LOWER(@Search) + '%'
+                    OR CONVERT(nvarchar(36), d.UserId) LIKE '%' + @Search + '%'
+                )
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", new { Search = term });
+        var parameters = new
+        {
+            Search = term,
+            UserId = userId,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
         string dataSql =
             $"""
             SELECT
@@ -53,7 +72,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
 
         List<DeviceAdminListRow> rows = (await connection.QueryAsync<DeviceAdminListRow>(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            parameters)).AsList();
         List<DeviceAdminItemResponse> items =
         [
             .. rows.Select(row => new DeviceAdminItemResponse(
