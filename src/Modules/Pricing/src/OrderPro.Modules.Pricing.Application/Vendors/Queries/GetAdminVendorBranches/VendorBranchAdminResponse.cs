@@ -10,9 +10,11 @@ public sealed record GetAdminVendorBranchesQuery(
 
 public sealed record VendorBranchAdminMethodResponse(Guid Id, string Name);
 
+public sealed record VendorBranchAdminNamedRef(Guid Id, string Name);
+
 public sealed record VendorBranchAdminResponse(
     Guid Id,
-    Guid VendorId,
+    VendorBranchAdminNamedRef Vendor,
     string Name,
     string Code,
     string? Phone,

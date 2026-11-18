@@ -21,8 +21,11 @@ internal sealed class GetAdminVendorBranchQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT b.Id, b.VendorId, b.Name, b.Code, b.Phone, b.Address, b.IsActive, b.RowVersion
+            SELECT
+                b.Id, b.VendorId, b.Name, b.Code, b.Phone, b.Address, b.IsActive, b.RowVersion,
+                v.Name AS VendorName
             FROM [pricing].VendorBranches AS b
+            LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE b.Id = @Id;
 
             SELECT VendorBranchId, Kind, MethodId
