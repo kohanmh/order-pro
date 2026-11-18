@@ -6,10 +6,5 @@ public sealed record CategoryItemResponse(
     string Slug,
     Guid? ParentId,
     string ImagePath,
-    int SortOrder,
-    Guid? TaxRateId,
     bool IsActive,
-    DateTime CreatedAtUtc,
-    string RowVersion,
-    IReadOnlyList<Guid> PaymentMethodIds,
-    IReadOnlyList<Guid> DeliveryMethodIds);
+    string RowVersion);

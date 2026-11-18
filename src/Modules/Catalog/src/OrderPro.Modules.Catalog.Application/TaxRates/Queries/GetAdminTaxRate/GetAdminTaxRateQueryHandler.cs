@@ -24,7 +24,6 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
                 t.[Percent],
                 t.[IsDefault],
                 t.[IsActive],
-                t.[CreatedAtUtc],
                 t.[RowVersion]
             FROM [catalog].TaxRates AS t
             WHERE t.[Id] = @Id;
@@ -42,7 +41,6 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
             row.Percent,
             row.IsDefault,
             row.IsActive,
-            row.CreatedAtUtc,
             Convert.ToBase64String(row.RowVersion));
     }
 
@@ -52,6 +50,5 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
         decimal Percent,
         bool IsDefault,
         bool IsActive,
-        DateTime CreatedAtUtc,
         byte[] RowVersion);
 }

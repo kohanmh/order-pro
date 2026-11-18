@@ -41,7 +41,6 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
                 t.[Percent],
                 t.[IsDefault],
                 t.[IsActive],
-                t.[CreatedAtUtc],
                 t.[RowVersion]
             {baseSql}
             ORDER BY t.Name ASC
@@ -63,7 +62,6 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
             x.Percent,
             x.IsDefault,
             x.IsActive,
-            x.CreatedAtUtc,
             Convert.ToBase64String(x.RowVersion))).ToList();
 
         return new PaginatedResult<TaxRateAdminResponse>(items, page, pageSize, totalCount);
@@ -75,6 +73,5 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
         decimal Percent,
         bool IsDefault,
         bool IsActive,
-        DateTime CreatedAtUtc,
         byte[] RowVersion);
 }

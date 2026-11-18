@@ -56,10 +56,7 @@ internal sealed class GetRootCategoriesQueryHandler(
                 c.Slug,
                 c.ParentId,
                 c.ImagePath,
-                c.SortOrder,
-                c.TaxRateId,
                 c.IsActive,
-                c.CreatedAtUtc,
                 c.RowVersion
             {baseSql}
             ORDER BY c.Name ASC
@@ -76,40 +73,19 @@ internal sealed class GetRootCategoriesQueryHandler(
         };
 
         List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(dataSql, parameters)).AsList();
-        List<RestrictionRow> restrictions = [];
-        if (rows.Count > 0)
-        {
-            const string restrictionSql =
-                """
-                SELECT CategoryId, Kind, MethodId
-                FROM [catalog].CategoryMethodRestrictions
-                WHERE CategoryId IN @Ids
-                """;
-
-            restrictions = (await connection.QueryAsync<RestrictionRow>(
-                restrictionSql,
-                new { Ids = rows.Select(x => x.Id).ToArray() })).AsList();
-        }
-
+      
         var items = rows.Select(x => new CategoryItemResponse(
             x.Id,
             x.Name,
             x.Slug,
             x.ParentId,
             storage.ToPublicPath(x.ImagePath),
-            x.SortOrder,
-            x.TaxRateId,
             x.IsActive,
-            x.CreatedAtUtc,
-            Convert.ToBase64String(x.RowVersion),
-            Methods(restrictions, x.Id, nameof(CatalogMethodKind.Payment)),
-            Methods(restrictions, x.Id, nameof(CatalogMethodKind.Delivery)))).ToList();
+            Convert.ToBase64String(x.RowVersion))).ToList();
 
         return new PaginatedResult<CategoryItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid categoryId, string kind) =>
-        [.. restrictions.Where(x => x.CategoryId == categoryId && x.Kind == kind).Select(x => x.MethodId)];
 
     private sealed record CategoryRow(
         Guid Id,
@@ -117,10 +93,7 @@ internal sealed class GetRootCategoriesQueryHandler(
         string Slug,
         Guid? ParentId,
         string ImagePath,
-        int SortOrder,
-        Guid? TaxRateId,
         bool IsActive,
-        DateTime CreatedAtUtc,
         byte[] RowVersion);
 
     private sealed record RestrictionRow(Guid CategoryId, string Kind, Guid MethodId);
