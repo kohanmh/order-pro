@@ -58,28 +58,49 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
                 return await GetLookupFallbackAsync(ids, cancellationToken);
             }
 
-            return cards
-                .Where(x => x.Id != Guid.Empty)
-                .Select(x => new ProductLookupDto(
-                    x.Id,
-                    x.Name ?? string.Empty,
-                    x.Sku ?? string.Empty,
-                    x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
-                    x.MaxOrderQuantity,
-                    x.PackSize <= 0 ? 1 : x.PackSize,
-                    x.CatalogPrice > 0m ? x.CatalogPrice : x.BasePrice,
-                    x.TaxPercent,
-                    x.DiscountPercent,
-                    x.MaxMarginPercent))
-                .ToList();
+            List<ProductLookupDto> found =
+            [
+                .. cards
+                    .Where(x => x.Id != Guid.Empty)
+                    .Select(x => new ProductLookupDto(
+                        x.Id,
+                        x.Name ?? string.Empty,
+                        x.Sku ?? string.Empty,
+                        x.MinOrderQuantity <= 0 ? 1 : x.MinOrderQuantity,
+                        x.MaxOrderQuantity,
+                        x.PackSize <= 0 ? 1 : x.PackSize,
+                        x.CatalogPrice > 0m ? x.CatalogPrice : x.BasePrice,
+                        x.TaxPercent,
+                        x.DiscountPercent,
+                        x.MaxMarginPercent))
+            ];
+
+            // by-ids only returns active storefront cards; admin lists still need names for
+            // inactive / filtered products. Fill gaps via lookup (same path single-id detail uses
+            // when by-ids returns empty).
+            HashSet<Guid> foundIds = [.. found.Select(x => x.Id)];
+            Guid[] missing = [.. ids.Where(id => !foundIds.Contains(id))];
+            if (missing.Length == 0)
+            {
+                return found;
+            }
+
+            IReadOnlyList<ProductLookupDto> fallback =
+                await GetLookupFallbackAsync(missing, cancellationToken);
+            if (fallback.Count == 0)
+            {
+                return found;
+            }
+
+            return [.. found, .. fallback];
         }
         catch (HttpRequestException)
         {
-            return [];
+            return await GetLookupFallbackAsync(ids, cancellationToken);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return [];
+            return await GetLookupFallbackAsync(ids, cancellationToken);
         }
     }
 

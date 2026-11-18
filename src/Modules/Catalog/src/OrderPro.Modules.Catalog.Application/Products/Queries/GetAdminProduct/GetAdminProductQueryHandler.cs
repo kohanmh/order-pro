@@ -61,15 +61,37 @@ internal sealed class GetAdminProductQueryHandler(
 
         const string categorySql =
             """
-            SELECT c.Id, c.Name
+            SELECT
+                c.Id AS Id,
+                c.Name AS Name,
+                CASE
+                    WHEN p.Id IS NULL
+                        OR p.Id = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE p.Id
+                END AS ParentId,
+                p.Name AS ParentName,
+                CASE
+                    WHEN gp.Id IS NULL
+                        OR gp.Id = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE gp.Id
+                END AS GrandparentId,
+                gp.Name AS GrandparentName
             FROM [catalog].ProductCategories AS pc
             INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
+            LEFT JOIN [catalog].Categories AS p ON p.Id = c.ParentId
+            LEFT JOIN [catalog].Categories AS gp ON gp.Id = p.ParentId
             WHERE pc.ProductId = @Id
             ORDER BY c.Name;
             """;
 
-        List<ProductAdminNamedRef> productCategories =
-            (await connection.QueryAsync<ProductAdminNamedRef>(categorySql, new { request.Id })).AsList();
+        List<CategoryChainRow> categoryChains =
+            (await connection.QueryAsync<CategoryChainRow>(categorySql, new { request.Id })).AsList();
+        // Assigned leaf ids stay on categoryIds for write/hydrate; productCategories
+        // expands L1 → L2 → L3 so admin detail shows the full selected path.
+        Guid[] assignedCategoryIds = [.. categoryChains.Select(item => item.Id).Distinct()];
+        List<ProductAdminNamedRef> productCategories = ExpandCategoryPath(categoryChains);
 
         const string audienceSql =
             """
@@ -97,7 +119,7 @@ internal sealed class GetAdminProductQueryHandler(
 
         Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
             connection,
-            [new ProductTaxInput(row.Id, row.TaxRateId, [.. productCategories.Select(item => item.Id)])]);
+            [new ProductTaxInput(row.Id, row.TaxRateId, assignedCategoryIds)]);
 
         const string imageSql =
             """
@@ -141,13 +163,34 @@ internal sealed class GetAdminProductQueryHandler(
             productCategories,
             MapNamed(customerCategoryIds, customerNames),
             MapNamed(storeCategoryIds, storeNames),
-            row.BrandId,
-            row.TaxRateId,
-            [.. productCategories.Select(item => item.Id)],
-            customerCategoryIds,
-            storeCategoryIds,
             effectiveTaxes.GetValueOrDefault(row.Id),
             images);
+    }
+
+    private static List<ProductAdminNamedRef> ExpandCategoryPath(IReadOnlyList<CategoryChainRow> chains)
+    {
+        var path = new List<ProductAdminNamedRef>();
+        var seen = new HashSet<Guid>();
+
+        void Add(Guid? id, string? name)
+        {
+            if (id is not Guid value || value == Guid.Empty || !seen.Add(value))
+            {
+                return;
+            }
+
+            path.Add(new ProductAdminNamedRef(value, name ?? string.Empty));
+        }
+
+        foreach (CategoryChainRow chain in chains)
+        {
+            // Root → mid → leaf (سطح یک، دو، سه)
+            Add(chain.GrandparentId, chain.GrandparentName);
+            Add(chain.ParentId, chain.ParentName);
+            Add(chain.Id, chain.Name);
+        }
+
+        return path;
     }
 
     private static ProductAdminNamedRef[] MapNamed(
@@ -156,6 +199,14 @@ internal sealed class GetAdminProductQueryHandler(
         ids.Select(id => new ProductAdminNamedRef(
             id,
             names.TryGetValue(id, out string? name) ? name : string.Empty)).ToArray();
+
+    private sealed record CategoryChainRow(
+        Guid Id,
+        string Name,
+        Guid? ParentId,
+        string? ParentName,
+        Guid? GrandparentId,
+        string? GrandparentName);
 
     private sealed record DetailRow(
         Guid Id,

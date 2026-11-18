@@ -32,11 +32,6 @@ public sealed record ProductAdminDetailResponse(
     IReadOnlyList<ProductAdminNamedRef> ProductCategories,
     IReadOnlyList<ProductAdminNamedRef> CustomerCategories,
     IReadOnlyList<ProductAdminNamedRef> StoreCategories,
-    Guid? BrandId,
-    Guid? TaxRateId,
-    IReadOnlyList<Guid> CategoryIds,
-    IReadOnlyList<Guid> CustomerCategoryIds,
-    IReadOnlyList<Guid> StoreCategoryIds,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     ProductEffectiveTaxResponse? EffectiveTax,
     IReadOnlyList<ProductImageCardResponse> Images);
