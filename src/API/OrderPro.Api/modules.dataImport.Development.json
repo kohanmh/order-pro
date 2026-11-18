@@ -4,10 +4,12 @@
       "ConnectionString": "Data Source=172.24.0.38;Initial Catalog=OrderProDB_ETL;User ID=orderpro;Password=Golrang#2026;TrustServerCertificate=True;"
     },
     "Extract": {
+      "Enabled": false,
       "IntervalInSeconds": 86400,
       "BatchSize": 5000
     },
     "Apply": {
+      "Enabled": false,
       "IntervalInSeconds": 15,
       "BatchSize": 5000,
       "MaxAttempts": 2,
