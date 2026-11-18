@@ -2,7 +2,10 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetCategoriesByIds;
 
-public sealed record CategoryParentLookupResponse(Guid Id, string Name);
+public sealed record CategoryParentLookupResponse(
+    Guid Id,
+    string Name,
+    CategoryParentLookupResponse? Parent = null);
 
 public sealed record CategoryLookupResponse(
     Guid Id,

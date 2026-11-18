@@ -25,10 +25,23 @@ internal sealed class GetCategoriesByIdsQueryHandler(IDbConnectionFactory dbConn
             SELECT
                 c.[Id],
                 c.[Name],
-                p.[Id] AS ParentId,
-                p.[Name] AS ParentName
+                CASE
+                    WHEN p.[Id] IS NULL
+                        OR p.[Id] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE p.[Id]
+                END AS ParentId,
+                p.[Name] AS ParentName,
+                CASE
+                    WHEN gp.[Id] IS NULL
+                        OR gp.[Id] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    THEN NULL
+                    ELSE gp.[Id]
+                END AS GrandparentId,
+                gp.[Name] AS GrandparentName
             FROM [catalog].Categories AS c
             LEFT JOIN [catalog].Categories AS p ON p.[Id] = c.[ParentId]
+            LEFT JOIN [catalog].Categories AS gp ON gp.[Id] = p.[ParentId]
             WHERE c.[Id] IN @Ids;
             """;
 
@@ -41,9 +54,7 @@ internal sealed class GetCategoriesByIdsQueryHandler(IDbConnectionFactory dbConn
             row => new CategoryLookupResponse(
                 row.Id,
                 row.Name,
-                row.ParentId is Guid parentId
-                    ? new CategoryParentLookupResponse(parentId, row.ParentName ?? string.Empty)
-                    : null));
+                MapParent(row.ParentId, row.ParentName, row.GrandparentId, row.GrandparentName)));
 
         return ids
             .Select(id => byId.TryGetValue(id, out CategoryLookupResponse? item)
@@ -52,5 +63,30 @@ internal sealed class GetCategoriesByIdsQueryHandler(IDbConnectionFactory dbConn
             .ToArray();
     }
 
-    private sealed record CategoryLookupRow(Guid Id, string Name, Guid? ParentId, string? ParentName);
+    private static CategoryParentLookupResponse? MapParent(
+        Guid? parentId,
+        string? parentName,
+        Guid? grandparentId,
+        string? grandparentName)
+    {
+        if (parentId is not Guid id || id == Guid.Empty)
+        {
+            return null;
+        }
+
+        CategoryParentLookupResponse? grandparent =
+            grandparentId is Guid gp && gp != Guid.Empty
+                ? new CategoryParentLookupResponse(gp, grandparentName ?? string.Empty)
+                : null;
+
+        return new CategoryParentLookupResponse(id, parentName ?? string.Empty, grandparent);
+    }
+
+    private sealed record CategoryLookupRow(
+        Guid Id,
+        string Name,
+        Guid? ParentId,
+        string? ParentName,
+        Guid? GrandparentId,
+        string? GrandparentName);
 }

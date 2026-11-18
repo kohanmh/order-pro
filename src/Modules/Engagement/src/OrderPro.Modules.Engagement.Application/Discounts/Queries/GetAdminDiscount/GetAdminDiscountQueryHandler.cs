@@ -1,17 +1,20 @@
 using System.Data.Common;
-using System.Text.Json;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
-using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
+using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
+using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 
 internal sealed class GetAdminDiscountQueryHandler(
-    IDbConnectionFactory dbConnectionFactory)
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogClient catalogClient,
+    IPricingClient pricingClient,
+    ICustomersClient customersClient)
     : IQueryHandler<GetAdminDiscountQuery, GetAdminDiscountResponse>
 {
     public async Task<Result<GetAdminDiscountResponse>> Handle(
@@ -63,23 +66,68 @@ internal sealed class GetAdminDiscountQueryHandler(
             return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.NotFound(request.Id));
         }
 
-        List<GetAdminDiscountProductResponse> products = (await results.ReadAsync<GetAdminDiscountProductResponse>()).AsList();
+        List<DiscountAdminProductRow> productRows = (await results.ReadAsync<DiscountAdminProductRow>()).AsList();
         Guid[] categoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         Guid[] customerIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         Guid[] customerCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         Guid[] storeCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        List<GetAdminDiscountVendorResponse> vendors = (await results.ReadAsync<GetAdminDiscountVendorResponse>()).AsList();
+        Guid[] vendorIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         List<GetAdminDiscountTierResponse> tiers = (await results.ReadAsync<GetAdminDiscountTierResponse>()).AsList();
 
-        string targetingJson = JsonSerializer.Serialize(new
-        {
-            categoryIds,
-            productIds = products.Select(x => x.Id),
-            customerIds,
-            customerCategoryIds,
-            storeCategoryIds,
-            vendorIds = vendors.Select(x => x.Id)
-        });
+        Guid[] productIds = [.. productRows.Select(x => x.Id).Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctCategoryIds = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctVendorIds = [.. vendorIds.Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctCustomerIds = [.. customerIds.Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctCustomerCategoryIds = [.. customerCategoryIds.Where(id => id != Guid.Empty).Distinct()];
+        Guid[] distinctStoreCategoryIds = [.. storeCategoryIds.Where(id => id != Guid.Empty).Distinct()];
+
+        Task<IReadOnlyList<ProductLookupDto>> productsTask =
+            catalogClient.GetProductsAsync(productIds, cancellationToken);
+        Task<IReadOnlyList<CatalogCategoryLookupDto>> categoriesTask =
+            catalogClient.GetCategoriesAsync(distinctCategoryIds, cancellationToken);
+        Task<IReadOnlyList<VendorLookupDto>> vendorsTask =
+            pricingClient.GetVendorsAsync(distinctVendorIds, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> customerNamesTask =
+            customersClient.GetCustomerNamesAsync(distinctCustomerIds, request.AccessToken, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> customerCategoryNamesTask =
+            customersClient.GetCustomerCategoryNamesAsync(
+                distinctCustomerCategoryIds,
+                request.AccessToken,
+                cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> storeCategoryNamesTask =
+            customersClient.GetStoreCategoryNamesAsync(
+                distinctStoreCategoryIds,
+                request.AccessToken,
+                cancellationToken);
+
+        await Task.WhenAll(
+            productsTask,
+            categoriesTask,
+            vendorsTask,
+            customerNamesTask,
+            customerCategoryNamesTask,
+            storeCategoryNamesTask);
+
+        Dictionary<Guid, string> productNames = ToNameMap(await productsTask);
+        Dictionary<Guid, string> vendorNames = ToNameMap(await vendorsTask);
+        IReadOnlyDictionary<Guid, string> customerNames = await customerNamesTask;
+        IReadOnlyDictionary<Guid, string> customerCategoryNames = await customerCategoryNamesTask;
+        IReadOnlyDictionary<Guid, string> storeCategoryNames = await storeCategoryNamesTask;
+
+        List<GetAdminDiscountNamedRef> categories = ExpandCategoryPaths(await categoriesTask);
+        List<GetAdminDiscountProductResponse> products =
+        [
+            .. productRows.Select(product => new GetAdminDiscountProductResponse(
+                product.Id,
+                productNames.GetValueOrDefault(product.Id) ?? string.Empty,
+                product.Quantity))
+        ];
+        List<GetAdminDiscountVendorResponse> vendors =
+        [
+            .. vendorIds.Select(vendorId => new GetAdminDiscountVendorResponse(
+                vendorId,
+                vendorNames.GetValueOrDefault(vendorId) ?? string.Empty))
+        ];
 
         return new GetAdminDiscountResponse(
             row.Id,
@@ -102,11 +150,66 @@ internal sealed class GetAdminDiscountQueryHandler(
             row.EndsAtUtc,
             row.IsActive,
             Convert.ToBase64String(row.RowVersion ?? []),
-            targetingJson,
+            categories,
             products,
             vendors,
+            MapNamed(customerIds, customerNames),
+            MapNamed(customerCategoryIds, customerCategoryNames),
+            MapNamed(storeCategoryIds, storeCategoryNames),
             tiers);
     }
+
+    private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
+        IReadOnlyList<CatalogCategoryLookupDto> lookups)
+    {
+        var path = new List<GetAdminDiscountNamedRef>();
+        var seen = new HashSet<Guid>();
+
+        void Add(Guid? id, string? name)
+        {
+            if (id is not Guid value || value == Guid.Empty || !seen.Add(value))
+            {
+                return;
+            }
+
+            path.Add(new GetAdminDiscountNamedRef(value, name ?? string.Empty));
+        }
+
+        foreach (CatalogCategoryLookupDto leaf in lookups)
+        {
+            // Root → mid → leaf (سطح یک، دو، سه)
+            Add(leaf.Parent?.Parent?.Id, leaf.Parent?.Parent?.Name);
+            Add(leaf.Parent?.Id, leaf.Parent?.Name);
+            Add(leaf.Id, leaf.Name);
+        }
+
+        return path;
+    }
+
+    private static GetAdminDiscountNamedRef[] MapNamed(
+        IReadOnlyList<Guid> ids,
+        IReadOnlyDictionary<Guid, string> names) =>
+        [.. ids.Select(id => new GetAdminDiscountNamedRef(
+            id,
+            names.TryGetValue(id, out string? name) ? name : string.Empty))];
+
+    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<ProductLookupDto> items) =>
+        items
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+
+    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<VendorLookupDto> items) =>
+        items
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+}
+
+internal sealed class DiscountAdminProductRow
+{
+    public Guid Id { get; init; }
+    public int Quantity { get; init; }
 }
 
 internal sealed class DiscountAdminDetailDataRow
@@ -137,4 +240,3 @@ internal sealed class DiscountAdminIdRow
 {
     public Guid Id { get; init; }
 }
-

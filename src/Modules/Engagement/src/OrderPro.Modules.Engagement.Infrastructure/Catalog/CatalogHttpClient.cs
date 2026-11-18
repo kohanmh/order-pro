@@ -50,10 +50,23 @@ internal sealed class CatalogHttpClient(HttpClient httpClient) : ICatalogClient
         IReadOnlyCollection<Guid> categoryIds,
         CancellationToken cancellationToken = default)
     {
+        IReadOnlyList<CatalogCategoryLookupDto> categories =
+            await GetCategoriesAsync(categoryIds, cancellationToken);
+
+        return categories
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+    }
+
+    public async Task<IReadOnlyList<CatalogCategoryLookupDto>> GetCategoriesAsync(
+        IReadOnlyCollection<Guid> categoryIds,
+        CancellationToken cancellationToken = default)
+    {
         Guid[] ids = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
         if (ids.Length == 0 || httpClient.BaseAddress is null)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
 
         try
@@ -66,30 +79,43 @@ internal sealed class CatalogHttpClient(HttpClient httpClient) : ICatalogClient
 
             if (!response.IsSuccessStatusCode)
             {
-                return new Dictionary<Guid, string>();
+                return [];
             }
 
-            CategoryNameDto[] items =
-                await response.Content.ReadFromJsonAsync<CategoryNameDto[]>(Json, cancellationToken) ?? [];
+            CategoryLookupDto[] items =
+                await response.Content.ReadFromJsonAsync<CategoryLookupDto[]>(Json, cancellationToken) ?? [];
 
             return items
                 .Where(item => item.Id != Guid.Empty)
-                .GroupBy(item => item.Id)
-                .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+                .Select(MapCategory)
+                .ToArray();
         }
         catch (HttpRequestException)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
         catch (JsonException)
         {
-            return new Dictionary<Guid, string>();
+            return [];
         }
     }
 
-    private sealed record CategoryNameDto(Guid Id, string? Name);
+    private static CatalogCategoryLookupDto MapCategory(CategoryLookupDto item) =>
+        new(item.Id, item.Name ?? string.Empty, MapParent(item.Parent));
+
+    private static CatalogCategoryParentDto? MapParent(CategoryParentDto? parent) =>
+        parent is null || parent.Id == Guid.Empty
+            ? null
+            : new CatalogCategoryParentDto(
+                parent.Id,
+                parent.Name ?? string.Empty,
+                MapParent(parent.Parent));
+
+    private sealed record CategoryParentDto(Guid Id, string? Name, CategoryParentDto? Parent);
+
+    private sealed record CategoryLookupDto(Guid Id, string? Name, CategoryParentDto? Parent);
 }
