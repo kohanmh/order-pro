@@ -52,4 +52,14 @@ public sealed class DeviceTests
         Assert.Equal(1, DeviceTrustPolicy.NormalizeLimit(0));
         Assert.Equal(3, DeviceTrustPolicy.NormalizeLimit(3));
     }
+
+    [Fact]
+    public void NormalizeClientDeviceId_collapses_guid_forms()
+    {
+        var id = Guid.Parse("A1B2C3D4-E5F6-4789-A012-3456789ABCDE");
+        string dashed = Device.NormalizeClientDeviceId(id.ToString("D"));
+        Assert.Equal(dashed, Device.NormalizeClientDeviceId(id.ToString("N")));
+        Assert.Equal(dashed, Device.NormalizeClientDeviceId(id.ToString("B")));
+        Assert.Equal("android-legacy", Device.NormalizeClientDeviceId(" android-legacy "));
+    }
 }

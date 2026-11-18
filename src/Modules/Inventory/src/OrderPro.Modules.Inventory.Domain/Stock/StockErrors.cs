@@ -7,6 +7,11 @@ public static class StockErrors
     public static readonly Error IdentifiersRequired =
         Error.Problem("Stocks.IdentifiersRequired", "Product and warehouse identifiers are required");
 
+    public static readonly Error AlreadyExists =
+        Error.Problem(
+            "Stocks.AlreadyExists",
+            "این محصول قبلاً در این انبار ثبت شده است.");
+
     public static readonly Error InvalidQuantity =
         Error.Problem("Stocks.InvalidQuantity", "Quantity is invalid");
 
