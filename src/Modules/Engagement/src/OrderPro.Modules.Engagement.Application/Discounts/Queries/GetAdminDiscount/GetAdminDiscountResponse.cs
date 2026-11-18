@@ -21,14 +21,18 @@ public sealed record GetAdminDiscountResponse(
     DateTime? EndsAtUtc,
     bool IsActive,
     string RowVersion,
-    string TargetingJson,
+    IReadOnlyList<GetAdminDiscountNamedRef> Categories,
     IReadOnlyList<GetAdminDiscountProductResponse> Products,
     IReadOnlyList<GetAdminDiscountVendorResponse> Vendors,
+    IReadOnlyList<GetAdminDiscountNamedRef> Customers,
+    IReadOnlyList<GetAdminDiscountNamedRef> CustomerCategories,
+    IReadOnlyList<GetAdminDiscountNamedRef> StoreCategories,
     IReadOnlyList<GetAdminDiscountTierResponse> Tiers);
 
-public sealed record GetAdminDiscountProductResponse(Guid Id, int Quantity);
+public sealed record GetAdminDiscountNamedRef(Guid Id, string Name);
 
-public sealed record GetAdminDiscountVendorResponse(Guid Id);
+public sealed record GetAdminDiscountProductResponse(Guid Id, string Name, int Quantity);
+
+public sealed record GetAdminDiscountVendorResponse(Guid Id, string Name);
 
 public sealed record GetAdminDiscountTierResponse(int MinQuantity, int MaxQuantity, decimal MinAmount, decimal MaxAmount, decimal Value);
-

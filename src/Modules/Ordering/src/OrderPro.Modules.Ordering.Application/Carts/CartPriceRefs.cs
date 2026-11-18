@@ -23,7 +23,8 @@ internal static class CartPriceRefs
             prices.DiscountPrice,
             prices.FinalPrice,
             max,
-            current);
+            current,
+            prices.FinalPrice);
     }
 
     public static CartPriceRef FromLineDiscount(
@@ -49,6 +50,7 @@ internal static class CartPriceRefs
             unit.DiscountPrice,
             unit.FinalPrice,
             max,
-            current);
+            current,
+            line.FinalPrice);
     }
 }

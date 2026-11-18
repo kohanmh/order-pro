@@ -13,7 +13,8 @@ public sealed record CartPriceRef(
     decimal DiscountPrice = 0,
     decimal FinalPrice = 0,
     decimal MaxMarginPercent = 0,
-    decimal CurrentMarginPercent = 0);
+    decimal CurrentMarginPercent = 0,
+    decimal TotalAmount = 0);
 
 public sealed record CartLineAppliedDiscountResponse(
     Guid DiscountId,

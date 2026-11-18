@@ -76,6 +76,16 @@ public sealed class CartDisplayPricingTests
 
         Assert.Equal(9m, CartMarginPercents.Current(8_000_000m, unit.FinalPrice));
         Assert.Equal(11m, CartMarginPercents.Max(11m, 9m));
+
+        CartPriceRef priceRef = CartPriceRefs.FromLineDiscount(
+            Guid.NewGuid(),
+            listedMinorUnits: 8_000_000,
+            quantity: 7,
+            taxPercent: 5m,
+            lineDiscountAmount: 5_000_000m,
+            maxMarginPercent: 11m);
+        Assert.Equal(unit.FinalPrice, priceRef.FinalPrice);
+        Assert.Equal(50_750_003m, priceRef.TotalAmount);
     }
 
     [Fact]
@@ -104,6 +114,7 @@ public sealed class CartDisplayPricingTests
         Assert.Equal(7_000_000m, price.BasePrice);
         Assert.Equal(7_000_000m, price.DiscountPrice);
         Assert.Equal(7_000_000m, price.FinalPrice);
+        Assert.Equal(28_000_000m, price.TotalAmount);
         Assert.Equal(10m, price.MaxMarginPercent);
         Assert.Equal(0m, price.CurrentMarginPercent);
     }
