@@ -6,5 +6,5 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 
 public sealed record GetAdminDiscountQuery(
     Guid Id,
-    DiscountCategory? Category = null,
-    string AccessToken = "") : IQuery<DiscountAdminResponse>;
+    DiscountCategory? Category = null) : IQuery<GetAdminDiscountResponse>;
+

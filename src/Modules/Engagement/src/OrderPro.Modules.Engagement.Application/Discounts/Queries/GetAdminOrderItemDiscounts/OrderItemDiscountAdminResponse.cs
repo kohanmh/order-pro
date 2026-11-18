@@ -4,7 +4,7 @@ public sealed record OrderItemDiscountRef(Guid Id, string Name, string Code);
 
 public sealed record OrderItemDiscountProductRef(Guid Id, string Name, Guid OrderItemId, int Quantity);
 
-public sealed record OrderItemDiscountAdminResponse(
+public sealed record OrderItemGetAdminDiscountsResponse(
     Guid Id,
     Guid OrderId,
     Guid DiscountUsageId,
@@ -13,3 +13,4 @@ public sealed record OrderItemDiscountAdminResponse(
     DateTime CreatedAtUtc,
     OrderItemDiscountRef? Discount,
     OrderItemDiscountProductRef Product);
+

@@ -4,13 +4,13 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminOrde
 
 internal static class OrderItemDiscountAdminMapping
 {
-    public static OrderItemDiscountAdminResponse Map(
+    public static OrderItemGetAdminDiscountsResponse Map(
         OrderItemDiscountRow row,
         IReadOnlyDictionary<Guid, OrderItemSnapshot> orderItems)
     {
         orderItems.TryGetValue(row.OrderItemId, out OrderItemSnapshot? item);
 
-        return new OrderItemDiscountAdminResponse(
+        return new OrderItemGetAdminDiscountsResponse(
             row.Id,
             row.OrderId,
             row.DiscountUsageId,
@@ -41,3 +41,4 @@ internal sealed record OrderItemDiscountRow(
     Guid? DiscountId,
     string? DiscountName,
     string? DiscountCode);
+

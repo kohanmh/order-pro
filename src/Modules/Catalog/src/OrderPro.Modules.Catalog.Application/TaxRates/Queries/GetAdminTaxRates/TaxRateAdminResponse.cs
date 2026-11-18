@@ -6,5 +6,4 @@ public sealed record TaxRateAdminResponse(
     decimal Percent,
     bool IsDefault,
     bool IsActive,
-    DateTime CreatedAtUtc,
     string RowVersion);

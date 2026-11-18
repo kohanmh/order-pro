@@ -27,20 +27,20 @@ internal sealed class GetAdminDiscount : IEndpoint
     {
         app.MapGet(path, async (
             Guid id,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<DiscountAdminResponse> result =
+            Result<GetAdminDiscountResponse> result =
                 await sender.Send(
-                    new GetAdminDiscountQuery(id, category, AccessToken.From(httpContext)),
+                    new GetAdminDiscountQuery(id, category),
                     cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetDiscounts)
-        .Produces<Result<DiscountAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<GetAdminDiscountResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Discounts);
     }
 }
+
