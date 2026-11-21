@@ -24,6 +24,7 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
             request.Page,
             request.PageSize,
             request.SearchTerm);
+        Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
@@ -31,16 +32,20 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
             FROM [pricing].VendorBranches AS b
             LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR b.Name LIKE '%' + @Search + '%'
-                OR b.Code LIKE '%' + @Search + '%'
-                OR v.Name LIKE '%' + @Search + '%'
+                (@VendorId IS NULL OR b.VendorId = @VendorId)
+                AND (@IsActive IS NULL OR b.IsActive = @IsActive)
+                AND (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR b.Name LIKE '%' + @Search + '%'
+                    OR b.Code LIKE '%' + @Search + '%'
+                    OR v.Name LIKE '%' + @Search + '%'
+                )
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term, VendorId = vendorId, IsActive = request.IsActive });
 
         string dataSql =
             $"""
@@ -55,7 +60,14 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
 
         List<BranchRow> rows = (await connection.QueryAsync<BranchRow>(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new
+            {
+                Search = term,
+                VendorId = vendorId,
+                IsActive = request.IsActive,
+                Offset = (page - 1) * pageSize,
+                PageSize = pageSize
+            })).AsList();
 
         List<RestrictionRow> restrictions = [];
         if (rows.Count > 0)
