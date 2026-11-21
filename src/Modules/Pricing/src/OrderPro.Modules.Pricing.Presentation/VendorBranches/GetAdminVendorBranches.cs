@@ -29,13 +29,13 @@ internal sealed class GetAdminVendorBranches : IEndpoint
                 searchTerm ?? string.Empty,
                 vendorId,
                 isActive);
-            Result<PaginatedResult<VendorBranchAdminResponse>> result =
+            Result<PaginatedResult<VendorBranchAdminListItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadVendorBranches)
-        .Produces<Result<PaginatedResult<VendorBranchAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VendorBranchAdminListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);
     }

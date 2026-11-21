@@ -4,17 +4,14 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
 
-internal sealed class GetAdminVendorBranchesQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IOrderMethodLookupClient orderMethodLookup)
-    : IQueryHandler<GetAdminVendorBranchesQuery, PaginatedResult<VendorBranchAdminResponse>>
+internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+    : IQueryHandler<GetAdminVendorBranchesQuery, PaginatedResult<VendorBranchAdminListItemResponse>>
 {
-    public async Task<Result<PaginatedResult<VendorBranchAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<VendorBranchAdminListItemResponse>>> Handle(
         GetAdminVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
@@ -48,15 +45,14 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
         string dataSql =
             $"""
             SELECT
-                b.Id, b.VendorId, b.Name, b.Code, b.Phone, b.Address, b.IsActive, b.RowVersion,
-                v.Name AS VendorName
+                b.Id, b.Name, b.Code, b.IsActive, b.RowVersion
             {baseSql}
             ORDER BY b.Name ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<BranchRow> rows = (await connection.QueryAsync<BranchRow>(
+        List<ListItemRow> rows = (await connection.QueryAsync<ListItemRow>(
             dataSql,
             new
             {
@@ -67,38 +63,19 @@ internal sealed class GetAdminVendorBranchesQueryHandler(
                 PageSize = pageSize
             })).AsList();
 
-        List<RestrictionRow> restrictions = [];
-        if (rows.Count > 0)
-        {
-            restrictions = (await connection.QueryAsync<RestrictionRow>(
-                """
-                SELECT VendorBranchId, Kind, MethodId
-                FROM [pricing].VendorBranchMethodRestrictions
-                WHERE VendorBranchId IN @Ids
-                """,
-                new { Ids = rows.Select(x => x.Id).ToArray() })).AsList();
-        }
-
-        Guid[] paymentIds = [.. restrictions
-            .Where(x => x.Kind == nameof(BranchMethodKind.Payment))
-            .Select(x => x.MethodId)];
-        Guid[] deliveryIds = [.. restrictions
-            .Where(x => x.Kind == nameof(BranchMethodKind.Delivery))
-            .Select(x => x.MethodId)];
-
-        Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
-            orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
-        Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
-            orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
-        await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
-        IReadOnlyDictionary<Guid, string> paymentNames = await paymentNamesTask;
-        IReadOnlyDictionary<Guid, string> deliveryNames = await deliveryNamesTask;
-
-        var items = rows
-            .Select(x => VendorBranchAdminMapping.ToResponse(x, restrictions, paymentNames, deliveryNames))
-            .ToList();
-        return new PaginatedResult<VendorBranchAdminResponse>(items, page, pageSize, totalCount);
+        List<VendorBranchAdminListItemResponse> items =
+        [
+            .. rows.Select(row => new VendorBranchAdminListItemResponse(row.Id,row.Name,row.Code,row.IsActive,Convert.ToBase64String(row.RowVersion)))
+        ];
+        return new PaginatedResult<VendorBranchAdminListItemResponse>(items, page, pageSize, totalCount);
     }
+
+    private sealed record ListItemRow(
+        Guid Id,
+        string Name,
+        string Code,
+        bool IsActive,
+        byte[] RowVersion);
 }
 
 internal sealed record BranchRow(

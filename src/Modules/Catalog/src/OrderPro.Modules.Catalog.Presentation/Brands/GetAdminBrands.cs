@@ -18,13 +18,13 @@ internal sealed class GetAdminBrands : IEndpoint
         {
             var query = new GetAdminBrandsQuery(Page: page, PageSize: pageSize, searchTerm ?? string.Empty);
 
-            Result<PaginatedResult<BrandAdminResponse>> result =
+            Result<PaginatedResult<BrandAdminListItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadBrands)
-        .Produces<Result<PaginatedResult<BrandAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<BrandAdminListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Brands);
     }

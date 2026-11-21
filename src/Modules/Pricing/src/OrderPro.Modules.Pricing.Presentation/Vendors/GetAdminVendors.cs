@@ -27,13 +27,13 @@ internal sealed class GetAdminVendors : IEndpoint
                 PageSize: pageSize,
                 searchTerm ?? string.Empty,
                 isActive);
-            Result<PaginatedResult<VendorAdminResponse>> result =
+            Result<PaginatedResult<VendorAdminListItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadVendors)
-        .Produces<Result<PaginatedResult<VendorAdminResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VendorAdminListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Vendors);
     }

@@ -6,4 +6,4 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrands;
 public sealed record GetAdminBrandsQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<BrandAdminResponse>>;
+    string SearchTerm = "") : IQuery<PaginatedResult<BrandAdminListItemResponse>>;

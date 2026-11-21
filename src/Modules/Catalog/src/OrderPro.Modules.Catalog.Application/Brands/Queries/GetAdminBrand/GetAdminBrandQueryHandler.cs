@@ -4,7 +4,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrands;
 using OrderPro.Modules.Catalog.Domain.Brands;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrand;
@@ -12,9 +11,9 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrand;
 internal sealed class GetAdminBrandQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IStorageProvider storage)
-    : IQueryHandler<GetAdminBrandQuery, BrandAdminResponse>
+    : IQueryHandler<GetAdminBrandQuery, BrandAdminDetailResponse>
 {
-    public async Task<Result<BrandAdminResponse>> Handle(
+    public async Task<Result<BrandAdminDetailResponse>> Handle(
         GetAdminBrandQuery request,
         CancellationToken cancellationToken)
     {
@@ -36,13 +35,13 @@ internal sealed class GetAdminBrandQueryHandler(
             WHERE b.Id = @Id;
             """;
 
-        BrandRow? row = await connection.QuerySingleOrDefaultAsync<BrandRow>(sql, new { request.Id });
+        BrandDetailRow? row = await connection.QuerySingleOrDefaultAsync<BrandDetailRow>(sql, new { request.Id });
         if (row is null)
         {
-            return Result.Failure<BrandAdminResponse>(BrandErrors.NotFound(request.Id));
+            return Result.Failure<BrandAdminDetailResponse>(BrandErrors.NotFound(request.Id));
         }
 
-        return new BrandAdminResponse(
+        return new BrandAdminDetailResponse(
             row.Id,
             row.Name,
             row.Slug,
@@ -55,7 +54,7 @@ internal sealed class GetAdminBrandQueryHandler(
             Convert.ToBase64String(row.RowVersion));
     }
 
-    private sealed record BrandRow(
+    private sealed record BrandDetailRow(
         Guid Id,
         string Name,
         string Slug,
