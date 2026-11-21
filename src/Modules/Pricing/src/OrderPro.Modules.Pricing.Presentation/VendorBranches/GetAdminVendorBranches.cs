@@ -18,10 +18,17 @@ internal sealed class GetAdminVendorBranches : IEndpoint
             int page,
             int pageSize,
             string? searchTerm,
+            Guid? vendorId,
+            bool? isActive,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetAdminVendorBranchesQuery(Page: page, PageSize: pageSize, searchTerm ?? string.Empty);
+            var query = new GetAdminVendorBranchesQuery(
+                Page: page,
+                PageSize: pageSize,
+                searchTerm ?? string.Empty,
+                vendorId,
+                isActive);
             Result<PaginatedResult<VendorBranchAdminResponse>> result =
                 await sender.Send(query, cancellationToken);
 

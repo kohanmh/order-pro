@@ -6,7 +6,9 @@ namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBra
 public sealed record GetAdminVendorBranchesQuery(
     int Page,
     int PageSize,
-    string SearchTerm = "") : IQuery<PaginatedResult<VendorBranchAdminResponse>>;
+    string SearchTerm = "",
+    Guid? VendorId = null,
+    bool? IsActive = null) : IQuery<PaginatedResult<VendorBranchAdminResponse>>;
 
 public sealed record VendorBranchAdminMethodResponse(Guid Id, string Name);
 
