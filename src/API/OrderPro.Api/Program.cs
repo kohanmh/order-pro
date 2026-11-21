@@ -111,10 +111,10 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local") ||
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-    if (!app.Environment.IsEnvironment("Stage"))
-    {
-        app.ApplyMigrations();
-    }
+}
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
+{
+    app.ApplyMigrations();
 }
 
 app.UseSerilogRequestLogging();

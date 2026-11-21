@@ -1,0 +1,19 @@
+{
+  "DataImport": {
+    "Source": {
+      "ConnectionString": ""
+    },
+    "Extract": {
+      "Enabled": false,
+      "IntervalInSeconds": 86400,
+      "BatchSize": 5000
+    },
+    "Apply": {
+      "Enabled": false,
+      "IntervalInSeconds": 15,
+      "BatchSize": 5000,
+      "MaxAttempts": 2,
+      "RetryDelaySeconds": 60
+    }
+  }
+}

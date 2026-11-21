@@ -38,28 +38,15 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
                 c.RowVersion
             FROM [customers].Customers AS c
             WHERE c.Id = @CustomerId;
-
-            SELECT COUNT(*)
-            FROM [customers].Stores AS s
-            WHERE s.CustomerId = @CustomerId;
-
-            SELECT CategoryId
-            FROM [customers].CustomerCategoryMemberships
-            WHERE CustomerId = @CustomerId
-            ORDER BY CategoryId;
             """;
 
-        await using SqlMapper.GridReader grid =
-            await connection.QueryMultipleAsync(sql, new { request.CustomerId });
-
-        CustomerRow? row = await grid.ReadSingleOrDefaultAsync<CustomerRow>();
+        CustomerRow? row = await connection.QuerySingleOrDefaultAsync<CustomerRow>(
+            sql,
+            new { request.CustomerId });
         if (row is null)
         {
             return Result.Failure<CustomerResponse>(CustomerErrors.NotFound(request.CustomerId));
         }
-
-        int storeCount = await grid.ReadSingleAsync<int>();
-        IReadOnlyList<Guid> categoryIds = (await grid.ReadAsync<Guid>()).AsList();
 
         return new CustomerResponse(
             row.Id,
@@ -79,8 +66,6 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             row.CreditLimit,
             row.CurrentCredit,
             row.CreditLimit - row.CurrentCredit,
-            categoryIds,
-            storeCount,
             row.IsActive,
             row.CreatedAt,
             Convert.ToBase64String(row.RowVersion));
