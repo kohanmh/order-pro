@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Deliveries;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Delivery;
 
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Commands.TransitionDelivery;
@@ -68,7 +69,7 @@ internal sealed class TransitionDeliveryCommandHandler(
         new(
             assignment.Id,
             assignment.OrderId,
-            assignment.Status.ToString(),
+            OrderingStatusDisplay.Delivery(assignment.Status),
             assignment.ProofObjectKey,
             assignment.FailureReason);
 }

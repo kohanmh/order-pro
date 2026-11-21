@@ -5,11 +5,11 @@ public sealed record DeviceAdminItemResponse(
     Guid UserId,
     string? UserMobile,
     string? UserName,
-    string DeviceId,
-    string DeviceName,
-    string Application,
-    string? IpAddress,
+    Guid InstallationId,
+    string? DeviceName,
+    string Platform,
+    string ClientApp,
+    string? DeviceModel,
     bool IsActive,
-    bool IsApproved,
-    DateTime LastSeen,
-    DateTime CreatedAt);
+    DateTime? LastSeenAt,
+    DateTime RegisteredAt);

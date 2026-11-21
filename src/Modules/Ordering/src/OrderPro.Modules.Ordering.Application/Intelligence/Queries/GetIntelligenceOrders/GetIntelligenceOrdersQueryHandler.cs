@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrders;
 
@@ -65,7 +66,7 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
             order.Id,
             order.UserId,
             order.CustomerId,
-            order.Status,
+            OrderStatusParser.ToWire(order.Status),
             order.SubtotalMinorUnits,
             order.DiscountMinorUnits,
             order.TaxMinorUnits,
@@ -88,7 +89,7 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
         Guid Id,
         Guid UserId,
         Guid CustomerId,
-        string Status,
+        int Status,
         long SubtotalMinorUnits,
         long DiscountMinorUnits,
         long TaxMinorUnits,

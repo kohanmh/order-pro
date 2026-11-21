@@ -15,7 +15,10 @@ internal sealed class GetIdentitySession : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            var query = new GetIdentitySessionQuery(claims.GetUserId(), claims.GetPermissions().ToArray());
+            var query = new GetIdentitySessionQuery(
+                claims.GetUserId(),
+                claims.GetPermissions().ToArray(),
+                claims.GetExternalSessionId());
 
             Result<IdentitySessionResponse> result = await sender.Send(query, cancellationToken);
 

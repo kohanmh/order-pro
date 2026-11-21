@@ -16,6 +16,5 @@ internal sealed class VisitorLocationConfiguration : IEntityTypeConfiguration<Vi
         builder.Property(x => x.AltitudeMeters).HasPrecision(10, 2);
         builder.Property(x => x.SpeedMetersPerSecond).HasPrecision(7, 2);
         builder.Property(x => x.HeadingDegrees).HasPrecision(6, 2);
-        builder.HasIndex(x => new { x.VisitorId, x.CapturedAtUtc });
     }
 }

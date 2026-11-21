@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+
+namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
+
+internal sealed class ProductSubstitutionConfiguration : IEntityTypeConfiguration<ProductSubstitution>
+{
+    public void Configure(EntityTypeBuilder<ProductSubstitution> builder)
+    {
+        builder.ToTable("ProductSubstitutions");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+
+        builder.HasOne(x => x.OrderLine)
+            .WithMany()
+            .HasForeignKey(x => x.OrderLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -4,7 +4,7 @@ internal sealed record OrderRow(
     Guid Id,
     Guid CustomerId,
     Guid? StoreId,
-    string Status,
+    int Status,
     long TotalMinorUnits,
     string Currency,
     DateTime CreatedAtUtc,

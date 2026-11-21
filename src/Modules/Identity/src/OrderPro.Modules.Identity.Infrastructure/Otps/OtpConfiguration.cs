@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Installations;
 using OrderPro.Modules.Identity.Domain.Otps;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Otps;
@@ -38,20 +37,5 @@ internal sealed class OtpVerifyAttemptConfiguration : IEntityTypeConfiguration<O
         builder.HasKey(attempt => attempt.Id);
         builder.Property(attempt => attempt.IpAddress).HasMaxLength(45).IsRequired();
         builder.HasIndex(attempt => new { attempt.OtpCodeId, attempt.IpAddress }).HasDatabaseName("IX_OtpVerifyAttempts_Challenge");
-    }
-}
-
-internal sealed class AppInstallationConfiguration : IEntityTypeConfiguration<AppInstallation>
-{
-    public void Configure(EntityTypeBuilder<AppInstallation> builder)
-    {
-        builder.ToTable("AppInstallations");
-        builder.HasKey(installation => installation.Id);
-        builder.Property(installation => installation.DeviceId).HasMaxLength(255).IsRequired();
-        builder.Property(installation => installation.Platform).HasMaxLength(50).IsRequired();
-        builder.Property(installation => installation.UserAgent).IsRequired();
-        builder.HasIndex(installation => new { installation.UserId, installation.DeviceId })
-            .IsUnique()
-            .HasDatabaseName("IX_AppInstallations_User_Device");
     }
 }

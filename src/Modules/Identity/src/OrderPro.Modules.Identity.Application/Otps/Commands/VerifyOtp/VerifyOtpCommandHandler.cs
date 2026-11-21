@@ -1,17 +1,18 @@
+using System.Security.Cryptography;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
-using System.Security.Cryptography;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
+using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Otps;
+using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
-using OrderPro.Modules.Identity.Application.Devices;
-using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
@@ -20,13 +21,15 @@ namespace OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
 internal sealed class VerifyOtpCommandHandler(
     IOtpRepository otps,
     IUserRepository users,
-    IDeviceRepository devices,
+    ISessionRepository sessions,
+    ISessionCache sessionCache,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IOtpSettings otpSettings,
     IRuntimeSettingReader runtimeSettings,
     IIdentityProviderService identityProvider,
-    IEncryptionService encryptionService) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    IEncryptionService encryptionService,
+    IHashingService hashingService) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {
@@ -90,43 +93,6 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
         }
 
-        // Same client installation → Touch only; never Insert another Devices row.
-        string deviceKey = Device.NormalizeClientDeviceId(request.DeviceId.ToString("D"));
-        Device? existing = await devices.GetByUserAndDeviceIdAsync(user.Id, deviceKey, cancellationToken);
-        int maxActive = await EffectiveDeviceTrust.MaxActiveAsync(runtimeSettings, cancellationToken);
-        bool pending;
-        if (existing is null)
-        {
-            int approved = await devices.CountApprovedActiveAsync(user.Id, null, cancellationToken);
-            Result<Device> created = Device.Register(
-                user.Id,
-                deviceKey,
-                request.DeviceName,
-                ip,
-                request.UserAgent,
-                approved,
-                maxActive,
-                now);
-            if (created.IsFailure)
-            {
-                return Result.Failure<VerifyOtpResponse>(created.Error);
-            }
-
-            devices.Insert(created.Value);
-            pending = !created.Value.IsApproved;
-        }
-        else
-        {
-            existing.Touch(request.DeviceName, ip, request.UserAgent, now);
-            pending = !existing.IsApproved;
-        }
-
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        if (pending)
-        {
-            return new VerifyOtpResponse(true, user.Id, null);
-        }
-
         string? username = string.IsNullOrWhiteSpace(user.Username) ? user.Email : user.Username;
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
@@ -156,9 +122,36 @@ internal sealed class VerifyOtpCommandHandler(
             username.Trim(),
             password,
             cancellationToken);
-        return tokens.IsFailure
-            ? Result.Failure<VerifyOtpResponse>(tokens.Error)
-            : new VerifyOtpResponse(false, user.Id, tokens.Value);
+        if (tokens.IsFailure)
+        {
+            return Result.Failure<VerifyOtpResponse>(tokens.Error);
+        }
+
+        UserLoginResponse login = tokens.Value;
+        Result<(global::OrderPro.Modules.Identity.Domain.Sessions.Session Session, TimeSpan Ttl)> started =
+            AuthSessionFactory.Start(
+                user,
+                login,
+                request.ClientId,
+                hashingService,
+                now,
+                ip,
+                request.UserAgent);
+        if (started.IsFailure)
+        {
+            return Result.Failure<VerifyOtpResponse>(started.Error);
+        }
+
+        sessions.Insert(started.Value.Session);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await AuthSessionFactory.TryCacheLoginAsync(
+            sessionCache,
+            started.Value.Session,
+            user.SecurityStamp,
+            started.Value.Ttl,
+            cancellationToken);
+
+        return new VerifyOtpResponse(false, user.Id, login);
     }
 
     private static bool IsDigits(string code)

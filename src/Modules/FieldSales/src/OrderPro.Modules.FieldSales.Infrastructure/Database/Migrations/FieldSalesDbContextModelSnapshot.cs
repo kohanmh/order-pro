@@ -150,9 +150,6 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.ToTable("SalesLines", "fieldsales");
                 });
 
@@ -170,8 +167,7 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SalesLineId", "ProductId")
-                        .IsUnique();
+                    b.HasIndex("SalesLineId");
 
                     b.ToTable("SalesLineProducts", "fieldsales");
                 });
@@ -470,9 +466,6 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.HasIndex("SalesLineId");
 
                     b.HasIndex("VerificationPolicyId");
@@ -545,10 +538,6 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActorUserId", "OccurredAtUtc");
-
-                    b.HasIndex("VisitId", "OccurredAtUtc", "Id");
-
                     b.ToTable("VisitActivities", "fieldsales");
                 });
 
@@ -600,13 +589,6 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IsDefault")
-                        .IsUnique()
-                        .HasFilter("[IsDefault] = 1");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
                     b.ToTable("VisitVerificationPolicies", "fieldsales");
                 });
 
@@ -650,8 +632,6 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("VisitorId", "CapturedAtUtc");
 
                     b.ToTable("VisitorLocations", "fieldsales");
                 });
@@ -697,21 +677,9 @@ namespace OrderPro.Modules.FieldSales.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique()
-                        .HasDatabaseName("IX_VisitorProfiles_Code");
-
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Code"), new[] { "VendorBranchId", "OutSourceId" });
-
                     b.HasIndex("SalesLineId");
 
                     b.HasIndex("SupervisorId");
-
-                    b.HasIndex("UserId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_VisitorProfiles_UserId");
-
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("UserId"), new[] { "OutSourceId", "Code" });
 
                     b.ToTable("VisitorProfiles", "fieldsales");
                 });

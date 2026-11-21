@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminReturn;
@@ -60,7 +61,7 @@ internal sealed class GetAdminReturnQueryHandler(IDbConnectionFactory dbConnecti
             value.Id,
             value.OrderId,
             value.CustomerId,
-            value.Status,
+            OrderingStatusDisplay.ReturnRequest(value.Status),
             value.CreatedAtUtc,
             lines);
     }

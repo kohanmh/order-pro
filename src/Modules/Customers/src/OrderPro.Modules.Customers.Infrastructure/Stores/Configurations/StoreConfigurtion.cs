@@ -26,8 +26,6 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.CustomerId, x.Code }).IsUnique();
-
         builder.Navigation(x => x.CategoryMemberships).HasField("_categoryMemberships");
         builder.Navigation(x => x.VendorBranches).HasField("_vendorBranches");
         builder.Navigation(x => x.AccessGrants).HasField("_accessGrants");

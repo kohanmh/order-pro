@@ -16,9 +16,6 @@ internal sealed class VendorBranchConfiguration : IEntityTypeConfiguration<Vendo
         builder.Property(x => x.Address).HasMaxLength(4000);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.VendorId, x.Code }).IsUnique();
-        builder.HasIndex(x => x.IsActive);
-
         builder.Navigation(x => x.MethodRestrictions).HasField("_methodRestrictions");
         builder.Navigation(x => x.VendorProducts).HasField("_vendorProducts");
 
@@ -36,5 +33,7 @@ internal sealed class VendorBranchConfiguration : IEntityTypeConfiguration<Vendo
             .WithOne(x => x.VendorBranch)
             .HasForeignKey(x => x.VendorBranchId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasData(VendorBranchSeedData.All);
     }
 }

@@ -62,7 +62,7 @@ public sealed class CancelOrderCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(OrderStatus.Cancelled, order.Status);
         Assert.Equal(1, unitOfWork.SaveCount);
-        Assert.Contains(order.StatusHistory, history => history.ToStatus == nameof(OrderStatus.Cancelled));
+        Assert.Contains(order.StatusHistory, history => history.ToStatus == OrderStatus.Cancelled);
     }
 
     private static Order PendingOrder()

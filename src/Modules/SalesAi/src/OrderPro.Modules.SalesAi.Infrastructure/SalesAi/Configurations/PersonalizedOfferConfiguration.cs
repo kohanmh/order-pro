@@ -19,7 +19,5 @@ internal sealed class PersonalizedOfferConfiguration : IEntityTypeConfiguration<
         builder.Property(item => item.Reason).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.ApprovalStatus).HasConversion<string>().HasMaxLength(24);
-        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Status });
-        builder.HasIndex(item => new { item.ApprovalStatus, item.OfferKind });
     }
 }

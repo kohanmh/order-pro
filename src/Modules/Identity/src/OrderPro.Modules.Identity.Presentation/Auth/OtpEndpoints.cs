@@ -1,13 +1,8 @@
-using System.Security.Claims;
-using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Identity.Application.Installations.Commands.TrackInstallation;
-using OrderPro.Modules.Identity.Application.Installations.Queries.GetInstallStats;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 using OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
-using OrderPro.Modules.Identity.Domain.Installations;
 using MediatR;
 
 namespace OrderPro.Modules.Identity.Presentation.Auth;
@@ -67,40 +62,6 @@ internal sealed class OtpEndpoints : IEndpoint
         .Produces<UserLoginResponse>()
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Auth);
-
-        app.MapPost("auth/installations", async (
-            TrackBody request,
-            HttpContext httpContext,
-            ClaimsPrincipal claims,
-            ISender sender,
-            CancellationToken cancellationToken) =>
-        {
-            Result result = await sender.Send(
-                new TrackInstallationCommand(
-                    claims.GetUserId(),
-                    request.DeviceId,
-                    request.Platform,
-                    httpContext.Request.Headers.UserAgent.ToString()),
-                cancellationToken);
-            return result.Match(() => Results.Ok(new { success = true }), ApiResults.Problem);
-        })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Auth);
-
-        app.MapGet("auth/installations/stats", async (ClaimsPrincipal claims, ISender sender, CancellationToken cancellationToken) =>
-        {
-            Result<InstallStats> result = await sender.Send(new GetInstallStatsQuery(claims.GetUserId()), cancellationToken);
-            if (result.IsFailure && result.Error.Code == "Installations.Forbidden")
-            {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.Error.Code, detail: result.Error.Description);
-            }
-
-            return result.Match(Results.Ok, ApiResults.Problem);
-        })
-        .RequireAuthorization()
-        .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Auth);
     }
 
     private static string ClientIp(HttpContext httpContext)
@@ -153,13 +114,7 @@ internal sealed class OtpEndpoints : IEndpoint
     {
         public string Mobile { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
-        public Guid DeviceId { get; init; }
+        public Guid? DeviceId { get; init; }
         public string? DeviceName { get; init; }
-    }
-
-    internal sealed class TrackBody
-    {
-        public string DeviceId { get; init; } = string.Empty;
-        public string? Platform { get; init; }
     }
 }

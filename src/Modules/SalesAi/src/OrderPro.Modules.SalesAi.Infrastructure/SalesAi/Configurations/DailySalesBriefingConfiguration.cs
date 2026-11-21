@@ -22,6 +22,5 @@ internal sealed class DailySalesBriefingConfiguration : IEntityTypeConfiguration
         builder.Property(item => item.PriorityCustomerIdsJson).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.PriorityStoreIdsJson).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.IsPublished).IsRequired();
-        builder.HasIndex(item => new { item.VisitorUserId, item.BriefingDate }).IsUnique();
     }
 }

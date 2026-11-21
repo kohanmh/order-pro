@@ -5,4 +5,6 @@ namespace OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 public sealed record LoginUserCommand(
     string ClientId,
     string Username,
-    string Password) : ICommand<UserLoginResponse>;
+    string Password,
+    string? IpAddress = null,
+    string? UserAgent = null) : ICommand<UserLoginResponse>;

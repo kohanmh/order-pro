@@ -43,9 +43,6 @@ internal sealed class UpdateUserCommandHandler(
             request.Email,
             request.Mobile,
             request.Position,
-            request.IsApprover,
-            request.IsAdmin,
-            request.IsSuperuser,
             dateTimeProvider.UtcNow);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

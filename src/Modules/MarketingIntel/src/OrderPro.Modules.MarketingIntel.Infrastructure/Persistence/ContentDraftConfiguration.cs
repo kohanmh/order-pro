@@ -13,6 +13,5 @@ internal sealed class ContentDraftConfiguration : IEntityTypeConfiguration<Conte
         builder.Property(item => item.Title).HasMaxLength(200).IsRequired();
         builder.Property(item => item.Body).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.PolicyFlagsJson).HasMaxLength(2000).IsRequired();
-        builder.HasIndex(item => item.CampaignId);
     }
 }

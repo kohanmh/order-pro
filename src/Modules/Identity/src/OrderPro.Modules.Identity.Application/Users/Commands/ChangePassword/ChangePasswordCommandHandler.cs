@@ -1,12 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
+using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
+using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
@@ -16,6 +20,9 @@ internal sealed class ChangePasswordCommandHandler(
     IUserRepository userRepository,
     IIdentityProviderService identityProviderService,
     IEncryptionService encryptionService,
+    ISessionRepository sessions,
+    ISessionCache sessionCache,
+    IRevokedSessionStore revokedSessions,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ChangePasswordCommand>
 {
@@ -45,8 +52,26 @@ internal sealed class ChangePasswordCommandHandler(
             }
         }
 
-        user.SetPasswordHash(encryptionService.Encrypt(request.NewPassword), dateTimeProvider.UtcNow);
+        DateTime now = dateTimeProvider.UtcNow;
+        user.SetPasswordHash(encryptionService.Encrypt(request.NewPassword), now);
+
+        IReadOnlyList<global::OrderPro.Modules.Identity.Domain.Sessions.Session> activeSessions =
+            await sessions.ListActiveByUserAsync(user.Id, cancellationToken);
+        UserSessionTerminator.RevokeAll(
+            activeSessions,
+            SessionRevocationReason.PasswordChanged,
+            now);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await UserSessionTerminator.PublishAsync(
+            sessionCache,
+            revokedSessions,
+            user.Id,
+            activeSessions,
+            user.SecurityStamp,
+            now,
+            cancellationToken);
+
         return Result.Success();
     }
 

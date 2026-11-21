@@ -13,11 +13,11 @@ internal sealed class GetOrderActionQueueQueryHandler(
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetOrderActionQueueQuery, OrderActionQueueResponse>
 {
-    private static readonly string[] OpenStatuses =
+    private static readonly int[] OpenStatuses =
     [
-        nameof(OrderStatus.Pending),
-        nameof(OrderStatus.Approved),
-        nameof(OrderStatus.Shipped)
+        (int)OrderStatus.Pending,
+        (int)OrderStatus.Approved,
+        (int)OrderStatus.Shipped
     ];
 
     public async Task<Result<OrderActionQueueResponse>> Handle(
@@ -51,20 +51,20 @@ internal sealed class GetOrderActionQueueQueryHandler(
             GROUP BY o.Status;
             """;
 
-        List<OrderActionQueueStatusCount> openRows =
-            (await connection.QueryAsync<OrderActionQueueStatusCount>(
+        List<StatusCountRow> openRows =
+            (await connection.QueryAsync<StatusCountRow>(
                 new CommandDefinition(
                     openSql,
                     new { OpenStatuses },
                     cancellationToken: cancellationToken)))
             .AsList();
 
-        var openByStatus = openRows.ToDictionary(x => x.Status, StringComparer.OrdinalIgnoreCase);
+        var openByStatus = openRows.ToDictionary(x => x.Status);
         IReadOnlyList<OrderActionQueueStatusCount> openCounts =
         [
-            CountFor(nameof(OrderStatus.Pending)),
-            CountFor(nameof(OrderStatus.Approved)),
-            CountFor(nameof(OrderStatus.Shipped))
+            CountFor(OrderStatus.Pending),
+            CountFor(OrderStatus.Approved),
+            CountFor(OrderStatus.Shipped)
         ];
 
         const string cancelledSql =
@@ -81,7 +81,7 @@ internal sealed class GetOrderActionQueueQueryHandler(
                 cancelledSql,
                 new
                 {
-                    Cancelled = nameof(OrderStatus.Cancelled),
+                    Cancelled = (int)OrderStatus.Cancelled,
                     FromUtc = fromUtc,
                     ToUtc = toUtc
                 },
@@ -104,13 +104,25 @@ internal sealed class GetOrderActionQueueQueryHandler(
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<OrderActionQueueItemResponse> attention =
-            (await connection.QueryAsync<OrderActionQueueItemResponse>(
+        List<AttentionRow> attentionRows =
+            (await connection.QueryAsync<AttentionRow>(
                 new CommandDefinition(
                     attentionSql,
-                    new { Pending = nameof(OrderStatus.Pending), Take = attentionLimit },
+                    new { Pending = (int)OrderStatus.Pending, Take = attentionLimit },
                     cancellationToken: cancellationToken)))
             .AsList();
+
+        List<OrderActionQueueItemResponse> attention =
+        [
+            .. attentionRows.Select(row => new OrderActionQueueItemResponse(
+                row.Id,
+                row.Customer,
+                row.Store,
+                OrderStatusParser.ToWire(row.Status),
+                row.TotalMinorUnits,
+                row.Currency,
+                row.CreatedAtUtc))
+        ];
 
         return new OrderActionQueueResponse(
             fromUtc,
@@ -119,9 +131,23 @@ internal sealed class GetOrderActionQueueQueryHandler(
             cancelledInPeriod,
             attention);
 
-        OrderActionQueueStatusCount CountFor(string status) =>
-            openByStatus.TryGetValue(status, out OrderActionQueueStatusCount? row)
-                ? row
-                : new OrderActionQueueStatusCount(status, 0, 0);
+        OrderActionQueueStatusCount CountFor(OrderStatus status)
+        {
+            int key = (int)status;
+            return openByStatus.TryGetValue(key, out StatusCountRow? row)
+                ? new OrderActionQueueStatusCount(OrderStatusParser.ToWire(status), row.Count, row.TotalMinorUnits)
+                : new OrderActionQueueStatusCount(OrderStatusParser.ToWire(status), 0, 0);
+        }
     }
+
+    private sealed record StatusCountRow(int Status, int Count, long TotalMinorUnits);
+
+    private sealed record AttentionRow(
+        Guid Id,
+        string Customer,
+        string Store,
+        int Status,
+        long TotalMinorUnits,
+        string Currency,
+        DateTime CreatedAtUtc);
 }

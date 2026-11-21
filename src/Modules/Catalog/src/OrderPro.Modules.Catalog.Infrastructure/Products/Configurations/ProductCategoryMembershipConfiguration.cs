@@ -12,7 +12,6 @@ internal sealed class ProductCategoryMembershipConfiguration : IEntityTypeConfig
         builder.HasKey(x => x.Id);
         builder.Property(x => x.ProductId).IsRequired();
         builder.Property(x => x.CategoryId).IsRequired();
-        builder.HasIndex(x => new { x.ProductId, x.CategoryId }).IsUnique();
 
         builder.HasOne(x => x.Product)
             .WithMany(x => x.CategoryMemberships)

@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Deliveries;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
 
@@ -32,6 +33,8 @@ internal sealed class GetDriverDeliveriesQueryHandler(IDbConnectionFactory dbCon
         List<DeliveryAssignmentResponse> rows = (await connection.QueryAsync<DeliveryAssignmentResponse>(
             sql,
             new { request.DriverId })).AsList();
-        return rows;
+        return rows
+            .Select(row => row with { Status = OrderingStatusDisplay.Delivery(row.Status) })
+            .ToArray();
     }
 }

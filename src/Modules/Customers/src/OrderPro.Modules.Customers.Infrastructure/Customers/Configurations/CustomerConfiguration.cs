@@ -23,13 +23,10 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.CreditLimit).HasPrecision(15, 2);
         builder.Property(x => x.CurrentCredit).HasPrecision(15, 2);
-        
-        builder.Property(x=>x.OutSourceID).IsRequired().HasMaxLength(100);
-        builder.Property(x=>x.OutSourceStatusID).IsRequired().HasMaxLength(100);
-        builder.Property(x=>x.OutSourceCompanyID).IsRequired(false);
 
-        builder.HasIndex(x => x.Code).IsUnique();
-        builder.HasIndex(x => new { x.IsActive, x.Name });
+        builder.Property(x => x.OutSourceID).IsRequired().HasMaxLength(100);
+        builder.Property(x => x.OutSourceStatusID).IsRequired().HasMaxLength(100);
+        builder.Property(x => x.OutSourceCompanyID).IsRequired(false);
 
         builder.Navigation(x => x.Stores).HasField("_stores");
         builder.Navigation(x => x.CategoryMemberships).HasField("_categoryMemberships");

@@ -137,8 +137,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProvinceId", "Name")
-                        .IsUnique();
+                    b.HasIndex("ProvinceId");
 
                     b.ToTable("Cities", "customers");
                 });
@@ -171,9 +170,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("rowversion");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Code")
-                        .IsUnique();
 
                     b.ToTable("Countries", "customers");
                 });
@@ -219,9 +215,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Slug")
-                        .IsUnique();
 
                     b.ToTable("CustomerCategories", "customers");
                 });
@@ -332,11 +325,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("IsActive", "Name");
-
                     b.ToTable("Customers", "customers");
                 });
 
@@ -356,8 +344,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("CustomerId", "CategoryId")
-                        .IsUnique();
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("CustomerCategoryMemberships", "customers");
                 });
@@ -408,11 +395,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasFilter("[IdempotencyKey] <> N''");
-
-                    b.HasIndex("CustomerId", "CreatedAtUtc");
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("CustomerCreditLedgers", "customers");
                 });
@@ -438,9 +421,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
-
-                    b.HasIndex("UserId", "CustomerId")
-                        .IsUnique();
 
                     b.ToTable("CustomerMemberships", "customers");
                 });
@@ -468,9 +448,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Key")
-                        .IsUnique();
 
                     b.ToTable("CustomerMutationReceipts", "customers");
                 });
@@ -502,9 +479,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("StoreId");
 
-                    b.HasIndex("UserId", "StoreId")
-                        .IsUnique();
-
                     b.ToTable("StoreAccessGrants", "customers");
                 });
 
@@ -524,8 +498,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("StoreId", "CategoryId")
-                        .IsUnique();
+                    b.HasIndex("StoreId");
 
                     b.ToTable("StoreCategoryMemberships", "customers");
                 });
@@ -554,9 +527,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Scope", "ScopeId", "Kind", "MethodId")
-                        .IsUnique();
-
                     b.ToTable("StoreMethodRestrictions", "customers");
                 });
 
@@ -577,8 +547,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId", "VendorBranchId")
-                        .IsUnique();
+                    b.HasIndex("StoreId");
 
                     b.ToTable("StoreVendorBranches", "customers");
                 });
@@ -615,8 +584,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CountryId", "Code")
-                        .IsUnique();
+                    b.HasIndex("CountryId");
 
                     b.ToTable("Provinces", "customers");
                 });
@@ -654,9 +622,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
 
                     b.ToTable("StoreCategories", "customers");
                 });
@@ -745,8 +710,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("CityId");
 
-                    b.HasIndex("CustomerId", "Code")
-                        .IsUnique();
+                    b.HasIndex("CustomerId");
 
                     b.ToTable("Stores", "customers");
                 });

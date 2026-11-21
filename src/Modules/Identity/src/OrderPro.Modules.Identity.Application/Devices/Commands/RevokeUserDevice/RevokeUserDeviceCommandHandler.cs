@@ -1,12 +1,23 @@
+using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
+using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.RevokeUserDevice;
 
-internal sealed class RevokeUserDeviceCommandHandler(IDeviceRepository devices, IUnitOfWork unitOfWork)
-    : ICommandHandler<RevokeUserDeviceCommand>
+internal sealed class RevokeUserDeviceCommandHandler(
+    IDeviceRepository devices,
+    IDeviceAccessControlRepository accessControls,
+    ISessionRepository sessions,
+    ISessionCache sessionCache,
+    IRevokedSessionStore revokedSessions,
+    IDateTimeProvider clock,
+    IUnitOfWork unitOfWork) : ICommandHandler<RevokeUserDeviceCommand>
 {
     public async Task<Result> Handle(RevokeUserDeviceCommand request, CancellationToken cancellationToken)
     {
@@ -16,8 +27,32 @@ internal sealed class RevokeUserDeviceCommandHandler(IDeviceRepository devices, 
             return Result.Failure(DeviceErrors.NotFound);
         }
 
-        device.Revoke();
+        DateTime now = clock.UtcNow;
+        device.Deactivate(now);
+        await DeviceAccessControlService.ClearIfAllowedAsync(
+            accessControls,
+            request.UserId,
+            device.Id,
+            now,
+            cancellationToken);
+
+        IReadOnlyList<global::OrderPro.Modules.Identity.Domain.Sessions.Session> activeSessions =
+            await sessions.ListActiveByDeviceAsync(device.Id, cancellationToken);
+        UserSessionTerminator.RevokeAll(
+            activeSessions,
+            SessionRevocationReason.DeviceRemoved,
+            now);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await UserSessionTerminator.PublishAsync(
+            sessionCache,
+            revokedSessions,
+            request.UserId,
+            activeSessions,
+            securityStamp: null,
+            now,
+            cancellationToken);
+
         return Result.Success();
     }
 }

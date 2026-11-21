@@ -18,7 +18,7 @@ internal sealed class GetOrdersQueryHandler(
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;
-    private static readonly string[] EmptyStatuses = ["__none__"];
+    private static readonly int[] EmptyStatuses = [-1];
 
     public async Task<Result<GetOrdersPageResponse>> Handle(
         GetOrdersQuery request,
@@ -59,7 +59,7 @@ internal sealed class GetOrdersQueryHandler(
             return Result.Failure<GetOrdersPageResponse>(OrderErrors.InvalidCursor);
         }
 
-        Result<string[]> statuses = ParseStatuses(request.Status);
+        Result<int[]> statuses = ParseStatuses(request.Status);
         if (statuses.IsFailure)
         {
             return Result.Failure<GetOrdersPageResponse>(statuses.Error);
@@ -109,7 +109,7 @@ internal sealed class GetOrdersQueryHandler(
             ORDER BY o.CreatedAtUtc DESC, o.Id DESC;
             """;
 
-        string[] statusValues = statuses.Value;
+        int[] statusValues = statuses.Value;
         var parameters = new DynamicParameters();
         parameters.Add("ActorUserId", request.ActorUserId);
         parameters.Add("SessionActorUserId", request.SessionActorUserId);
@@ -146,7 +146,7 @@ internal sealed class GetOrdersQueryHandler(
         [
             .. orders.Select(order => new OrderListItemResponse(
                 order.Id,
-                order.Status,
+                OrderStatusDisplay.ToFa(order.Status),
                 order.CreatedAtUtc,
                 order.TotalAmount,
                 order.Vendor ?? string.Empty))
@@ -210,28 +210,28 @@ internal sealed class GetOrdersQueryHandler(
                 cancellationToken: cancellationToken))).AsList();
 
         return rows
-            .Select(row => new OrderStatusCountResponse(row.Status, row.Total))
+            .Select(row => new OrderStatusCountResponse(OrderStatusDisplay.ToFa(row.Status), row.Total))
             .ToArray();
     }
 
     private sealed record OrderListRow(
         Guid Id,
-        string Status,
+        int Status,
         DateTime CreatedAtUtc,
         long TotalAmount,
         string? Vendor);
 
-    private sealed record StatusCountRow(string Status, int Total);
+    private sealed record StatusCountRow(int Status, int Total);
 
-    private static Result<string[]> ParseStatuses(string? raw)
+    private static Result<int[]> ParseStatuses(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw) ||
             raw.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            return Array.Empty<string>();
+            return Array.Empty<int>();
         }
 
-        var statuses = new HashSet<string>(StringComparer.Ordinal);
+        var statuses = new HashSet<int>();
         foreach (string token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (token.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -241,18 +241,18 @@ internal sealed class GetOrdersQueryHandler(
 
             if (!OrderStatusParser.TryParse(token, out OrderStatus parsed))
             {
-                return Result.Failure<string[]>(OrderErrors.InvalidSearchStatus);
+                return Result.Failure<int[]>(OrderErrors.InvalidSearchStatus);
             }
 
-            statuses.Add(parsed.ToString());
+            statuses.Add((int)parsed);
             if (parsed == OrderStatus.Pending)
             {
-                statuses.Add(OrderStatus.Draft.ToString());
+                statuses.Add((int)OrderStatus.Draft);
             }
         }
 
         return statuses.Count == 0
-            ? Result.Failure<string[]>(OrderErrors.InvalidSearchStatus)
-            : Result.Success<string[]>([.. statuses]);
+            ? Result.Failure<int[]>(OrderErrors.InvalidSearchStatus)
+            : Result.Success<int[]>([.. statuses]);
     }
 }

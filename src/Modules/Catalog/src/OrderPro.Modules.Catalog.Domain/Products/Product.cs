@@ -40,6 +40,7 @@ public sealed class Product : Entity
     public int SortOrder { get; private set; }
     public string SearchName { get; private set; } = null!;
     public string? OutsourceId { get; private set; }
+    public Guid? VendorID { get; set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -128,7 +129,7 @@ public sealed class Product : Entity
 
         Name = name.Trim();
         Slug = slug.Trim().ToLowerInvariant();
-        Sku=sku.Trim();
+        Sku = sku.Trim();
         Barcode = (barcode ?? string.Empty).Trim();
         BrandId = brandId;
         TaxRateId = taxRateId;

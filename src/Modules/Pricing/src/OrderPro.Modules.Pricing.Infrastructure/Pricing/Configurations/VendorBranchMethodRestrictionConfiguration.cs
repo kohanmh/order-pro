@@ -11,7 +11,6 @@ internal sealed class VendorBranchMethodRestrictionConfiguration : IEntityTypeCo
         builder.ToTable("VendorBranchMethodRestrictions");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-        builder.HasIndex(x => new { x.VendorBranchId, x.Kind, x.MethodId }).IsUnique();
 
         builder.HasOne(x => x.VendorBranch)
             .WithMany(x => x.MethodRestrictions)

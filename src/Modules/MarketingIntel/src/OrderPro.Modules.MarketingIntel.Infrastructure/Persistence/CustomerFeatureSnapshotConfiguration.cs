@@ -12,6 +12,5 @@ internal sealed class CustomerFeatureSnapshotConfiguration : IEntityTypeConfigur
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Version).HasMaxLength(32).IsRequired();
         builder.Property(item => item.ValuesJson).HasColumnType("nvarchar(max)").IsRequired();
-        builder.HasIndex(item => item.UserId);
     }
 }

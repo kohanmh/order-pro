@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStop;
@@ -77,10 +78,10 @@ internal sealed class GetAdminRouteStopQueryHandler(
                 DateOnly.FromDateTime(row.ServiceDate),
                 new AdminRouteStopDriverRef(row.DriverId, driverName),
                 row.VehicleNumber,
-                row.RouteStatus),
+                OrderingStatusDisplay.DeliveryRoute(row.RouteStatus)),
             new AdminRouteStopOrderRef(row.OrderId, row.Customer),
             row.Sequence,
-            row.Status,
+            OrderingStatusDisplay.RouteStop(row.Status),
             row.DeliveryAddressSnapshot,
             row.RecipientName,
             row.RecipientPhone,

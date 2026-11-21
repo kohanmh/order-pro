@@ -38,15 +38,15 @@ public sealed class UserTests
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
 
-        user.Update("Ali", "Rezaei", "ali@example.com", "ali@example.com", "09123456789", null, false, false, false, now);
+        user.Update("Ali", "Rezaei", "ali@example.com", "ali@example.com", "09123456789", null, now);
         Assert.Equal(now, user.UpdatedAt);
 
         DateTime later = now.AddMinutes(1);
-        user.Update("Sara", "Karimi", "sara", "sara@example.com", "09987654321", "buyer", true, true, false, later);
+        user.Update("Sara", "Karimi", "sara", "sara@example.com", "09987654321", "buyer", later);
 
         Assert.Equal("Sara", user.FirstName);
         Assert.Equal("Karimi", user.LastName);
-        Assert.True(user.IsApprover);
+        Assert.Equal("buyer", user.Position);
         Assert.Equal(later, user.UpdatedAt);
     }
 
@@ -55,7 +55,7 @@ public sealed class UserTests
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
         var user = User.Create("Ali", "Rezaei", "ali@example.com", "09123456789", Guid.NewGuid().ToString(), now);
-        user.Update("Ali", "Rezaei", "ali", "ali@example.com", "09123456789", null, false, false, false, now);
+        user.Update("Ali", "Rezaei", "ali", "ali@example.com", "09123456789", null, now);
 
         DateTime later = now.AddMinutes(1);
         Assert.True(user.SetStatus(UserStatus.Active, later).IsSuccess);

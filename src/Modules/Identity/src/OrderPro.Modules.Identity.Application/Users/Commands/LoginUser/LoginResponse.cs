@@ -4,4 +4,5 @@ public sealed record UserLoginResponse(
     string AccessToken,
     string RefreshToken,
     int ExpiresIn,
-    string TokenType);
+    string TokenType,
+    int? RefreshExpiresIn = null);

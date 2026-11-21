@@ -53,7 +53,7 @@ internal sealed class TransitionOrderCommandHandler(
                 ? Result.Failure<OrderStateResponse>(OrderErrors.NotFound(request.OrderId))
                 : new OrderStateResponse(
                     replayed.Id,
-                    replayed.Status.ToString(),
+                    OrderStatusDisplay.ToFa(replayed.Status),
                     RowVersionParser.ToBase64(replayed.RowVersion),
                     true);
         }
@@ -94,8 +94,8 @@ internal sealed class TransitionOrderCommandHandler(
                 DateTime now = dateTimeProvider.UtcNow;
                 order.RecordHistory(OrderStatusHistory.Create(
                     order.Id,
-                    from.ToString(),
-                    next.ToString(),
+                    from,
+                    next,
                     request.ActorUserId,
                     key.Value,
                     now));
@@ -110,7 +110,7 @@ internal sealed class TransitionOrderCommandHandler(
 
                 return new OrderStateResponse(
                     order.Id,
-                    order.Status.ToString(),
+                    OrderStatusDisplay.ToFa(order.Status),
                     RowVersionParser.ToBase64(order.RowVersion),
                     false);
             },

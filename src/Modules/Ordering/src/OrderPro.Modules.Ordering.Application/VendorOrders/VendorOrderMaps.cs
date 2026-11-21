@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders;
@@ -10,7 +11,7 @@ internal static class VendorOrderMaps
             order.Id,
             order.OrderId,
             order.VendorBranchId,
-            order.Status.ToString(),
+            OrderingStatusDisplay.VendorOrder(order.Status),
             order.PaymentMethodId,
             order.DeliveryMethodId,
             order.SubtotalMinorUnits,

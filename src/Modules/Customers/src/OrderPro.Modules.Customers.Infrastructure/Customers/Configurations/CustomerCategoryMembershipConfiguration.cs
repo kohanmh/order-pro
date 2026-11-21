@@ -12,8 +12,6 @@ internal sealed class CustomerCategoryMembershipConfiguration : IEntityTypeConfi
         builder.Property(x => x.CategoryId).IsRequired();
         builder.Property(x => x.CustomerId).IsRequired();
 
-        builder.HasIndex(x => new { x.CustomerId, x.CategoryId }).IsUnique();
-
         builder.HasOne(x => x.Customer)
             .WithMany(x => x.CategoryMemberships)
             .HasForeignKey(x => x.CustomerId)

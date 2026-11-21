@@ -90,12 +90,42 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
         response.EnsureSuccessStatusCode();
     }
 
+    /// <summary>DELETE /admin/realms/{realm}/sessions/{sessionId}</summary>
+    internal async Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage response = await httpClient.DeleteAsync(
+            $"sessions/{Uri.EscapeDataString(sessionId)}",
+            cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>POST /admin/realms/{realm}/users/{id}/logout</summary>
+    internal async Task LogoutUserSessionsAsync(string identityId, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage response = await httpClient.PostAsync(
+            $"users/{Uri.EscapeDataString(identityId)}/logout",
+            content: null,
+            cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
 }
 internal sealed record KeycloakTokenResponse(
         [property: JsonPropertyName("access_token")] string AccessToken,
         [property: JsonPropertyName("refresh_token")] string RefreshToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn,
-        [property: JsonPropertyName("token_type")] string TokenType);
+        [property: JsonPropertyName("token_type")] string TokenType,
+        [property: JsonPropertyName("refresh_expires_in")] int? RefreshExpiresIn = null);
 
 public sealed class KeycloakLoginException : Exception
 {

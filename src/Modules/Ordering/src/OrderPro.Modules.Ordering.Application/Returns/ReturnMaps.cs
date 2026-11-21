@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Application.Returns;
@@ -8,7 +9,7 @@ internal static class ReturnMaps
     public static ReturnStateResponse State(ReturnRequest request, bool replay) =>
         new(
             request.Id,
-            request.Status,
+            OrderingStatusDisplay.ReturnRequest(request.Status),
             RowVersionParser.ToBase64(request.RowVersion),
             replay);
 
@@ -31,7 +32,7 @@ internal static class ReturnMaps
             line.Id,
             line.ReturnItemId,
             line.Quantity,
-            line.InspectedCondition.ToString(),
+            OrderingStatusDisplay.ReturnItemCondition(line.InspectedCondition),
             line.OriginalLotId,
             line.ReceivedLotId,
             line.Notes);
@@ -46,8 +47,8 @@ internal static class ReturnMaps
             liability.Quantity,
             liability.UnitPriceMinorUnits,
             liability.AmountMinorUnits,
-            liability.Reason.ToString(),
-            liability.Status.ToString(),
+            OrderingStatusDisplay.DriverLiabilityReason(liability.Reason),
+            OrderingStatusDisplay.DriverLiability(liability.Status),
             liability.Note,
             RowVersionParser.ToBase64(liability.RowVersion),
             replayed);

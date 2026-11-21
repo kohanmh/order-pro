@@ -1,0 +1,163 @@
+using System.Globalization;
+using OrderPro.Modules.Ordering.Domain.Delivery;
+using OrderPro.Modules.Ordering.Domain.Returns;
+using OrderPro.Modules.Ordering.Domain.Routing;
+using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
+
+namespace OrderPro.Modules.Ordering.Domain;
+
+/// <summary>
+/// Persian labels for Ordering status values returned on the wire.
+/// Numeric / enum values remain the source of truth for persistence and filters.
+/// </summary>
+public static class OrderingStatusDisplay
+{
+    public static string VendorOrder(VendorOrderStatus status) =>
+        status switch
+        {
+            VendorOrderStatus.Pending => "در انتظار",
+            VendorOrderStatus.Approved => "تایید شده",
+            VendorOrderStatus.Processing => "در حال پردازش",
+            VendorOrderStatus.Shipped => "ارسال شده",
+            VendorOrderStatus.Delivered => "تحویل شده",
+            VendorOrderStatus.Cancelled => "لغو شده",
+            VendorOrderStatus.Rejected => "رد شده",
+            _ => status.ToString()
+        };
+
+    public static string VendorOrder(string? status) =>
+        Enum.TryParse(status, true, out VendorOrderStatus parsed) ? VendorOrder(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string Shipment(ShipmentStatus status) =>
+        status switch
+        {
+            ShipmentStatus.Picking => "در حال جمع آوری",
+            ShipmentStatus.Packed => "بسته بندی شده",
+            ShipmentStatus.Shipped => "ارسال شده",
+            ShipmentStatus.Partial => "ناقص",
+            ShipmentStatus.Delivered => "تحویل شده",
+            ShipmentStatus.Cancelled => "لغو شده",
+            _ => status.ToString()
+        };
+
+    public static string Shipment(string? status) =>
+        Enum.TryParse(status, true, out ShipmentStatus parsed) ? Shipment(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string Substitution(SubstitutionStatus status) =>
+        status switch
+        {
+            SubstitutionStatus.Proposed => "پیشنهاد شده",
+            SubstitutionStatus.Accepted => "پذیرفته شده",
+            SubstitutionStatus.Rejected => "رد شده",
+            _ => status.ToString()
+        };
+
+    public static string Substitution(string? status) =>
+        Enum.TryParse(status, true, out SubstitutionStatus parsed) ? Substitution(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string OrderException(OrderExceptionStatus status) =>
+        status switch
+        {
+            OrderExceptionStatus.Open => "باز",
+            OrderExceptionStatus.Resolved => "حل شده",
+            _ => status.ToString()
+        };
+
+    public static string OrderException(string? status) =>
+        Enum.TryParse(status, true, out OrderExceptionStatus parsed) ? OrderException(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string DeliveryRoute(DeliveryRouteStatus status) =>
+        status switch
+        {
+            DeliveryRouteStatus.Planned => "برنامه ریزی شده",
+            DeliveryRouteStatus.Dispatched => "اعزام شده",
+            DeliveryRouteStatus.Completed => "تکمیل شده",
+            DeliveryRouteStatus.Cancelled => "لغو شده",
+            _ => status.ToString()
+        };
+
+    public static string DeliveryRoute(string? status) =>
+        Enum.TryParse(status, true, out DeliveryRouteStatus parsed) ? DeliveryRoute(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string RouteStop(RouteStopStatus status) =>
+        status switch
+        {
+            RouteStopStatus.Pending => "در انتظار",
+            RouteStopStatus.Delivered => "تحویل شده",
+            RouteStopStatus.Failed => "ناموفق",
+            _ => status.ToString()
+        };
+
+    public static string RouteStop(string? status) =>
+        Enum.TryParse(status, true, out RouteStopStatus parsed) ? RouteStop(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string Delivery(DeliveryStatus status) =>
+        status switch
+        {
+            DeliveryStatus.Assigned => "اختصاص یافته",
+            DeliveryStatus.Accepted => "پذیرفته شده",
+            DeliveryStatus.Started => "شروع شده",
+            DeliveryStatus.Delivered => "تحویل شده",
+            DeliveryStatus.Failed => "ناموفق",
+            _ => status.ToString()
+        };
+
+    public static string Delivery(string? status) =>
+        Enum.TryParse(status, true, out DeliveryStatus parsed) ? Delivery(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string DriverLiability(DriverLiabilityStatus status) =>
+        status switch
+        {
+            DriverLiabilityStatus.Open => "باز",
+            DriverLiabilityStatus.Settled => "تسویه شده",
+            DriverLiabilityStatus.Waived => "بخشیده شده",
+            _ => status.ToString()
+        };
+
+    public static string DriverLiability(string? status) =>
+        Enum.TryParse(status, true, out DriverLiabilityStatus parsed) ? DriverLiability(parsed) : status?.Trim() ?? string.Empty;
+
+    public static string DriverLiabilityReason(Returns.DriverLiabilityReason reason) =>
+        reason switch
+        {
+            Returns.DriverLiabilityReason.Damaged => "آسیب دیده",
+            Returns.DriverLiabilityReason.Missing => "مفقود",
+            _ => reason.ToString()
+        };
+
+    public static string DriverLiabilityReason(string? reason) =>
+        Enum.TryParse(reason, true, out Returns.DriverLiabilityReason parsed)
+            ? DriverLiabilityReason(parsed)
+            : reason?.Trim() ?? string.Empty;
+
+    public static string ReturnRequest(string? status) =>
+        status?.Trim().ToLowerInvariant() switch
+        {
+            "requested" => "درخواست شده",
+            "approved" => "تایید شده",
+            "rejected" => "رد شده",
+            "received" => "دریافت شده",
+            "refund_requested" => "درخواست استرداد",
+            _ => status?.Trim() ?? string.Empty
+        };
+
+    public static string ReturnItemCondition(Returns.ReturnItemCondition condition) =>
+        condition switch
+        {
+            Returns.ReturnItemCondition.Sellable => "قابل فروش",
+            Returns.ReturnItemCondition.Damaged => "آسیب دیده",
+            Returns.ReturnItemCondition.Expired => "منقضی",
+            _ => condition.ToString()
+        };
+
+    public static string Checkout(string? status) =>
+        status?.Trim() switch
+        {
+            "Submitted" => "ثبت شده",
+            "PendingReservation" => "در انتظار رزرو",
+            _ => status?.Trim() ?? string.Empty
+        };
+
+    public static string UnknownNumeric(int status) => status.ToString(CultureInfo.InvariantCulture);
+}

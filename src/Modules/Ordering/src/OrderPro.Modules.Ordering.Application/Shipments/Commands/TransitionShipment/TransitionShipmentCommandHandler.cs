@@ -299,7 +299,7 @@ internal sealed class TransitionShipmentCommandHandler(
             return Result.Success();
         }
 
-        string from = order.Status.ToString();
+        OrderStatus from = order.Status;
         Result transitioned = order.Transition(next);
         if (transitioned.IsFailure)
         {
@@ -309,7 +309,7 @@ internal sealed class TransitionShipmentCommandHandler(
         order.RecordHistory(OrderStatusHistory.Create(
             order.Id,
             from,
-            next.ToString(),
+            next,
             actorId,
             key,
             now));

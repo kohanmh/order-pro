@@ -13,7 +13,5 @@ internal sealed class VendorPriceHistoryConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Price).HasPrecision(15, 2);
         builder.Property(x => x.UnitCost).HasPrecision(15, 2);
         builder.Property(x => x.ChangeKind).HasMaxLength(50).IsRequired();
-
-        builder.HasIndex(x => new { x.VendorPriceId, x.ChangedAtUtc });
     }
 }

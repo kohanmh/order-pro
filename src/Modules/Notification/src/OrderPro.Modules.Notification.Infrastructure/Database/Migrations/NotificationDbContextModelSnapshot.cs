@@ -196,16 +196,6 @@ namespace OrderPro.Modules.Notification.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClaimedUntilUtc")
-                        .HasDatabaseName("IX_Deliveries_Claim");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasDatabaseName("IX_Deliveries_Idempotency");
-
-                    b.HasIndex("Status", "NextAttemptAtUtc")
-                        .HasDatabaseName("IX_Deliveries_Due");
-
                     b.ToTable("Deliveries", "notification");
                 });
 #pragma warning restore 612, 618

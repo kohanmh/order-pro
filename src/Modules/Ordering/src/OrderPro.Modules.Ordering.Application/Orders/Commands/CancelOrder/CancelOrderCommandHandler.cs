@@ -46,8 +46,8 @@ internal sealed class CancelOrderCommandHandler(
 
         order.RecordHistory(OrderStatusHistory.Create(
             order.Id,
-            from.ToString(),
-            OrderStatus.Cancelled.ToString(),
+            from,
+            OrderStatus.Cancelled,
             Guid.Empty,
             historyKey,
             dateTimeProvider.UtcNow));

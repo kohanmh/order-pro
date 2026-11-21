@@ -14,5 +14,8 @@ internal sealed class RuntimeSettingConfiguration : IEntityTypeConfiguration<Run
         builder.Property(item => item.Key).HasMaxLength(150).IsRequired();
         builder.Property(item => item.Value).HasMaxLength(4000).IsRequired();
         builder.HasIndex(item => item.Key).IsUnique();
+        builder.HasData(DataSeed());
     }
+
+    private static object[] DataSeed() => RuntimeSettingSeedData.All;
 }

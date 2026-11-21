@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
@@ -82,7 +83,7 @@ internal sealed class GetVendorOrdersQueryHandler(
         return new VendorOrderListItemResponse(
             row.Id,
             row.OrderId,
-            row.Status,
+            OrderingStatusDisplay.VendorOrder(row.Status),
             row.SubtotalMinorUnits,
             row.Notes,
             RowVersionParser.ToBase64(row.RowVersion),

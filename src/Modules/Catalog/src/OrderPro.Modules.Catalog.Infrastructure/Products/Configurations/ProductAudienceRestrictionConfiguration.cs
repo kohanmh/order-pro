@@ -11,7 +11,6 @@ internal sealed class ProductAudienceRestrictionConfiguration : IEntityTypeConfi
         builder.ToTable("ProductAudienceRestrictions");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
-        builder.HasIndex(x => new { x.ProductId, x.Kind, x.AudienceId }).IsUnique();
 
         builder.HasOne(x => x.Product)
             .WithMany(x => x.AudienceRestrictions)

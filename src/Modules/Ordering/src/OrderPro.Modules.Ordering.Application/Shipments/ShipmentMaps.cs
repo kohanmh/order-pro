@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments;
@@ -19,7 +20,7 @@ internal static class ShipmentMaps
             shipment.RouteStopId,
             shipment.WarehouseId,
             shipment.WarehouseCode,
-            shipment.Status.ToString(),
+            OrderingStatusDisplay.Shipment(shipment.Status),
             shipment.PackedAtUtc,
             shipment.ShippedAtUtc,
             shipment.DeliveredAtUtc,
@@ -58,6 +59,6 @@ internal static class ShipmentMaps
             value.SubstituteProductId,
             value.Quantity,
             value.UnitPriceMinorUnits,
-            value.Status.ToString(),
+            OrderingStatusDisplay.Substitution(value.Status),
             value.Reason);
 }

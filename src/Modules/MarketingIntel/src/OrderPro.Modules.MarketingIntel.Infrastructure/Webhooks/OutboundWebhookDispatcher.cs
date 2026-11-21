@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Identity;
 using OrderPro.Modules.MarketingIntel.Application.Abstractions.Webhooks;
-using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Infrastructure.Webhooks;
 

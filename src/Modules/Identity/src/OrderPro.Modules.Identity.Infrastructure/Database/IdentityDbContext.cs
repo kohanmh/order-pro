@@ -1,8 +1,8 @@
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Devices;
-using OrderPro.Modules.Identity.Domain.Installations;
 using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Domain.PushSubscriptions;
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Settings;
 using OrderPro.Modules.Identity.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -17,10 +17,11 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 {
     internal DbSet<User> Users { get; set; }
     internal DbSet<RuntimeSetting> RuntimeSettings { get; set; }
-    internal DbSet<RuntimeSettingAudit> RuntimeSettingAudits { get; set; }
     internal DbSet<UserProductCategory> UserProductCategories { get; set; }
     internal DbSet<Device> Devices { get; set; }
-    internal DbSet<AppInstallation> AppInstallations { get; set; }
+    internal DbSet<DeviceAccessControl> DeviceAccessControls { get; set; }
+    internal DbSet<DevicePushToken> DevicePushTokens { get; set; }
+    internal DbSet<Session> Sessions { get; set; }
     internal DbSet<OtpCode> OtpCodes { get; set; }
     internal DbSet<OtpSend> OtpSends { get; set; }
     internal DbSet<OtpVerifyAttempt> OtpVerifyAttempts { get; set; }

@@ -4,7 +4,10 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.AppClients;
 using OrderPro.Modules.Identity.Application.Devices;
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevices;
 
@@ -27,9 +30,11 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                 AND (
                     @Search IS NULL
                     OR @Search = ''
-                    OR LOWER(d.DeviceName) LIKE '%' + LOWER(@Search) + '%'
-                    OR LOWER(d.DeviceId) LIKE '%' + LOWER(@Search) + '%'
-                    OR LOWER(ISNULL(d.IpAddress, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(d.DeviceName, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(d.DeviceModel, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(d.Platform, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR LOWER(ISNULL(d.AppClient, '')) LIKE '%' + LOWER(@Search) + '%'
+                    OR CONVERT(nvarchar(36), d.InstallationId) LIKE '%' + @Search + '%'
                     OR LOWER(ISNULL(u.Mobile, '')) LIKE '%' + LOWER(@Search) + '%'
                     OR LOWER(ISNULL(u.Username, '')) LIKE '%' + LOWER(@Search) + '%'
                     OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
@@ -57,16 +62,16 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                 d.UserId,
                 u.Mobile AS UserMobile,
                 LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
-                d.DeviceId,
+                d.InstallationId,
                 d.DeviceName,
-                d.UserAgent,
-                d.IpAddress,
+                d.Platform,
+                d.AppClient,
+                d.DeviceModel,
                 d.IsActive,
-                d.IsApproved,
-                d.LastSeen,
-                d.CreatedAt
+                d.LastSeenAt,
+                d.RegisteredAt
             {baseSql}
-            ORDER BY d.LastSeen DESC
+            ORDER BY d.LastSeenAt DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
@@ -80,17 +85,24 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
                 row.UserId,
                 row.UserMobile,
                 row.UserName,
-                row.DeviceId,
+                row.InstallationId,
                 DeviceDisplayName.ForList(row.DeviceName),
-                DeviceApplication.Resolve(row.DeviceName, row.UserAgent),
-                row.IpAddress,
+                DeviceApplication.TryParsePlatform(row.Platform, out DevicePlatform platform)
+                    ? DeviceApplication.ToApiName(platform)
+                    : row.Platform,
+                FormatClientApp(row.AppClient),
+                row.DeviceModel,
                 row.IsActive,
-                row.IsApproved,
-                row.LastSeen,
-                row.CreatedAt))
+                row.LastSeenAt,
+                row.RegisteredAt))
         ];
         return new PaginatedResult<DeviceAdminItemResponse>(items, page, pageSize, totalCount);
     }
+
+    private static string FormatClientApp(string? value) =>
+        AppClientMapping.TryParse(value, out AppClient appClient)
+            ? AppClientMapping.ToApiName(appClient)
+            : (value ?? string.Empty).Trim().ToLowerInvariant();
 }
 
 internal sealed record DeviceAdminListRow(
@@ -98,12 +110,11 @@ internal sealed record DeviceAdminListRow(
     Guid UserId,
     string? UserMobile,
     string? UserName,
-    string DeviceId,
-    string DeviceName,
-    string UserAgent,
-    string? IpAddress,
+    Guid InstallationId,
+    string? DeviceName,
+    string Platform,
+    string? AppClient,
+    string? DeviceModel,
     bool IsActive,
-    bool IsApproved,
-    DateTime LastSeen,
-    DateTime CreatedAt);
-
+    DateTime? LastSeenAt,
+    DateTime RegisteredAt);

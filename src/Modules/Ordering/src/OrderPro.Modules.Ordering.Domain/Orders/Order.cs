@@ -43,6 +43,7 @@ public sealed class Order : Entity
     public long TotalMinorUnits { get; private set; }
     public Guid? DiscountReservationId { get; private set; }
     public string Currency { get; private set; } = null!;
+    public string? TrackingCode { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 

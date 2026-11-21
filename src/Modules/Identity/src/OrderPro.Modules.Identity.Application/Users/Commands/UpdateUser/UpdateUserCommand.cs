@@ -9,7 +9,4 @@ public sealed record UpdateUserCommand(
     string? Username,
     string Email,
     string Mobile,
-    string? Position,
-    bool IsApprover,
-    bool IsAdmin,
-    bool IsSuperuser) : ICommand;
+    string? Position) : ICommand;

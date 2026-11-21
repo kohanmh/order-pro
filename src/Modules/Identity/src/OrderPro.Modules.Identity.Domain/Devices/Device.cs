@@ -10,136 +10,131 @@ public sealed class Device
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
-    public string DeviceId { get; private set; } = string.Empty;
-    public string DeviceName { get; private set; } = string.Empty;
-    public string? IpAddress { get; private set; }
-    public string UserAgent { get; private set; } = string.Empty;
+    public Guid InstallationId { get; private set; }
+    public AppClient AppClient { get; private set; }
+    public DevicePlatform Platform { get; private set; }
+    public string? DeviceName { get; private set; }
+    public string? DeviceModel { get; private set; }
+    public string? OsVersion { get; private set; }
+    public string? AppVersion { get; private set; }
     public bool IsActive { get; private set; }
-    public bool IsApproved { get; private set; }
-    public DateTime? ApprovedAt { get; private set; }
-    public DateTime? ApprovalRequestedAt { get; private set; }
+    public DateTime RegisteredAt { get; private set; }
+    public DateTime? LastSeenAt { get; private set; }
+    public DateTime? DeactivatedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
-    public DateTime LastSeen { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
 
     public static Result<Device> Register(
         Guid userId,
-        string deviceId,
-        string? deviceName,
-        string? ipAddress,
-        string? userAgent,
-        int otherApprovedActiveCount,
+        AppClient appClient,
+        DevicePlatform platform,
+        int otherActiveCount,
         int maxActiveDevices,
-        DateTime now)
+        DateTime now,
+        Guid? installationId = null,
+        string? deviceName = null,
+        string? deviceModel = null,
+        string? osVersion = null,
+        string? appVersion = null)
     {
-        string normalizedDeviceId = NormalizeClientDeviceId(deviceId);
-        if (userId == Guid.Empty || normalizedDeviceId.Length is 0 or > 255)
+        if (userId == Guid.Empty || !Enum.IsDefined(appClient) || !Enum.IsDefined(platform))
         {
             return Result.Failure<Device>(DeviceErrors.InvalidIdentity);
         }
 
-        bool approved = otherApprovedActiveCount < DeviceTrustPolicy.NormalizeLimit(maxActiveDevices);
+        if (otherActiveCount >= DeviceTrustPolicy.NormalizeLimit(maxActiveDevices))
+        {
+            return Result.Failure<Device>(DeviceErrors.LimitReached);
+        }
+
+        Guid installId = installationId is Guid value && value != Guid.Empty
+            ? value
+            : Guid.NewGuid();
+
         return Result.Success(new Device
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            DeviceId = normalizedDeviceId,
-            DeviceName = TrimTo(deviceName, 255),
-            IpAddress = NormalizeIp(ipAddress),
-            UserAgent = userAgent ?? string.Empty,
+            InstallationId = installId,
+            AppClient = appClient,
+            Platform = platform,
+            DeviceName = TrimTo(deviceName, 150),
+            DeviceModel = TrimTo(deviceModel, 150),
+            OsVersion = TrimTo(osVersion, 50),
+            AppVersion = TrimTo(appVersion, 50),
             IsActive = true,
-            IsApproved = approved,
-            ApprovedAt = approved ? now : null,
-            ApprovalRequestedAt = approved ? null : now,
+            RegisteredAt = now,
+            LastSeenAt = now,
             CreatedAt = now,
-            LastSeen = now
+            UpdatedAt = now
         });
     }
 
-    public void Touch(string? deviceName, string? ipAddress, string? userAgent, DateTime now)
+    public void Touch(
+        string? deviceName,
+        string? deviceModel,
+        string? osVersion,
+        string? appVersion,
+        DateTime now)
     {
-        if (!IsActive)
-        {
-            IsActive = true;
-            IsApproved = false;
-            ApprovedAt = null;
-            ApprovalRequestedAt = now;
-        }
-
         if (!string.IsNullOrWhiteSpace(deviceName))
         {
-            DeviceName = TrimTo(deviceName, 255);
+            DeviceName = TrimTo(deviceName, 150);
         }
 
-        string? ip = NormalizeIp(ipAddress);
-        if (ip is not null)
+        if (!string.IsNullOrWhiteSpace(deviceModel))
         {
-            IpAddress = ip;
+            DeviceModel = TrimTo(deviceModel, 150);
         }
 
-        if (!string.IsNullOrWhiteSpace(userAgent))
+        if (!string.IsNullOrWhiteSpace(osVersion))
         {
-            UserAgent = userAgent;
+            OsVersion = TrimTo(osVersion, 50);
         }
 
-        LastSeen = now;
+        if (!string.IsNullOrWhiteSpace(appVersion))
+        {
+            AppVersion = TrimTo(appVersion, 50);
+        }
+
+        LastSeenAt = now;
+        UpdatedAt = now;
     }
 
-    public Result Approve(int otherApprovedActiveCount, int maxActiveDevices, DateTime now)
+    public Result Activate(int otherActiveCount, int maxActiveDevices, DateTime now)
     {
-        if (!Guid.TryParse(DeviceId, out Guid parsed) || parsed == Guid.Empty)
+        if (IsActive)
         {
-            return Result.Failure(DeviceErrors.LegacyDeviceId);
-        }
-
-        if (IsActive && IsApproved)
-        {
+            LastSeenAt = now;
+            UpdatedAt = now;
             return Result.Success();
         }
 
-        if (otherApprovedActiveCount >= DeviceTrustPolicy.NormalizeLimit(maxActiveDevices))
+        if (otherActiveCount >= DeviceTrustPolicy.NormalizeLimit(maxActiveDevices))
         {
             return Result.Failure(DeviceErrors.LimitReached);
         }
 
         IsActive = true;
-        IsApproved = true;
-        ApprovedAt = now;
-        ApprovalRequestedAt = null;
+        DeactivatedAt = null;
+        LastSeenAt = now;
+        UpdatedAt = now;
         return Result.Success();
     }
 
-    public void Revoke()
+    public void Deactivate(DateTime now)
     {
-        IsActive = false;
-        IsApproved = false;
-        ApprovedAt = null;
-        ApprovalRequestedAt = null;
-    }
-
-    /// <summary>
-    /// Client installation key: Guid forms collapse to lowercase "D" so OTP
-    /// verify reuses the same Devices row across logins.
-    /// </summary>
-    public static string NormalizeClientDeviceId(string? deviceId)
-    {
-        string text = (deviceId ?? string.Empty).Trim();
-        if (text.Length == 0)
+        if (!IsActive)
         {
-            return string.Empty;
+            return;
         }
 
-        return Guid.TryParse(text, out Guid parsed) && parsed != Guid.Empty
-            ? parsed.ToString("D")
-            : text;
+        IsActive = false;
+        DeactivatedAt = now;
+        UpdatedAt = now;
     }
 
-    private static string TrimTo(string? value, int max)
-    {
-        string text = (value ?? string.Empty).Trim();
-        return text.Length <= max ? text : text[..max];
-    }
-
-    private static string? NormalizeIp(string? value)
+    private static string? TrimTo(string? value, int max)
     {
         string text = (value ?? string.Empty).Trim();
         if (text.Length == 0)
@@ -147,6 +142,6 @@ public sealed class Device
             return null;
         }
 
-        return text.Length <= 45 ? text : text[..45];
+        return text.Length <= max ? text : text[..max];
     }
 }

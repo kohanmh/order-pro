@@ -7,7 +7,7 @@ public sealed record VerifyOtpCommand(
     string ClientId,
     string Mobile,
     string Code,
-    Guid DeviceId,
+    Guid? DeviceId,
     string? DeviceName,
     string IpAddress,
     string UserAgent) : ICommand<VerifyOtpResponse>;

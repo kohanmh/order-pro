@@ -133,7 +133,14 @@ internal sealed class GetOrderQueryHandler(
 
         List<OrderLineRow> lines = (await grid.ReadAsync<OrderLineRow>()).AsList();
         VendorNamesRow? vendor = await grid.ReadSingleOrDefaultAsync<VendorNamesRow>();
-        List<OrderStatusLogResponse> logs = (await grid.ReadAsync<OrderStatusLogResponse>()).AsList();
+        List<StatusLogRow> logRows = (await grid.ReadAsync<StatusLogRow>()).AsList();
+        OrderStatusLogResponse[] logs =
+        [
+            .. logRows.Select(log => new OrderStatusLogResponse(
+                OrderStatusParser.ToWire(log.FromStatus),
+                OrderStatusParser.ToWire(log.ToStatus),
+                log.OccurredAtUtc))
+        ];
 
         OrderCreatorResponse? creator = await LoadCreatorAsync(order, request.BearerToken, cancellationToken);
 
@@ -170,4 +177,6 @@ internal sealed class GetOrderQueryHandler(
     }
 
     private sealed record VendorNamesRow(string PaymentMethodName, string DeliveryMethodName, string Notes);
+
+    private sealed record StatusLogRow(int FromStatus, int ToStatus, DateTime OccurredAtUtc);
 }

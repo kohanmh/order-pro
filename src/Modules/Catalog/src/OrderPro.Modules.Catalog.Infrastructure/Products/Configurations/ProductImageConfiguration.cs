@@ -13,9 +13,6 @@ internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<Produ
         builder.Property(x => x.ImagePath).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.AltText).HasMaxLength(200);
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => new { x.ProductId, x.SortOrder });
-        builder.HasIndex(x => new { x.ProductId, x.IsArchived, x.SortOrder });
-        builder.HasIndex(x => new { x.ProductId, x.IsPrimary });
 
         builder.HasOne(x => x.Product)
             .WithMany(x => x.Images)

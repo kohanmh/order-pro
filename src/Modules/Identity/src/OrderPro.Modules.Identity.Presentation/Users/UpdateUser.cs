@@ -21,10 +21,7 @@ internal sealed class UpdateUser : IEndpoint
                 request.Username,
                 request.Email,
                 request.Mobile,
-                request.Position,
-                request.IsApprover,
-                request.IsAdmin,
-                request.IsSuperuser);
+                request.Position);
 
             Result result = await sender.Send(command, cancellationToken);
             return result.Match(() => Results.NoContent(), ApiResults.Problem);
@@ -37,8 +34,5 @@ internal sealed class UpdateUser : IEndpoint
         string? Username,
         string Email,
         string Mobile,
-        string? Position,
-        bool IsApprover,
-        bool IsAdmin,
-        bool IsSuperuser);
+        string? Position);
 }

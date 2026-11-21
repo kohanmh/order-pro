@@ -144,12 +144,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "UpdatedAtUtc");
-
-                    b.HasIndex("UserId", "CustomerId", "StoreId")
-                        .IsUnique()
-                        .HasFilter("[StoreId] IS NOT NULL");
-
                     b.ToTable("Carts", "ordering");
                 });
 
@@ -217,11 +211,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("VendorId");
-
-                    b.HasIndex("CartId", "ProductId", "VendorBranchId")
-                        .IsUnique()
-                        .HasFilter("[VendorBranchId] IS NOT NULL");
+                    b.HasIndex("CartId");
 
                     b.ToTable("CartItems", "ordering");
                 });
@@ -273,8 +263,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.HasIndex("OrderId")
                         .IsUnique();
 
-                    b.HasIndex("DriverId", "Status", "AssignedAtUtc");
-
                     b.ToTable("DeliveryAssignments", "ordering");
                 });
 
@@ -309,11 +297,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ClientOperationId")
-                        .IsUnique();
-
-                    b.HasIndex("AssignmentId", "OccurredAtUtc");
 
                     b.ToTable("DeliveryStatusHistory", "ordering");
                 });
@@ -361,13 +344,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("IsDefault")
-                        .IsUnique()
-                        .HasFilter("[IsDefault] = 1");
 
                     b.ToTable("DeliveryMethods", "ordering");
                 });
@@ -422,13 +398,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("IsDefault")
-                        .IsUnique()
-                        .HasFilter("[IsDefault] = 1");
-
                     b.ToTable("PaymentMethods", "ordering");
                 });
 
@@ -460,9 +429,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
 
                     b.ToTable("FulfillmentOperations", "ordering");
                 });
@@ -535,10 +501,8 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
 
                     b.Property<string>("StoreAddressSnapshot")
                         .IsRequired()
@@ -561,6 +525,10 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.Property<long>("TotalMinorUnits")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("TrackingCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -573,14 +541,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CreatedAtUtc");
-
-                    b.HasIndex("DiscountReservationId")
-                        .IsUnique()
-                        .HasFilter("[DiscountReservationId] IS NOT NULL");
-
-                    b.HasIndex("UserId", "CreatedAtUtc");
 
                     b.ToTable("Orders", "ordering");
                 });
@@ -680,12 +640,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PriceId");
-
-                    b.HasIndex("OrderId", "Id")
-                        .IsUnique();
-
-                    b.HasIndex("OrderId", "VendorBranchId");
+                    b.HasIndex("OrderId");
 
                     b.ToTable("OrderLines", "ordering");
                 });
@@ -698,10 +653,8 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("FromStatus")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
+                    b.Property<int>("FromStatus")
+                        .HasColumnType("int");
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
@@ -714,17 +667,12 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("ToStatus")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("OrderId", "OccurredAtUtc");
+                    b.HasIndex("OrderId");
 
                     b.ToTable("OrderStatusHistory", "ordering");
                 });
@@ -842,11 +790,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DriverId", "Status", "CreatedAtUtc");
-
-                    b.HasIndex("RouteId", "OrderLineId", "Reason")
-                        .IsUnique();
-
                     b.ToTable("DriverLiabilities", "ordering");
                 });
 
@@ -890,8 +833,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ReturnRequestId", "OrderLineId")
-                        .IsUnique();
+                    b.HasIndex("ReturnRequestId");
 
                     b.ToTable("ReturnItems", "ordering");
                 });
@@ -966,10 +908,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ReceiptNumber")
-                        .IsUnique();
-
-                    b.HasIndex("ReturnRequestId", "ReceivedAtUtc");
+                    b.HasIndex("ReturnRequestId");
 
                     b.ToTable("ReturnReceipts", "ordering");
                 });
@@ -1009,8 +948,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasIndex("ReturnItemId");
 
-                    b.HasIndex("ReturnReceiptId", "ReturnItemId")
-                        .IsUnique();
+                    b.HasIndex("ReturnReceiptId");
 
                     b.ToTable("ReturnReceiptLines", "ordering");
                 });
@@ -1047,9 +985,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
 
                     b.HasIndex("OrderId");
 
@@ -1103,11 +1038,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RouteNumber")
-                        .IsUnique();
-
-                    b.HasIndex("DriverId", "ServiceDate", "Status");
-
                     b.ToTable("DeliveryRoutes", "ordering");
                 });
 
@@ -1145,11 +1075,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ServiceDate", "IsActive");
-
-                    b.HasIndex("VendorBranchId", "ServiceDate", "StartsAt", "EndsAt")
-                        .IsUnique();
 
                     b.ToTable("DeliverySlots", "ordering");
                 });
@@ -1221,11 +1146,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderId")
-                        .IsUnique();
-
-                    b.HasIndex("RouteId", "Sequence")
-                        .IsUnique();
+                    b.HasIndex("RouteId");
 
                     b.ToTable("RouteStops", "ordering");
                 });
@@ -1259,9 +1180,6 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Operation", "IdempotencyKey")
-                        .IsUnique();
 
                     b.ToTable("RoutingOperations", "ordering");
                 });
@@ -1304,10 +1222,9 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ShipmentItemId");
+                    b.HasIndex("RouteId");
 
-                    b.HasIndex("RouteId", "ShipmentItemId")
-                        .IsUnique();
+                    b.HasIndex("ShipmentItemId");
 
                     b.ToTable("RouteSettlementLines", "ordering");
                 });
@@ -1350,7 +1267,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderLineId", "Status");
+                    b.HasIndex("OrderLineId");
 
                     b.ToTable("OrderExceptions", "ordering");
                 });
@@ -1394,7 +1311,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderLineId", "Status");
+                    b.HasIndex("OrderLineId");
 
                     b.ToTable("ProductSubstitutions", "ordering");
                 });
@@ -1452,12 +1369,9 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderId");
+
                     b.HasIndex("RouteStopId");
-
-                    b.HasIndex("ShipmentNumber")
-                        .IsUnique();
-
-                    b.HasIndex("OrderId", "Status");
 
                     b.ToTable("Shipments", "ordering");
                 });
@@ -1494,8 +1408,7 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ShipmentItemId", "ReservationId")
-                        .IsUnique();
+                    b.HasIndex("ShipmentItemId");
 
                     b.ToTable("ShipmentAllocations", "ordering");
                 });
@@ -1529,11 +1442,9 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SubstitutionId");
+                    b.HasIndex("ShipmentId");
 
-                    b.HasIndex("ShipmentId", "OrderLineId", "SubstitutionId")
-                        .IsUnique()
-                        .HasFilter("[SubstitutionId] IS NOT NULL");
+                    b.HasIndex("SubstitutionId");
 
                     b.ToTable("ShipmentItems", "ordering");
                 });
@@ -1594,12 +1505,9 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
 
                     b.HasIndex("DeliveryMethodId");
 
+                    b.HasIndex("OrderId");
+
                     b.HasIndex("PaymentMethodId");
-
-                    b.HasIndex("OrderId", "VendorBranchId")
-                        .IsUnique();
-
-                    b.HasIndex("VendorBranchId", "Status", "CreatedAtUtc");
 
                     b.ToTable("VendorOrders", "ordering");
                 });

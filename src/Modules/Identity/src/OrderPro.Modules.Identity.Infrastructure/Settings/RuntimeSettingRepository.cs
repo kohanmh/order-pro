@@ -15,6 +15,4 @@ internal sealed class RuntimeSettingRepository(IdentityDbContext context) : IRun
     public void Add(RuntimeSetting setting) => context.RuntimeSettings.Add(setting);
 
     public void Remove(RuntimeSetting setting) => context.RuntimeSettings.Remove(setting);
-
-    public void AddAudit(RuntimeSettingAudit audit) => context.RuntimeSettingAudits.Add(audit);
 }

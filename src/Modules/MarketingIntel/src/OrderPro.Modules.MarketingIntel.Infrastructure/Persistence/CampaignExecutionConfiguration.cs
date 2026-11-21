@@ -14,6 +14,5 @@ internal sealed class CampaignExecutionConfiguration : IEntityTypeConfiguration<
         builder.Property(item => item.SkipReason).HasMaxLength(64).IsRequired();
         builder.Property(item => item.DecisionReason).HasMaxLength(255).IsRequired();
         builder.Property(item => item.Channel).HasConversion<string>().HasMaxLength(16);
-        builder.HasIndex(item => new { item.CampaignId, item.UserId }).IsUnique();
     }
 }

@@ -13,9 +13,6 @@ internal sealed class VendorProductConfiguration : IEntityTypeConfiguration<Vend
         builder.Property(x => x.VendorSku).HasMaxLength(100);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.VendorBranchId, x.ProductId }).IsUnique();
-        builder.HasIndex(x => new { x.ProductId, x.IsActive });
-
         builder.Navigation(x => x.Prices).HasField("_prices");
 
         builder.HasOne(x => x.VendorBranch)

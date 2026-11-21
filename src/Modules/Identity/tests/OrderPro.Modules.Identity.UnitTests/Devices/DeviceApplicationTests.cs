@@ -1,35 +1,27 @@
 using OrderPro.Modules.Identity.Application.Devices;
+using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.UnitTests.Devices;
 
 public sealed class DeviceApplicationTests
 {
     [Theory]
-    [InlineData("android", "android")]
-    [InlineData("Android", "android")]
-    [InlineData("ios", "ios")]
-    [InlineData("iOS", "ios")]
-    [InlineData("web", "Web")]
-    public void Resolve_maps_platform_os_device_names(string deviceName, string expected)
+    [InlineData("android", DevicePlatform.Android)]
+    [InlineData("Android", DevicePlatform.Android)]
+    [InlineData("ios", DevicePlatform.Ios)]
+    [InlineData("iOS", DevicePlatform.Ios)]
+    [InlineData("web", DevicePlatform.Web)]
+    public void TryParsePlatform_maps_common_names(string value, DevicePlatform expected)
     {
-        Assert.Equal(expected, DeviceApplication.Resolve(deviceName));
+        Assert.True(DeviceApplication.TryParsePlatform(value, out DevicePlatform platform));
+        Assert.Equal(expected, platform);
     }
 
     [Fact]
-    public void Resolve_maps_user_agent_device_name_to_web()
+    public void ToApiName_maps_ios_display()
     {
-        const string ua =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
-
-        Assert.Equal(DeviceApplication.Web, DeviceApplication.Resolve(ua));
-    }
-
-    [Fact]
-    public void Resolve_uses_user_agent_when_device_name_empty()
-    {
-        const string ua =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
-
-        Assert.Equal(DeviceApplication.Web, DeviceApplication.Resolve(null, ua));
+        Assert.Equal("iOS", DeviceApplication.ToApiName(DevicePlatform.Ios));
+        Assert.Equal("Android", DeviceApplication.ToApiName(DevicePlatform.Android));
+        Assert.Equal("Web", DeviceApplication.ToApiName(DevicePlatform.Web));
     }
 }

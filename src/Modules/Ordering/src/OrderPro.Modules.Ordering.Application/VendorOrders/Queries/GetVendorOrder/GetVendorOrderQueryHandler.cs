@@ -7,6 +7,8 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrder;
@@ -122,7 +124,7 @@ internal sealed class GetVendorOrderQueryHandler(
 
         return new VendorOrderDetailResponse(
             row.Id,
-            row.Status,
+            OrderingStatusDisplay.VendorOrder(row.Status),
             row.SubtotalMinorUnits,
             row.DiscountMinorUnits,
             row.TaxMinorUnits,
@@ -131,7 +133,10 @@ internal sealed class GetVendorOrderQueryHandler(
             RowVersionParser.ToBase64(row.RowVersion),
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            new VendorOrderOrderRef(row.OrderId, row.OrderStatus ?? string.Empty, row.Currency ?? string.Empty),
+            new VendorOrderOrderRef(
+                row.OrderId,
+                OrderStatusParser.ToWire(row.OrderStatus),
+                row.Currency ?? string.Empty),
             vendorBranch,
             new VendorOrderNamedRef(row.PaymentMethodId, row.PaymentMethodName ?? string.Empty),
             new VendorOrderNamedRef(row.DeliveryMethodId, row.DeliveryMethodName ?? string.Empty),
@@ -193,7 +198,7 @@ internal sealed class GetVendorOrderQueryHandler(
         byte[] RowVersion,
         string? PaymentMethodName,
         string? DeliveryMethodName,
-        string? OrderStatus,
+        int OrderStatus,
         string? Currency,
         Guid UserId,
         Guid CustomerId,

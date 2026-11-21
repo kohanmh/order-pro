@@ -18,8 +18,6 @@ internal sealed class CustomerCategoryConfiguration : IEntityTypeConfiguration<C
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => x.Slug).IsUnique();
-
         builder.Navigation(x => x.Memberships).HasField("_memberships");
 
         builder.HasMany(x => x.Memberships)

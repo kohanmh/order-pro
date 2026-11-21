@@ -33,7 +33,6 @@ internal sealed class UpsertRuntimeSettingCommandHandler(
         DateTime now = clock.UtcNow;
         if (existing is not null)
         {
-            settings.AddAudit(RuntimeSettingAudit.Record(key, existing.Value, normalized, "set", request.UpdatedBy, now));
             existing.Replace(normalized, request.UpdatedBy, now);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await reader.InvalidateAsync(cancellationToken);
@@ -48,7 +47,6 @@ internal sealed class UpsertRuntimeSettingCommandHandler(
         }
 
         settings.Add(created.Value);
-        settings.AddAudit(RuntimeSettingAudit.Record(key, null, normalized, "set", request.UpdatedBy, now));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await reader.InvalidateAsync(cancellationToken);
         return created.Value.Id;

@@ -12,6 +12,5 @@ internal sealed class CustomerRfmConfiguration : IEntityTypeConfiguration<Custom
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Monetary).HasPrecision(18, 4);
         builder.Property(item => item.SegmentLabel).HasMaxLength(32).IsRequired();
-        builder.HasIndex(item => item.CustomerId).IsUnique();
     }
 }

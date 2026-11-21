@@ -13,14 +13,7 @@ internal sealed class VisitorProfileConfiguration : IEntityTypeConfiguration<Vis
         builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
         builder.Property(x => x.OutSourceId).HasPrecision(18, 3);
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => x.UserId)
-            .IsUnique()
-            .HasDatabaseName("IX_VisitorProfiles_UserId")
-            .IncludeProperties(x => new { x.OutSourceId, x.Code });
-        builder.HasIndex(x => x.Code)
-            .IsUnique()
-            .HasDatabaseName("IX_VisitorProfiles_Code")
-            .IncludeProperties(x => new { x.VendorBranchId, x.OutSourceId });
+
         builder.HasOne(x => x.Supervisor)
             .WithMany()
             .HasForeignKey(x => x.SupervisorId)
