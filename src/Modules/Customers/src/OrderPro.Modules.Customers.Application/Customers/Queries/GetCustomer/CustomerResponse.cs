@@ -18,8 +18,6 @@ public sealed record CustomerResponse(
     decimal CreditLimit,
     decimal CurrentCredit,
     decimal RemainingCredit,
-    IReadOnlyList<Guid> CategoryIds,
-    int StoreCount,
     bool IsActive,
     DateTime CreatedAt,
     string RowVersion);

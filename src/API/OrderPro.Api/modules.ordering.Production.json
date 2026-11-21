@@ -1,0 +1,33 @@
+{
+  "Ordering": {
+    "Outbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 15,
+      "BatchSize": 20
+    },
+    "Pricing": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Catalog": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Customers": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Identity": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Engagement": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Inventory": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Proofs": {
+      "StorageRoot": "proofs"
+    }
+  }
+}

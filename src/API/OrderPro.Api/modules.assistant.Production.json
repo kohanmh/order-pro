@@ -1,0 +1,61 @@
+{
+  "Assistant": {
+    "Ordering": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Customers": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Catalog": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Pricing": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Finance": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Inventory": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "SalesAi": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Engagement": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "FieldSales": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Notification": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Retention": {
+      "IntervalInSeconds": 300
+    },
+    "Llm": {
+      "BaseUrl": "https://api.gapgpt.app/v1",
+      "Model": "deepseek-v4-flash",
+      "AuthMode": "bearer",
+      "ApiKey": "sk-huloYeQjqEEK9kEm0M2VOIx3bNN4IXEUKqV0MVEsc4VyXkgG",
+      "Temperature": 0.2,
+      "MaxOutputTokens": 4096,
+      "TimeoutSeconds": 90,
+      "MaxRounds": 4,
+      "MaxToolCalls": 24,
+      "MaxHistoryMessages": 15,
+      "LeaseSeconds": 150,
+      "MemoryContextLimit": 12,
+      "TurnDeadlineSeconds": 120
+    },
+    "RateLimits": {
+      "UserPerMinute": 20,
+      "CustomerPerMinute": 40,
+      "GlobalPerMinute": 200,
+      "ProviderPerMinute": 60
+    }
+  }
+}

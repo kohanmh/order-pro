@@ -1,0 +1,23 @@
+﻿{
+    "Engagement": {
+        "InternalApiKey": "dev-notification-internal-key",
+        "Catalog": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        },
+        "Pricing": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        },
+        "Customers": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        },
+        "Notification": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        },
+        "MarketingIntel": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        },
+        "Ordering": {
+            "BaseUrl": "http://127.0.0.1:8080/"
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "MarketingIntel": {
+    "InternalApiKey": "dev-notification-internal-key",
+    "Ordering": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Inventory": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Identity": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    },
+    "Host": {
+      "BaseUrl": "http://127.0.0.1:8080/"
+    }
+  }
+}
