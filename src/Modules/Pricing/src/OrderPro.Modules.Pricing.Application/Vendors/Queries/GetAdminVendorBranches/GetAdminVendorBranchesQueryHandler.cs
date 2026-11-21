@@ -15,10 +15,8 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
         GetAdminVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
-            request.Page,
-            request.PageSize,
-            request.SearchTerm);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
+
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -45,9 +43,15 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
         string dataSql =
             $"""
             SELECT
-                b.Id, b.Name, b.Code, b.IsActive, b.RowVersion
+                b.[Id],
+                b.[VendorId],
+                v.[Name] AS VendorName,
+                b.[Name],
+                b.[Code],
+                b.[IsActive],
+                b.[RowVersion]
             {baseSql}
-            ORDER BY b.Name ASC
+            ORDER BY b.[Name] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -65,13 +69,21 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
 
         List<VendorBranchAdminListItemResponse> items =
         [
-            .. rows.Select(row => new VendorBranchAdminListItemResponse(row.Id,row.Name,row.Code,row.IsActive,Convert.ToBase64String(row.RowVersion)))
+            .. rows.Select(row => new VendorBranchAdminListItemResponse(
+                row.Id,
+                new VendorBranchAdminNamedRef(row.VendorId, row.VendorName ?? string.Empty),
+                row.Name,
+                row.Code,
+                row.IsActive,
+                Convert.ToBase64String(row.RowVersion)))
         ];
         return new PaginatedResult<VendorBranchAdminListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private sealed record ListItemRow(
         Guid Id,
+        Guid VendorId,
+        string? VendorName,
         string Name,
         string Code,
         bool IsActive,
