@@ -23,7 +23,7 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.DailySalesBriefing", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Briefings.DailySalesBriefing", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -102,13 +102,45 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("VisitorUserId", "BriefingDate")
-                        .IsUnique();
-
                     b.ToTable("Briefings", "salesai");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.PersonalizedOffer", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Decisions.SalesDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DecisionLogs", "salesai");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Offers.PersonalizedOffer", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -197,14 +229,10 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApprovalStatus", "OfferKind");
-
-                    b.HasIndex("CustomerId", "StoreId", "Status");
-
                     b.ToTable("Offers", "salesai");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.PersonalizedOfferEvent", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Offers.PersonalizedOfferEvent", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -236,49 +264,10 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OfferId");
-
                     b.ToTable("OfferEvents", "salesai");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.SalesDecision", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("CustomerId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("nvarchar(24)");
-
-                    b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<Guid?>("ProductId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(400)
-                        .HasColumnType("nvarchar(400)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OccurredAtUtc");
-
-                    b.ToTable("DecisionLogs", "salesai");
-                });
-
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.SalesOpportunity", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Opportunities.SalesOpportunity", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -341,12 +330,10 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId", "StoreId", "Status");
-
                     b.ToTable("Opportunities", "salesai");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.SalesPolicy", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Policies.SalesPolicy", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -444,13 +431,10 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.ToTable("Policies", "salesai");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.VisitSlot", b =>
+            modelBuilder.Entity("OrderPro.Modules.SalesAi.Domain.Visits.VisitSlot", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -534,12 +518,6 @@ namespace OrderPro.Modules.SalesAi.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Status", "StartsAtUtc");
-
-                    b.HasIndex("VisitorUserId", "StartsAtUtc");
-
-                    b.HasIndex("CustomerId", "StoreId", "Status");
 
                     b.ToTable("VisitSlots", "salesai");
                 });

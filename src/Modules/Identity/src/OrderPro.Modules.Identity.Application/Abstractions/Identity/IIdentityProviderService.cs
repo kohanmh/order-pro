@@ -14,5 +14,15 @@ public interface IIdentityProviderService
         string? accessToken,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Ends Keycloak sessions for the identity user.
+    /// When <paramref name="externalSessionId"/> is set, only that session is removed;
+    /// otherwise all sessions for the user are closed.
+    /// </summary>
+    Task<Result> RevokeExternalSessionAsync(
+        string identityId,
+        string? externalSessionId,
+        CancellationToken cancellationToken = default);
+
     Task<Result> ChangePasswordAsync(string identityId, string newPassword, CancellationToken cancellationToken = default);
 }

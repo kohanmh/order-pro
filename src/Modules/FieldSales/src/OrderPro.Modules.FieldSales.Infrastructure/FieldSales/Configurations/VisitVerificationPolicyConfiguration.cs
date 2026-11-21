@@ -13,7 +13,5 @@ internal sealed class VisitVerificationPolicyConfiguration : IEntityTypeConfigur
         builder.Property(x => x.Name).HasMaxLength(120).IsRequired();
         builder.Property(x => x.Mode).HasConversion<string>().HasMaxLength(4);
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => x.Name).IsUnique();
-        builder.HasIndex(x => x.IsDefault).IsUnique().HasFilter("[IsDefault] = 1");
     }
 }

@@ -11,6 +11,5 @@ internal sealed class KillSwitchConfiguration : IEntityTypeConfiguration<KillSwi
         builder.ToTable("KillSwitches");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Scope).HasConversion<string>().HasMaxLength(16);
-        builder.HasIndex(item => item.Scope).IsUnique();
     }
 }

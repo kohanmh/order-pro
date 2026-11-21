@@ -1,3 +1,4 @@
+using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.UnitTests.Devices;
@@ -5,45 +6,40 @@ namespace OrderPro.Modules.Identity.UnitTests.Devices;
 public sealed class DeviceTests
 {
     [Fact]
-    public void Register_auto_approves_until_limit_is_reached()
-    {
-        var userId = Guid.NewGuid();
-        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        string deviceId = Guid.NewGuid().ToString();
-
-        Device first = Device.Register(userId, deviceId, "phone", "8.8.8.8", "ua", 0, 2, now).Value;
-        Assert.True(first.IsApproved);
-
-        Device waiting = Device.Register(userId, Guid.NewGuid().ToString(), "tablet", null, null, 2, 2, now).Value;
-        Assert.False(waiting.IsApproved);
-        Assert.Equal(now, waiting.ApprovalRequestedAt);
-    }
-
-    [Fact]
-    public void Register_rejects_empty_identity()
-    {
-        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
-        Assert.True(Device.Register(Guid.Empty, "device", null, null, null, 0, 2, now).IsFailure);
-        Assert.True(Device.Register(Guid.NewGuid(), " ", null, null, null, 0, 2, now).IsFailure);
-    }
-
-    [Fact]
-    public void Approve_requires_guid_device_id_and_respects_limit()
+    public void Register_rejects_when_active_limit_reached()
     {
         var userId = Guid.NewGuid();
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
 
-        Device legacy = Device.Register(userId, "android-legacy", null, null, null, 0, 2, now).Value;
-        Assert.True(legacy.Approve(0, 2, now).IsFailure);
+        Device first = Device.Register(userId, AppClient.Customer, DevicePlatform.Android, 0, 2, now).Value;
+        Assert.True(first.IsActive);
+        Assert.Equal(AppClient.Customer, first.AppClient);
+        Assert.NotEqual(Guid.Empty, first.InstallationId);
 
-        Device device = Device.Register(userId, Guid.NewGuid().ToString(), null, null, null, 2, 2, now).Value;
-        Assert.True(device.Approve(2, 2, now).IsFailure);
-        Assert.True(device.Approve(0, 2, now).IsSuccess);
-        Assert.True(device.IsApproved);
+        Assert.True(Device.Register(userId, AppClient.Customer, DevicePlatform.Ios, 2, 2, now).IsFailure);
+    }
 
-        device.Revoke();
+    [Fact]
+    public void Register_rejects_empty_user()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Assert.True(Device.Register(Guid.Empty, AppClient.Customer, DevicePlatform.Web, 0, 2, now).IsFailure);
+    }
+
+    [Fact]
+    public void Activate_respects_limit_and_deactivate_clears_active()
+    {
+        var userId = Guid.NewGuid();
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        Device device = Device.Register(userId, AppClient.Sales, DevicePlatform.Android, 0, 2, now).Value;
+        device.Deactivate(now);
         Assert.False(device.IsActive);
-        Assert.False(device.IsApproved);
+        Assert.Equal(now, device.DeactivatedAt);
+
+        Assert.True(device.Activate(2, 2, now).IsFailure);
+        Assert.True(device.Activate(0, 2, now).IsSuccess);
+        Assert.True(device.IsActive);
+        Assert.Null(device.DeactivatedAt);
     }
 
     [Fact]
@@ -54,12 +50,20 @@ public sealed class DeviceTests
     }
 
     [Fact]
-    public void NormalizeClientDeviceId_collapses_guid_forms()
+    public void Access_control_enforces_switch_window()
     {
-        var id = Guid.Parse("A1B2C3D4-E5F6-4789-A012-3456789ABCDE");
-        string dashed = Device.NormalizeClientDeviceId(id.ToString("D"));
-        Assert.Equal(dashed, Device.NormalizeClientDeviceId(id.ToString("N")));
-        Assert.Equal(dashed, Device.NormalizeClientDeviceId(id.ToString("B")));
-        Assert.Equal("android-legacy", Device.NormalizeClientDeviceId(" android-legacy "));
+        var userId = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var control = DeviceAccessControl.Create(userId, now);
+
+        Assert.True(control.TrySwitchAllowedDevice(first, 24, now).IsSuccess);
+        Assert.Equal(first, control.AllowedDeviceId);
+        Assert.Equal(now.AddHours(24), control.SwitchAllowedAt);
+
+        Assert.True(control.TrySwitchAllowedDevice(second, 24, now.AddHours(1)).IsFailure);
+        control.ForceAllowedDevice(second, 24, now.AddHours(1));
+        Assert.Equal(second, control.AllowedDeviceId);
     }
 }

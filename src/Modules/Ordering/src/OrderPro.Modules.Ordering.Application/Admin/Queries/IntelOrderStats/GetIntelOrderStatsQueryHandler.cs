@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.IntelOrderStats;
 
@@ -31,13 +32,16 @@ internal sealed class GetIntelOrderStatsQueryHandler(
                 MAX(o.CreatedAtUtc) AS LastOrderAtUtc
             FROM [ordering].Orders AS o
             WHERE o.CreatedAtUtc >= @Since
-              AND o.Status NOT IN (N'Cancelled', N'Rejected')
+              AND o.Status NOT IN @ExcludedStatuses
               AND o.CustomerId IS NOT NULL
             GROUP BY o.CustomerId, o.UserId;
             """;
 
+        int[] excludedStatuses = [(int)OrderStatus.Cancelled, (int)OrderStatus.Rejected];
         List<IntelOrderStatResponse> rows =
-            (await connection.QueryAsync<IntelOrderStatResponse>(sql, new { Since = since })).AsList();
+            (await connection.QueryAsync<IntelOrderStatResponse>(
+                sql,
+                new { Since = since, ExcludedStatuses = excludedStatuses })).AsList();
         return rows;
     }
 }

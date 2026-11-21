@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 
@@ -9,42 +10,26 @@ internal sealed class DeviceRepository(IdentityDbContext context) : IDeviceRepos
     public Task<Device?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Devices.FirstOrDefaultAsync(device => device.Id == id, cancellationToken);
 
-    public async Task<Device?> GetByUserAndDeviceIdAsync(
+    public Task<Device?> GetByUserAndInstallationIdAsync(
         Guid userId,
-        string deviceId,
-        CancellationToken cancellationToken = default)
-    {
-        string key = Device.NormalizeClientDeviceId(deviceId);
-        if (key.Length == 0)
-        {
-            return null;
-        }
-
-        Device? exact = await context.Devices.FirstOrDefaultAsync(
-            device => device.UserId == userId && device.DeviceId == key,
-            cancellationToken);
-        if (exact is not null || !Guid.TryParse(key, out Guid parsed) || parsed == Guid.Empty)
-        {
-            return exact;
-        }
-
-        // Legacy rows may store N / B / P forms of the same installation Guid.
-        string compact = parsed.ToString("N");
-        string braces = parsed.ToString("B");
-        string parens = parsed.ToString("P");
-        return await context.Devices.FirstOrDefaultAsync(
+        Guid installationId,
+        AppClient appClient,
+        CancellationToken cancellationToken = default) =>
+        context.Devices.FirstOrDefaultAsync(
             device => device.UserId == userId
-                && (device.DeviceId == compact
-                    || device.DeviceId == braces
-                    || device.DeviceId == parens),
+                && device.InstallationId == installationId
+                && device.AppClient == appClient,
             cancellationToken);
-    }
 
-    public Task<int> CountApprovedActiveAsync(Guid userId, Guid? excludeDeviceId, CancellationToken cancellationToken = default) =>
+    public Task<int> CountActiveAsync(
+        Guid userId,
+        AppClient appClient,
+        Guid? excludeDeviceId,
+        CancellationToken cancellationToken = default) =>
         context.Devices.CountAsync(
             device => device.UserId == userId
+                && device.AppClient == appClient
                 && device.IsActive
-                && device.IsApproved
                 && (excludeDeviceId == null || device.Id != excludeDeviceId),
             cancellationToken);
 
@@ -52,8 +37,17 @@ internal sealed class DeviceRepository(IdentityDbContext context) : IDeviceRepos
         await context.Devices
             .Where(device => device.UserId == userId)
             .OrderByDescending(device => device.IsActive)
-            .ThenBy(device => device.IsApproved)
-            .ThenByDescending(device => device.LastSeen)
+            .ThenByDescending(device => device.LastSeenAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Device>> ListByUserAsync(
+        Guid userId,
+        AppClient appClient,
+        CancellationToken cancellationToken = default) =>
+        await context.Devices
+            .Where(device => device.UserId == userId && device.AppClient == appClient)
+            .OrderByDescending(device => device.IsActive)
+            .ThenByDescending(device => device.LastSeenAt)
             .ToListAsync(cancellationToken);
 
     public void Insert(Device device) => context.Devices.Add(device);

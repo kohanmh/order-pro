@@ -12,8 +12,6 @@ internal sealed class StoreCategoryMembershipConfiguration : IEntityTypeConfigur
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.CategoryId).IsRequired();
 
-        builder.HasIndex(x => new { x.StoreId, x.CategoryId }).IsUnique();
-
         builder.HasOne(x => x.Store)
             .WithMany(x => x.CategoryMemberships)
             .HasForeignKey(x => x.StoreId)

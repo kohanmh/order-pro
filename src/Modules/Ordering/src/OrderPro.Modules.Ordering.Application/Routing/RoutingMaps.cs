@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Domain.ValueObjects;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing;
@@ -61,7 +62,7 @@ internal static class RoutingMaps
             route.ServiceDate,
             new DeliveryRoutePartyRef(route.DriverId, driverName),
             route.VehicleNumber,
-            route.Status.ToString(),
+            OrderingStatusDisplay.DeliveryRoute(route.Status),
             route.DispatchedAtUtc,
             route.CompletedAtUtc,
             RowVersionParser.ToBase64(route.RowVersion),
@@ -73,7 +74,7 @@ internal static class RoutingMaps
             stop.Id,
             stop.OrderId,
             stop.Sequence,
-            stop.Status.ToString(),
+            OrderingStatusDisplay.RouteStop(stop.Status),
             stop.DeliveryAddressSnapshot,
             stop.RecipientName,
             stop.RecipientPhone,
@@ -97,7 +98,7 @@ internal static class RoutingMaps
             DateOnly.FromDateTime(route.ServiceDate),
             new DeliveryRoutePartyRef(route.DriverId, driverName),
             route.VehicleNumber,
-            route.Status,
+            OrderingStatusDisplay.DeliveryRoute(route.Status),
             route.DispatchedAtUtc,
             route.CompletedAtUtc,
             RowVersionParser.ToBase64(route.RowVersion),
@@ -167,7 +168,7 @@ internal static class RoutingMaps
             stop.Id,
             stop.OrderId,
             stop.Sequence,
-            stop.Status,
+            OrderingStatusDisplay.RouteStop(stop.Status),
             stop.DeliveryAddressSnapshot,
             stop.RecipientName,
             stop.RecipientPhone,

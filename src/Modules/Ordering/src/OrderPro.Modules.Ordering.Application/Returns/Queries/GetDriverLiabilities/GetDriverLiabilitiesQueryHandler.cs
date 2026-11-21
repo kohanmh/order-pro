@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Returns;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Application.Returns.Queries.GetDriverLiabilities;
@@ -59,8 +60,8 @@ internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbCo
             row.Quantity,
             row.UnitPriceMinorUnits,
             row.AmountMinorUnits,
-            row.Reason,
-            row.Status,
+            OrderingStatusDisplay.DriverLiabilityReason(row.Reason),
+            OrderingStatusDisplay.DriverLiability(row.Status),
             row.Note,
             RowVersionParser.ToBase64(row.RowVersion),
             false)).ToArray();

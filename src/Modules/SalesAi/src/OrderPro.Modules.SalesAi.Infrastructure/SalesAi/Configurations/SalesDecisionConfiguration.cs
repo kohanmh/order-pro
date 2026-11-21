@@ -13,6 +13,5 @@ internal sealed class SalesDecisionConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(24);
         builder.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.Reason).HasMaxLength(400).IsRequired();
-        builder.HasIndex(item => item.OccurredAtUtc);
     }
 }

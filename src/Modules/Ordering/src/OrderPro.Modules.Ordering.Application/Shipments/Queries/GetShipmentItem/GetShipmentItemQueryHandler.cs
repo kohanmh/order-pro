@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipmentItem;
@@ -40,6 +41,6 @@ internal sealed class GetShipmentItemQueryHandler(IDbConnectionFactory dbConnect
 
         return row is null
             ? Result.Failure<ShipmentItemLookupResponse>(ShipmentErrors.ItemNotFound(request.ShipmentItemId))
-            : row;
+            : row with { ShipmentStatus = OrderingStatusDisplay.Shipment(row.ShipmentStatus) };
     }
 }

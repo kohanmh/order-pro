@@ -175,8 +175,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BannerId", "CustomerId")
-                        .IsUnique();
+                    b.HasIndex("BannerId");
 
                     b.ToTable("BannerCustomers", "engagement");
                 });
@@ -195,8 +194,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BannerId", "CustomerCategoryId")
-                        .IsUnique();
+                    b.HasIndex("BannerId");
 
                     b.ToTable("BannerCustomerCategories", "engagement");
                 });
@@ -229,9 +227,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
 
                     b.ToTable("CampaignMutationReceipts", "engagement");
                 });
@@ -325,8 +320,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Status", "CreatedAtUtc");
-
                     b.ToTable("PushCampaigns", "engagement");
                 });
 
@@ -379,12 +372,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CampaignId", "SubscriptionReference")
-                        .IsUnique();
-
-                    b.HasIndex("Status", "LeaseExpiresAtUtc");
-
-                    b.HasIndex("CampaignId", "Status", "NextAttemptAtUtc");
+                    b.HasIndex("CampaignId");
 
                     b.ToTable("PushCampaignRecipients", "engagement");
                 });
@@ -497,11 +485,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("IsActive", "StartsAtUtc", "EndsAtUtc", "Priority");
-
                     b.ToTable("Discounts", "engagement");
                 });
 
@@ -519,8 +502,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "CategoryId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountCatalogCategories", "engagement");
                 });
@@ -539,8 +521,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "CustomerId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountCustomers", "engagement");
                 });
@@ -559,8 +540,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "CustomerCategoryId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountCustomerCategories", "engagement");
                 });
@@ -584,8 +564,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "ProductId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountProducts", "engagement");
                 });
@@ -651,14 +630,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("OrderId")
-                        .IsUnique();
-
-                    b.HasIndex("State", "ExpiresAtUtc");
-
                     b.ToTable("DiscountReservations", "engagement");
                 });
 
@@ -684,8 +655,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasIndex("DiscountId");
 
-                    b.HasIndex("ReservationId", "DiscountId")
-                        .IsUnique();
+                    b.HasIndex("ReservationId");
 
                     b.ToTable("DiscountReservationEntries", "engagement");
                 });
@@ -704,8 +674,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "StoreCategoryId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountStoreCategories", "engagement");
                 });
@@ -739,8 +708,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "MinQuantity", "MinAmount")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountTiers", "engagement");
                 });
@@ -780,16 +748,9 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "CreatedAtUtc");
+                    b.HasIndex("DiscountId");
 
-                    b.HasIndex("OrderId", "DiscountId")
-                        .IsUnique()
-                        .HasFilter("[DiscountId] IS NOT NULL");
-
-                    b.HasIndex("OrderId", "PromotionId")
-                        .HasFilter("[PromotionId] IS NOT NULL");
-
-                    b.HasIndex("PromotionId", "CreatedAtUtc");
+                    b.HasIndex("PromotionId");
 
                     b.ToTable("DiscountUsages", "engagement");
                 });
@@ -808,8 +769,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscountId", "VendorId")
-                        .IsUnique();
+                    b.HasIndex("DiscountId");
 
                     b.ToTable("DiscountVendors", "engagement");
                 });
@@ -847,18 +807,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasIndex("DiscountId");
 
                     b.HasIndex("DiscountUsageId");
-
-                    b.HasIndex("OrderId", "DiscountId");
-
-                    b.HasIndex("OrderId", "PromotionId");
-
-                    b.HasIndex("OrderItemId", "DiscountId")
-                        .IsUnique()
-                        .HasFilter("[DiscountId] IS NOT NULL");
-
-                    b.HasIndex("OrderItemId", "PromotionId")
-                        .IsUnique()
-                        .HasFilter("[PromotionId] IS NOT NULL");
 
                     b.ToTable("OrderItemDiscounts", "engagement");
                 });
@@ -925,9 +873,6 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.ToTable("Promotions", "engagement");
                 });
 
@@ -992,7 +937,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Banners.Banner", "Banner")
                         .WithMany("Customers")
                         .HasForeignKey("BannerId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.Navigation("Banner");
@@ -1003,7 +948,7 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.HasOne("OrderPro.Modules.Engagement.Domain.Banners.Banner", "Banner")
                         .WithMany("CustomerCategories")
                         .HasForeignKey("BannerId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.Navigation("Banner");

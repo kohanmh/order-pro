@@ -31,9 +31,6 @@ internal sealed class GetIdentitySessionQueryHandler(
                  Position AS {nameof(UserResponse.Position)},
                  EmailVerified AS {nameof(UserResponse.EmailVerified)},
                  MobileVerified AS {nameof(UserResponse.MobileVerified)},
-                 IsApprover AS {nameof(UserResponse.IsApprover)},
-                 IsAdmin AS {nameof(UserResponse.IsAdmin)},
-                 IsSuperuser AS {nameof(UserResponse.IsSuperuser)},
                  CASE [Status]
                     WHEN 0 THEN N'در انتظار تایید'
                     WHEN 1 THEN N'فعال'
@@ -51,6 +48,12 @@ internal sealed class GetIdentitySessionQueryHandler(
             return Result.Failure<IdentitySessionResponse>(UserErrors.NotFound(request.UserId));
         }
 
+        (Guid? customerId, Guid? storeId) = await ReadBusinessContextAsync(
+            connection,
+            request.UserId,
+            request.ExternalSessionId,
+            cancellationToken);
+
         IReadOnlyList<RuntimeSetting> rows = await settings.ListAsync(cancellationToken);
         IReadOnlyDictionary<string, string> map = rows
             .GroupBy(item => item.Key, StringComparer.Ordinal)
@@ -62,6 +65,39 @@ internal sealed class GetIdentitySessionQueryHandler(
             .OrderBy(item => item, StringComparer.Ordinal)
             .ToArray();
 
-        return new IdentitySessionResponse(user, permissions, map);
+        return new IdentitySessionResponse(user, permissions, map, customerId, storeId);
     }
+
+    private static async Task<(Guid? CustomerId, Guid? StoreId)> ReadBusinessContextAsync(
+        DbConnection connection,
+        Guid userId,
+        string? externalSessionId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(externalSessionId))
+        {
+            return (null, null);
+        }
+
+        const string sql =
+            """
+            SELECT TOP (1)
+                CustomerId,
+                StoreId
+            FROM [identity].Sessions
+            WHERE UserId = @UserId
+              AND ExternalSessionId = @ExternalSessionId
+              AND Status IN (N'Active', N'PendingDeviceValidation')
+            """;
+
+        BusinessContextRow? row = await connection.QuerySingleOrDefaultAsync<BusinessContextRow>(
+            new CommandDefinition(
+                sql,
+                new { UserId = userId, ExternalSessionId = externalSessionId.Trim() },
+                cancellationToken: cancellationToken));
+
+        return row is null ? (null, null) : (row.CustomerId, row.StoreId);
+    }
+
+    private sealed record BusinessContextRow(Guid? CustomerId, Guid? StoreId);
 }

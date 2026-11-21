@@ -19,7 +19,11 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
                     .UsingEntity("RolePermissions",
                         r => r.HasOne(typeof(Permission)).WithMany().HasForeignKey("PermissionId").HasPrincipalKey(nameof(Permission.Id)),
                         l => l.HasOne(typeof(Role)).WithMany().HasForeignKey("RoleId").HasPrincipalKey(nameof(Role.Id)),
-                        j => j.HasKey("RoleId", "PermissionId"));
+                        j =>
+                        {
+                            j.HasKey("RoleId", "PermissionId");
+                            j.HasData(RolePermissionSeedData.All);
+                        });
         // Role <> User
         builder.HasMany(role => role.Users)
                     .WithMany(user => user.Roles)
@@ -28,6 +32,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
                 r => r.HasOne(typeof(User)).WithMany().HasForeignKey("UserId").HasPrincipalKey(nameof(User.Id)),
                 l => l.HasOne(typeof(Role)).WithMany().HasForeignKey("RoleId").HasPrincipalKey(nameof(Role.Id)),
                 j => j.ToTable("UserRoles").HasKey("UserId", "RoleId"));
-    }
 
+        builder.HasData(RoleSeedData.All);
+    }
 }

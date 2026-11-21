@@ -10,7 +10,4 @@ public sealed record UserResponse(
     string? Position,
     bool EmailVerified,
     bool MobileVerified,
-    bool IsApprover,
-    bool IsAdmin,
-    bool IsSuperuser,
     string Status);

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
 public static class OrderStatusParser
@@ -11,12 +13,38 @@ public static class OrderStatusParser
         }
 
         string trimmed = value.Trim();
+        if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numeric)
+            && Enum.IsDefined(typeof(OrderStatus), numeric))
+        {
+            status = (OrderStatus)numeric;
+            return true;
+        }
+
         if (Enum.TryParse(trimmed, true, out status))
         {
             return true;
         }
 
         string compact = trimmed.Replace("_", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal);
-        return Enum.TryParse(compact, true, out status);
+        if (Enum.TryParse(compact, true, out status))
+        {
+            return true;
+        }
+
+        foreach (OrderStatus candidate in Enum.GetValues<OrderStatus>())
+        {
+            if (string.Equals(OrderStatusDisplay.ToFa(candidate), trimmed, StringComparison.Ordinal))
+            {
+                status = candidate;
+                return true;
+            }
+        }
+
+        status = default;
+        return false;
     }
+
+    public static string ToWire(OrderStatus status) => OrderStatusDisplay.ToFa(status);
+
+    public static string ToWire(int status) => OrderStatusDisplay.ToFa(status);
 }

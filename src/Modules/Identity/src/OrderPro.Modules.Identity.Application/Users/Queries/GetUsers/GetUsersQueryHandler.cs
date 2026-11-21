@@ -47,10 +47,7 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
                 WHEN 2 THEN N'غیر فعال'
                 ELSE N'Unknown'
             END AS [Status],
-            u.[CreatedAt],
-            u.[IsSuperuser],
-            u.[IsAdmin],
-            u.[IsApprover]
+            u.[CreatedAt]
             {baseSql}
             ORDER BY u.LastName ASC, u.FirstName ASC
             OFFSET @Offset ROWS

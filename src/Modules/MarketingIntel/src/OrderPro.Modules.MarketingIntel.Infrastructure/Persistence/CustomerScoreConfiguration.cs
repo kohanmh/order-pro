@@ -13,6 +13,5 @@ internal sealed class CustomerScoreConfiguration : IEntityTypeConfiguration<Cust
         builder.Property(item => item.ScoreName).HasMaxLength(64).IsRequired();
         builder.Property(item => item.Label).HasMaxLength(64).IsRequired();
         builder.Property(item => item.Value).HasPrecision(18, 4);
-        builder.HasIndex(item => new { item.UserId, item.ScoreName }).IsUnique();
     }
 }

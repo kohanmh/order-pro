@@ -5,14 +5,24 @@ namespace OrderPro.Modules.Identity.Domain.Devices;
 public static class DeviceErrors
 {
     public static readonly Error InvalidIdentity =
-        Error.Problem("Devices.InvalidIdentity", "A user and a device identifier up to 255 characters are required.");
-
-    public static readonly Error LegacyDeviceId =
-        Error.Problem("Devices.LegacyDeviceId", "شناسه این دستگاه قدیمی است؛ کاربر باید دوباره وارد شود.");
+        Error.Problem("Devices.InvalidIdentity", "A user and a valid device platform are required.");
 
     public static readonly Error LimitReached =
-        Error.Problem("Devices.LimitReached", "ابتدا یکی از دستگاه های تاییدشده را غیرفعال کنید.");
+        Error.Problem("Devices.LimitReached", "ابتدا یکی از دستگاه های فعال را غیرفعال کنید.");
 
     public static readonly Error NotFound =
         Error.NotFound("Devices.NotFound", "The device was not found.");
+
+    public static readonly Error NotValid =
+        Error.Conflict(
+            "Devices.NotValid",
+            "این دستگاه برای ورود معتبر نیست.");
+
+    public static readonly Error SwitchNotAllowedYet =
+        Error.Problem(
+            "Devices.SwitchNotAllowedYet",
+            "تغییر دستگاه تا پایان بازه زمانی محدودیت امکان پذیر نیست.");
+
+    public static readonly Error InvalidPushToken =
+        Error.Problem("Devices.InvalidPushToken", "The push token is invalid.");
 }

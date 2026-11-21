@@ -13,8 +13,7 @@ internal sealed class VendorOrderConfiguration : IEntityTypeConfiguration<Vendor
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Notes).HasMaxLength(4000).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => new { x.OrderId, x.VendorBranchId }).IsUnique();
-        builder.HasIndex(x => new { x.VendorBranchId, x.Status, x.CreatedAtUtc });
+
         builder.HasOne(x => x.PaymentMethod)
             .WithMany()
             .HasForeignKey(x => x.PaymentMethodId)

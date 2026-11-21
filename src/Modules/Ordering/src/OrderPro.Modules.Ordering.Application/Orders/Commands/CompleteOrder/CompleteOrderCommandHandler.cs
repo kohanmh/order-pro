@@ -58,8 +58,8 @@ internal sealed class CompleteOrderCommandHandler(
 
         order.RecordHistory(OrderStatusHistory.Create(
             order.Id,
-            from.ToString(),
-            OrderStatus.Approved.ToString(),
+            from,
+            OrderStatus.Approved,
             Guid.Empty,
             historyKey,
             dateTimeProvider.UtcNow));

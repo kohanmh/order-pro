@@ -11,7 +11,7 @@ internal sealed class RouteSettlementLineConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("RouteSettlementLines");
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.RouteId, x.ShipmentItemId }).IsUnique();
+
         builder.HasOne(x => x.Route)
             .WithMany()
             .HasForeignKey(x => x.RouteId)

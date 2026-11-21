@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminExceptions;
 
@@ -38,6 +39,10 @@ internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConn
         List<AdminExceptionResponse> rows = (await connection.QueryAsync<AdminExceptionResponse>(
             sql,
             new { Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
-        return new PaginatedResult<AdminExceptionResponse>(rows, page, pageSize, totalCount);
+        List<AdminExceptionResponse> items =
+        [
+            .. rows.Select(row => row with { Status = OrderingStatusDisplay.OrderException(row.Status) })
+        ];
+        return new PaginatedResult<AdminExceptionResponse>(items, page, pageSize, totalCount);
     }
 }

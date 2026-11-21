@@ -12,7 +12,5 @@ internal sealed class VisitActivityConfiguration : IEntityTypeConfiguration<Visi
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Action).HasMaxLength(40).IsRequired();
         builder.Property(x => x.MetadataJson).HasMaxLength(4000).IsRequired();
-        builder.HasIndex(x => new { x.VisitId, x.OccurredAtUtc, x.Id });
-        builder.HasIndex(x => new { x.ActorUserId, x.OccurredAtUtc });
     }
 }

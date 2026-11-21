@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminAssignments;
 
@@ -36,6 +37,8 @@ internal sealed class GetAdminAssignmentsQueryHandler(IDbConnectionFactory dbCon
         List<AdminAssignmentResponse> rows = (await connection.QueryAsync<AdminAssignmentResponse>(
             sql,
             new { request.DriverId })).AsList();
-        return rows;
+        return rows
+            .Select(row => row with { Status = OrderingStatusDisplay.Delivery(row.Status) })
+            .ToArray();
     }
 }

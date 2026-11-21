@@ -17,6 +17,5 @@ internal sealed class ModelRegistryConfiguration : IEntityTypeConfiguration<Mode
         builder.Property(item => item.FeatureSchemaJson).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(item => item.Notes).HasMaxLength(500).IsRequired();
         builder.Property(item => item.RowVersion).IsRowVersion();
-        builder.HasIndex(item => new { item.Name, item.Version }).IsUnique();
     }
 }

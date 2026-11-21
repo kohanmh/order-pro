@@ -9,6 +9,6 @@ internal sealed class VerifyOtpCommandValidator : AbstractValidator<VerifyOtpCom
         RuleFor(command => command.ClientId).NotEmpty();
         RuleFor(command => command.Mobile).NotEmpty();
         RuleFor(command => command.Code).NotEmpty().MaximumLength(16);
-        RuleFor(command => command.DeviceId).NotEmpty();
+        // Device identity is issued by register/validate — OTP only mints tokens.
     }
 }

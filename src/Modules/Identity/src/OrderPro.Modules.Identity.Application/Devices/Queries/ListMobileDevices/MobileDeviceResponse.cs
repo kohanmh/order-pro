@@ -1,19 +1,20 @@
+using OrderPro.Modules.Identity.Domain.Devices;
+
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
 
 public sealed record MobileDeviceListResponse(
     IReadOnlyList<MobileDeviceResponse> Items,
-    int ApprovedCount,
+    int ActiveCount,
     int MaxActiveDevices,
-    bool HasPending);
+    Guid? AllowedDeviceId);
 
 public sealed record MobileDeviceResponse(
     Guid Id,
-    string DeviceId,
-    string DeviceName,
-    string Application,
-    string? IpAddress,
+    Guid InstallationId,
+    string? DeviceName,
+    string Platform,
     bool IsActive,
-    bool IsApproved,
+    bool IsAllowed,
     bool IsCurrent,
-    DateTime CreatedAtUtc,
-    DateTime LastSeenAtUtc);
+    DateTime RegisteredAtUtc,
+    DateTime? LastSeenAtUtc);

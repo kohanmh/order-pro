@@ -18,14 +18,13 @@ internal sealed class VendorConfiguration : IEntityTypeConfiguration<Vendor>
         builder.Property(x => x.ImagePath).HasMaxLength(1000);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => x.Code).IsUnique();
-        builder.HasIndex(x => x.IsActive);
-
         builder.Navigation(x => x.Branches).HasField("_branches");
 
         builder.HasMany(x => x.Branches)
             .WithOne(x => x.Vendor)
             .HasForeignKey(x => x.VendorId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasData(VendorSeedData.All);
     }
 }

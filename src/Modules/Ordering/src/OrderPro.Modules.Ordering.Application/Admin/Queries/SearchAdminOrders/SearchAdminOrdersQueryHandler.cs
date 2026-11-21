@@ -26,7 +26,7 @@ internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConne
             return Result.Failure<SearchAdminOrdersResponse>(OrderErrors.InvalidCursor);
         }
 
-        Result<string?> status = ParseStatus(request.Status);
+        Result<int?> status = ParseStatus(request.Status);
         if (status.IsFailure)
         {
             return Result.Failure<SearchAdminOrdersResponse>(status.Error);
@@ -130,16 +130,16 @@ internal sealed class SearchAdminOrdersQueryHandler(IDbConnectionFactory dbConne
         return new SearchAdminOrderResponse(row.Id, name);
     }
 
-    private static Result<string?> ParseStatus(string? status)
+    private static Result<int?> ParseStatus(string? status)
     {
         if (string.IsNullOrWhiteSpace(status))
         {
-            return Result.Success<string?>(null);
+            return Result.Success<int?>(null);
         }
 
         return OrderStatusParser.TryParse(status, out OrderStatus parsed)
-            ? parsed.ToString()
-            : Result.Failure<string?>(OrderErrors.InvalidSearchStatus);
+            ? (int)parsed
+            : Result.Failure<int?>(OrderErrors.InvalidSearchStatus);
     }
 
     private sealed record OrderRow(

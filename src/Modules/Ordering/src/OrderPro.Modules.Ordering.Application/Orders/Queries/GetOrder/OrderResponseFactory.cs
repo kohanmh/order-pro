@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.Orders;
+
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal static class OrderResponseFactory
@@ -17,7 +19,7 @@ internal static class OrderResponseFactory
             order.Id,
             order.CustomerId,
             order.StoreId,
-            order.Status,
+            OrderStatusParser.ToWire(order.Status),
             order.TotalMinorUnits,
             order.Currency,
             order.CreatedAtUtc,

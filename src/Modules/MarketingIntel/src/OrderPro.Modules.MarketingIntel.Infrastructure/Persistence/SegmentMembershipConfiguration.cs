@@ -11,6 +11,5 @@ internal sealed class SegmentMembershipConfiguration : IEntityTypeConfiguration<
         builder.ToTable("SegmentMemberships");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Reason).HasMaxLength(255).IsRequired();
-        builder.HasIndex(item => new { item.SegmentId, item.UserId }).IsUnique();
     }
 }

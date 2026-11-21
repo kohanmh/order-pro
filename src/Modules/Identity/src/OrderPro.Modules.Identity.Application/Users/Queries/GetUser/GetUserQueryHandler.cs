@@ -26,9 +26,6 @@ internal sealed class GetUserQueryHandler(IDbConnectionFactory dbConnectionFacto
                  Position AS {nameof(UserResponse.Position)},
                  EmailVerified AS {nameof(UserResponse.EmailVerified)},
                  MobileVerified AS {nameof(UserResponse.MobileVerified)},
-                 IsApprover AS {nameof(UserResponse.IsApprover)},
-                 IsAdmin AS {nameof(UserResponse.IsAdmin)},
-                 IsSuperuser AS {nameof(UserResponse.IsSuperuser)},
                  CASE [Status]
                     WHEN 0 THEN N'در انتظار تایید'
                     WHEN 1 THEN N'فعال'

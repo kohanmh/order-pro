@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Shipments;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Queries;
 
@@ -68,7 +69,7 @@ internal static class ShipmentReadComposer
             shipment.RouteStopId,
             shipment.WarehouseId,
             shipment.WarehouseCode,
-            shipment.Status,
+            OrderingStatusDisplay.Shipment(shipment.Status),
             shipment.PackedAtUtc,
             shipment.ShippedAtUtc,
             shipment.DeliveredAtUtc,

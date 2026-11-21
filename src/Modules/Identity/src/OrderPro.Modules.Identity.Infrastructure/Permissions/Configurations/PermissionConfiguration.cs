@@ -16,5 +16,7 @@ internal sealed class PermissionConfiguration : IEntityTypeConfiguration<Permiss
         builder.Property(p => p.Resource).IsRequired().HasMaxLength(200);
         builder.Property(p => p.ResourceFa).IsRequired().HasMaxLength(200);
         builder.Property(p => p.Application).IsRequired().HasConversion<int>();
+
+        builder.HasData(PermissionSeedData.All);
     }
 }

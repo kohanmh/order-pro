@@ -16,7 +16,6 @@ using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Domain.Wishlist;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
 using OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts;
-using OrderPro.Modules.Catalog.Infrastructure.Catalog;
 using OrderPro.Modules.Catalog.Infrastructure.Categories;
 using OrderPro.Modules.Catalog.Infrastructure.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Products;
@@ -30,11 +29,8 @@ using Microsoft.Extensions.Hosting;
 using OrderPro.Modules.Catalog.Application.Abstractions.Media;
 using OrderPro.Modules.Catalog.Infrastructure.Http;
 using OrderPro.Modules.Catalog.Infrastructure.Media;
-using OrderPro.Modules.Catalog.Infrastructure.Identity;
-using OrderPro.Modules.Catalog.Infrastructure.Pricing;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Catalog.Infrastructure.FieldSales;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.Modules.Catalog.Infrastructure.Inbox;
@@ -42,6 +38,9 @@ using OrderPro.Modules.Catalog.Infrastructure.PublicApi;
 using OrderPro.Modules.Catalog.PublicApi;
 using MassTransit;
 using OrderPro.Modules.Pricing.IntegrationEvents;
+using OrderPro.Modules.Catalog.Infrastructure.CatalogMutationReceipts;
+using OrderPro.Modules.Catalog.Infrastructure.Http.Identity;
+using OrderPro.Modules.Catalog.Infrastructure.Http.Pricing;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -92,7 +91,7 @@ public static class CatalogModule
         services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
-        
+
         services.AddScoped<ICatalogApi, CatalogApi>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Catalog:Inbox"));
@@ -100,7 +99,7 @@ public static class CatalogModule
 
         services.Configure<CatalogIdentityOptions>(configuration.GetSection(CatalogIdentityOptions.SectionName));
         services.AddHttpClient<IUserProductAccess, IdentityProductAccessClient>(ConfigureIdentityClient);
-        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>("Catalog.Identity.Users",ConfigureIdentityClient);
+        services.AddHttpClient<IUserDirectoryClient, UserDirectoryClient>("Catalog.Identity.Users", ConfigureIdentityClient);
 
         services.Configure<CatalogEngagementOptions>(configuration.GetSection(CatalogEngagementOptions.SectionName));
         services.AddHttpClient<IProductPricePreview, EngagementPricePreviewClient>((serviceProvider, client) =>

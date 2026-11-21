@@ -16,6 +16,5 @@ internal sealed class ChannelDeliveryLogConfiguration : IEntityTypeConfiguration
         builder.Property(item => item.ExternalId).HasMaxLength(128).IsRequired();
         builder.Property(item => item.ErrorCode).HasMaxLength(64).IsRequired();
         builder.Property(item => item.PayloadJson).HasMaxLength(4000).IsRequired();
-        builder.HasIndex(item => item.ExternalId);
     }
 }

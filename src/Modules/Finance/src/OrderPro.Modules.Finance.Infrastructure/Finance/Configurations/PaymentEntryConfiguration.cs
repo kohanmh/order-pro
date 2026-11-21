@@ -1,0 +1,24 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OrderPro.Modules.Finance.Domain.Invoices;
+
+namespace OrderPro.Modules.Finance.Infrastructure.Finance.Configurations;
+
+internal sealed class PaymentEntryConfiguration : IEntityTypeConfiguration<PaymentEntry>
+{
+    public void Configure(EntityTypeBuilder<PaymentEntry> builder)
+    {
+        builder.ToTable("PaymentLedger");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.Method).HasMaxLength(64);
+        builder.Property(x => x.Reference).HasMaxLength(200);
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(160).IsRequired();
+        builder.Property(x => x.RequestFingerprint).HasMaxLength(64);
+
+        builder.HasOne(x => x.Invoice)
+            .WithMany()
+            .HasForeignKey(x => x.InvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

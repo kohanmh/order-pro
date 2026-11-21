@@ -10,6 +10,5 @@ internal sealed class SalesLineProductConfiguration : IEntityTypeConfiguration<S
     {
         builder.ToTable("SalesLineProducts");
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.SalesLineId, x.ProductId }).IsUnique();
     }
 }

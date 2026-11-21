@@ -17,6 +17,5 @@ internal sealed class SalesOpportunityConfiguration : IEntityTypeConfiguration<S
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(item => item.MetadataJson).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.Source).HasMaxLength(64).IsRequired();
-        builder.HasIndex(item => new { item.CustomerId, item.StoreId, item.Status });
     }
 }

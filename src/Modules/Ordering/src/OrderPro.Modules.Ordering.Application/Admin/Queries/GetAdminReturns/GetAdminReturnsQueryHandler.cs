@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminReturns;
 
@@ -38,6 +39,8 @@ internal sealed class GetAdminReturnsQueryHandler(IDbConnectionFactory dbConnect
         List<AdminReturnListItemResponse> rows = (await connection.QueryAsync<AdminReturnListItemResponse>(
             sql,
             new { Limit = limit, request.OrderId, Status = status })).AsList();
-        return rows;
+        return rows
+            .Select(row => row with { Status = OrderingStatusDisplay.ReturnRequest(row.Status) })
+            .ToArray();
     }
 }

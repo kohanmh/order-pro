@@ -12,6 +12,5 @@ internal sealed class BlacklistEntryConfiguration : IEntityTypeConfiguration<Bla
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Destination).HasMaxLength(200).IsRequired();
         builder.Property(item => item.Reason).HasMaxLength(300).IsRequired();
-        builder.HasIndex(item => new { item.IsActive, item.UserId });
     }
 }

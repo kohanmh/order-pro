@@ -9,8 +9,8 @@ public sealed class OrderStatusHistory
     private OrderStatusHistory(
         Guid id,
         Guid orderId,
-        string fromStatus,
-        string toStatus,
+        OrderStatus fromStatus,
+        OrderStatus toStatus,
         Guid actorId,
         string idempotencyKey,
         DateTime now)
@@ -26,8 +26,8 @@ public sealed class OrderStatusHistory
 
     public Guid Id { get; private set; }
     public Guid OrderId { get; private set; }
-    public string FromStatus { get; private set; } = null!;
-    public string ToStatus { get; private set; } = null!;
+    public OrderStatus FromStatus { get; private set; }
+    public OrderStatus ToStatus { get; private set; }
     public Guid ActorId { get; private set; }
     public DateTime OccurredAtUtc { get; private set; }
     public string IdempotencyKey { get; private set; } = null!;
@@ -36,8 +36,8 @@ public sealed class OrderStatusHistory
 
     public static OrderStatusHistory Create(
         Guid orderId,
-        string fromStatus,
-        string toStatus,
+        OrderStatus fromStatus,
+        OrderStatus toStatus,
         Guid actorId,
         string idempotencyKey,
         DateTime now)

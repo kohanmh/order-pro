@@ -116,96 +116,147 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime?>("ApprovalRequestedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<string>("AppClient")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
-                    b.Property<DateTime?>("ApprovedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("DeviceId")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
+                    b.Property<DateTime?>("DeactivatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceModel")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("DeviceName")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
-                    b.Property<string>("IpAddress")
-                        .HasMaxLength(45)
-                        .HasColumnType("nvarchar(45)");
+                    b.Property<Guid>("InstallationId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsApproved")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime>("LastSeen")
+                    b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("UserAgent")
+                    b.Property<string>("OsVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Platform")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("RegisteredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "DeviceId")
+                    b.HasIndex("Id", "UserId")
                         .IsUnique()
-                        .HasDatabaseName("IX_Devices_User_Device");
+                        .HasDatabaseName("IX_Devices_Id_User");
 
-                    b.HasIndex("UserId", "IsActive", "IsApproved")
-                        .HasDatabaseName("IX_Devices_User_State");
+                    b.HasIndex("UserId", "AppClient", "LastSeenAt")
+                        .HasDatabaseName("IX_Devices_User_AppClient_LastSeen");
+
+                    b.HasIndex("UserId", "InstallationId", "AppClient")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Devices_User_Installation_AppClient");
 
                     b.ToTable("Devices", "identity");
                 });
 
-            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Installations.AppInstallation", b =>
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControl", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AccessStartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AllowedDeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("SwitchAllowedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("AllowedDeviceId", "UserId")
+                        .HasDatabaseName("IX_DeviceAccessControls_AllowedDevice_User");
+
+                    b.ToTable("DeviceAccessControls", "identity");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Devices.DevicePushToken", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("DeviceId")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime>("InstalledAtUtc")
+                    b.Property<DateTime?>("InvalidatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<DateTime>("LastSeenUtc")
+                    b.Property<DateTime?>("LastRefreshedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Platform")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<DateTime?>("LastSuccessAt")
+                        .HasColumnType("datetime2");
 
-                    b.Property<string>("UserAgent")
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("RegisteredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenCiphertext")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "DeviceId")
+                    b.HasIndex("DeviceId", "Provider")
                         .IsUnique()
-                        .HasDatabaseName("IX_AppInstallations_User_Device");
+                        .HasDatabaseName("IX_DevicePushTokens_Device_Provider");
 
-                    b.ToTable("AppInstallations", "identity");
+                    b.HasIndex("Provider", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_DevicePushTokens_Provider_Hash");
+
+                    b.ToTable("DevicePushTokens", "identity");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Otps.OtpCode", b =>
@@ -343,6 +394,1482 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Permissions", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Application = 1,
+                            DisplayNameFa = "نمایش کاربران",
+                            Module = "Users",
+                            ModuleFa = "کاربران",
+                            Name = "users-read",
+                            Resource = "Users",
+                            ResourceFa = "مدیریت کاربران"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Application = 1,
+                            DisplayNameFa = "ثبت نام کاربر",
+                            Module = "Users",
+                            ModuleFa = "کاربران",
+                            Name = "users-create",
+                            Resource = "Users",
+                            ResourceFa = "مدیریت کاربران"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش کاربر",
+                            Module = "Users",
+                            ModuleFa = "کاربران",
+                            Name = "users-update",
+                            Resource = "Users",
+                            ResourceFa = "مدیریت کاربران"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Application = 1,
+                            DisplayNameFa = "حذف کاربر",
+                            Module = "Users",
+                            ModuleFa = "کاربران",
+                            Name = "users-delete",
+                            Resource = "Users",
+                            ResourceFa = "مدیریت کاربران"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Application = 1,
+                            DisplayNameFa = "نمایش مشتریان",
+                            Module = "Customer",
+                            ModuleFa = "مشتری",
+                            Name = "customers:read",
+                            Resource = "Customer",
+                            ResourceFa = "مدیریت مشتریان"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Application = 1,
+                            DisplayNameFa = "ثبت مشتری",
+                            Module = "Customer",
+                            ModuleFa = "مشتری",
+                            Name = "customers-create",
+                            Resource = "Customer",
+                            ResourceFa = "مدیریت مشتریان"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش مشتری",
+                            Module = "Customer",
+                            ModuleFa = "مشتری",
+                            Name = "customers-update",
+                            Resource = "Customer",
+                            ResourceFa = "مدیریت مشتریان"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Application = 1,
+                            DisplayNameFa = "حذف مشتری",
+                            Module = "Customer",
+                            ModuleFa = "مشتری",
+                            Name = "customers-delete",
+                            Resource = "Customer",
+                            ResourceFa = "مدیریت مشتریان"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Application = 1,
+                            DisplayNameFa = "نمایش محصولات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-read",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Application = 1,
+                            DisplayNameFa = "ثبت محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-create",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-update",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Application = 1,
+                            DisplayNameFa = "حذف محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-delete",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Application = 1,
+                            DisplayNameFa = "درون‌ریزی محصولات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-import",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Application = 1,
+                            DisplayNameFa = "برون‌بری محصولات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "products-export",
+                            Resource = "Products",
+                            ResourceFa = "مدیریت محصولات"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Application = 1,
+                            DisplayNameFa = "خواندن انبار و موجودی",
+                            Module = "Inventory",
+                            ModuleFa = "انبار",
+                            Name = "warehouses:read",
+                            Resource = "Warehouses",
+                            ResourceFa = "انبارها"
+                        },
+                        new
+                        {
+                            Id = 22,
+                            Application = 1,
+                            DisplayNameFa = "تغییر موجودی و اسناد",
+                            Module = "Inventory",
+                            ModuleFa = "انبار",
+                            Name = "inventory:write",
+                            Resource = "Inventory",
+                            ResourceFa = "موجودی"
+                        },
+                        new
+                        {
+                            Id = 23,
+                            Application = 1,
+                            DisplayNameFa = "نمایش برندها",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "brands-read",
+                            Resource = "Brands",
+                            ResourceFa = "برندها"
+                        },
+                        new
+                        {
+                            Id = 24,
+                            Application = 1,
+                            DisplayNameFa = "ثبت برند",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "brands-create",
+                            Resource = "Brands",
+                            ResourceFa = "برندها"
+                        },
+                        new
+                        {
+                            Id = 25,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش برند",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "brands-update",
+                            Resource = "Brands",
+                            ResourceFa = "برندها"
+                        },
+                        new
+                        {
+                            Id = 26,
+                            Application = 1,
+                            DisplayNameFa = "حذف برند",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "brands-delete",
+                            Resource = "Brands",
+                            ResourceFa = "برندها"
+                        },
+                        new
+                        {
+                            Id = 27,
+                            Application = 1,
+                            DisplayNameFa = "نمایش دسته‌بندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "categories-read",
+                            Resource = "Categories",
+                            ResourceFa = "دسته‌بندی"
+                        },
+                        new
+                        {
+                            Id = 28,
+                            Application = 1,
+                            DisplayNameFa = "ثبت دسته‌بندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "categories-create",
+                            Resource = "Categories",
+                            ResourceFa = "دسته‌بندی"
+                        },
+                        new
+                        {
+                            Id = 29,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش دسته‌بندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "categories-update",
+                            Resource = "Categories",
+                            ResourceFa = "دسته‌بندی"
+                        },
+                        new
+                        {
+                            Id = 30,
+                            Application = 1,
+                            DisplayNameFa = "حذف دسته‌بندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "categories-delete",
+                            Resource = "Categories",
+                            ResourceFa = "دسته‌بندی"
+                        },
+                        new
+                        {
+                            Id = 31,
+                            Application = 1,
+                            DisplayNameFa = "نمایش نرخ مالیات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "tax-rates-read",
+                            Resource = "TaxRates",
+                            ResourceFa = "نرخ مالیات"
+                        },
+                        new
+                        {
+                            Id = 32,
+                            Application = 1,
+                            DisplayNameFa = "ثبت نرخ مالیات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "tax-rates-create",
+                            Resource = "TaxRates",
+                            ResourceFa = "نرخ مالیات"
+                        },
+                        new
+                        {
+                            Id = 33,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش نرخ مالیات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "tax-rates-update",
+                            Resource = "TaxRates",
+                            ResourceFa = "نرخ مالیات"
+                        },
+                        new
+                        {
+                            Id = 34,
+                            Application = 1,
+                            DisplayNameFa = "حذف نرخ مالیات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "tax-rates-delete",
+                            Resource = "TaxRates",
+                            ResourceFa = "نرخ مالیات"
+                        },
+                        new
+                        {
+                            Id = 35,
+                            Application = 1,
+                            DisplayNameFa = "نمایش بخش صفحه اصلی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "homepage-sections-read",
+                            Resource = "Homepage",
+                            ResourceFa = "صفحه اصلی"
+                        },
+                        new
+                        {
+                            Id = 36,
+                            Application = 1,
+                            DisplayNameFa = "ثبت بخش صفحه اصلی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "homepage-sections-create",
+                            Resource = "Homepage",
+                            ResourceFa = "صفحه اصلی"
+                        },
+                        new
+                        {
+                            Id = 37,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش بخش صفحه اصلی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "homepage-sections-update",
+                            Resource = "Homepage",
+                            ResourceFa = "صفحه اصلی"
+                        },
+                        new
+                        {
+                            Id = 38,
+                            Application = 1,
+                            DisplayNameFa = "حذف بخش صفحه اصلی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "homepage-sections-delete",
+                            Resource = "Homepage",
+                            ResourceFa = "صفحه اصلی"
+                        },
+                        new
+                        {
+                            Id = 39,
+                            Application = 1,
+                            DisplayNameFa = "نمایش تصاویر محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "product-images-read",
+                            Resource = "ProductImages",
+                            ResourceFa = "تصاویر محصول"
+                        },
+                        new
+                        {
+                            Id = 40,
+                            Application = 1,
+                            DisplayNameFa = "ثبت تصویر محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "product-images-create",
+                            Resource = "ProductImages",
+                            ResourceFa = "تصاویر محصول"
+                        },
+                        new
+                        {
+                            Id = 41,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش تصویر محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "product-images-update",
+                            Resource = "ProductImages",
+                            ResourceFa = "تصاویر محصول"
+                        },
+                        new
+                        {
+                            Id = 42,
+                            Application = 1,
+                            DisplayNameFa = "حذف تصویر محصول",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "product-images-delete",
+                            Resource = "ProductImages",
+                            ResourceFa = "تصاویر محصول"
+                        },
+                        new
+                        {
+                            Id = 43,
+                            Application = 1,
+                            DisplayNameFa = "نمایش علاقه‌مندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "wishlist-read",
+                            Resource = "Wishlist",
+                            ResourceFa = "علاقه‌مندی"
+                        },
+                        new
+                        {
+                            Id = 44,
+                            Application = 1,
+                            DisplayNameFa = "حذف علاقه‌مندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "wishlist-delete",
+                            Resource = "Wishlist",
+                            ResourceFa = "علاقه‌مندی"
+                        },
+                        new
+                        {
+                            Id = 45,
+                            Application = 1,
+                            DisplayNameFa = "بارگذاری تصویر کاتالوگ",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "catalog-media-upload",
+                            Resource = "Media",
+                            ResourceFa = "تصویر"
+                        },
+                        new
+                        {
+                            Id = 46,
+                            Application = 1,
+                            DisplayNameFa = "نگهداری کاتالوگ",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "catalog-maintenance",
+                            Resource = "Maintenance",
+                            ResourceFa = "نگهداری"
+                        },
+                        new
+                        {
+                            Id = 47,
+                            Application = 1,
+                            DisplayNameFa = "خواندن مسیرهای فروش",
+                            Module = "FieldSales",
+                            ModuleFa = "ویزیت میدانی",
+                            Name = "sales-routes:read",
+                            Resource = "SalesRoutes",
+                            ResourceFa = "مسیرهای فروش"
+                        },
+                        new
+                        {
+                            Id = 48,
+                            Application = 1,
+                            DisplayNameFa = "خواندن ویزیت میدانی",
+                            Module = "FieldSales",
+                            ModuleFa = "ویزیت میدانی",
+                            Name = "fieldsales:read",
+                            Resource = "FieldSales",
+                            ResourceFa = "ویزیت میدانی"
+                        },
+                        new
+                        {
+                            Id = 49,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت ویزیت میدانی",
+                            Module = "FieldSales",
+                            ModuleFa = "ویزیت میدانی",
+                            Name = "fieldsales:write",
+                            Resource = "FieldSales",
+                            ResourceFa = "ویزیت میدانی"
+                        },
+                        new
+                        {
+                            Id = 50,
+                            Application = 1,
+                            DisplayNameFa = "نمایش مشتریان",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-read",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 51,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت مشتریان و فروشگاه‌ها",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-manage",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 52,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت اعتبار مشتری",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-credit",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 53,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت دسترسی مشتری",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-access",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 54,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت جغرافیا",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-geography",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 55,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت داده‌های پایه مشتری",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-master-data",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 56,
+                            Application = 1,
+                            DisplayNameFa = "ورود داده‌های مشتری",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-import",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 57,
+                            Application = 1,
+                            DisplayNameFa = "خروجی داده‌های مشتری",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customers-export",
+                            Resource = "Customers",
+                            ResourceFa = "مشتریان"
+                        },
+                        new
+                        {
+                            Id = 58,
+                            Application = 1,
+                            DisplayNameFa = "نمایش تأمین‌کنندگان",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-read",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 59,
+                            Application = 1,
+                            DisplayNameFa = "ثبت تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-create",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 60,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-update",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 61,
+                            Application = 1,
+                            DisplayNameFa = "حذف تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-delete",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 62,
+                            Application = 1,
+                            DisplayNameFa = "ورود تأمین‌کنندگان",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-import",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 63,
+                            Application = 1,
+                            DisplayNameFa = "خروجی تأمین‌کنندگان",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendors-export",
+                            Resource = "Vendors",
+                            ResourceFa = "تأمین‌کنندگان"
+                        },
+                        new
+                        {
+                            Id = 64,
+                            Application = 1,
+                            DisplayNameFa = "نمایش شعبه‌های تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-read",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 65,
+                            Application = 1,
+                            DisplayNameFa = "ثبت شعبه تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-create",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 66,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش شعبه تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-update",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 67,
+                            Application = 1,
+                            DisplayNameFa = "حذف شعبه تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-delete",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 68,
+                            Application = 1,
+                            DisplayNameFa = "ورود شعبه‌های تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-import",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 69,
+                            Application = 1,
+                            DisplayNameFa = "خروجی شعبه‌های تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-branches-export",
+                            Resource = "VendorBranches",
+                            ResourceFa = "شعبه‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 70,
+                            Application = 1,
+                            DisplayNameFa = "نمایش محصولات تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-read",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 71,
+                            Application = 1,
+                            DisplayNameFa = "ثبت محصول تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-create",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 72,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش محصول تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-update",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 73,
+                            Application = 1,
+                            DisplayNameFa = "حذف محصول تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-delete",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 74,
+                            Application = 1,
+                            DisplayNameFa = "ورود محصولات تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-import",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 75,
+                            Application = 1,
+                            DisplayNameFa = "خروجی محصولات تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-products-export",
+                            Resource = "VendorProducts",
+                            ResourceFa = "محصولات تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 76,
+                            Application = 1,
+                            DisplayNameFa = "نمایش قیمت‌های تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-prices-read",
+                            Resource = "VendorPrices",
+                            ResourceFa = "قیمت‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 77,
+                            Application = 1,
+                            DisplayNameFa = "ثبت قیمت تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-prices-create",
+                            Resource = "VendorPrices",
+                            ResourceFa = "قیمت‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 78,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش قیمت تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-prices-update",
+                            Resource = "VendorPrices",
+                            ResourceFa = "قیمت‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 79,
+                            Application = 1,
+                            DisplayNameFa = "حذف قیمت تأمین‌کننده",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "vendor-prices-delete",
+                            Resource = "VendorPrices",
+                            ResourceFa = "قیمت‌های تأمین‌کننده"
+                        },
+                        new
+                        {
+                            Id = 80,
+                            Application = 1,
+                            DisplayNameFa = "نمایش تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-read",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 81,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-manage",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 82,
+                            Application = 1,
+                            DisplayNameFa = "آرشیو تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-archive",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 83,
+                            Application = 1,
+                            DisplayNameFa = "ارسال پوش تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-push-send",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 84,
+                            Application = 1,
+                            DisplayNameFa = "ورود داده تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-import",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 85,
+                            Application = 1,
+                            DisplayNameFa = "خروجی داده تعامل",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "engagement-export",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 86,
+                            Application = 1,
+                            DisplayNameFa = "نمایش تخفیف‌ها",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "discounts-read",
+                            Resource = "Engagement",
+                            ResourceFa = "تعامل"
+                        },
+                        new
+                        {
+                            Id = 87,
+                            Application = 1,
+                            DisplayNameFa = "نمایش سفارش",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "orders-read",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 88,
+                            Application = 1,
+                            DisplayNameFa = "تغییر وضعیت سفارش",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "orders-transition",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 89,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت مسیر توزیع",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "routes-manage",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 90,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت مرسوله",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "shipments-manage",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 91,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت مرجوعی",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "returns-manage",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 92,
+                            Application = 1,
+                            DisplayNameFa = "تسویه مسیر",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "settlements-manage",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 93,
+                            Application = 1,
+                            DisplayNameFa = "تنظیمات سفارش",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "ordering-settings",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 94,
+                            Application = 1,
+                            DisplayNameFa = "ادمین سفارش",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "ordering-admin",
+                            Resource = "Ordering",
+                            ResourceFa = "سفارش"
+                        },
+                        new
+                        {
+                            Id = 95,
+                            Application = 1,
+                            DisplayNameFa = "ارسال اعلان",
+                            Module = "Notification",
+                            ModuleFa = "اعلان",
+                            Name = "notification-send",
+                            Resource = "Notification",
+                            ResourceFa = "اعلان"
+                        },
+                        new
+                        {
+                            Id = 96,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده صف تحویل اعلان",
+                            Module = "Notification",
+                            ModuleFa = "اعلان",
+                            Name = "notification-deliveries-read",
+                            Resource = "Notification",
+                            ResourceFa = "اعلان"
+                        },
+                        new
+                        {
+                            Id = 97,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده هوش بازاریابی",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-read",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 98,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت کمپین‌ها",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-campaigns-manage",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 99,
+                            Application = 1,
+                            DisplayNameFa = "تأیید کمپین",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-campaigns-approve",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 100,
+                            Application = 1,
+                            DisplayNameFa = "اجرای سگمنت",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-segments-run",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 101,
+                            Application = 1,
+                            DisplayNameFa = "خروجی مخاطبان",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-segments-export",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 102,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت وب‌هوک",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-webhooks-manage",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 103,
+                            Application = 1,
+                            DisplayNameFa = "کلید توقف کانال",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "marketing-intel-kill-switch",
+                            Resource = "MarketingIntel",
+                            ResourceFa = "هوش بازاریابی"
+                        },
+                        new
+                        {
+                            Id = 104,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده تنظیمات سامانه",
+                            Module = "Configuration",
+                            ModuleFa = "پیکربندی",
+                            Name = "runtime-settings-read",
+                            Resource = "Configuration",
+                            ResourceFa = "پیکربندی"
+                        },
+                        new
+                        {
+                            Id = 105,
+                            Application = 1,
+                            DisplayNameFa = "ویرایش تنظیمات سامانه",
+                            Module = "Configuration",
+                            ModuleFa = "پیکربندی",
+                            Name = "runtime-settings-manage",
+                            Resource = "Configuration",
+                            ResourceFa = "پیکربندی"
+                        },
+                        new
+                        {
+                            Id = 106,
+                            Application = 1,
+                            DisplayNameFa = "خواندن فروشنده هوشمند",
+                            Module = "SalesAi",
+                            ModuleFa = "فروشنده هوشمند",
+                            Name = "sales-ai:read",
+                            Resource = "SalesAi",
+                            ResourceFa = "فروشنده هوشمند"
+                        },
+                        new
+                        {
+                            Id = 107,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت فروشنده هوشمند",
+                            Module = "SalesAi",
+                            ModuleFa = "فروشنده هوشمند",
+                            Name = "sales-ai:write",
+                            Resource = "SalesAi",
+                            ResourceFa = "فروشنده هوشمند"
+                        },
+                        new
+                        {
+                            Id = 108,
+                            Application = 1,
+                            DisplayNameFa = "تأیید پیشنهاد فروش هوشمند",
+                            Module = "SalesAi",
+                            ModuleFa = "فروشنده هوشمند",
+                            Name = "sales-ai:offers:approve",
+                            Resource = "SalesAi",
+                            ResourceFa = "فروشنده هوشمند"
+                        },
+                        new
+                        {
+                            Id = 109,
+                            Application = 3,
+                            DisplayNameFa = "ثبت بازدید فروشنده",
+                            Module = "SalesAi",
+                            ModuleFa = "هوش فروش",
+                            Name = "sales-ai:visits:write",
+                            Resource = "Visits",
+                            ResourceFa = "بازدید"
+                        },
+                        new
+                        {
+                            Id = 110,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده اسناد مالی",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "invoices:read",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 111,
+                            Application = 1,
+                            DisplayNameFa = "عملیات مالی",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 112,
+                            Application = 1,
+                            DisplayNameFa = "ثبت پرداخت",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-payments:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 113,
+                            Application = 1,
+                            DisplayNameFa = "برگشت پرداخت",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-reversals:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 114,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت اعتبار",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-credits:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 115,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت کیف پول",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-wallets:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 116,
+                            Application = 1,
+                            DisplayNameFa = "تأیید شارژ کیف پول",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-topups:review",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 117,
+                            Application = 1,
+                            DisplayNameFa = "سند بستانکاری",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-credit-notes:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 118,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده مغایرت‌گیری",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-reconciliation:read",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 119,
+                            Application = 1,
+                            DisplayNameFa = "پیگیری مغایرت‌گیری",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "finance-reconciliation:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 120,
+                            Application = 1,
+                            DisplayNameFa = "مشاهده ممیزی دستیار",
+                            Module = "Assistant",
+                            ModuleFa = "دستیار",
+                            Name = "assistant-audit-read",
+                            Resource = "Assistant",
+                            ResourceFa = "دستیار"
+                        },
+                        new
+                        {
+                            Id = 121,
+                            Application = 1,
+                            DisplayNameFa = "مدیریت حافظه دستیار",
+                            Module = "Assistant",
+                            ModuleFa = "دستیار",
+                            Name = "assistant-memory-manage",
+                            Resource = "Assistant",
+                            ResourceFa = "دستیار"
+                        },
+                        new
+                        {
+                            Id = 122,
+                            Application = 1,
+                            DisplayNameFa = "بستن گفتگوی دستیار",
+                            Module = "Assistant",
+                            ModuleFa = "دستیار",
+                            Name = "assistant-conversation-close",
+                            Resource = "Assistant",
+                            ResourceFa = "دستیار"
+                        },
+                        new
+                        {
+                            Id = 123,
+                            Application = 4,
+                            DisplayNameFa = "مسیر و تحویل راننده",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "driver-routes",
+                            Resource = "Driver",
+                            ResourceFa = "راننده"
+                        },
+                        new
+                        {
+                            Id = 124,
+                            Application = 3,
+                            DisplayNameFa = "ورود و دسترسی حالت فروشنده",
+                            Module = "Identity",
+                            ModuleFa = "هویت",
+                            Name = "visitor-app:access",
+                            Resource = "App",
+                            ResourceFa = "اپ"
+                        },
+                        new
+                        {
+                            Id = 125,
+                            Application = 2,
+                            DisplayNameFa = "ورود و دسترسی اپ مشتری",
+                            Module = "Identity",
+                            ModuleFa = "هویت",
+                            Name = "customer-app:access",
+                            Resource = "App",
+                            ResourceFa = "اپ"
+                        },
+                        new
+                        {
+                            Id = 126,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده کاتالوگ و محصولات",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "customer-catalog:read",
+                            Resource = "Catalog",
+                            ResourceFa = "کاتالوگ"
+                        },
+                        new
+                        {
+                            Id = 127,
+                            Application = 2,
+                            DisplayNameFa = "مدیریت علاقه‌مندی",
+                            Module = "Catalog",
+                            ModuleFa = "کاتالوگ",
+                            Name = "customer-wishlist:write",
+                            Resource = "Wishlist",
+                            ResourceFa = "علاقه‌مندی"
+                        },
+                        new
+                        {
+                            Id = 128,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده قیمت و پیشنهاد",
+                            Module = "Pricing",
+                            ModuleFa = "قیمت‌گذاری",
+                            Name = "customer-pricing:read",
+                            Resource = "Pricing",
+                            ResourceFa = "قیمت"
+                        },
+                        new
+                        {
+                            Id = 129,
+                            Application = 2,
+                            DisplayNameFa = "مدیریت سبد خرید",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "customer-carts:write",
+                            Resource = "Carts",
+                            ResourceFa = "سبد"
+                        },
+                        new
+                        {
+                            Id = 130,
+                            Application = 2,
+                            DisplayNameFa = "ثبت و نهایی‌سازی سفارش",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "customer-checkout:write",
+                            Resource = "Checkout",
+                            ResourceFa = "تسویه"
+                        },
+                        new
+                        {
+                            Id = 131,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده سفارش‌های خود",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "customer-orders:read",
+                            Resource = "Orders",
+                            ResourceFa = "سفارش‌ها"
+                        },
+                        new
+                        {
+                            Id = 132,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده روش ارسال و پرداخت",
+                            Module = "Ordering",
+                            ModuleFa = "سفارش",
+                            Name = "customer-methods:read",
+                            Resource = "Methods",
+                            ResourceFa = "روش‌ها"
+                        },
+                        new
+                        {
+                            Id = 133,
+                            Application = 2,
+                            DisplayNameFa = "پروفایل مشتری و فروشگاه‌های مجاز",
+                            Module = "Customers",
+                            ModuleFa = "مشتریان",
+                            Name = "customer-profile:read",
+                            Resource = "Profile",
+                            ResourceFa = "پروفایل"
+                        },
+                        new
+                        {
+                            Id = 134,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده کیف‌پول و اعتبار",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "customer-finance:read",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 135,
+                            Application = 2,
+                            DisplayNameFa = "شارژ کیف‌پول و رسید",
+                            Module = "Finance",
+                            ModuleFa = "مالی",
+                            Name = "customer-finance:write",
+                            Resource = "Finance",
+                            ResourceFa = "مالی"
+                        },
+                        new
+                        {
+                            Id = 136,
+                            Application = 2,
+                            DisplayNameFa = "مشاهده پروموشن‌ها",
+                            Module = "Engagement",
+                            ModuleFa = "تعامل",
+                            Name = "customer-promotions:read",
+                            Resource = "Promotions",
+                            ResourceFa = "پروموشن"
+                        },
+                        new
+                        {
+                            Id = 137,
+                            Application = 2,
+                            DisplayNameFa = "دستیار خرید",
+                            Module = "Assistant",
+                            ModuleFa = "دستیار",
+                            Name = "customer-assistant:write",
+                            Resource = "Assistant",
+                            ResourceFa = "دستیار"
+                        },
+                        new
+                        {
+                            Id = 138,
+                            Application = 2,
+                            DisplayNameFa = "مدیریت دستگاه‌های خود",
+                            Module = "Identity",
+                            ModuleFa = "هویت",
+                            Name = "customer-devices:write",
+                            Resource = "Devices",
+                            ResourceFa = "دستگاه"
+                        },
+                        new
+                        {
+                            Id = 139,
+                            Application = 2,
+                            DisplayNameFa = "اشتراک اعلان پوش",
+                            Module = "Identity",
+                            ModuleFa = "هویت",
+                            Name = "customer-push:write",
+                            Resource = "Push",
+                            ResourceFa = "پوش"
+                        },
+                        new
+                        {
+                            Id = 140,
+                            Application = 2,
+                            DisplayNameFa = "مدیریت رضایت بازاریابی",
+                            Module = "MarketingIntel",
+                            ModuleFa = "هوش بازاریابی",
+                            Name = "customer-consents:write",
+                            Resource = "Consents",
+                            ResourceFa = "رضایت"
+                        });
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.PushSubscriptions.PushSubscription", b =>
@@ -421,6 +1948,156 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Roles", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Application = 0,
+                            CreatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsSystemic = true,
+                            Name = "کاربر ارشد",
+                            UpdatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Application = 1,
+                            CreatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsSystemic = true,
+                            Name = "ادمین",
+                            UpdatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Application = 2,
+                            CreatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsSystemic = true,
+                            Name = "مشتری",
+                            UpdatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Application = 3,
+                            CreatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsSystemic = true,
+                            Name = "فروشنده",
+                            UpdatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Application = 4,
+                            CreatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsSystemic = true,
+                            Name = "راننده",
+                            UpdatedAtUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Sessions.Session", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AppClient")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ClientType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExternalSessionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<DateTime?>("LastActivityAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RefreshTokenCreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RefreshTokenExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RefreshTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("RefreshTokenRotatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserAgent")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalSessionId")
+                        .HasDatabaseName("IX_Sessions_ExternalSessionId");
+
+                    b.HasIndex("RefreshTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Sessions_RefreshTokenHash");
+
+                    b.HasIndex("DeviceId", "ExpiresAt")
+                        .HasDatabaseName("IX_Sessions_Device_Expires");
+
+                    b.HasIndex("UserId", "ExpiresAt")
+                        .HasDatabaseName("IX_Sessions_User_Expires");
+
+                    b.HasIndex("UserId", "Status")
+                        .HasDatabaseName("IX_Sessions_User_Status");
+
+                    b.HasIndex("UserId", "AppClient", "Status")
+                        .HasDatabaseName("IX_Sessions_User_AppClient_Status");
+
+                    b.ToTable("Sessions", "identity");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Settings.RuntimeSetting", b =>
@@ -459,45 +2136,305 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("RuntimeSettings", "identity");
-                });
 
-            modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Settings.RuntimeSettingAudit", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<Guid?>("ActorUserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)");
-
-                    b.Property<string>("NewValue")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
-                    b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("PreviousValue")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Key");
-
-                    b.HasIndex("OccurredAtUtc");
-
-                    b.ToTable("RuntimeSettingAudits", "identity");
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("d735b5b7-9289-4aa6-9da5-0f0db6d4d0b2"),
+                            Autoload = false,
+                            Key = "TIMEZONE",
+                            Title = "منطقه زمانی",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "Iran Standard Time"
+                        },
+                        new
+                        {
+                            Id = new Guid("fe69597e-470e-4a05-af2b-205dd6e4e916"),
+                            Autoload = false,
+                            Key = "CART_PRICE_TTL_MINUTES",
+                            Title = "مدت اعتبار قیمت سبد خرید (دقیقه)",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "30"
+                        },
+                        new
+                        {
+                            Id = new Guid("e9cddc67-0049-4bf4-a54a-20936f6049f9"),
+                            Autoload = false,
+                            Key = "MAINTENANCE_MODE",
+                            Title = "حالت تعمیرات",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "false"
+                        },
+                        new
+                        {
+                            Id = new Guid("edfdc5a2-62da-484d-adc9-34f3ff666a1e"),
+                            Autoload = false,
+                            Key = "ORDER_MIN_TOTAL_MINOR",
+                            Title = "حداقل مبلغ سفارش",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "0"
+                        },
+                        new
+                        {
+                            Id = new Guid("ac9ac35a-7abc-4ca0-9132-4157e8140f47"),
+                            Autoload = false,
+                            Key = "LLM_TIMEOUT_SECONDS",
+                            Title = "LLM_TIMEOUT_SECONDS",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "180"
+                        },
+                        new
+                        {
+                            Id = new Guid("ddebf20d-6ae0-4491-9b70-4183ba9ac736"),
+                            Autoload = false,
+                            Key = "DATE_FORMAT",
+                            Title = "قالب نمایش تاریخ",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "yyyy/MM/dd"
+                        },
+                        new
+                        {
+                            Id = new Guid("d899d851-5c4e-4eef-b5b7-42ff9bd4513d"),
+                            Autoload = false,
+                            Key = "MONEY_DECIMAL_PLACES",
+                            Title = "تعداد اعشار مبالغ",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "0"
+                        },
+                        new
+                        {
+                            Id = new Guid("754e4a59-d579-43d3-8230-43074781148e"),
+                            Autoload = false,
+                            Key = "VISIT_MAX_RADIUS_KM",
+                            Title = "حداکثر شعاع مجاز بازدید (کیلومتر)",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "0.2"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6a54bcd-b746-4a1b-88b1-512cc799c079"),
+                            Autoload = false,
+                            Key = "DEFAULT_INVOICE_DUE_DAYS",
+                            Title = "مهلت پیش‌فرض پرداخت فاکتور (روز)",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "7"
+                        },
+                        new
+                        {
+                            Id = new Guid("55d6d622-3004-4e52-afc0-5453d5287b4c"),
+                            Autoload = false,
+                            Key = "WORKDAY_END",
+                            Title = "ساعت پایان کار",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "18:00"
+                        },
+                        new
+                        {
+                            Id = new Guid("91343e76-b31c-4319-b448-57c073f2287d"),
+                            Autoload = false,
+                            Key = "NUMBER_GROUP_SEPARATOR",
+                            Title = "جداکننده هزارگان اعداد",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = ","
+                        },
+                        new
+                        {
+                            Id = new Guid("54858d4b-3f04-443b-bcac-59440d4d26e4"),
+                            Autoload = false,
+                            Key = "MOBILE_MIN_VERSION_VISITOR",
+                            Title = "حداقل نسخه اپ ویزیتور",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "1.0.0"
+                        },
+                        new
+                        {
+                            Id = new Guid("00fd7908-f83a-4ae4-b7a2-6496f17e5e40"),
+                            Autoload = false,
+                            Key = "COMPANY_NAME",
+                            Title = "نام شرکت",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "سیمرغ"
+                        },
+                        new
+                        {
+                            Id = new Guid("75b5685e-f1b2-4a78-971a-67c2eb788bce"),
+                            Autoload = false,
+                            Key = "COMPANY_LOGO_PATH",
+                            Title = "مسیر لوگوی شرکت",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = ""
+                        },
+                        new
+                        {
+                            Id = new Guid("d55b4a4d-9cce-4374-804c-696fc61f5fe4"),
+                            Autoload = false,
+                            Key = "VISIT_REQUIRE_GPS",
+                            Title = "الزام GPS برای بازدید",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "true"
+                        },
+                        new
+                        {
+                            Id = new Guid("1ab3f5a0-6b2d-4c2b-9744-75c1b495222a"),
+                            Autoload = false,
+                            Key = "MOBILE_MIN_VERSION_CUSTOMER",
+                            Title = "حداقل نسخه اپ مشتری",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "1.0.0"
+                        },
+                        new
+                        {
+                            Id = new Guid("94bb4beb-1f8c-4821-b33f-77ca6ec53abd"),
+                            Autoload = false,
+                            Key = "LLM_CONNECT_TIMEOUT_SECONDS",
+                            Title = "LLM_CONNECT_TIMEOUT_SECONDS",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "180"
+                        },
+                        new
+                        {
+                            Id = new Guid("2c6fad62-e79f-410d-9d44-875f52b2dc69"),
+                            Autoload = false,
+                            Key = "MOBILE_MIN_VERSION_DRIVER",
+                            Title = "حداقل نسخه اپ راننده",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "1.0.0"
+                        },
+                        new
+                        {
+                            Id = new Guid("ba425fe9-3e85-47dc-9962-8bd2c4d75249"),
+                            Autoload = false,
+                            Key = "ORDER_NOTIFY_CHANNEL",
+                            Title = "کانال اطلاع‌رسانی سفارش",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "sms"
+                        },
+                        new
+                        {
+                            Id = new Guid("6e87677a-d2b2-4db5-acb0-93fb87a13c33"),
+                            Autoload = false,
+                            Key = "CART_MAX_OPEN_PER_USER",
+                            Title = "حداکثر سبد باز برای هر کاربر",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "20"
+                        },
+                        new
+                        {
+                            Id = new Guid("006cfc59-ed28-4552-8fcf-974587d1ab8a"),
+                            Autoload = false,
+                            Key = "MOBILE_MIN_VERSION_ADMIN",
+                            Title = "حداقل نسخه اپ ادمین",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "1.0.0"
+                        },
+                        new
+                        {
+                            Id = new Guid("241a3f0e-3cc5-4b57-bbc2-b40b8ab73c48"),
+                            Autoload = false,
+                            Key = "DEVICE_MAX_ACTIVE",
+                            Title = "DEVICE_MAX_ACTIVE",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "10"
+                        },
+                        new
+                        {
+                            Id = new Guid("464bc0e2-38a8-40b4-aa78-b72f4c30e648"),
+                            Autoload = false,
+                            Key = "CART_MAX_LINES",
+                            Title = "حداکثر تعداد اقلام سبد خرید",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "200"
+                        },
+                        new
+                        {
+                            Id = new Guid("a645299e-2d0b-4954-a01d-ba4bf1e19161"),
+                            Autoload = false,
+                            Key = "WORKDAY_START",
+                            Title = "ساعت شروع کار",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "08:00"
+                        },
+                        new
+                        {
+                            Id = new Guid("3624cfb1-9aa2-4963-bbef-bf8ba98f531e"),
+                            Autoload = false,
+                            Key = "BASE_CURRENCY",
+                            Title = "واحد پول پایه",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "IRR"
+                        },
+                        new
+                        {
+                            Id = new Guid("d1392522-03e7-406a-8628-c9c24c31ab40"),
+                            Autoload = false,
+                            Key = "DEFAULT_CREDIT_ENABLED",
+                            Title = "فعال بودن اعتبار پیش‌فرض",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "true"
+                        },
+                        new
+                        {
+                            Id = new Guid("d84d1630-54ac-4295-8f60-cae759e96635"),
+                            Autoload = false,
+                            Key = "OTP_EXPIRE_SECONDS",
+                            Title = "OTP_EXPIRE_SECONDS",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "90"
+                        },
+                        new
+                        {
+                            Id = new Guid("4b3db9b8-83cc-4792-9482-d2e3b713de98"),
+                            Autoload = false,
+                            Key = "OTP_DAILY_LIMIT",
+                            Title = "OTP_DAILY_LIMIT",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "200"
+                        },
+                        new
+                        {
+                            Id = new Guid("25374d01-46b1-4d15-9793-ddb33c7f43fc"),
+                            Autoload = false,
+                            Key = "FAVICON_PATH",
+                            Title = "مسیر فاوآیکون",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = ""
+                        },
+                        new
+                        {
+                            Id = new Guid("f7ab7d65-09b0-4b23-8225-dfbde101c26d"),
+                            Autoload = false,
+                            Key = "APP_LOCALE",
+                            Title = "زبان پیش‌فرض برنامه",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "fa-IR"
+                        },
+                        new
+                        {
+                            Id = new Guid("a49cbd7e-b91c-4871-a6e1-dfcbed1dd2dd"),
+                            Autoload = false,
+                            Key = "OTP_MAX_ATTEMPTS",
+                            Title = "OTP_MAX_ATTEMPTS",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "12"
+                        },
+                        new
+                        {
+                            Id = new Guid("f5a7bfb8-5b49-4257-b141-e0d47fffd2a7"),
+                            Autoload = false,
+                            Key = "MONEY_ROUNDING",
+                            Title = "روش رُند کردن مبالغ",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "awayFromZero"
+                        },
+                        new
+                        {
+                            Id = new Guid("0cfb5220-f4ed-4260-96ba-f73a92c67dae"),
+                            Autoload = false,
+                            Key = "APP_CALENDAR",
+                            Title = "تقویم پیش‌فرض",
+                            UpdatedAtUtc = new DateTime(2026, 10, 10, 5, 53, 17, 641, DateTimeKind.Utc),
+                            Value = "jalali"
+                        });
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Identity.Domain.Users.User", b =>
@@ -508,6 +2445,9 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("DeviceAccessIntervalHours")
+                        .HasColumnType("int");
 
                     b.Property<string>("Email")
                         .HasMaxLength(250)
@@ -525,19 +2465,13 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<bool>("IsAdmin")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsApprover")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsSuperuser")
-                        .HasColumnType("bit");
-
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("MaxActiveDevices")
+                        .HasColumnType("int");
 
                     b.Property<string>("Mobile")
                         .IsRequired()
@@ -560,6 +2494,9 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SecurityStamp")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -621,6 +2558,1348 @@ namespace OrderPro.Modules.Identity.Infrastructure.Database.Migrations
                     b.HasIndex("PermissionId");
 
                     b.ToTable("RolePermissions", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 1
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 1
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 2
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 2
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 3
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 3
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 4
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 4
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 5
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 5
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 6
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 6
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 7
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 7
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 8
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 8
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 15
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 15
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 16
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 16
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 17
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 17
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 18
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 18
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 19
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 19
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 20
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 20
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 21
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 21
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 22
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 22
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 23
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 23
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 24
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 24
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 25
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 25
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 26
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 26
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 27
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 27
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 28
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 28
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 29
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 29
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 30
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 30
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 31
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 31
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 32
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 32
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 33
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 33
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 34
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 34
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 35
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 35
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 36
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 36
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 37
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 37
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 38
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 38
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 39
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 39
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 40
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 40
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 41
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 41
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 42
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 42
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 43
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 43
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 44
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 44
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 45
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 45
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 46
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 46
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 47
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 47
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 48
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 48
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 49
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 49
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 50
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 50
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 51
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 51
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 52
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 52
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 53
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 53
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 54
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 54
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 55
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 55
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 56
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 56
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 57
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 57
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 58
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 58
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 59
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 59
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 60
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 60
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 61
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 61
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 62
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 62
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 63
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 63
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 64
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 64
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 65
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 65
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 66
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 66
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 67
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 67
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 68
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 68
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 69
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 69
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 70
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 70
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 71
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 71
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 72
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 72
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 73
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 73
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 74
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 74
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 75
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 75
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 76
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 76
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 77
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 77
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 78
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 78
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 79
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 79
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 80
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 80
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 81
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 81
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 82
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 82
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 83
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 83
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 84
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 84
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 85
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 85
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 86
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 86
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 87
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 87
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 88
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 88
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 89
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 89
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 90
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 90
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 91
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 91
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 92
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 92
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 93
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 93
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 94
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 94
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 95
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 95
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 96
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 96
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 97
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 97
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 98
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 98
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 99
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 99
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 100
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 100
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 101
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 101
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 102
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 102
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 103
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 103
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 104
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 104
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 105
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 105
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 106
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 106
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 107
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 107
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 108
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 108
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 109
+                        },
+                        new
+                        {
+                            RoleId = 4,
+                            PermissionId = 109
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 110
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 110
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 111
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 111
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 112
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 112
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 113
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 113
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 114
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 114
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 115
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 115
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 116
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 116
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 117
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 117
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 118
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 118
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 119
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 119
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 120
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 120
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 121
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 121
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 122
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 122
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 123
+                        },
+                        new
+                        {
+                            RoleId = 5,
+                            PermissionId = 123
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 124
+                        },
+                        new
+                        {
+                            RoleId = 4,
+                            PermissionId = 124
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 125
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 125
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 126
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 126
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 127
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 127
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 128
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 128
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 129
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 129
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 130
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 130
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 131
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 131
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 132
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 132
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 133
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 133
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 134
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 134
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 135
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 135
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 136
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 136
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 137
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 137
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 138
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 138
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 139
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 139
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 140
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 140
+                        });
                 });
 
             modelBuilder.Entity("UserRoles", b =>

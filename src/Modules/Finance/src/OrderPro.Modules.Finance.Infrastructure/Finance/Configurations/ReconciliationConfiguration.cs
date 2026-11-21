@@ -10,7 +10,7 @@ internal sealed class ReconciliationRunConfiguration : IEntityTypeConfiguration<
     {
         builder.ToTable("ReconciliationRuns");
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => x.StartedAtUtc);
+
         builder.Navigation(x => x.Issues).HasField("_issues");
         builder.HasMany(x => x.Issues)
             .WithOne(x => x.Run)

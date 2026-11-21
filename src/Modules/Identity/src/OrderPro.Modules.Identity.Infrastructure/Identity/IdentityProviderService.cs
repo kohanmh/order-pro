@@ -99,7 +99,8 @@ internal sealed class IdentityProviderService(
                 tokenResponse.AccessToken,
                 tokenResponse.RefreshToken,
                 tokenResponse.ExpiresIn,
-                tokenResponse.TokenType);
+                tokenResponse.TokenType,
+                tokenResponse.RefreshExpiresIn);
         }
         catch (HttpRequestException ex)
         {
@@ -154,7 +155,8 @@ internal sealed class IdentityProviderService(
                 tokenResponse.AccessToken,
                 tokenResponse.RefreshToken,
                 tokenResponse.ExpiresIn,
-                tokenResponse.TokenType);
+                tokenResponse.TokenType,
+                tokenResponse.RefreshExpiresIn);
         }
         catch (HttpRequestException ex)
         {
@@ -213,6 +215,40 @@ internal sealed class IdentityProviderService(
         }
     }
 
+    public async Task<Result> RevokeExternalSessionAsync(
+        string identityId,
+        string? externalSessionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(identityId))
+        {
+            return Result.Failure(IdentityProviderErrors.LogoutFailed);
+        }
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(externalSessionId))
+            {
+                await keyCloakClient.DeleteSessionAsync(externalSessionId.Trim(), cancellationToken);
+            }
+            else
+            {
+                await keyCloakClient.LogoutUserSessionsAsync(identityId.Trim(), cancellationToken);
+            }
+
+            return Result.Success();
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(
+                ex,
+                "Keycloak session revoke failed for identity {IdentityId} session {ExternalSessionId}",
+                identityId,
+                externalSessionId);
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
     private async Task<Result<UserLoginResponse>> PostTokenAsync(
         HttpClient httpClient,
         Dictionary<string, string> formData,
@@ -231,7 +267,8 @@ internal sealed class IdentityProviderService(
                 token.Value.AccessToken,
                 token.Value.RefreshToken,
                 token.Value.ExpiresIn,
-                token.Value.TokenType);
+                token.Value.TokenType,
+                token.Value.RefreshExpiresIn);
     }
 
     private async Task<Result<KeycloakTokenResponse>> PostTokenResponseAsync(

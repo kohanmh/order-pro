@@ -13,6 +13,5 @@ internal sealed class PricingMutationReceiptConfiguration : IEntityTypeConfigura
         builder.Property(x => x.Key).HasMaxLength(160).IsRequired();
         builder.Property(x => x.Fingerprint).HasMaxLength(64).IsRequired();
         builder.Property(x => x.ResourceId).IsRequired();
-        builder.HasIndex(x => x.Key).IsUnique();
     }
 }

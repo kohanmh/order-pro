@@ -4,8 +4,11 @@ using OrderPro.Modules.Identity.Domain.Settings;
 using OrderPro.Modules.Identity.Infrastructure.Settings;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Devices;
+using OrderPro.Modules.Identity.Infrastructure.Sessions;
 using OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -14,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Identity.Infrastructure.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using Microsoft.Extensions.Options;
+using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.BuildingBlocks.Application.Authorization;
 using OrderPro.Modules.Identity.Infrastructure.Authorization;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
@@ -28,8 +32,6 @@ using OrderPro.Modules.Identity.Domain.Otps;
 using OrderPro.Modules.Identity.Application.Abstractions.Catalog;
 using OrderPro.Modules.Identity.Infrastructure.Catalog;
 using OrderPro.Modules.Identity.Infrastructure.Otps;
-using OrderPro.Modules.Identity.Domain.Installations;
-using OrderPro.Modules.Identity.Infrastructure.Installations;
 using OrderPro.Modules.Identity.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -84,6 +86,7 @@ public static class IdentityModule
         services.Configure<EncryptionOptions>(
         configuration.GetSection(EncryptionOptions.SectionName));
         services.AddSingleton<IEncryptionService, AesEncryptionService>();
+        services.AddSingleton<IHashingService, HashingService>();
 
         //httpclient-admin
         services.AddHttpClient<KeyCloakClient>((serviceProvider, httpClient) =>
@@ -132,10 +135,14 @@ public static class IdentityModule
         services.AddScoped<IRuntimeSettingReader, RuntimeSettingReader>();
         services.AddScoped<IUserProductCategoryRepository, UserProductCategoryRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
+        services.AddScoped<IDeviceAccessControlRepository, DeviceAccessControlRepository>();
+        services.AddScoped<IDevicePushTokenRepository, DevicePushTokenRepository>();
+        services.AddScoped<ISessionRepository, SessionRepository>();
+        services.AddScoped<ISessionCache, SessionCache>();
+        services.AddScoped<ITokenSessionGate, TokenSessionGate>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IOtpRepository, OtpRepository>();
         services.AddScoped<IOtpSettings, ConfiguredOtpSettings>();
-        services.AddScoped<IAppInstallationRepository, AppInstallationRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPermissionRepository, PermissionRepository>();
 

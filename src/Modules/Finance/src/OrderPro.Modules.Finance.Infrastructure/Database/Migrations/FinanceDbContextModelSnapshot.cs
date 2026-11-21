@@ -162,14 +162,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("ReturnRequestId")
-                        .IsUnique()
-                        .HasFilter("[ReturnRequestId] IS NOT NULL");
-
-                    b.HasIndex("OriginalInvoiceId", "Status");
+                    b.HasIndex("OriginalInvoiceId");
 
                     b.ToTable("CreditNotes", "finance");
                 });
@@ -204,8 +197,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreditNoteId", "Id")
-                        .IsUnique();
+                    b.HasIndex("CreditNoteId");
 
                     b.ToTable("CreditNoteLines", "finance");
                 });
@@ -235,9 +227,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasColumnType("rowversion");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CustomerId")
-                        .IsUnique();
 
                     b.ToTable("CreditAccounts", "finance");
                 });
@@ -278,11 +267,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("CustomerId", "OccurredAtUtc");
-
                     b.ToTable("CreditLedger", "finance");
                 });
 
@@ -309,9 +293,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
-
-                    b.HasIndex("OrderId")
-                        .IsUnique();
 
                     b.ToTable("CreditReservations", "finance");
                 });
@@ -425,12 +406,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InvoiceNumber")
-                        .IsUnique();
-
-                    b.HasIndex("OrderId")
-                        .IsUnique();
-
                     b.ToTable("Invoices", "finance");
                 });
 
@@ -500,12 +475,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InvoiceId", "Id")
-                        .IsUnique();
-
-                    b.HasIndex("InvoiceId", "SourceOrderItemId")
-                        .IsUnique()
-                        .HasFilter("[SourceOrderItemId] IS NOT NULL");
+                    b.HasIndex("InvoiceId");
 
                     b.ToTable("InvoiceLines", "finance");
                 });
@@ -555,10 +525,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("InvoiceId", "OccurredAtUtc");
+                    b.HasIndex("InvoiceId");
 
                     b.ToTable("PaymentLedger", "finance");
                 });
@@ -591,9 +558,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Operation", "IdempotencyKey")
-                        .IsUnique();
 
                     b.ToTable("FinanceMutationReceipts", "finance");
                 });
@@ -693,8 +657,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StartedAtUtc");
-
                     b.ToTable("ReconciliationRuns", "finance");
                 });
 
@@ -720,9 +682,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasColumnType("rowversion");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CustomerId")
-                        .IsUnique();
 
                     b.ToTable("Wallets", "finance");
                 });
@@ -756,11 +715,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("CustomerId", "OccurredAtUtc");
 
                     b.ToTable("WalletLedger", "finance");
                 });
@@ -845,14 +799,7 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
-
-                    b.HasIndex("ReviewIdempotencyKey")
-                        .IsUnique()
-                        .HasFilter("[ReviewIdempotencyKey] <> ''");
-
-                    b.HasIndex("WalletId", "Status", "CreatedAtUtc");
+                    b.HasIndex("WalletId");
 
                     b.ToTable("WalletTopUpRequests", "finance");
                 });
@@ -898,12 +845,6 @@ namespace OrderPro.Modules.Finance.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("TopUpRequestId")
-                        .IsUnique()
-                        .HasFilter("[TopUpRequestId] IS NOT NULL");
-
-                    b.HasIndex("WalletId", "CreatedAtUtc");
 
                     b.ToTable("WalletTransactions", "finance");
                 });

@@ -18,7 +18,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
     {
         cancellationToken.ThrowIfCancellationRequested();
         (int page, int pageSize, string normalizedSearch) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.Search);
-        string[] statuses = ParseStatuses(request.Status);
+        int[] statuses = ParseStatuses(request.Status);
         Guid[] paymentMethodIds = ParseGuids(request.PaymentMethodId);
         Guid[] deliveryMethodIds = ParseGuids(request.DeliveryMethodId);
 
@@ -96,15 +96,31 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             (page - 1) * pageSize,
             pageSize);
 
+        List<AdminOrderListRow> rows =
+            (await connection.QueryAsync<AdminOrderListRow>(dataSql, parameters)).AsList();
         List<AdminOrderListItemResponse> items =
-            (await connection.QueryAsync<AdminOrderListItemResponse>(dataSql, parameters)).AsList();
+        [
+            .. rows.Select(row => new AdminOrderListItemResponse(
+                row.Id,
+                row.CustomerId,
+                row.UserId,
+                row.Customer,
+                row.Store,
+                OrderStatusParser.ToWire(row.Status),
+                row.SubtotalMinorUnits,
+                row.DiscountMinorUnits,
+                row.TaxMinorUnits,
+                row.TotalMinorUnits,
+                row.Currency,
+                row.CreatedAtUtc))
+        ];
         return new PaginatedResult<AdminOrderListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static object BindFilters(
         Guid? customerId,
         string? search,
-        string[] statuses,
+        int[] statuses,
         Guid[] paymentMethodIds,
         Guid[] deliveryMethodIds,
         DateTime? fromUtc,
@@ -115,7 +131,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
         {
             CustomerId = customerId,
             HasStatuses = statuses.Length > 0 ? 1 : 0,
-            Statuses = statuses.Length > 0 ? statuses : ["__none__"],
+            Statuses = statuses.Length > 0 ? statuses : [-1],
             Search = search,
             HasPaymentMethodIds = paymentMethodIds.Length > 0 ? 1 : 0,
             PaymentMethodIds = paymentMethodIds.Length > 0 ? paymentMethodIds : [Guid.Empty],
@@ -127,23 +143,23 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             PageSize = pageSize
         };
 
-    private static string[] ParseStatuses(string? raw)
+    private static int[] ParseStatuses(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
             return [];
         }
 
-        var statuses = new List<string>();
+        var statuses = new List<int>();
         foreach (string token in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (OrderStatusParser.TryParse(token, out OrderStatus parsed))
             {
-                statuses.Add(parsed.ToString());
+                statuses.Add((int)parsed);
             }
         }
 
-        return [.. statuses.Distinct(StringComparer.Ordinal)];
+        return [.. statuses.Distinct()];
     }
 
     private static Guid[] ParseGuids(string? raw)
@@ -164,4 +180,18 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
 
         return [.. ids.Distinct()];
     }
+
+    private sealed record AdminOrderListRow(
+        Guid Id,
+        Guid CustomerId,
+        Guid UserId,
+        string Customer,
+        string Store,
+        int Status,
+        long SubtotalMinorUnits,
+        long DiscountMinorUnits,
+        long TaxMinorUnits,
+        long TotalMinorUnits,
+        string Currency,
+        DateTime CreatedAtUtc);
 }

@@ -69,7 +69,7 @@ internal sealed class CheckoutCartCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            return new CheckoutResponse(replay.Value.Value);
+            return CheckoutResponse.Submitted(replay.Value.Value);
         }
 
         Cart? previewCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
@@ -445,6 +445,6 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         cart.Touch(now);
-        return new CheckoutResponse(order.Id, "PendingReservation");
+        return CheckoutResponse.PendingReservation(order.Id);
     }
 }

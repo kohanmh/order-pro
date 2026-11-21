@@ -1,3 +1,5 @@
+using OrderPro.Modules.Identity.Domain.Devices;
+
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevice;
 
 public sealed record DeviceAdminResponse(
@@ -5,13 +7,16 @@ public sealed record DeviceAdminResponse(
     Guid UserId,
     string? UserMobile,
     string? UserName,
-    string DeviceId,
-    string DeviceName,
-    string? IpAddress,
-    string UserAgent,
+    Guid InstallationId,
+    string? DeviceName,
+    DevicePlatform Platform,
+    string ClientApp,
+    string? DeviceModel,
+    string? OsVersion,
+    string? AppVersion,
     bool IsActive,
-    bool IsApproved,
-    DateTime? ApprovalRequestedAt,
-    DateTime? ApprovedAt,
+    DateTime RegisteredAt,
+    DateTime? LastSeenAt,
+    DateTime? DeactivatedAt,
     DateTime CreatedAt,
-    DateTime LastSeen);
+    DateTime UpdatedAt);

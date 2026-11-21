@@ -13,6 +13,5 @@ internal sealed class PersonalizedOfferEventConfiguration : IEntityTypeConfigura
         builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32);
         builder.Property(item => item.SnapshotJson).HasMaxLength(4000).IsRequired();
         builder.Property(item => item.RequestId).HasMaxLength(64).IsRequired();
-        builder.HasIndex(item => item.OfferId);
     }
 }

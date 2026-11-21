@@ -14,7 +14,7 @@ internal sealed class SalesLineConfiguration : IEntityTypeConfiguration<SalesLin
         builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
         builder.Property(x => x.OutSourceId).HasPrecision(18, 3);
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => x.Code).IsUnique();
+
         builder.Navigation(x => x.Products).HasField("_products");
         builder.HasMany(x => x.Products)
             .WithOne(x => x.SalesLine)

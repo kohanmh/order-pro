@@ -1,4 +1,5 @@
 ﻿using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users.Events;
 
@@ -21,9 +22,9 @@ public sealed class User : Entity
     public bool MobileVerified { get; private set; }
     public UserStatus Status { get; private set; }
     public string? IdentityId { get; private set; }
-    public bool IsApprover { get; private set; }
-    public bool IsAdmin { get; private set; }
-    public bool IsSuperuser { get; private set; }
+    public int MaxActiveDevices { get; private set; }
+    public int DeviceAccessIntervalHours { get; private set; }
+    public Guid SecurityStamp { get; private set; }
     public byte[] RowVersion { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -39,9 +40,7 @@ public sealed class User : Entity
         string? passwordHash = null)
     {
         string? normalizedIdentityId = string.IsNullOrWhiteSpace(identityId) ? null : identityId.Trim();
-        Guid identityGuid = normalizedIdentityId is not null
-            ? Guid.Parse(normalizedIdentityId)
-            : Guid.NewGuid();
+        Guid identityGuid = normalizedIdentityId is not null ? Guid.Parse(normalizedIdentityId) : Guid.NewGuid();
         var user = new User()
         {
             Id = identityGuid,
@@ -52,6 +51,9 @@ public sealed class User : Entity
             Email = email,
             Mobile = mobile,
             IdentityId = normalizedIdentityId,
+            MaxActiveDevices = DeviceTrustPolicy.DefaultMaxActiveDevices,
+            DeviceAccessIntervalHours = DeviceTrustPolicy.DefaultDeviceAccessIntervalHours,
+            SecurityStamp = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -60,6 +62,19 @@ public sealed class User : Entity
 
         return user;
     }
+
+    public void SetDevicePolicy(int maxActiveDevices, int deviceAccessIntervalHours, DateTime now)
+    {
+        MaxActiveDevices = DeviceTrustPolicy.NormalizeLimit(maxActiveDevices);
+        DeviceAccessIntervalHours = DeviceTrustPolicy.NormalizeIntervalHours(deviceAccessIntervalHours);
+        UpdatedAt = now;
+    }
+
+    public void RotateSecurityStamp(DateTime now)
+    {
+        SecurityStamp = Guid.NewGuid();
+        UpdatedAt = now;
+    }
     public void Update(
         string firstName,
         string lastName,
@@ -67,9 +82,6 @@ public sealed class User : Entity
         string? email,
         string mobile,
         string? position,
-        bool isApprover,
-        bool isAdmin,
-        bool isSuperuser,
         DateTime now)
     {
         string normalizedFirstName = firstName.Trim();
@@ -83,10 +95,7 @@ public sealed class User : Entity
             && Username == normalizedUsername
             && Email == normalizedEmail
             && Mobile == normalizedMobile
-            && Position == normalizedPosition
-            && IsApprover == isApprover
-            && IsAdmin == isAdmin
-            && IsSuperuser == isSuperuser;
+            && Position == normalizedPosition;
         if (unchanged)
         {
             return;
@@ -98,9 +107,6 @@ public sealed class User : Entity
         Email = normalizedEmail;
         Mobile = normalizedMobile;
         Position = normalizedPosition;
-        IsApprover = isApprover;
-        IsAdmin = isAdmin;
-        IsSuperuser = isSuperuser;
         UpdatedAt = now;
         if (nameChanged)
         {
@@ -111,6 +117,7 @@ public sealed class User : Entity
     public void SetPasswordHash(string passwordHash, DateTime now)
     {
         PasswordHash = passwordHash;
+        SecurityStamp = Guid.NewGuid();
         UpdatedAt = now;
     }
 

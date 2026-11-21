@@ -1,44 +1,41 @@
+using OrderPro.Modules.Identity.Domain.Devices;
+
 namespace OrderPro.Modules.Identity.Application.Devices;
 
 public static class DeviceApplication
 {
-    public const string Web = "Web";
-    public const string Android = "android";
-    public const string Ios = "ios";
+    public static string ToApiName(DevicePlatform platform) =>
+        platform switch
+        {
+            DevicePlatform.Android => "Android",
+            DevicePlatform.Ios => "iOS",
+            DevicePlatform.Web => "Web",
+            _ => platform.ToString()
+        };
 
-    public static string Resolve(string? deviceName, string? userAgent = null)
+    public static bool TryParsePlatform(string? value, out DevicePlatform platform)
     {
-        string name = (deviceName ?? string.Empty).Trim();
-        if (name.Equals("android", StringComparison.OrdinalIgnoreCase))
+        string text = (value ?? string.Empty).Trim();
+        if (text.Equals("android", StringComparison.OrdinalIgnoreCase))
         {
-            return Android;
+            platform = DevicePlatform.Android;
+            return true;
         }
 
-        if (name.Equals("ios", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("ios", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("iphone", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("ipad", StringComparison.OrdinalIgnoreCase))
         {
-            return Ios;
+            platform = DevicePlatform.Ios;
+            return true;
         }
 
-        if (name.Equals("web", StringComparison.OrdinalIgnoreCase)
-            || LooksLikeUserAgent(name)
-            || LooksLikeUserAgent(userAgent))
+        if (text.Equals("web", StringComparison.OrdinalIgnoreCase))
         {
-            return Web;
+            platform = DevicePlatform.Web;
+            return true;
         }
 
-        return Web;
-    }
-
-    private static bool LooksLikeUserAgent(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        string text = value.Trim();
-        return text.StartsWith("Mozilla/", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("AppleWebKit/", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Chrome/", StringComparison.OrdinalIgnoreCase);
+        return Enum.TryParse(text, ignoreCase: true, out platform) && Enum.IsDefined(platform);
     }
 }

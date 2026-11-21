@@ -93,8 +93,15 @@ internal sealed class GetAdminOrderQueryHandler(
 
         OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
         List<LineRow> lineRows = (await grid.ReadAsync<LineRow>()).AsList();
-        List<AdminOrderStatusHistoryResponse> history =
-            (await grid.ReadAsync<AdminOrderStatusHistoryResponse>()).AsList();
+        List<StatusHistoryRow> historyRows = (await grid.ReadAsync<StatusHistoryRow>()).AsList();
+        AdminOrderStatusHistoryResponse[] history =
+        [
+            .. historyRows.Select(row => new AdminOrderStatusHistoryResponse(
+                row.Id,
+                OrderStatusParser.ToWire(row.FromStatus),
+                OrderStatusParser.ToWire(row.ToStatus),
+                row.OccurredAtUtc))
+        ];
 
         if (order is null)
         {
@@ -146,7 +153,7 @@ internal sealed class GetAdminOrderQueryHandler(
 
         return new AdminOrderDetailResponse(
             order.Id,
-            order.Status,
+            OrderStatusParser.ToWire(order.Status),
             order.SubtotalMinorUnits,
             order.DiscountMinorUnits,
             order.TaxMinorUnits,
@@ -230,7 +237,7 @@ internal sealed class GetAdminOrderQueryHandler(
         Guid CustomerId,
         Guid UserId,
         Guid? StoreId,
-        string Status,
+        int Status,
         long SubtotalMinorUnits,
         long DiscountMinorUnits,
         long TaxMinorUnits,
@@ -271,4 +278,10 @@ internal sealed class GetAdminOrderQueryHandler(
         int FulfilledQuantity,
         int BackorderedQuantity,
         int DamagedQuantity);
+
+    private sealed record StatusHistoryRow(
+        Guid Id,
+        int FromStatus,
+        int ToStatus,
+        DateTime OccurredAtUtc);
 }

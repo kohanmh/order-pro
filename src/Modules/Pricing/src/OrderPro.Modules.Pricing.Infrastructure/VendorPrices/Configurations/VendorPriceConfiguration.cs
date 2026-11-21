@@ -16,8 +16,6 @@ internal sealed class VendorPriceConfiguration : IEntityTypeConfiguration<Vendor
         builder.Ignore(x => x.ScopeKind);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.VendorProductId, x.CustomerId, x.StoreId, x.IsActive, x.ValidFromUtc });
-
         builder.HasOne(x => x.VendorProduct)
             .WithMany(x => x.Prices)
             .HasForeignKey(x => x.VendorProductId)

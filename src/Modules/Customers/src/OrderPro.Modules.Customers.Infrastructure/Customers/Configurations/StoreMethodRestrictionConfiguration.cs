@@ -11,6 +11,5 @@ internal sealed class StoreMethodRestrictionConfiguration : IEntityTypeConfigura
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Scope).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-        builder.HasIndex(x => new { x.Scope, x.ScopeId, x.Kind, x.MethodId }).IsUnique();
     }
 }

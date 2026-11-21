@@ -165,13 +165,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SearchName");
-
-                    b.HasIndex("Slug")
-                        .IsUnique();
-
-                    b.HasIndex("IsActive", "Priority");
-
                     b.ToTable("Brands", "catalog");
                 });
 
@@ -224,14 +217,9 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SearchName");
-
-                    b.HasIndex("Slug")
-                        .IsUnique();
+                    b.HasIndex("ParentId");
 
                     b.HasIndex("TaxRateId");
-
-                    b.HasIndex("ParentId", "IsActive", "SortOrder");
 
                     b.ToTable("Categories", "catalog");
                 });
@@ -255,8 +243,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId", "Kind", "MethodId")
-                        .IsUnique();
+                    b.HasIndex("CategoryId");
 
                     b.ToTable("CategoryMethodRestrictions", "catalog");
                 });
@@ -280,8 +267,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SectionId", "Kind", "AudienceId")
-                        .IsUnique();
+                    b.HasIndex("SectionId");
 
                     b.ToTable("HomepageAudienceRestrictions", "catalog");
                 });
@@ -336,8 +322,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("IsActive", "SortOrder");
-
                     b.ToTable("HomepageSections", "catalog");
                 });
 
@@ -360,10 +344,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("SectionId", "ProductId")
-                        .IsUnique();
-
-                    b.HasIndex("SectionId", "SortOrder");
+                    b.HasIndex("SectionId");
 
                     b.ToTable("HomepageSectionProducts", "catalog");
                 });
@@ -454,23 +435,14 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.HasKey("Id");
+                    b.Property<Guid?>("VendorID")
+                        .HasColumnType("uniqueidentifier");
 
-                    b.HasIndex("Barcode");
+                    b.HasKey("Id");
 
                     b.HasIndex("BrandId");
 
-                    b.HasIndex("SearchName");
-
-                    b.HasIndex("Sku")
-                        .IsUnique();
-
-                    b.HasIndex("Slug")
-                        .IsUnique();
-
                     b.HasIndex("TaxRateId");
-
-                    b.HasIndex("IsActive", "IsFeatured", "SortOrder");
 
                     b.ToTable("Products", "catalog");
                 });
@@ -494,8 +466,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId", "Kind", "AudienceId")
-                        .IsUnique();
+                    b.HasIndex("ProductId");
 
                     b.ToTable("ProductAudienceRestrictions", "catalog");
                 });
@@ -516,8 +487,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("ProductId", "CategoryId")
-                        .IsUnique();
+                    b.HasIndex("ProductId");
 
                     b.ToTable("ProductCategories", "catalog");
                 });
@@ -558,11 +528,7 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId", "IsPrimary");
-
-                    b.HasIndex("ProductId", "SortOrder");
-
-                    b.HasIndex("ProductId", "IsArchived", "SortOrder");
+                    b.HasIndex("ProductId");
 
                     b.ToTable("ProductImages", "catalog");
                 });
@@ -605,15 +571,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("VendorProductId");
 
-                    b.HasIndex("ProductId", "IsActive");
-
-                    b.HasIndex("VendorBranchId", "ProductId")
-                        .IsUnique();
-
-                    b.HasIndex("VendorBranchId", "IsActive", "ProductId");
-
-                    b.HasIndex("VendorId", "IsActive", "ProductId");
-
                     b.ToTable("VendorProductReadModels", "catalog", t =>
                         {
                             t.HasCheckConstraint("CK_VendorProducts_MinimumQuantity", "[MinimumQuantity] IS NULL OR [MinimumQuantity] >= 1");
@@ -645,9 +602,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("Key")
-                        .IsUnique();
 
                     b.ToTable("MutationReceipts", "catalog");
                 });
@@ -684,13 +638,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IsDefault")
-                        .IsUnique()
-                        .HasFilter("[IsActive] = 1 AND [IsDefault] = 1");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
                     b.ToTable("TaxRates", "catalog");
                 });
 
@@ -712,11 +659,6 @@ namespace OrderPro.Modules.Catalog.Infrastructure.Database.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
-
-                    b.HasIndex("UserId", "CreatedAtUtc");
-
-                    b.HasIndex("UserId", "ProductId")
-                        .IsUnique();
 
                     b.ToTable("WishlistItems", "catalog");
                 });

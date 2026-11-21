@@ -11,17 +11,25 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
         builder.ToTable("Devices");
         builder.HasKey(device => device.Id);
         builder.Property(device => device.UserId).IsRequired();
-        builder.Property(device => device.DeviceId).IsRequired().HasMaxLength(255);
-        builder.Property(device => device.DeviceName).IsRequired().HasMaxLength(255);
-        builder.Property(device => device.IpAddress).HasMaxLength(45);
-        builder.Property(device => device.UserAgent).IsRequired();
+        builder.Property(device => device.InstallationId).IsRequired();
+        builder.Property(device => device.AppClient).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(device => device.Platform).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(device => device.DeviceName).HasMaxLength(150);
+        builder.Property(device => device.DeviceModel).HasMaxLength(150);
+        builder.Property(device => device.OsVersion).HasMaxLength(50);
+        builder.Property(device => device.AppVersion).HasMaxLength(50);
         builder.Property(device => device.IsActive).IsRequired();
-        builder.Property(device => device.IsApproved).IsRequired();
+        builder.Property(device => device.RegisteredAt).IsRequired();
+        builder.Property(device => device.CreatedAt).IsRequired();
+        builder.Property(device => device.UpdatedAt).IsRequired();
 
-        builder.HasIndex(device => new { device.UserId, device.DeviceId })
+        builder.HasIndex(device => new { device.UserId, device.InstallationId, device.AppClient })
             .IsUnique()
-            .HasDatabaseName("IX_Devices_User_Device");
-        builder.HasIndex(device => new { device.UserId, device.IsActive, device.IsApproved })
-            .HasDatabaseName("IX_Devices_User_State");
+            .HasDatabaseName("IX_Devices_User_Installation_AppClient");
+        builder.HasIndex(device => new { device.Id, device.UserId })
+            .IsUnique()
+            .HasDatabaseName("IX_Devices_Id_User");
+        builder.HasIndex(device => new { device.UserId, device.AppClient, device.LastSeenAt })
+            .HasDatabaseName("IX_Devices_User_AppClient_LastSeen");
     }
 }

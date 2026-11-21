@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
@@ -13,8 +12,7 @@ public sealed record ResetRuntimeSettingCommand(string Key, Guid? UpdatedBy) : I
 internal sealed class ResetRuntimeSettingCommandHandler(
     IRuntimeSettingRepository settings,
     IRuntimeSettingReader reader,
-    IUnitOfWork unitOfWork,
-    IDateTimeProvider clock) : ICommandHandler<ResetRuntimeSettingCommand>
+    IUnitOfWork unitOfWork) : ICommandHandler<ResetRuntimeSettingCommand>
 {
     public async Task<Result> Handle(ResetRuntimeSettingCommand request, CancellationToken cancellationToken)
     {
@@ -30,8 +28,6 @@ internal sealed class ResetRuntimeSettingCommandHandler(
             return Result.Success();
         }
 
-        DateTime now = clock.UtcNow;
-        settings.AddAudit(RuntimeSettingAudit.Record(key, existing.Value, null, "reset", request.UpdatedBy, now));
         settings.Remove(existing);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await reader.InvalidateAsync(cancellationToken);

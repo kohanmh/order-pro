@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.IntelOrderCounts;
 
@@ -37,15 +38,16 @@ internal sealed class GetIntelOrderCountsQueryHandler(
                 COUNT(*) AS Count
             FROM [ordering].Orders AS o
             WHERE o.CreatedAtUtc >= @Since
-              AND o.Status NOT IN (N'Cancelled', N'Rejected')
+              AND o.Status NOT IN @ExcludedStatuses
               AND o.CustomerId IN @CustomerIds
             GROUP BY o.CustomerId;
             """;
 
+        int[] excludedStatuses = [(int)OrderStatus.Cancelled, (int)OrderStatus.Rejected];
         List<IntelOrderCountResponse> rows =
             (await connection.QueryAsync<IntelOrderCountResponse>(
                 sql,
-                new { Since = since, CustomerIds = ids })).AsList();
+                new { Since = since, CustomerIds = ids, ExcludedStatuses = excludedStatuses })).AsList();
         return rows;
     }
 }

@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStops;
 
@@ -66,7 +67,7 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
                 row.Id,
                 new AdminRouteStopRouteRef(row.RouteId, row.RouteName),
                 new AdminRouteStopOrderRef(row.OrderId, row.Customer),
-                row.Status,
+                OrderingStatusDisplay.RouteStop(row.Status),
                 row.RecipientName,
                 row.HasPhoto,
                 row.HasSignature))
