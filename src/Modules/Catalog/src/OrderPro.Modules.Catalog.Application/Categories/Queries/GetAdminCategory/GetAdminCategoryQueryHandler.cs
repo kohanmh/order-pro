@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -23,37 +23,37 @@ internal sealed class GetAdminCategoryQueryHandler(
         const string sql =
             """
             SELECT
-                c.Id,
-                c.Name,
-                c.Slug,
+                c.[Id],
+                c.[Name],
+                c.[Slug],
                 CASE
-                    WHEN c.ParentId IS NULL
-                        OR c.ParentId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    WHEN c.[ParentId] IS NULL
+                        OR c.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
                     THEN NULL
-                    ELSE c.ParentId
+                    ELSE c.[ParentId]
                 END AS ParentId,
-                p.Name AS ParentName,
+                p.[Name] AS ParentName,
                 CASE
-                    WHEN p.ParentId IS NULL
-                        OR p.ParentId = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
+                    WHEN p.[ParentId] IS NULL
+                        OR p.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
                     THEN NULL
-                    ELSE p.ParentId
+                    ELSE p.[ParentId]
                 END AS GrandparentId,
-                gp.Name AS GrandparentName,
-                c.ImagePath,
-                c.SortOrder,
-                c.TaxRateId,
-                c.IsActive,
-                c.CreatedAtUtc,
-                c.RowVersion
+                gp.[Name] AS GrandparentName,
+                c.[ImagePath],
+                c.[SortOrder],
+                c.[TaxRateId],
+                c.[IsActive],
+                c.[CreatedAtUtc],
+                c.[RowVersion]
             FROM [catalog].Categories AS c
             LEFT JOIN [catalog].Categories AS p ON p.Id = c.ParentId
             LEFT JOIN [catalog].Categories AS gp ON gp.Id = p.ParentId
             WHERE c.Id = @Id;
 
-            SELECT CategoryId, Kind, MethodId
+            SELECT [CategoryId], [Kind], [MethodId]
             FROM [catalog].CategoryMethodRestrictions
-            WHERE CategoryId = @Id;
+            WHERE [CategoryId] = @Id;
             """;
 
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });

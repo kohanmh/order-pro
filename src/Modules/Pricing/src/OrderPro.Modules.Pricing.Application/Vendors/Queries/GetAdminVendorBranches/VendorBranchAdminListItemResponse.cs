@@ -2,6 +2,7 @@ namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBra
 
 public sealed record VendorBranchAdminListItemResponse(
     Guid Id,
+    VendorBranchAdminNamedRef Vendor,
     string Name,
     string Code,
     bool IsActive,

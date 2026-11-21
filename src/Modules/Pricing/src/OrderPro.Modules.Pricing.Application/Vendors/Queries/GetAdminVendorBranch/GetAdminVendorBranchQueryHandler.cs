@@ -54,10 +54,6 @@ internal sealed class GetAdminVendorBranchQueryHandler(
             orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
         await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
 
-        return VendorBranchAdminMapping.ToResponse(
-            row,
-            restrictions,
-            await paymentNamesTask,
-            await deliveryNamesTask);
+        return VendorBranchAdminMapping.ToResponse(row, restrictions, await paymentNamesTask, await deliveryNamesTask);
     }
 }
