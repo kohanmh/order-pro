@@ -12,9 +12,9 @@ namespace OrderPro.Modules.Catalog.Application.Brands.Queries.GetAdminBrands;
 internal sealed class GetAdminBrandsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IStorageProvider storage)
-    : IQueryHandler<GetAdminBrandsQuery, PaginatedResult<BrandAdminResponse>>
+    : IQueryHandler<GetAdminBrandsQuery, PaginatedResult<BrandAdminListItemResponse>>
 {
-    public async Task<Result<PaginatedResult<BrandAdminResponse>>> Handle(
+    public async Task<Result<PaginatedResult<BrandAdminListItemResponse>>> Handle(
         GetAdminBrandsQuery request,
         CancellationToken cancellationToken)
     {
@@ -39,23 +39,20 @@ internal sealed class GetAdminBrandsQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            countSql,
-            new { Search = term, Normalized = normalized });
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term, Normalized = normalized });
 
         string dataSql =
             $"""
             SELECT
-                b.Id,
-                b.Name,
-                b.Slug,
-                b.LatinName,
-                b.ImagePath,
-                b.Priority,
-                b.IsActive,
-                b.IsFavourite,
-                b.CreatedAtUtc,
-                b.RowVersion
+                b.[Id],
+                b.[Name],
+                b.[Slug],
+                b.[LatinName],
+                b.[ImagePath],
+                b.[Priority],
+                b.[IsActive],
+                b.[IsFavourite],
+                b.[RowVersion]
             {baseSql}
             ORDER BY b.Priority ASC, b.Name ASC
             OFFSET @Offset ROWS
@@ -70,23 +67,25 @@ internal sealed class GetAdminBrandsQueryHandler(
             PageSize = pageSize
         };
 
-        List<BrandRow> rows = (await connection.QueryAsync<BrandRow>(dataSql, parameters)).AsList();
-        var items = rows.Select(x => new BrandAdminResponse(
-            x.Id,
-            x.Name,
-            x.Slug,
-            x.LatinName,
-            storage.ToPublicPath(x.ImagePath),
-            x.Priority,
-            x.IsActive,
-            x.IsFavourite,
-            x.CreatedAtUtc,
-            Convert.ToBase64String(x.RowVersion))).ToList();
+        List<BrandListRow> rows = (await connection.QueryAsync<BrandListRow>(dataSql, parameters)).AsList();
+        List<BrandAdminListItemResponse> items =
+        [
+            .. rows.Select(x => new BrandAdminListItemResponse(
+                x.Id,
+                x.Name,
+                x.Slug,
+                x.LatinName,
+                storage.ToPublicPath(x.ImagePath),
+                x.Priority,
+                x.IsActive,
+                x.IsFavourite,
+                Convert.ToBase64String(x.RowVersion)))
+        ];
 
-        return new PaginatedResult<BrandAdminResponse>(items, page, pageSize, totalCount);
+        return new PaginatedResult<BrandAdminListItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private sealed record BrandRow(
+    private sealed record BrandListRow(
         Guid Id,
         string Name,
         string Slug,
@@ -95,6 +94,5 @@ internal sealed class GetAdminBrandsQueryHandler(
         int Priority,
         bool IsActive,
         bool IsFavourite,
-        DateTime CreatedAtUtc,
         byte[] RowVersion);
 }

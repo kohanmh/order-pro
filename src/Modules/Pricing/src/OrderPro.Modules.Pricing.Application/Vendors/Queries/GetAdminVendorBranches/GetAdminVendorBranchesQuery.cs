@@ -8,4 +8,4 @@ public sealed record GetAdminVendorBranchesQuery(
     int PageSize,
     string SearchTerm = "",
     Guid? VendorId = null,
-    bool? IsActive = null) : IQuery<PaginatedResult<VendorBranchAdminResponse>>;
+    bool? IsActive = null) : IQuery<PaginatedResult<VendorBranchAdminListItemResponse>>;
