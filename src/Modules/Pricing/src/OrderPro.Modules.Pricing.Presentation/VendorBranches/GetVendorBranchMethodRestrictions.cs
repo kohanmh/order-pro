@@ -5,7 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorBranchMethodRestrictions;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorBranches;
 
