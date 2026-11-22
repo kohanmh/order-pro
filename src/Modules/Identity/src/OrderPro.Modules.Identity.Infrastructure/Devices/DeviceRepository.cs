@@ -21,6 +21,18 @@ internal sealed class DeviceRepository(IdentityDbContext context) : IDeviceRepos
                 && device.AppClient == appClient,
             cancellationToken);
 
+    public Task<bool> HasActiveInstallationForOtherUserAsync(
+        Guid installationId,
+        AppClient appClient,
+        Guid excludeUserId,
+        CancellationToken cancellationToken = default) =>
+        context.Devices.AnyAsync(
+            device => device.InstallationId == installationId
+                && device.AppClient == appClient
+                && device.IsActive
+                && device.UserId != excludeUserId,
+            cancellationToken);
+
     public Task<int> CountActiveAsync(
         Guid userId,
         AppClient appClient,

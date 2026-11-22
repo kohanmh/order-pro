@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrices;
@@ -8,117 +8,10 @@ internal sealed class GetAdminVendorPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerLookupClient customerLookup,
     IStoreLookupClient storeLookup,
-    ICatalogClient catalog)
+    ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorPricesQuery, PaginatedResult<VendorPriceAdminResponse>>
 {
-    public async Task<Result<PaginatedResult<VendorPriceAdminResponse>>> Handle(
-        GetAdminVendorPricesQuery request,
-        CancellationToken cancellationToken)
-    {
-        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
-            request.Page,
-            request.PageSize,
-            request.SearchTerm);
-
-        Guid? vendorId = EmptyToNull(request.VendorId);
-        Guid? branchId = EmptyToNull(request.BranchId);
-        Guid? vendorProductId = EmptyToNull(request.VendorProductId);
-        Guid? customerId = EmptyToNull(request.CustomerId);
-        Guid? storeId = EmptyToNull(request.StoreId);
-
-        Guid[]? catalogProductIds = null;
-        if (!string.IsNullOrWhiteSpace(term))
-        {
-            IReadOnlyList<ProductLookupDto> matched = await catalog.SearchProductsAsync(term, cancellationToken);
-            catalogProductIds = [.. matched.Select(x => x.Id).Where(x => x != Guid.Empty).Distinct()];
-        }
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-
-        var parameters = new
-        {
-            Search = term,
-            VendorId = vendorId,
-            BranchId = branchId,
-            VendorProductId = vendorProductId,
-            CustomerId = customerId,
-            StoreId = storeId,
-            request.IsActive,
-            request.ValidFromUtc,
-            request.ValidToUtc,
-            HasCatalogMatches = catalogProductIds is { Length: > 0 } ? 1 : 0,
-            CatalogProductIds = catalogProductIds is { Length: > 0 } ? catalogProductIds : [Guid.Empty]
-        };
-
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {VendorPriceAdminSql.FromAndWhere};", parameters);
-
-        string dataSql =
-            $"""
-            {VendorPriceAdminSql.Select}
-            {VendorPriceAdminSql.FromAndWhere}
-            ORDER BY p.ValidFromUtc DESC, p.MinimumQuantity DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        List<VendorPriceRow> rows = (await connection.QueryAsync<VendorPriceRow>(
-            dataSql,
-            new
-            {
-                parameters.Search,
-                parameters.VendorId,
-                parameters.BranchId,
-                parameters.VendorProductId,
-                parameters.CustomerId,
-                parameters.StoreId,
-                parameters.IsActive,
-                parameters.ValidFromUtc,
-                parameters.ValidToUtc,
-                parameters.HasCatalogMatches,
-                parameters.CatalogProductIds,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            })).AsList();
-
-        IReadOnlyList<VendorPriceAdminResponse> items = await VendorPriceAdminMapping.ToResponses(
-            rows,
-            customerLookup,
-            storeLookup,
-            catalog,
-            cancellationToken);
-
-        return new PaginatedResult<VendorPriceAdminResponse>([.. items], page, pageSize, totalCount);
-    }
-
-    private static Guid? EmptyToNull(Guid? value) =>
-        value is Guid id && id != Guid.Empty ? id : null;
-}
-
-internal static class VendorPriceAdminSql
-{
-    public const string Select =
-        """
-        SELECT
-            p.Id,
-            p.VendorProductId,
-            p.CustomerId,
-            p.StoreId,
-            p.MinimumQuantity,
-            p.Price,
-            p.UnitCost,
-            p.ValidFromUtc,
-            p.ValidUntilUtc,
-            p.IsActive,
-            p.CreatedAtUtc,
-            p.RowVersion,
-            vp.ProductId,
-            b.Id AS VendorBranchId,
-            b.Name AS VendorBranchName,
-            v.Id AS VendorId,
-            v.Name AS VendorName
-        """;
-
-    public const string FromAndWhere =
+    private const string FromAndWhere =
         """
         FROM [pricing].VendorPrices AS p
         INNER JOIN [pricing].VendorProducts AS vp ON vp.Id = p.VendorProductId
@@ -141,161 +34,120 @@ internal static class VendorPriceAdminSql
                 OR CONVERT(nvarchar(36), vp.ProductId) LIKE '%' + @Search + '%'
                 OR LOWER(v.Name) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(ISNULL(b.Name, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR (
-                    @HasCatalogMatches = 1
-                    AND vp.ProductId IN @CatalogProductIds
-                )
             )
         """;
-}
 
-internal sealed record VendorPriceRow(
-    Guid Id,
-    Guid VendorProductId,
-    Guid? CustomerId,
-    Guid? StoreId,
-    int MinimumQuantity,
-    decimal Price,
-    decimal UnitCost,
-    DateTime ValidFromUtc,
-    DateTime? ValidUntilUtc,
-    bool IsActive,
-    DateTime CreatedAtUtc,
-    byte[] RowVersion,
-    Guid ProductId,
-    Guid? VendorBranchId,
-    string? VendorBranchName,
-    Guid? VendorId,
-    string? VendorName);
-
-internal static class VendorPriceAdminMapping
-{
-    public static async Task<IReadOnlyList<VendorPriceAdminResponse>> ToResponses(
-        IReadOnlyList<VendorPriceRow> rows,
-        ICustomerLookupClient customerLookup,
-        IStoreLookupClient storeLookup,
-        ICatalogClient catalog,
+    public async Task<Result<PaginatedResult<VendorPriceAdminResponse>>> Handle(
+        GetAdminVendorPricesQuery request,
         CancellationToken cancellationToken)
     {
-        if (rows.Count == 0)
+        (int page, int pageSize, string searchTerm) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            request.SearchTerm);
+
+        var parameters = new
         {
-            return [];
-        }
+            Search = searchTerm,
+            VendorId = EmptyToNull(request.VendorId),
+            BranchId = EmptyToNull(request.BranchId),
+            VendorProductId = EmptyToNull(request.VendorProductId),
+            CustomerId = EmptyToNull(request.CustomerId),
+            StoreId = EmptyToNull(request.StoreId),
+            request.IsActive,
+            request.ValidFromUtc,
+            request.ValidToUtc,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
-        return await MapRows(rows, customerLookup, storeLookup, catalog, cancellationToken);
-    }
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-    public static async Task<VendorPriceAdminResponse> ToResponse(
-        VendorPriceRow row,
-        ICustomerLookupClient customerLookup,
-        IStoreLookupClient storeLookup,
-        ICatalogClient catalog,
-        CancellationToken cancellationToken)
-    {
-        IReadOnlyList<VendorPriceAdminResponse> items = await MapRows(
-            [row],
-            customerLookup,
-            storeLookup,
-            catalog,
-            cancellationToken);
-        return items[0];
-    }
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) {FromAndWhere};",
+            parameters);
 
-    private static async Task<IReadOnlyList<VendorPriceAdminResponse>> MapRows(
-        IReadOnlyList<VendorPriceRow> rows,
-        ICustomerLookupClient customerLookup,
-        IStoreLookupClient storeLookup,
-        ICatalogClient catalog,
-        CancellationToken cancellationToken)
-    {
-        Guid[] customerIds = [.. rows
-            .Select(r => r.CustomerId)
-            .Where(id => id is Guid value && value != Guid.Empty)
-            .Select(id => id!.Value)
-            .Distinct()];
-        Guid[] storeIds = [.. rows
-            .Select(r => r.StoreId)
-            .Where(id => id is Guid value && value != Guid.Empty)
-            .Select(id => id!.Value)
-            .Distinct()];
-        Guid[] productIds = [.. rows
-            .Select(r => r.ProductId)
-            .Where(id => id != Guid.Empty)
-            .Distinct()];
+        string dataSql =
+            $"""
+            SELECT
+                p.[Id] AS {nameof(PriceRow.Id)},
+                p.[VendorProductId] AS {nameof(PriceRow.VendorProductId)},
+                p.[CustomerId] AS {nameof(PriceRow.CustomerId)},
+                p.[StoreId] AS {nameof(PriceRow.StoreId)},
+                p.[MinimumQuantity] AS {nameof(PriceRow.MinimumQuantity)},
+                p.[Price] AS {nameof(PriceRow.Price)},
+                p.[UnitCost] AS {nameof(PriceRow.UnitCost)},
+                p.[ValidFromUtc] AS {nameof(PriceRow.ValidFromUtc)},
+                p.[ValidUntilUtc] AS {nameof(PriceRow.ValidUntilUtc)},
+                p.[IsActive] AS {nameof(PriceRow.IsActive)},
+                p.[CreatedAtUtc] AS {nameof(PriceRow.CreatedAtUtc)},
+                p.[RowVersion] AS {nameof(PriceRow.RowVersion)},
+                vp.[ProductId] AS {nameof(PriceRow.ProductId)},
+                b.[Id] AS {nameof(PriceRow.VendorBranchId)},
+                b.[Name] AS {nameof(PriceRow.VendorBranchName)},
+                v.[Id] AS {nameof(PriceRow.VendorId)},
+                v.[Name] AS {nameof(PriceRow.VendorName)}
+            {FromAndWhere}
+            ORDER BY p.ValidFromUtc DESC, p.MinimumQuantity DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
 
-        Task<IReadOnlyList<NamedLookupDto>> customersTask = customerLookup.GetCustomersAsync(customerIds, cancellationToken);
-        Task<IReadOnlyList<NamedLookupDto>> storesTask = storeLookup.GetStoresAsync(storeIds, cancellationToken);
-        Task<IReadOnlyList<ProductLookupDto>> productsTask = catalog.GetProductsAsync(productIds, cancellationToken: cancellationToken);
+        List<PriceRow> rows = (await connection.QueryAsync<PriceRow>(dataSql, parameters)).AsList();
 
+        Guid[] customerIds =
+        [
+            .. rows
+                .Select(row => row.CustomerId)
+                .Where(id => id is Guid value && value != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+        ];
+        Guid[] storeIds =
+        [
+            .. rows
+                .Select(row => row.StoreId)
+                .Where(id => id is Guid value && value != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+        ];
+        Guid[] productIds =
+        [
+            .. rows
+                .Select(row => row.ProductId)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+        Task<IReadOnlyList<NamedLookupDto>> customersTask =
+            customerLookup.GetCustomersAsync(customerIds, cancellationToken);
+        Task<IReadOnlyList<NamedLookupDto>> storesTask =
+            storeLookup.GetStoresAsync(storeIds, cancellationToken);
+        Task<IReadOnlyList<CatalogProductLookupItem>> productsTask =
+            catalogApi.LookupProductsAsync(productIds, cancellationToken);
         await Task.WhenAll(customersTask, storesTask, productsTask);
 
         Dictionary<Guid, string> customers = ToNameMap(await customersTask);
         Dictionary<Guid, string> stores = ToNameMap(await storesTask);
-        var products = (await productsTask)
+        Dictionary<Guid, string> products = ToNameMap(await productsTask);
+
+        return new PaginatedResult<VendorPriceAdminResponse>(
+            [.. VendorPriceAdminMapping.ToResponses(rows, customers, stores, products)],
+            page,
+            pageSize,
+            totalCount);
+    }
+
+    private static Guid? EmptyToNull(Guid? value) =>
+        value is Guid id && id != Guid.Empty ? id : null;
+
+    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<NamedLookupDto> items) =>
+        items
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)
             .ToDictionary(group => group.Key, group => group.First().Name);
 
-        return rows.Select(row => ToResponse(row, customers, stores, products)).ToList();
-    }
-
-    private static VendorPriceAdminResponse ToResponse(
-        VendorPriceRow row,
-        IReadOnlyDictionary<Guid, string> customers,
-        IReadOnlyDictionary<Guid, string> stores,
-        IReadOnlyDictionary<Guid, string> products)
-    {
-        string productName = products.GetValueOrDefault(row.ProductId) ?? string.Empty;
-
-        return new VendorPriceAdminResponse(
-            row.Id,
-            row.MinimumQuantity,
-            row.Price,
-            row.UnitCost,
-            row.ValidFromUtc,
-            row.ValidUntilUtc,
-            row.ValidUntilUtc,
-            row.IsActive,
-            row.CreatedAtUtc,
-            row.RowVersion is { Length: > 0 } ? Convert.ToBase64String(row.RowVersion) : string.Empty,
-            ResolveScopeKind(row.CustomerId, row.StoreId),
-            Named(row.CustomerId, customers),
-            Named(row.StoreId, stores),
-            row.VendorId is Guid vendorId && vendorId != Guid.Empty
-                ? new VendorPriceNamedRef(vendorId, row.VendorName ?? string.Empty)
-                : null,
-            row.VendorBranchId is Guid branchId && branchId != Guid.Empty
-                ? new VendorPriceNamedRef(branchId, row.VendorBranchName ?? string.Empty)
-                : null,
-            new VendorPriceNamedRef(row.VendorProductId, productName));
-    }
-
-    private static string ResolveScopeKind(Guid? customerId, Guid? storeId)
-    {
-        if (storeId.HasValue)
-        {
-            return "store";
-        }
-
-        if (customerId.HasValue)
-        {
-            return "customer";
-        }
-
-        return "global";
-    }
-
-    private static VendorPriceNamedRef? Named(Guid? id, IReadOnlyDictionary<Guid, string> names)
-    {
-        if (id is not Guid value || value == Guid.Empty)
-        {
-            return null;
-        }
-
-        return new VendorPriceNamedRef(value, names.GetValueOrDefault(value) ?? string.Empty);
-    }
-
-    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<NamedLookupDto> items) =>
+    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<CatalogProductLookupItem> items) =>
         items
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)

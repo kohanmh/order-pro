@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Domain.Products;

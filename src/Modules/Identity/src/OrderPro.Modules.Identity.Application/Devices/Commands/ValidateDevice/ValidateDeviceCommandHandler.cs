@@ -24,6 +24,16 @@ internal sealed class ValidateDeviceCommandHandler(
         ValidateDeviceCommand request,
         CancellationToken cancellationToken)
     {
+        if (request.InstallationId != Guid.Empty
+            && await devices.HasActiveInstallationForOtherUserAsync(
+                request.InstallationId,
+                request.AppClient,
+                request.UserId,
+                cancellationToken))
+        {
+            return Result.Failure<RegisterDeviceResponse>(DeviceErrors.InstallationInUse);
+        }
+
         Device? device = await devices.GetByUserAndInstallationIdAsync(
             request.UserId,
             request.InstallationId,

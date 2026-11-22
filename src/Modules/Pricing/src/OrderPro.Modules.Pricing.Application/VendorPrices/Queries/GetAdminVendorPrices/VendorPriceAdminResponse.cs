@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrices;
 
-public sealed record VendorPriceNamedRef(Guid Id, string Name);
+public sealed record NamedRef(Guid Id, string Name);
 
 public sealed record VendorPriceAdminResponse(
     Guid Id,
@@ -17,11 +17,11 @@ public sealed record VendorPriceAdminResponse(
     string RowVersion,
     string ScopeKind,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? Customer,
+    NamedRef? Customer,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? Store,
+    NamedRef? Store,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? Vendor,
+    NamedRef? Vendor,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceNamedRef? VendorBranch,
-    VendorPriceNamedRef VendorProduct);
+    NamedRef? VendorBranch,
+    NamedRef VendorProduct);

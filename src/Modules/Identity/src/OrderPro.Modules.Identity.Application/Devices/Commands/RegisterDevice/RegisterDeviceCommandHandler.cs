@@ -51,6 +51,15 @@ internal sealed class RegisterDeviceCommandHandler(
 
         if (request.InstallationId is Guid installationId && installationId != Guid.Empty)
         {
+            if (await devices.HasActiveInstallationForOtherUserAsync(
+                    installationId,
+                    request.AppClient,
+                    request.UserId,
+                    cancellationToken))
+            {
+                return Result.Failure<RegisterDeviceResponse>(DeviceErrors.InstallationInUse);
+            }
+
             Device? existing = await devices.GetByUserAndInstallationIdAsync(
                 request.UserId,
                 installationId,
