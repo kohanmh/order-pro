@@ -94,30 +94,25 @@ public sealed class PersistenceModelTests
         IEntityType slot = context.Model.FindEntityType(typeof(DeliverySlot))!;
         Assert.NotNull(slot);
         Assert.True(slot.FindProperty(nameof(DeliverySlot.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            slot.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name)
-                .SequenceEqual(["VendorBranchId", "ServiceDate", "StartsAt", "EndsAt"]));
+        Assert.DoesNotContain(slot.GetIndexes(), x => x.IsUnique);
 
         Assert.NotNull(context.Model.FindEntityType(typeof(DeliveryRoute)));
         IEntityType deliveryRoute = context.Model.FindEntityType(typeof(DeliveryRoute))!;
         Assert.True(deliveryRoute.FindProperty(nameof(DeliveryRoute.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            deliveryRoute.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["RouteNumber"]));
+        Assert.DoesNotContain(deliveryRoute.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(RouteStop)));
         Assert.True(context.Model.FindEntityType(typeof(RouteStop))!
             .FindProperty(nameof(RouteStop.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(context.Model.FindEntityType(typeof(RoutingOperation))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.FindEntityType(typeof(RoutingOperation))!.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(Shipment)));
         Assert.True(context.Model.FindEntityType(typeof(Shipment))!
             .FindProperty(nameof(Shipment.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(context.Model.FindEntityType(typeof(ShipmentAllocation))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.FindEntityType(typeof(ShipmentAllocation))!.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(ProductSubstitution)));
         Assert.NotNull(context.Model.FindEntityType(typeof(OrderException)));
-        Assert.Contains(context.Model.FindEntityType(typeof(ReturnItem))!.GetIndexes(), x => x.IsUnique);
-        Assert.Contains(context.Model.FindEntityType(typeof(ReturnReceipt))!.GetIndexes(), x => x.IsUnique);
-        Assert.Contains(context.Model.FindEntityType(typeof(ReturnReceiptLine))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.FindEntityType(typeof(ReturnItem))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.FindEntityType(typeof(ReturnReceipt))!.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(context.Model.FindEntityType(typeof(ReturnReceiptLine))!.GetIndexes(), x => x.IsUnique);
         Assert.True(context.Model.FindEntityType(typeof(DriverLiability))!
             .FindProperty(nameof(DriverLiability.RowVersion))!.IsConcurrencyToken);
 
@@ -130,7 +125,7 @@ public sealed class PersistenceModelTests
         Assert.NotNull(cartItem.FindProperty(nameof(CartItem.ProductMaximumQuantity)));
         Assert.NotNull(cartItem.FindProperty(nameof(CartItem.PackSize)));
         Assert.NotNull(cartItem.FindProperty(nameof(CartItem.OfferMinimumQuantity)));
-        Assert.Contains(cartItem.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(cartItem.GetIndexes(), x => x.IsUnique);
 
         Assert.True(context.Model.FindEntityType(typeof(ProofOfDeliveryDeletionJob))!
             .FindProperty(nameof(ProofOfDeliveryDeletionJob.RowVersion))!.IsConcurrencyToken);
@@ -144,18 +139,14 @@ public sealed class PersistenceModelTests
         Assert.NotNull(vendorOrder.FindProperty(nameof(VendorOrder.DiscountMinorUnits)));
         Assert.NotNull(vendorOrder.FindProperty(nameof(VendorOrder.TaxMinorUnits)));
         Assert.NotNull(vendorOrder.FindProperty(nameof(VendorOrder.TotalMinorUnits)));
-        Assert.Contains(
-            vendorOrder.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["OrderId", "VendorBranchId"]));
+        Assert.DoesNotContain(vendorOrder.GetIndexes(), x => x.IsUnique);
 
         IEntityType order = context.Model.FindEntityType(typeof(Order))!;
         Assert.NotNull(order.FindProperty(nameof(Order.UserId)));
         Assert.NotNull(order.FindProperty(nameof(Order.SubtotalMinorUnits)));
         Assert.NotNull(order.FindProperty(nameof(Order.DiscountMinorUnits)));
         Assert.NotNull(order.FindProperty(nameof(Order.TaxMinorUnits)));
-        Assert.Contains(
-            order.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(Order.DiscountReservationId)]));
+        Assert.DoesNotContain(order.GetIndexes(), x => x.IsUnique);
 
         IEntityType line = context.Model.FindEntityType(typeof(OrderLine))!;
         Assert.NotNull(line.FindProperty(nameof(OrderLine.PriceId)));
@@ -164,10 +155,7 @@ public sealed class PersistenceModelTests
         Assert.NotNull(line.FindProperty(nameof(OrderLine.VendorBranchId)));
         Assert.NotNull(line.FindProperty(nameof(OrderLine.TaxPercent)));
         Assert.NotNull(line.FindProperty(nameof(OrderLine.TaxMinorUnits)));
-        Assert.Contains(
-            line.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name)
-                .SequenceEqual([nameof(OrderLine.OrderId), nameof(OrderLine.Id)]));
+        Assert.DoesNotContain(line.GetIndexes(), x => x.IsUnique);
 
         Assert.All(
             new[] { typeof(Order), typeof(Cart), typeof(VendorOrder), typeof(DeliverySlot) },

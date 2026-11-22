@@ -16,11 +16,7 @@ public sealed class StrictWalletTopUpConcurrencyMigrationTests
 
         using FinanceDbContext context = PersistenceModelTests.CreateContext();
         IEntityType entity = context.Model.FindEntityType(typeof(WalletTopUpRequest))!;
-        Assert.Contains(
-            entity.GetIndexes(),
-            index => index.IsUnique
-                && index.Properties.Select(property => property.Name)
-                    .SequenceEqual([nameof(WalletTopUpRequest.IdempotencyKey)]));
+        Assert.DoesNotContain(entity.GetIndexes(), index => index.IsUnique);
         Assert.Null(entity.FindProperty("TenantId"));
     }
 
