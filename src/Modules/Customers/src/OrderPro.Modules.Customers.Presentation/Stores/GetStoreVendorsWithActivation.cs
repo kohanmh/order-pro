@@ -19,6 +19,6 @@ internal sealed class GetStoreVendorsWithActivation : IEndpoint
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .RequireAuthorization(Permissions.Read);
+        .RequireAuthorization(Permissions.CustomerProfileRead);
     }
 }

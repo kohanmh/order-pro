@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveBulkEffectivePrices;
 
 internal sealed class ResolveBulkEffectivePricesQueryValidator : AbstractValidator<ResolveBulkEffectivePricesQuery>

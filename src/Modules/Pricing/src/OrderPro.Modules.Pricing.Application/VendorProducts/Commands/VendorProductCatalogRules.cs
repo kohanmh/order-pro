@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 

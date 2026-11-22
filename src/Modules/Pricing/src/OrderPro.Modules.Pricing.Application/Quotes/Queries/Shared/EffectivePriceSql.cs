@@ -1,5 +1,4 @@
 using System.Data;
-using Dapper;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
