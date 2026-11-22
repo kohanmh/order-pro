@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Pricing.Application.Upload.Commands.UploadFile;
 
 public sealed record UploadFileCommand(

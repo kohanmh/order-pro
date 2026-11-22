@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 
 internal sealed class SetVendorPriceActivationCommandValidator : AbstractValidator<SetVendorPriceActivationCommand>

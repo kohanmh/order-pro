@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.ArchiveVendor;
 
 internal sealed class ArchiveVendorCommandValidator : AbstractValidator<ArchiveVendorCommand>

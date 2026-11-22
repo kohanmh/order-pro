@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVendorBranches;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorBranches;
 
@@ -29,13 +29,13 @@ internal sealed class GetAdminVendorBranches : IEndpoint
                 searchTerm ?? string.Empty,
                 vendorId,
                 isActive);
-            Result<PaginatedResult<VendorBranchAdminListItemResponse>> result =
+            Result<PaginatedResult<VendorBranchItemResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ReadVendorBranches)
-        .Produces<Result<PaginatedResult<VendorBranchAdminListItemResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VendorBranchItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorBranches);
     }

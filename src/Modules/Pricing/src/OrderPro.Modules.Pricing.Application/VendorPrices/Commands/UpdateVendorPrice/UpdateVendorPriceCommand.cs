@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.UpdateVendorPrice;
 
 public sealed record UpdateVendorPriceCommand(

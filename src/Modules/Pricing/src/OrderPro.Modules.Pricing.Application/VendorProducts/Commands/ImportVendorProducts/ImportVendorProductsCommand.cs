@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 
 public sealed record ImportVendorProductsCommand(IReadOnlyList<ImportVendorProductItem> Items)

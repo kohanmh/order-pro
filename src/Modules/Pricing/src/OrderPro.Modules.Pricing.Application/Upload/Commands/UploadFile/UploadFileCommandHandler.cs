@@ -1,7 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.Upload;
 
 namespace OrderPro.Modules.Pricing.Application.Upload.Commands.UploadFile;

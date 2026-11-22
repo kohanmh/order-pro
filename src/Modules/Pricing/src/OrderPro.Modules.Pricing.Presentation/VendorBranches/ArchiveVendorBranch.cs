@@ -5,7 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Pricing.Application.Vendors.Commands.ArchiveVendorBranch;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Commands.ArchiveVendorBranch;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorBranches;
 

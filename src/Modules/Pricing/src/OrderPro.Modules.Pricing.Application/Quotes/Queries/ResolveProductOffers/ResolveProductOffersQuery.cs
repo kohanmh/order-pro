@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 
 public sealed record ProductOfferLineRequest(Guid ProductId, int Quantity);

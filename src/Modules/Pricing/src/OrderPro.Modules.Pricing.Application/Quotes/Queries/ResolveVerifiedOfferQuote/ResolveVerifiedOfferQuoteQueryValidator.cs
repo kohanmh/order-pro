@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 
 internal sealed class ResolveVerifiedOfferQuoteQueryValidator : AbstractValidator<ResolveVerifiedOfferQuoteQuery>

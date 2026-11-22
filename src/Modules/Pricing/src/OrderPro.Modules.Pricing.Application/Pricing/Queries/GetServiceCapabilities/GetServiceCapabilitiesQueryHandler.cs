@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Pricing.Application.Pricing.Queries.GetServiceCapabilities;
 
 internal sealed class GetServiceCapabilitiesQueryHandler

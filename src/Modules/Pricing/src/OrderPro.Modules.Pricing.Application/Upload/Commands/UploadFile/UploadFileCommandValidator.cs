@@ -1,4 +1,3 @@
-using FluentValidation;
 using OrderPro.Modules.Pricing.Domain.Upload;
 
 namespace OrderPro.Modules.Pricing.Application.Upload.Commands.UploadFile;

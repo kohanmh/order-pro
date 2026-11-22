@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendorBranches;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
 
 namespace OrderPro.Modules.Pricing.Presentation.VendorBranches;
 
