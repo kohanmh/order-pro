@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranches;
+namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetAdminVendorBranch;
 
 public sealed record VendorBranchAdminMethodResponse(Guid Id, string Name);
 
