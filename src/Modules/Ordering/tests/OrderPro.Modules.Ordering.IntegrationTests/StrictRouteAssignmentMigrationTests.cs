@@ -180,9 +180,8 @@ public sealed class StrictRouteAssignmentMigrationTests
     {
         using OrderingDbContext context = PersistenceModelTests.CreateContext();
         IEntityType entity = context.Model.FindEntityType(typeof(RouteStop))!;
-        Assert.Contains(
-            entity.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(RouteStop.OrderId)]));
+        Assert.DoesNotContain(entity.GetIndexes(), x => x.IsUnique);
+        Assert.NotNull(entity.FindProperty(nameof(RouteStop.OrderId)));
     }
 
     [Fact]

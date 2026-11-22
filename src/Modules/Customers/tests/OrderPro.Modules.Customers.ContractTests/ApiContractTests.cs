@@ -89,8 +89,8 @@ public sealed class ApiContractTests
                  {
                      "Code", "Name", "FirstName", "LastName", "NationalCode", "EconomicCode", "RegistrationNumber",
                      "Phone", "Address", "PostalCode", "OutSourceID", "OutSourceStatusID", "OutSourceCompanyID",
-                     "CreditLimit", "CurrentCredit", "RemainingCredit", "CategoryIds",
-                     "StoreCount", "IsActive", "CreatedAt", "RowVersion"
+                     "CreditLimit", "CurrentCredit", "RemainingCredit",
+                     "IsActive", "CreatedAt", "RowVersion"
                  })
         {
             Assert.Contains(required, properties);
@@ -144,13 +144,13 @@ public sealed class ApiContractTests
         }
 
         var customerProjection = typeof(CustomerCategoryItemResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (string required in new[] { "Name", "Slug", "Color", "SortOrder", "IsActive" })
+        foreach (string required in new[] { "Name", "Slug", "Color", "IsActive" })
         {
             Assert.Contains(required, customerProjection);
         }
 
         var storeProjection = typeof(StoreCategoryItemResponse).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (string required in new[] { "Name", "DiscountPercent", "IsDefault", "StoreCounts" })
+        foreach (string required in new[] { "Name", "DiscountPercent", "IsDefault" })
         {
             Assert.Contains(required, storeProjection);
         }

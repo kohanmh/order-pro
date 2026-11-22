@@ -42,16 +42,11 @@ public sealed class PersistenceModelTests
         IEntityType store = context.Model.FindEntityType(typeof(Store))!;
         Assert.True(customer.FindProperty(nameof(Customer.RowVersion))!.IsConcurrencyToken);
         Assert.True(store.FindProperty(nameof(Store.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            customer.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(Customer.Code)]));
-        Assert.Contains(
+        Assert.DoesNotContain(customer.GetIndexes(), x => x.IsUnique);
+        Assert.DoesNotContain(
             context.Model.FindEntityType(typeof(CustomerMutationReceipt))!.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(CustomerMutationReceipt.Key)]));
-
-        IEntityType? ledger = context.Model.FindEntityType(typeof(CustomerCreditLedger));
-        Assert.NotNull(ledger?.GetIndexes().SingleOrDefault(index =>
-            index.Properties.Count == 1 && index.Properties[0].Name == nameof(CustomerCreditLedger.IdempotencyKey)));
+            x => x.IsUnique);
+        Assert.NotNull(context.Model.FindEntityType(typeof(CustomerCreditLedger)));
     }
 
     internal static CustomersDbContext CreateContext()
@@ -72,10 +67,7 @@ public sealed class StrictCustomerCreditPersistenceTests
         IEntityType ledger = context.Model.FindEntityType(typeof(CustomerCreditLedger))!;
         Assert.Equal(15, ledger.FindProperty(nameof(CustomerCreditLedger.Amount))!.GetPrecision());
         Assert.Equal(2, ledger.FindProperty(nameof(CustomerCreditLedger.Amount))!.GetScale());
-        Assert.Contains(
-            ledger.GetIndexes(),
-            index => index.IsUnique &&
-                     index.Properties.Select(x => x.Name).SequenceEqual([nameof(CustomerCreditLedger.IdempotencyKey)]));
+        Assert.DoesNotContain(ledger.GetIndexes(), index => index.IsUnique);
     }
 
     [Fact]

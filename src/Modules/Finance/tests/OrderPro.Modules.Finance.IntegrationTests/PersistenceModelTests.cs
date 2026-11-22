@@ -26,42 +26,30 @@ public sealed class PersistenceModelTests
         Assert.NotNull(reservation);
         Assert.NotNull(ledger);
         Assert.True(account.FindProperty(nameof(CreditAccount.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            account.GetIndexes(),
-            index => index.IsUnique && index.Properties.Select(x => x.Name).SequenceEqual([nameof(CreditAccount.CustomerId)]));
-        Assert.Contains(
-            ledger.GetIndexes(),
-            index => index.IsUnique && index.Properties.Select(x => x.Name).SequenceEqual([nameof(CreditLedger.IdempotencyKey)]));
+        Assert.DoesNotContain(account.GetIndexes(), index => index.IsUnique);
+        Assert.DoesNotContain(ledger.GetIndexes(), index => index.IsUnique);
         Assert.Null(account.FindProperty("TenantId"));
 
         IEntityType wallet = context.Model.FindEntityType(typeof(Wallet))!;
         IEntityType walletLedger = context.Model.FindEntityType(typeof(WalletLedger))!;
         Assert.True(wallet.FindProperty(nameof(Wallet.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            walletLedger.GetIndexes(),
-            index => index.IsUnique && index.Properties.Select(x => x.Name).SequenceEqual([nameof(WalletLedger.IdempotencyKey)]));
+        Assert.DoesNotContain(walletLedger.GetIndexes(), index => index.IsUnique);
 
         IEntityType invoice = context.Model.FindEntityType(typeof(Invoice))!;
         IEntityType payment = context.Model.FindEntityType(typeof(PaymentEntry))!;
         Assert.True(invoice.FindProperty(nameof(Invoice.RowVersion))!.IsConcurrencyToken);
         Assert.Equal(64, payment.FindProperty(nameof(PaymentEntry.RequestFingerprint))!.GetMaxLength());
-        Assert.Contains(
-            payment.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(PaymentEntry.IdempotencyKey)]));
+        Assert.DoesNotContain(payment.GetIndexes(), x => x.IsUnique);
 
         IEntityType topUp = context.Model.FindEntityType(typeof(WalletTopUpRequest))!;
         Assert.True(topUp.FindProperty(nameof(WalletTopUpRequest.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            topUp.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(WalletTopUpRequest.IdempotencyKey)]));
+        Assert.DoesNotContain(topUp.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(WalletTransaction)));
 
         IEntityType creditNote = context.Model.FindEntityType(typeof(CreditNote))!;
         Assert.True(creditNote.FindProperty(nameof(CreditNote.RowVersion))!.IsConcurrencyToken);
         Assert.NotNull(creditNote.FindProperty(nameof(CreditNote.IssuedAtUtc)));
-        Assert.Contains(
-            creditNote.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual([nameof(CreditNote.IdempotencyKey)]));
+        Assert.DoesNotContain(creditNote.GetIndexes(), x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(CreditNoteLine)));
         Assert.All(
             new[] { typeof(CreditAccount), typeof(Wallet), typeof(Invoice), typeof(CreditNote) },

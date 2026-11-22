@@ -40,7 +40,7 @@ public sealed class ApiContractTests
     [Fact]
     public void AdministrativeStockOperationIsTenantFreeAndConcurrencyAware()
     {
-        var request = new OperationRequest
+        var request = new StockOperationRequest
         {
             ProductId = Guid.NewGuid(),
             WarehouseId = Guid.NewGuid(),

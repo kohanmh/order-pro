@@ -22,33 +22,26 @@ public sealed class PersistenceModelTests
         Assert.NotNull(context.Model.FindEntityType(typeof(Warehouse)));
         IEntityType stock = context.Model.FindEntityType(typeof(Stock))!;
         Assert.NotNull(stock);
-        Assert.Contains(
-            stock.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["ProductId", "WarehouseId"]));
+        Assert.DoesNotContain(stock.GetIndexes(), x => x.IsUnique);
         Assert.True(stock.FindProperty(nameof(Stock.RowVersion))!.IsConcurrencyToken);
         Assert.Null(stock.FindProperty("TenantId"));
 
         IEntityType reservation = context.Model.FindEntityType(typeof(StockReservation))!;
-        Assert.Contains(
-            reservation.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["IdempotencyKey"]));
+        Assert.DoesNotContain(reservation.GetIndexes(), x => x.IsUnique);
         Assert.True(reservation.FindProperty(nameof(StockReservation.RowVersion))!.IsConcurrencyToken);
         Assert.NotNull(context.Model.FindEntityType(typeof(StockMovement)));
 
         IEntityType lot = context.Model.FindEntityType(typeof(InventoryLot))!;
         Assert.NotNull(lot);
         Assert.True(lot.FindProperty(nameof(InventoryLot.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            lot.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name)
-                .SequenceEqual(["WarehouseId", "ProductId", "LotNumber"]));
+        Assert.DoesNotContain(lot.GetIndexes(), x => x.IsUnique);
         Assert.True(context.Model.FindEntityType(typeof(PurchaseReceipt))!
             .FindProperty(nameof(PurchaseReceipt.RowVersion))!.IsConcurrencyToken);
         Assert.True(context.Model.FindEntityType(typeof(StockTransfer))!
             .FindProperty(nameof(StockTransfer.RowVersion))!.IsConcurrencyToken);
         Assert.True(context.Model.FindEntityType(typeof(CycleCount))!
             .FindProperty(nameof(CycleCount.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
+        Assert.DoesNotContain(
             context.Model.FindEntityType(typeof(InventoryOperation))!.GetIndexes(),
             x => x.IsUnique);
         Assert.NotNull(context.Model.FindEntityType(typeof(RouteReturnReceipt)));

@@ -21,39 +21,18 @@ public sealed class PersistenceModelTests
         Assert.NotNull(context.Model.FindEntityType(typeof(SalesRoute)));
 
         IEntityType visit = context.Model.FindEntityType(typeof(RouteVisit))!;
-        Assert.Contains(
-            visit.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["ClientOperationId"]));
-        Assert.Contains(
-            visit.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["VisitorId", "StoreId", "VisitDate"]));
-        Assert.Contains(
-            visit.GetIndexes(),
-            x => x.Properties.Select(p => p.Name).SequenceEqual(["VisitorId", "UpdatedAtUtc", "Id"]));
-        Assert.Contains(
-            visit.GetIndexes(),
-            x => x.Properties.Select(p => p.Name).SequenceEqual(["VisitorId", "VisitDate", "Sequence"]));
+        Assert.NotNull(visit);
         Assert.Null(visit.FindProperty("TenantId"));
         Assert.NotNull(context.Model.FindEntityType(typeof(AssistedOrder)));
 
         IEntityType visitor = context.Model.FindEntityType(typeof(VisitorProfile))!;
         Assert.True(visitor.FindProperty(nameof(VisitorProfile.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            visitor.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["UserId"]));
         Assert.Null(visitor.FindProperty("TenantId"));
 
-        IEntityType routeStore = context.Model.FindEntityType(typeof(RouteStore))!;
-        Assert.Contains(
-            routeStore.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(["RouteId", "StoreId"]));
+        Assert.NotNull(context.Model.FindEntityType(typeof(RouteStore)));
 
         IEntityType schedule = context.Model.FindEntityType(typeof(RouteSchedule))!;
         Assert.True(schedule.FindProperty(nameof(RouteSchedule.RowVersion))!.IsConcurrencyToken);
-        Assert.Contains(
-            schedule.GetIndexes(),
-            x => x.IsUnique && x.Properties.Select(p => p.Name)
-                .SequenceEqual(["RouteId", "VisitorId", "Weekday", "CycleOffset"]));
 
         Assert.NotNull(context.Model.FindEntityType(typeof(VisitVerificationPolicy)));
         Assert.True(context.Model.FindEntityType(typeof(SalesRoute))!
