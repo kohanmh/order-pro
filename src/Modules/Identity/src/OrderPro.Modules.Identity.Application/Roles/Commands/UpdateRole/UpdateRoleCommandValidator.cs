@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.UpdateRole;
 
 internal sealed class UpdateRoleCommandValidator : AbstractValidator<UpdateRoleCommand>

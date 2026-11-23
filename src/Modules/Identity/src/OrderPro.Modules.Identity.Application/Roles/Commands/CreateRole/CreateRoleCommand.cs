@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;

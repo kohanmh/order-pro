@@ -1,8 +1,4 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetRole;
@@ -15,13 +11,13 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         const string roleSql =
-            """
+            $"""
             SELECT
-                r.Id,
-                r.Name,
-                r.Application
+                r.[Id] AS {nameof(RoleRow.Id)},
+                r.[Name] AS {nameof(RoleRow.Name)},
+                r.[Application] AS {nameof(RoleRow.Application)}
             FROM [identity].Roles AS r
-            WHERE r.Id = @Id;
+            WHERE r.[Id] = @Id;
             """;
 
         RoleRow? role = await connection.QuerySingleOrDefaultAsync<RoleRow>(
@@ -32,21 +28,21 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
         }
 
         // ApplicationType.All (0) = Super User: expose every permission in role details.
-        const string permissionsSql =
-            """
+        string permissionsSql =
+            $"""
             SELECT
-                rp.PermissionId
-            FROM [identity].RolePermissions AS rp
-            WHERE rp.RoleId = @Id
-            ORDER BY rp.PermissionId;
+                rp.[PermissionId] AS {nameof(RolePermissionResponse.Id)}
+            FROM [identity].[RolePermissions] AS rp
+            WHERE rp.[RoleId] = @Id
+            ORDER BY rp.[PermissionId];
 
             SELECT
-                p.Id,
-                p.Name
-            FROM [identity].Permissions AS p
+                p.[Id] AS {nameof(RolePermissionResponse.Id)},
+                p.[Name] AS {nameof(RolePermissionResponse.Name)}
+            FROM [identity].[Permissions] AS p
             WHERE @Application = 0
-               OR p.Application = @Application
-            ORDER BY p.Id;
+               OR p.[Application] = @Application
+            ORDER BY p.[Id];
             """;
 
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(

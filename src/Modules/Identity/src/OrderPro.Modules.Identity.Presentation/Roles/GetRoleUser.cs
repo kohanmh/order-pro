@@ -1,4 +1,5 @@
 using MediatR;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUsers;
 
@@ -10,14 +11,16 @@ internal sealed class GetRoleUser : IEndpoint
     {
         app.MapRoleApi().MapGet("{id:int}/users", async (
             int id,
+            int page,
+            int pageSize,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<RoleUserResponse>> result =
-                await sender.Send(new GetRoleUserQuery(id), cancellationToken);
+            Result<PaginatedResult<RoleUserResponse>> result =
+                await sender.Send(new GetRoleUserQuery(id, page, pageSize), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
-        .Produces<Result<IReadOnlyList<RoleUserResponse>>>(StatusCodes.Status200OK, "application/json");
+        .Produces<Result<PaginatedResult<RoleUserResponse>>>(StatusCodes.Status200OK, "application/json");
     }
 }

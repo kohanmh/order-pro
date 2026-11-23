@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 
 internal sealed class RegisterDeviceCommandValidator : AbstractValidator<RegisterDeviceCommand>
