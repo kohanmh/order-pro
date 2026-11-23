@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;
 
 internal sealed class CreateRoleCommandValidator : AbstractValidator<CreateRoleCommand>

@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;

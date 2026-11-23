@@ -1,44 +1,63 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetRoleUsers;
 
 internal sealed class GetRoleUserQueryHandler(IDbConnectionFactory dbConnectionFactory)
-    : IQueryHandler<GetRoleUserQuery, IReadOnlyList<RoleUserResponse>>
+    : IQueryHandler<GetRoleUserQuery, PaginatedResult<RoleUserResponse>>
 {
-    public async Task<Result<IReadOnlyList<RoleUserResponse>>> Handle(
+    public async Task<Result<PaginatedResult<RoleUserResponse>>> Handle(
         GetRoleUserQuery request,
         CancellationToken cancellationToken)
     {
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(
+            request.Page,
+            request.PageSize,
+            string.Empty);
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        const string usersSql =
+        const string fromAndWhere =
             """
-            SELECT
-                u.[Id],
-                u.[FirstName],
-                u.[LastName],
-                u.[Email],
-                u.[Mobile],
-                CASE u.[Status]
-                    WHEN 0 THEN 'Pending'
-                    WHEN 1 THEN 'Active'
-                    WHEN 2 THEN 'Suspended'
-                    ELSE 'Unknown'
-                END AS Status
             FROM [identity].[UserRoles] AS ur
             INNER JOIN [identity].[Users] AS u ON u.Id = ur.UserId
-            WHERE ur.[RoleId] = @Id
-            ORDER BY u.[LastName] ASC, u.[FirstName] ASC;
+            WHERE ur.[RoleId] = @RoleId
             """;
 
-        List<RoleUserResponse> users =
-            (await connection.QueryAsync<RoleUserResponse>(new CommandDefinition(usersSql, new { request.Id }, cancellationToken: cancellationToken)))
-            .AsList();
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                $"SELECT COUNT(*) {fromAndWhere};",
+                new { RoleId = request.Id },
+                cancellationToken: cancellationToken));
 
-        return users;
+        string dataSql =
+            $"""
+            SELECT
+                u.[Id] AS {nameof(RoleUserResponse.Id)},
+                u.[FirstName] AS {nameof(RoleUserResponse.FirstName)},
+                u.[LastName] AS {nameof(RoleUserResponse.LastName)},
+                CASE u.[Status]
+                    WHEN 0 THEN N'در انتظار تایید'
+                    WHEN 1 THEN N'فعال'
+                    WHEN 2 THEN N'غیر فعال'
+                    ELSE N'Unknown'
+                END AS [{nameof(RoleUserResponse.Status)}]
+            {fromAndWhere}
+            ORDER BY u.[LastName] ASC, u.[FirstName] ASC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
+            """;
+
+        var parameters = new
+        {
+            RoleId = request.Id,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        List<RoleUserResponse> items = (await connection.QueryAsync<RoleUserResponse>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+
+        return new PaginatedResult<RoleUserResponse>(items, page, pageSize, totalCount);
     }
 }

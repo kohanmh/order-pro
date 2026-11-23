@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 using OrderPro.Modules.Identity.Domain;
 

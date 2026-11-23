@@ -16,12 +16,8 @@ public sealed record VendorPriceAdminResponse(
     DateTime CreatedAtUtc,
     string RowVersion,
     string ScopeKind,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NamedRef? Customer,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NamedRef? Store,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NamedRef? Vendor,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NamedRef? VendorBranch,
     NamedRef VendorProduct);

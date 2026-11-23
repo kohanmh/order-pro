@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetApplications;

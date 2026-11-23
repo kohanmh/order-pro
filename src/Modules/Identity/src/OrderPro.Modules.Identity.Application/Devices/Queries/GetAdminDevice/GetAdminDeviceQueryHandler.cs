@@ -1,10 +1,5 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.AppClients;
-using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 
@@ -19,31 +14,31 @@ internal sealed class GetAdminDeviceQueryHandler(IDbConnectionFactory dbConnecti
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
-            """
+            $"""
             SELECT
-                d.Id,
-                d.UserId,
-                u.Mobile AS UserMobile,
-                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
-                d.InstallationId,
-                d.DeviceName,
-                d.Platform,
-                d.AppClient,
-                d.DeviceModel,
-                d.OsVersion,
-                d.AppVersion,
-                d.IsActive,
-                d.RegisteredAt,
-                d.LastSeenAt,
-                d.DeactivatedAt,
-                d.CreatedAt,
-                d.UpdatedAt
+                d.[Id] AS {nameof(DeviceAdminRow.Id)},
+                d.[UserId] AS {nameof(DeviceAdminRow.UserId)},
+                u.Mobile AS {nameof(DeviceAdminRow.UserMobile)},
+                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS {nameof(DeviceAdminRow.UserName)},
+                d.[InstallationId] AS {nameof(DeviceAdminRow.InstallationId)},
+                d.[DeviceName] AS {nameof(DeviceAdminRow.DeviceName)},
+                d.[Platform] AS {nameof(DeviceAdminRow.Platform)},
+                d.[AppClient] AS {nameof(DeviceAdminRow.AppClient)},
+                d.[DeviceModel] AS {nameof(DeviceAdminRow.DeviceModel)},
+                d.[OsVersion] AS {nameof(DeviceAdminRow.OsVersion)},
+                d.[AppVersion] AS {nameof(DeviceAdminRow.AppVersion)},
+                d.[IsActive],
+                d.[RegisteredAt],
+                d.[LastSeenAt],
+                d.[DeactivatedAt],
+                d.[CreatedAt],
+                d.[UpdatedAt]
             FROM [identity].Devices AS d
             LEFT JOIN [identity].Users AS u ON u.Id = d.UserId
             WHERE d.Id = @Id;
             """;
 
-        DeviceAdminRow? row = await connection.QuerySingleOrDefaultAsync<DeviceAdminRow>(sql, new { request.Id });
+        DeviceAdminRow? row = await connection.QuerySingleOrDefaultAsync<DeviceAdminRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<DeviceAdminResponse>(DeviceErrors.NotFound);

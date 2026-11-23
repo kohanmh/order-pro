@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.UpdateRole;
 
 public sealed record UpdateRoleCommand(

@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 

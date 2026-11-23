@@ -1,9 +1,5 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.List;
@@ -33,15 +29,15 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         string dataSql =
             $"""
              SELECT
-                 r.Id,
-                 r.Name,
-                 r.IsActive,
-                 COUNT(ur.UserId) AS UserCount,
-                 r.Application,
-                 r.IsSystemic
+                 r.[Id] AS {nameof(RoleRow.Id)},
+                 r.[Name] AS {nameof(RoleRow.Name)},
+                 r.[IsActive] AS {nameof(RoleRow.IsActive)},
+                 COUNT(ur.[UserId]) AS {nameof(RoleRow.UserCount)},
+                 r.[Application] AS {nameof(RoleRow.Application)},
+                 r.[IsSystemic] AS {nameof(RoleRow.IsSystemic)}
              {baseSql}
-             GROUP BY r.Id, r.Name, r.IsActive, r.Application, r.IsSystemic
-             ORDER BY r.Name ASC
+             GROUP BY r.[Id], r.[Name], r.[IsActive], r.[Application], r.[IsSystemic]
+             ORDER BY r.[Name] ASC
              OFFSET @Offset ROWS
              FETCH NEXT @PageSize ROWS ONLY;
              """;
@@ -49,7 +45,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         var parameters = new { Search = request.SearchTerm, Offset = (page - 1) * pageSize, PageSize = pageSize };
 
         List<RoleItemResponse> items =
-            (await connection.QueryAsync<RoleListRow>(dataSql, parameters))
+            (await connection.QueryAsync<RoleRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))
             .Select(row => new RoleItemResponse(
                 row.Id,
                 row.Name,
@@ -74,7 +70,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
         _ => type.ToString()
     };
 
-    private sealed record RoleListRow(
+    private sealed record RoleRow(
         int Id,
         string Name,
         bool IsActive,
