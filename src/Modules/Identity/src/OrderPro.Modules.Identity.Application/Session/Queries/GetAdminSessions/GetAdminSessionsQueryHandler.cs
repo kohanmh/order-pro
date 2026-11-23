@@ -1,9 +1,5 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Session.Queries.GetAdminSessions;
@@ -24,21 +20,21 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
         const string baseSql =
             """
             FROM [identity].Sessions AS s
-            LEFT JOIN [identity].Users AS u ON u.Id = s.UserId
-            LEFT JOIN [identity].Devices AS d ON d.Id = s.DeviceId
+            LEFT JOIN [identity].Users AS u ON u.[Id] = s.[UserId]
+            LEFT JOIN [identity].Devices AS d ON d.[Id] = s.[DeviceId]
             WHERE
                 @Search IS NULL
                 OR @Search = ''
-                OR LOWER(ISNULL(d.DeviceName, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(s.IpAddress, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(s.UserAgent, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(s.ClientType, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(s.Status, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Mobile, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Username, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.Email, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.FirstName, '')) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(ISNULL(u.LastName, '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(d.[DeviceName], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(s.[IpAddress], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(s.[UserAgent], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(s.[ClientType], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(s.[Status], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.[Mobile], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.[Username], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.[Email], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.[FirstName], '')) LIKE '%' + LOWER(@Search) + '%'
+                OR LOWER(ISNULL(u.[LastName], '')) LIKE '%' + LOWER(@Search) + '%'
                 OR LOWER(LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))))
                     LIKE '%' + LOWER(@Search) + '%'
                 OR CONVERT(nvarchar(36), s.UserId) LIKE '%' + @Search + '%'

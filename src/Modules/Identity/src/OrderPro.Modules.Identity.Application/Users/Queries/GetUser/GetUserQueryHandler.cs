@@ -36,7 +36,7 @@ internal sealed class GetUserQueryHandler(IDbConnectionFactory dbConnectionFacto
              WHERE id = @UserId
              """;
 
-        UserResponse? user = await connection.QuerySingleOrDefaultAsync<UserResponse>(sql, request);
+        UserResponse? user = await connection.QuerySingleOrDefaultAsync<UserResponse>(new CommandDefinition(sql, request, cancellationToken: cancellationToken));
 
         if (user is null)
         {

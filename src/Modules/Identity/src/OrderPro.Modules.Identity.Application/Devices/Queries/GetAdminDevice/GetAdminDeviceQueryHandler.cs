@@ -27,15 +27,15 @@ internal sealed class GetAdminDeviceQueryHandler(IDbConnectionFactory dbConnecti
                 d.[DeviceModel] AS {nameof(DeviceAdminRow.DeviceModel)},
                 d.[OsVersion] AS {nameof(DeviceAdminRow.OsVersion)},
                 d.[AppVersion] AS {nameof(DeviceAdminRow.AppVersion)},
-                d.[IsActive],
-                d.[RegisteredAt],
-                d.[LastSeenAt],
-                d.[DeactivatedAt],
-                d.[CreatedAt],
-                d.[UpdatedAt]
+                d.[IsActive] AS {nameof(DeviceAdminRow.IsActive)},
+                d.[RegisteredAt] AS {nameof(DeviceAdminRow.RegisteredAt)},
+                d.[LastSeenAt] AS {nameof(DeviceAdminRow.LastSeenAt)},
+                d.[DeactivatedAt] AS {nameof(DeviceAdminRow.DeactivatedAt)},
+                d.[CreatedAt] AS {nameof(DeviceAdminRow.CreatedAt)},
+                d.[UpdatedAt] AS {nameof(DeviceAdminRow.UpdatedAt)}
             FROM [identity].Devices AS d
-            LEFT JOIN [identity].Users AS u ON u.Id = d.UserId
-            WHERE d.Id = @Id;
+            LEFT JOIN [identity].Users AS u ON u.[Id] = d.[UserId]
+            WHERE d.[Id] = @Id;
             """;
 
         DeviceAdminRow? row = await connection.QuerySingleOrDefaultAsync<DeviceAdminRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));

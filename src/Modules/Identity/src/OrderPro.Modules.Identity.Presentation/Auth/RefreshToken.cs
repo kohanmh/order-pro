@@ -15,15 +15,20 @@ internal sealed class RefreshToken : IEndpoint
             {
                 return AuthClients.InvalidClient();
             }
-            var command = new RefreshTokenCommand(clientId, request.RefreshToken);
 
+            var command = new RefreshTokenCommand(clientId, request.RefreshToken);
             Result<UserLoginResponse> result = await sender.Send(command);
 
-            return result.Match(Results.Ok, ApiResults.Problem);
+            return result.Match(
+                Results.Ok,
+                failure => ApiResults.Problem(
+                    Result.Failure(Error.Unauthorized(failure.Error.Code, failure.Error.Description))));
         })
         .AllowAnonymous()
         .HasApiVersion(ApiVersions.V1)
-        .WithTags(Tags.Auth);
+        .WithTags(Tags.Auth)
+        .Produces<UserLoginResponse>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized);
     }
 
     internal sealed record Request(string RefreshToken);
