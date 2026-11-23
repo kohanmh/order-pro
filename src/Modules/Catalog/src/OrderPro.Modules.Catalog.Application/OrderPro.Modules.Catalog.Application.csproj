@@ -2,6 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Catalog.Domain\OrderPro.Modules.Catalog.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Catalog.UnitTests" />

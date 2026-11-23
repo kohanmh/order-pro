@@ -43,6 +43,19 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             return Result.Failure<Guid>(StoreErrors.NotFound(request.StoreId));
         }
 
+        IReadOnlyList<StoreVendorBranch> mapped =
+            await storeRepository.ListVendorBranchesAsync(request.StoreId, cancellationToken);
+        if (mapped.Any(item =>
+                item.VendorId == request.VendorId && item.VendorBranchId == request.VendorBranchId))
+        {
+            return Result.Failure<Guid>(StoreErrors.VendorBranchDuplicate);
+        }
+
+        if (mapped.Any(item => item.VendorId == request.VendorId))
+        {
+            return Result.Failure<Guid>(StoreErrors.VendorAlreadyHasBranch);
+        }
+
         Result<StoreVendorBranch> createResult = StoreVendorBranch.Create(
             request.StoreId,
             request.VendorId,

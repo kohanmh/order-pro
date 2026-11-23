@@ -1,32 +1,29 @@
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 internal static class StoreAvailabilityScope
 {
     public static async Task<Result<IReadOnlyList<Guid>>> ResolveVendorBranchIdsAsync(
-        IStoreVendorBranchClient storeVendorBranches,
+        ICustomerApi customerApi,
         Guid storeId,
         Guid? explicitBranch,
         CancellationToken cancellationToken)
     {
-        if (explicitBranch is Guid branch && branch != Guid.Empty)
-        {
-            return new[] { branch };
-        }
-
-        Result<IReadOnlyList<Guid>> branches = await storeVendorBranches.GetVendorBranchIdsAsync(
+        IReadOnlyList<Guid> assignedBranches = await customerApi.GetStoreVendorBranchIdsAsync(
             storeId,
             cancellationToken);
-        if (branches.IsFailure)
+        Guid[] branches = [.. assignedBranches.Where(id => id != Guid.Empty).Distinct()];
+        if (explicitBranch is not Guid branch || branch == Guid.Empty)
         {
-            return Result.Failure<IReadOnlyList<Guid>>(branches.Error);
+            return branches;
         }
 
-        return branches.Value.Where(id => id != Guid.Empty).Distinct().ToArray();
+        IReadOnlyList<Guid> selected = branches.Contains(branch) ? [branch] : [];
+        return Result.Success(selected);
     }
 
     public static async Task<IReadOnlyList<Guid>> LoadWarehouseIdsAsync(

@@ -248,6 +248,12 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
 
+        public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+            Guid storeId,
+            IReadOnlyList<BranchProductAvailabilityScope> branchProducts,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
+
         private static Task<IReadOnlyDictionary<Guid, string>> EmptyNames() =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
     }

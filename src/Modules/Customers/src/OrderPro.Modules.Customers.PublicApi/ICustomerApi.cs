@@ -13,4 +13,8 @@ public interface ICustomerApi
     Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
         ImportStoreVendorBranchesRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
 }

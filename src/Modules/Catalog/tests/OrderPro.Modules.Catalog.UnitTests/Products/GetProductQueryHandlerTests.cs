@@ -9,6 +9,8 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.UnitTests.Products;
 
@@ -18,6 +20,8 @@ public sealed class GetProductQueryHandlerTests
     private static readonly Guid CustomerId = Guid.Parse("4ca3af39-a1fb-4902-b7f4-6ecfc2ccc769");
     private static readonly Guid StoreId = Guid.Parse("be59bda7-c8f1-440f-bad0-c7467a149e5a");
     private static readonly Guid UserId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static readonly Guid VendorId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    private static readonly Guid VendorBranchId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
     [Fact]
     public async Task Missing_customer_is_400_and_does_not_price()
@@ -136,6 +140,8 @@ public sealed class GetProductQueryHandlerTests
         GetProductQueryHandler handler = new(
             new ThrowingConnections(),
             audience,
+            new FakeCustomerApi(),
+            new FakePricingApi(),
             prices,
             new UnusedPreview(),
             new UnusedStorage());
@@ -186,6 +192,61 @@ public sealed class GetProductQueryHandlerTests
             SeenStoreId = storeId;
             return Task.FromResult(Response);
         }
+    }
+
+    private sealed class FakeCustomerApi : ICustomerApi
+    {
+        public Task<ImportCustomersResponse> ImportCustomersAsync(
+            ImportCustomersRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("customers-import");
+
+        public Task<ImportStoresResponse> ImportStoresAsync(
+            ImportStoresRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("stores-import");
+
+        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
+            ImportStoreVendorBranchesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("store-branches-import");
+
+        public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([VendorBranchId]);
+    }
+
+    private sealed class FakePricingApi : IPricingApi
+    {
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-products-import");
+
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-prices-import");
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+            IReadOnlyList<PricingVendorListPriceItem> items,
+            Guid? vendorId = null,
+            Guid? customerId = null,
+            Guid? storeId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-list-prices");
+
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([ProductId]);
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(
+                [new PricingActiveBranchProduct(VendorId, VendorBranchId, ProductId)]);
     }
 
     private sealed class UnusedPreview : IProductPricePreview
@@ -242,6 +303,12 @@ public sealed class GetProductQueryHandlerTests
         public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
             Guid storeId,
             IReadOnlyList<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
+
+        public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+            Guid storeId,
+            IReadOnlyList<BranchProductAvailabilityScope> branchProducts,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
 

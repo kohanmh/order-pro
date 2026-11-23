@@ -200,16 +200,81 @@ internal sealed class AudienceCategoryLookupClient(HttpClient httpClient) : IAud
         return merged;
     }
 
+    public async Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+        Guid storeId,
+        IReadOnlyList<BranchProductAvailabilityScope> branchProducts,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        BranchProductAvailabilityScope[] scopes =
+        [
+            .. (branchProducts ?? [])
+                .Where(scope => scope.VendorBranchId != Guid.Empty && scope.ProductIds is not null)
+                .GroupBy(scope => scope.VendorBranchId)
+                .Select(group => new BranchProductAvailabilityScope(
+                    group.Key,
+                    [.. group.SelectMany(scope => scope.ProductIds).Where(id => id != Guid.Empty).Distinct()]))
+                .Where(scope => scope.ProductIds.Count > 0)
+        ];
+        if (scopes.Length == 0)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        const int chunkSize = 500;
+        var requests = new List<(Guid VendorBranchId, Guid[] ProductIds)>();
+        foreach (BranchProductAvailabilityScope scope in scopes)
+        {
+            for (int offset = 0; offset < scope.ProductIds.Count; offset += chunkSize)
+            {
+                requests.Add((
+                    scope.VendorBranchId,
+                    scope.ProductIds.Skip(offset).Take(chunkSize).ToArray()));
+            }
+        }
+
+        Result<IReadOnlyDictionary<Guid, bool>>[] results = await Task.WhenAll(
+            requests.Select(request => FetchPositiveStockChunkAsync(
+                storeId,
+                request.ProductIds,
+                cancellationToken,
+                request.VendorBranchId)));
+
+        var merged = scopes
+            .SelectMany(scope => scope.ProductIds)
+            .Distinct()
+            .ToDictionary(productId => productId, _ => false);
+        foreach (Result<IReadOnlyDictionary<Guid, bool>> result in results)
+        {
+            if (result.IsFailure)
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, bool>>(result.Error);
+            }
+
+            foreach ((Guid productId, bool available) in result.Value)
+            {
+                merged[productId] = merged.GetValueOrDefault(productId) || available;
+            }
+        }
+
+        return merged;
+    }
+
     private async Task<Result<IReadOnlyDictionary<Guid, bool>>> FetchPositiveStockChunkAsync(
         Guid storeId,
         IReadOnlyList<Guid> productIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? vendorBranchId = null)
     {
         try
         {
             using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
                 "v1/inventory/products/availability",
-                new { storeId, productIds },
+                new { storeId, productIds, vendorBranchId },
                 Json,
                 cancellationToken);
             if (!response.IsSuccessStatusCode)

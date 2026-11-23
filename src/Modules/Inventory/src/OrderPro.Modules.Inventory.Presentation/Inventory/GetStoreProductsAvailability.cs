@@ -29,7 +29,7 @@ internal sealed class GetStoreProductsAvailability : IEndpoint
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         // Batch storefront availability for Catalog/Ordering with Customer tokens (not admin stock UI).
-        .RequireAuthorization(Permissions.CustomerAvailabilityRead)
+        .RequireAuthorization()
         .Produces<Result<IReadOnlyList<StoreProductAvailabilityResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Stocks);

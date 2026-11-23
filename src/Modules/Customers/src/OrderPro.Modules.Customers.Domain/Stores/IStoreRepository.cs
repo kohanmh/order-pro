@@ -39,6 +39,10 @@ public interface IStoreRepository
         Guid storeId,
         Guid id,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StoreVendorBranch>> ListVendorBranchesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
     void RemoveVendorBranch(StoreVendorBranch branch);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsForCustomerAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken = default);
