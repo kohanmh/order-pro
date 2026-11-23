@@ -38,7 +38,7 @@ internal sealed class SearchCustomersQueryHandler(IDbConnectionFactory dbConnect
             FROM [customers].Customers AS c
             WHERE c.[IsActive] = 1
               AND c.[IsDeleted] = 0
-              AND (@Search IS NULL OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
+              AND (@Search IS NULL OR c.[Code] = '@Search' OR LOWER(c.[Name]) LIKE N'%' + LOWER(@Search) + N'%')
               AND (
                     @CreatedAt IS NULL
                     OR c.[CreatedAt] < @CreatedAt
