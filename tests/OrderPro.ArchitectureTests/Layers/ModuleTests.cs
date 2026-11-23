@@ -48,6 +48,12 @@ public class ModuleTests : BaseTest
             FieldSalesIntegrationEventsNamespace,
             EngagementIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> identityAssemblies =
         [
@@ -59,7 +65,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(identityAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -79,6 +85,11 @@ public class ModuleTests : BaseTest
             InventoryIntegrationEventsNamespace,
             FinanceIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> customersAssemblies =
         [
@@ -90,7 +101,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(customersAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -110,6 +121,11 @@ public class ModuleTests : BaseTest
             InventoryIntegrationEventsNamespace,
             FinanceIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> catalogAssemblies =
         [
@@ -121,7 +137,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(catalogAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -142,6 +158,12 @@ public class ModuleTests : BaseTest
             FinanceIntegrationEventsNamespace,
             NotificationIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> orderingAssemblies =
         [
@@ -153,7 +175,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(orderingAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -173,6 +195,11 @@ public class ModuleTests : BaseTest
             InventoryIntegrationEventsNamespace,
             FinanceIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace
+        ];
 
         List<Assembly> pricingAssemblies =
         [
@@ -184,7 +211,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(pricingAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -204,6 +231,12 @@ public class ModuleTests : BaseTest
             PricingIntegrationEventsNamespace,
             FinanceIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> inventoryAssemblies =
         [
@@ -215,7 +248,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(inventoryAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -235,6 +268,12 @@ public class ModuleTests : BaseTest
             PricingIntegrationEventsNamespace,
             InventoryIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> financeAssemblies =
         [
@@ -246,7 +285,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(financeAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -267,6 +306,12 @@ public class ModuleTests : BaseTest
             InventoryIntegrationEventsNamespace,
             FinanceIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> fieldSalesAssemblies =
         [
@@ -278,7 +323,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(fieldSalesAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -300,6 +345,12 @@ public class ModuleTests : BaseTest
             FinanceIntegrationEventsNamespace,
             FieldSalesIntegrationEventsNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> engagementAssemblies =
         [
@@ -311,7 +362,7 @@ public class ModuleTests : BaseTest
 
         Types.InAssemblies(engagementAssemblies)
             .That()
-            .DoNotHaveDependencyOnAny(integrationEventsModules)
+            .DoNotHaveDependencyOnAny([.. integrationEventsModules, .. publicApiModules])
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -336,6 +387,12 @@ public class ModuleTests : BaseTest
             AssistantNamespace,
             SalesAiNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> notificationAssemblies =
         [
@@ -346,6 +403,8 @@ public class ModuleTests : BaseTest
         ];
 
         Types.InAssemblies(notificationAssemblies)
+            .That()
+            .DoNotHaveDependencyOnAny(publicApiModules)
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -370,6 +429,12 @@ public class ModuleTests : BaseTest
             AssistantNamespace,
             SalesAiNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> assemblies =
         [
@@ -380,6 +445,8 @@ public class ModuleTests : BaseTest
         ];
 
         Types.InAssemblies(assemblies)
+            .That()
+            .DoNotHaveDependencyOnAny(publicApiModules)
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -404,6 +471,12 @@ public class ModuleTests : BaseTest
             MarketingIntelNamespace,
             SalesAiNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> assemblies =
         [
@@ -414,6 +487,8 @@ public class ModuleTests : BaseTest
         ];
 
         Types.InAssemblies(assemblies)
+            .That()
+            .DoNotHaveDependencyOnAny(publicApiModules)
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
@@ -438,6 +513,12 @@ public class ModuleTests : BaseTest
             MarketingIntelNamespace,
             AssistantNamespace
         ];
+        string[] publicApiModules =
+        [
+            CustomersPublicApiNamespace,
+            CatalogPublicApiNamespace,
+            PricingPublicApiNamespace
+        ];
 
         List<Assembly> assemblies =
         [
@@ -448,6 +529,8 @@ public class ModuleTests : BaseTest
         ];
 
         Types.InAssemblies(assemblies)
+            .That()
+            .DoNotHaveDependencyOnAny(publicApiModules)
             .Should()
             .NotHaveDependencyOnAny(otherModules)
             .GetResult()
