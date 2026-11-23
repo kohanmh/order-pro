@@ -5,6 +5,7 @@ using OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
 using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.PublicApi;
 
@@ -12,6 +13,47 @@ namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;
 
 internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : ICatalogApi
 {
+    public async Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (productIds is null || productIds.Count == 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<ProductLookupItemResponse>> result =
+            await sender.Send(new GetProductLookupsQuery(productIds), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi LookupProductsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new CatalogProductLookupItem(
+                item.Id,
+                item.Name ?? string.Empty,
+                item.Sku ?? string.Empty,
+                item.MinOrderQuantity <= 0 ? 1 : item.MinOrderQuantity,
+                item.MaxOrderQuantity,
+                item.PackSize <= 0 ? 1 : item.PackSize,
+                item.BasePrice,
+                item.TaxPercent,
+                DiscountPercent: 0m,
+                MaxMarginPercent: 0m))
+        ];
+    }
+
     public async Task<ImportCatalogProductsResponse> ImportProductsAsync(
         ImportCatalogProductsRequest request,
         CancellationToken cancellationToken = default)

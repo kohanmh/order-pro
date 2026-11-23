@@ -23,26 +23,27 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        IReadOnlyCollection<VendorBranchItemResponse> branches =
-            await GetVendorBranchesAsync(connection, parameters);
-
+        IReadOnlyList<VendorBranchListRow> rows = await GetVendorBranchesAsync(connection, parameters);
         int totalCount = await CountVendorBranchesAsync(connection, parameters);
 
-        return new PaginatedResult<VendorBranchItemResponse>(branches.ToList(), page, pageSize, totalCount);
+        List<VendorBranchItemResponse> items = [.. rows.Select(row => row.ToItemResponse())];
+        return new PaginatedResult<VendorBranchItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private static async Task<IReadOnlyCollection<VendorBranchItemResponse>> GetVendorBranchesAsync(DbConnection connection, Parameters parameters)
+    private static async Task<IReadOnlyList<VendorBranchListRow>> GetVendorBranchesAsync(
+        DbConnection connection,
+        Parameters parameters)
     {
         const string sql =
-            $"""
+            """
             SELECT
-                b.[Id] AS {nameof(BranchRow.Id)},
-                b.[Name] AS {nameof(BranchRow.Name)},
-                b.[Code] AS {nameof(BranchRow.Code)},
-                b.[IsActive] AS {nameof(BranchRow.IsActive)},
-                b.[RowVersion] AS {nameof(BranchRow.RowVersion)},
-                v.[Id] AS {nameof(VendorRef.Id)},
-                v.[Name] AS {nameof(VendorRef.Name)}
+                b.[Id],
+                b.[Name],
+                b.[Code],
+                b.[IsActive],
+                b.[RowVersion],
+                v.[Id] AS VendorId,
+                v.[Name] AS VendorName
             FROM [pricing].VendorBranches AS b
             LEFT JOIN [pricing].Vendors AS v ON v.Id = b.VendorId
             WHERE
@@ -60,17 +61,15 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
             FETCH NEXT @Take ROWS ONLY;
             """;
 
-        return (await connection.QueryAsync<BranchRow, VendorRef, VendorBranchItemResponse>(
+        return (await connection.QueryAsync<VendorBranchListRow, VendorJoin, VendorBranchListRow>(
             sql,
-            (branch, vendor) => new VendorBranchItemResponse(
-                branch.Id,
-                vendor ?? new VendorRef(Guid.Empty, string.Empty),
-                branch.Name,
-                branch.Code,
-                branch.IsActive,
-                Convert.ToBase64String(branch.RowVersion)),
+            (branch, vendor) =>
+            {
+                branch.Vendor = vendor;
+                return branch;
+            },
             parameters,
-            splitOn: nameof(VendorRef.Id))).AsList();
+            splitOn: nameof(VendorJoin.VendorId))).AsList();
     }
 
     private static async Task<int> CountVendorBranchesAsync(DbConnection connection, Parameters parameters)
@@ -101,11 +100,34 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
         bool? IsActive,
         int Take,
         int Skip);
+}
 
-    private sealed record BranchRow(
-        Guid Id,
-        string Name,
-        string Code,
-        bool IsActive,
-        byte[] RowVersion);
+internal sealed class VendorBranchListRow
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string Code { get; init; } = string.Empty;
+    public bool IsActive { get; init; }
+    public byte[] RowVersion { get; init; } = [];
+    public VendorJoin? Vendor { get; set; }
+}
+
+internal sealed class VendorJoin
+{
+    public Guid VendorId { get; init; }
+    public string? VendorName { get; init; }
+}
+
+file static class VendorBranchListRowMapping
+{
+    public static VendorBranchItemResponse ToItemResponse(this VendorBranchListRow row) =>
+        new(
+            row.Id,
+            row.Vendor is { VendorId: var vendorId } && vendorId != Guid.Empty
+                ? new VendorRef(vendorId, row.Vendor.VendorName ?? string.Empty)
+                : new VendorRef(Guid.Empty, string.Empty),
+            row.Name,
+            row.Code,
+            row.IsActive,
+            row.RowVersion is { Length: > 0 } ? Convert.ToBase64String(row.RowVersion) : string.Empty);
 }

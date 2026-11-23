@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
@@ -9,7 +10,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffe
 internal sealed class ResolveProductOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomersClient customersClient,
-    ICatalogClient catalogClient,
+    ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveProductOffersQuery, ResolvedProductOffersResponse>
 {
@@ -84,16 +85,14 @@ internal sealed class ResolveProductOffersQueryHandler(
                 new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() })).AsList();
         }
 
-        IReadOnlyList<ProductLookupDto> catalogProducts =
-            await catalogClient.GetProductsAsync(
-                productIds,
-                request.CustomerId,
-                request.StoreId,
-                cancellationToken);
-        var catalogById = catalogProducts
+        IReadOnlyList<CatalogProductLookupItem> catalogLookups =
+            await catalogApi.LookupProductsAsync(productIds, cancellationToken);
+        var catalogById = catalogLookups
             .Where(x => x.Id != Guid.Empty)
             .GroupBy(x => x.Id)
-            .ToDictionary(g => g.Key, g => g.First());
+            .ToDictionary(
+                g => g.Key,
+                g => ToProductLookup(g.First()));
         var basePrices = catalogById.ToDictionary(x => x.Key, x => x.Value.BasePrice);
 
         var output = new List<ResolvedProductOfferResponse>();
@@ -211,6 +210,19 @@ internal sealed class ResolveProductOffersQueryHandler(
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid branchId, string kind) =>
         [.. restrictions.Where(x => x.VendorBranchId == branchId && x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
+
+    private static ProductLookupDto ToProductLookup(CatalogProductLookupItem item) =>
+        new(
+            item.Id,
+            item.Name,
+            item.Sku,
+            item.MinOrderQuantity,
+            item.MaxOrderQuantity,
+            item.PackSize,
+            item.BasePrice,
+            item.TaxPercent,
+            item.DiscountPercent,
+            item.MaxMarginPercent);
 
     private sealed record OfferRow(
         Guid Id,

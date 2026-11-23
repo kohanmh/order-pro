@@ -1,34 +1,19 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProducts;
 
-internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory, ICatalogClient catalogClient)
+internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory dbConnectionFactory, ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorProductsQuery, PaginatedResult<VendorProductAdminItemResponse>>
 {
     public async Task<Result<PaginatedResult<VendorProductAdminItemResponse>>> Handle(
         GetAdminVendorProductsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
-            request.Page,
-            request.PageSize,
-            request.SearchTerm);
+        (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
         Guid? branchId = request.BranchId is Guid branch && branch != Guid.Empty ? branch : null;
-
-        Guid[]? catalogProductIds = null;
-        if (!string.IsNullOrWhiteSpace(term))
-        {
-            IReadOnlyList<ProductLookupDto> matched = await catalogClient.SearchProductsAsync(term, cancellationToken);
-            catalogProductIds = [.. matched.Select(x => x.Id).Where(x => x != Guid.Empty).Distinct()];
-        }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string baseSql =
@@ -45,10 +30,6 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                     OR @Search = ''
                     OR p.VendorSku LIKE '%' + @Search + '%'
                     OR CONVERT(nvarchar(36), p.ProductId) LIKE '%' + @Search + '%'
-                    OR (
-                        @HasCatalogMatches = 1
-                        AND p.ProductId IN @CatalogProductIds
-                    )
                 )
             """;
 
@@ -57,9 +38,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             Search = term,
             VendorId = vendorId,
             BranchId = branchId,
-            request.IsActive,
-            HasCatalogMatches = catalogProductIds is { Length: > 0 } ? 1 : 0,
-            CatalogProductIds = catalogProductIds is { Length: > 0 } ? catalogProductIds : [Guid.Empty]
+            request.IsActive
         };
 
         int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
@@ -86,8 +65,6 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                 parameters.VendorId,
                 parameters.BranchId,
                 parameters.IsActive,
-                parameters.HasCatalogMatches,
-                parameters.CatalogProductIds,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
             })).AsList();
@@ -98,8 +75,12 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         }
 
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
-        IReadOnlyList<ProductLookupDto> products = await catalogClient.GetProductsAsync(productIds, cancellationToken: cancellationToken);
-        var productNames = products.ToDictionary(p => p.Id, p => p.Name);
+        IReadOnlyList<CatalogProductLookupItem> products =
+            await catalogApi.LookupProductsAsync(productIds, cancellationToken);
+        var productNames = products
+            .Where(p => p.Id != Guid.Empty)
+            .GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First().Name);
 
         var items = rows
             .Select(r => r.ToListItemResponse(productNames.GetValueOrDefault(r.ProductId)))

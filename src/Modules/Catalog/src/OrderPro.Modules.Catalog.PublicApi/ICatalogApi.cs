@@ -17,4 +17,8 @@ public interface ICatalogApi
     Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
         ImportCatalogProductCategoriesRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default);
 }

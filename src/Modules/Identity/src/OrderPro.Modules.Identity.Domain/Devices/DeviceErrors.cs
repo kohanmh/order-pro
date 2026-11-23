@@ -23,6 +23,11 @@ public static class DeviceErrors
             "Devices.SwitchNotAllowedYet",
             "تغییر دستگاه تا پایان بازه زمانی محدودیت امکان پذیر نیست.");
 
+    public static readonly Error InstallationInUse =
+        Error.Conflict(
+            "Devices.InstallationInUse",
+            "این دستگاه قبلاً برای کاربر دیگری فعال شده است.");
+
     public static readonly Error InvalidPushToken =
         Error.Problem("Devices.InvalidPushToken", "The push token is invalid.");
 }

@@ -10,6 +10,12 @@ public interface IDeviceRepository
         AppClient appClient,
         CancellationToken cancellationToken = default);
 
+    Task<bool> HasActiveInstallationForOtherUserAsync(
+        Guid installationId,
+        AppClient appClient,
+        Guid excludeUserId,
+        CancellationToken cancellationToken = default);
+
     Task<int> CountActiveAsync(
         Guid userId,
         AppClient appClient,
