@@ -1,7 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
-using OrderPro.Modules.Identity.Application.Settings;
 
 namespace OrderPro.Modules.Identity.Application.Settings.Get;
 

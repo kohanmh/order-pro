@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Identity.Application.Settings.Set;
 
 public sealed record UpsertRuntimeSettingCommand(

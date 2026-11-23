@@ -1,8 +1,4 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Application.Session.Queries.GetAdminSessions;
 using OrderPro.Modules.Identity.Domain.Sessions;
@@ -20,31 +16,31 @@ internal sealed class GetAdminSessionQueryHandler(IDbConnectionFactory dbConnect
         const string sql =
             """
             SELECT
-                s.Id,
-                s.UserId,
-                u.Mobile AS UserMobile,
-                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
-                s.DeviceId,
-                ISNULL(d.DeviceName, s.UserAgent) AS DeviceName,
-                s.ClientType,
-                s.Status,
-                s.IpAddress,
-                s.UserAgent,
+                s.[Id],
+                s.[UserId],
+                u.[Mobile] AS UserMobile,
+                LTRIM(RTRIM(ISNULL(u.[FirstName], '') + N' ' + ISNULL(u.[LastName], ''))) AS UserName,
+                s.[DeviceId],
+                ISNULL(d.[DeviceName], s.[UserAgent]) AS DeviceName,
+                s.[ClientType],
+                s.[Status],
+                s.[IpAddress],
+                s.[UserAgent],
                 CAST(CASE
                     WHEN s.Status IN (N'Active', N'PendingDeviceValidation')
                          AND s.ExpiresAt > SYSUTCDATETIME()
                     THEN 1 ELSE 0 END AS bit) AS IsActive,
-                s.CreatedAt AS CreatedAtUtc,
-                s.LastActivityAt AS LastSeenUtc,
-                s.ExpiresAt AS ExpiresAtUtc
+                s.[CreatedAt] AS CreatedAtUtc,
+                s.[LastActivityAt] AS LastSeenUtc,
+                s.[ExpiresAt] AS ExpiresAtUtc
             FROM [identity].Sessions AS s
             LEFT JOIN [identity].Users AS u ON u.Id = s.UserId
             LEFT JOIN [identity].Devices AS d ON d.Id = s.DeviceId
-            WHERE s.Id = @Id;
+            WHERE s.[Id] = @Id;
             """;
 
         SessionAdminListRow? row =
-            await connection.QuerySingleOrDefaultAsync<SessionAdminListRow>(sql, new { request.Id });
+            await connection.QuerySingleOrDefaultAsync<SessionAdminListRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<SessionAdminItemResponse>(SessionErrors.NotFound);
