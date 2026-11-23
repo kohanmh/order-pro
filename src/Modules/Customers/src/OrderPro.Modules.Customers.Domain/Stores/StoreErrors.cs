@@ -55,6 +55,12 @@ public static class StoreErrors
     public static readonly Error VendorBranchAlreadyExists =
         Error.Conflict("Stores.VendorBranchAlreadyExists", "Store vendor branch mapping already exists");
 
+    public static readonly Error VendorBranchDuplicate =
+        Error.Problem("Stores.VendorBranchDuplicate", "این شعبه قبلاً برای این فروشگاه ثبت شده است.");
+
+    public static readonly Error VendorAlreadyHasBranch =
+        Error.Problem("Stores.VendorAlreadyHasBranch", "از هر شرکت پخش فقط یک شعبه برای فروشگاه قابل ثبت است.");
+
     public static readonly Error EmptySelection =
         Error.Problem("Stores.EmptySelection", "Select at least one store");
 

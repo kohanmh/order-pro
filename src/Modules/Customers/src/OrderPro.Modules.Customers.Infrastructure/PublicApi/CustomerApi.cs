@@ -4,12 +4,41 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
 internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) : ICustomerApi
 {
+    public async Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<Guid>> result =
+            await sender.Send(new GetStoreVendorBranchIdsQuery(storeId), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetStoreVendorBranchIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
+    }
+
     public async Task<ImportCustomersResponse> ImportCustomersAsync(
         ImportCustomersRequest request,
         CancellationToken cancellationToken = default)

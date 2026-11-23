@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -9,6 +11,91 @@ namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
 {
+    public async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorBranchIds is null || vendorBranchIds.Count == 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<ActiveBranchProductResponse>> result = await sender.Send(
+            new GetActiveBranchProductsQuery([.. vendorBranchIds]),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi GetActiveBranchProductsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new PricingActiveBranchProduct(
+                item.VendorId,
+                item.VendorBranchId,
+                item.ProductId))
+        ];
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<PricingActiveBranchProduct> products =
+            await GetActiveBranchProductsAsync(vendorBranchIds, cancellationToken);
+        return [.. products.Select(item => item.ProductId).Distinct()];
+    }
+
+    public async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+        IReadOnlyList<PricingVendorListPriceItem> items,
+        Guid? vendorId = null,
+        Guid? customerId = null,
+        Guid? storeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
+            new GetVendorListPricesQuery(
+                [.. items.Select(item => new VendorListPriceItem(item.ProductId, item.Quantity))],
+                vendorId,
+                customerId,
+                storeId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi GetVendorListPricesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new PricingVendorListPrice(
+                item.ProductId,
+                item.Price,
+                item.VendorId))
+        ];
+    }
+
     public async Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
         ImportPricingVendorProductsRequest request,
         CancellationToken cancellationToken = default)

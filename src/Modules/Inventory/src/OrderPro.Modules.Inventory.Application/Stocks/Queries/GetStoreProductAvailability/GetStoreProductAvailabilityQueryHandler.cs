@@ -3,14 +3,14 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.Domain.Stock;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 internal sealed class GetStoreProductAvailabilityQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IStoreVendorBranchClient storeVendorBranches)
+    ICustomerApi customerApi)
     : IQueryHandler<GetStoreProductAvailabilityQuery, StoreProductAvailabilityResponse>
 {
     public async Task<Result<StoreProductAvailabilityResponse>> Handle(
@@ -28,7 +28,7 @@ internal sealed class GetStoreProductAvailabilityQueryHandler(
         }
 
         Result<IReadOnlyList<Guid>> branches = await StoreAvailabilityScope.ResolveVendorBranchIdsAsync(
-            storeVendorBranches,
+            customerApi,
             request.StoreId,
             request.VendorBranchId,
             cancellationToken);

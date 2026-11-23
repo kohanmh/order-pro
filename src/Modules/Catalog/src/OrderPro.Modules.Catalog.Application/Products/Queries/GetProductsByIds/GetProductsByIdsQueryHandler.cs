@@ -8,13 +8,16 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
-    IVendorListPriceClient vendorListPrices,
+    ICustomerApi customerApi,
+    IPricingApi pricingApi,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<ProductCardResponse>>
@@ -45,6 +48,16 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         Guid[] ids = IdentifierNormalizer.DistinctPreserve(requested);
+
+        if (storefront.Value is { } ctx)
+        {
+            ids = await FilterToStoreVendorProductsAsync(ctx.StoreId, ids, cancellationToken);
+            if (ids.Length == 0)
+            {
+                return Array.Empty<ProductCardResponse>();
+            }
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
@@ -61,7 +74,7 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
-            vendorListPrices,
+            pricingApi,
             visible,
             vendorId: null,
             request.CustomerId,
@@ -77,5 +90,29 @@ internal sealed class GetProductsByIdsQueryHandler(
 
         var map = priced.ToDictionary(x => x.Id);
         return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
+    }
+
+    private async Task<Guid[]> FilterToStoreVendorProductsAsync(
+        Guid storeId,
+        Guid[] productIds,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Guid> branchIds =
+            await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
+        if (branchIds.Count == 0)
+        {
+            return [];
+        }
+
+        HashSet<Guid> assignedProductIds =
+        [
+            .. await pricingApi.GetActiveProductIdsForBranchesAsync(branchIds, cancellationToken)
+        ];
+        if (assignedProductIds.Count == 0)
+        {
+            return [];
+        }
+
+        return [.. productIds.Where(assignedProductIds.Contains)];
     }
 }

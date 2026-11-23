@@ -143,6 +143,14 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
             x => x.Id == id && x.StoreId == storeId,
             cancellationToken);
 
+    public async Task<IReadOnlyList<StoreVendorBranch>> ListVendorBranchesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        await context.StoreVendorBranches
+            .AsNoTracking()
+            .Where(x => x.StoreId == storeId)
+            .ToListAsync(cancellationToken);
+
     public void RemoveVendorBranch(StoreVendorBranch branch) =>
         context.StoreVendorBranches.Remove(branch);
 

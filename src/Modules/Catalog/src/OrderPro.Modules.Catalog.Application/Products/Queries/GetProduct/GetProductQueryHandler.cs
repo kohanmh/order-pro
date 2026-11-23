@@ -7,12 +7,16 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IAudienceCategoryLookupClient audienceLookup,
+    ICustomerApi customerApi,
+    IPricingApi pricingApi,
     IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
@@ -49,6 +53,17 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
         }
 
+        StoreProductScope storeProducts = await StoreBranchProductResolver.ResolveAsync(
+            customerApi,
+            pricingApi,
+            request.StoreId,
+            request.VendorId,
+            cancellationToken);
+        if (!storeProducts.ProductIds.Contains(request.Id))
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
@@ -79,6 +94,14 @@ internal sealed class GetProductQueryHandler(
             request.VendorId,
             cancellationToken);
 
-        return composed[0];
+        Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
+            request.StoreId,
+            StoreBranchProductResolver.AvailabilityScopes(storeProducts, [request.Id]),
+            cancellationToken);
+        bool? inStock = stock.IsSuccess && stock.Value.TryGetValue(request.Id, out bool available)
+            ? available
+            : null;
+
+        return composed[0] with { InStock = inStock };
     }
 }

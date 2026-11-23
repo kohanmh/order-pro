@@ -4,6 +4,10 @@ namespace OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 
 public sealed record AudienceCategoryLookupItem(Guid Id, string Name);
 
+public sealed record BranchProductAvailabilityScope(
+    Guid VendorBranchId,
+    IReadOnlyList<Guid> ProductIds);
+
 public interface IAudienceCategoryLookupClient
 {
     Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
@@ -39,5 +43,10 @@ public interface IAudienceCategoryLookupClient
     Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
         Guid storeId,
         IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+        Guid storeId,
+        IReadOnlyList<BranchProductAvailabilityScope> branchProducts,
         CancellationToken cancellationToken = default);
 }

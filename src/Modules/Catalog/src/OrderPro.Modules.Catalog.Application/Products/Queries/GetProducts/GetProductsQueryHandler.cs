@@ -9,6 +9,8 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
@@ -16,6 +18,8 @@ internal sealed class GetProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
     IAudienceCategoryLookupClient audienceLookup,
+    ICustomerApi customerApi,
+    IPricingApi pricingApi,
     IVendorProductCatalogClient vendorProductCatalog,
     IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
@@ -73,6 +77,10 @@ internal sealed class GetProductsQueryHandler(
             AND (
                 @HasVendor = 0
                 OR p.Id IN @VendorProductIds
+            )
+            AND (
+                @HasStoreBranchProducts = 0
+                OR p.Id IN @StoreBranchProductIds
             )
             AND (
                 @HasVisitorProducts = 0
@@ -150,6 +158,15 @@ internal sealed class GetProductsQueryHandler(
             return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
         }
 
+        Task<StoreProductScope>? storeBranchProductsTask = storefront.Value is null
+            ? null
+            : StoreBranchProductResolver.ResolveAsync(
+                customerApi,
+                pricingApi,
+                storefront.Value.StoreId,
+                vendorId,
+                cancellationToken);
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         Guid[]? categoryIds = null;
@@ -211,6 +228,21 @@ internal sealed class GetProductsQueryHandler(
             vendorProductIds = [.. vendorProducts.Value];
         }
 
+        Guid[] storeBranchProductIds = [Guid.Empty];
+        StoreProductScope? storeBranchProducts = null;
+        bool hasStoreBranchProducts = false;
+        if (storeBranchProductsTask is not null)
+        {
+            storeBranchProducts = await storeBranchProductsTask;
+            storeBranchProductIds = storeBranchProducts.ProductIds;
+            if (storeBranchProductIds.Length == 0)
+            {
+                return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
+            }
+
+            hasStoreBranchProducts = true;
+        }
+
         bool sortByPrice = string.Equals(request.SortBy, "price", StringComparison.OrdinalIgnoreCase);
         bool sortPriceDescending = string.Equals(request.SortDirection, "desc", StringComparison.OrdinalIgnoreCase);
 
@@ -231,6 +263,8 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("BrandSlug", brandSlug ?? string.Empty);
         parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
         parameters.Add("VendorProductIds", vendorProductIds);
+        parameters.Add("HasStoreBranchProducts", hasStoreBranchProducts ? 1 : 0);
+        parameters.Add("StoreBranchProductIds", storeBranchProductIds);
         parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
         parameters.Add("VisitorProductIds", request.VisitorProductIds?.ToArray() ?? [Guid.Empty]);
         parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
@@ -248,6 +282,7 @@ internal sealed class GetProductsQueryHandler(
                 storefront.Value!,
                 request.CustomerId,
                 request.VendorId,
+                storeBranchProducts!,
                 parameters,
                 page,
                 pageSize,
@@ -290,6 +325,24 @@ internal sealed class GetProductsQueryHandler(
             request.VendorId,
             cancellationToken);
 
+        if (storefront.Value is not null && storeBranchProducts is not null)
+        {
+            Result<IReadOnlyDictionary<Guid, bool>> stock = await LoadStockMapAsync(
+                storefront.Value.StoreId,
+                storeBranchProducts,
+                items.Select(item => item.Id),
+                cancellationToken);
+            items =
+            [
+                .. items.Select(item => item with
+                {
+                    InStock = stock.IsSuccess && stock.Value.TryGetValue(item.Id, out bool available)
+                        ? available
+                        : null
+                })
+            ];
+        }
+
         return new PaginatedResult<ProductCardResponse>(items.ToList(), page, pageSize, totalCount);
     }
 
@@ -299,6 +352,7 @@ internal sealed class GetProductsQueryHandler(
         CatalogStorefrontContext storefront,
         Guid customerId,
         Guid? vendorId,
+        StoreProductScope storeBranchProducts,
         DynamicParameters parameters,
         int page,
         int pageSize,
@@ -316,9 +370,10 @@ internal sealed class GetProductsQueryHandler(
             return new PaginatedResult<ProductCardResponse>([], page, pageSize, 0);
         }
 
-        Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
+        Result<IReadOnlyDictionary<Guid, bool>> stock = await LoadStockMapAsync(
             storefront.StoreId,
-            candidates.Select(row => row.Id).ToArray(),
+            storeBranchProducts,
+            candidates.Select(row => row.Id),
             cancellationToken);
         IReadOnlyDictionary<Guid, bool> map = stock.IsSuccess
             ? stock.Value
@@ -388,5 +443,18 @@ internal sealed class GetProductsQueryHandler(
         return new PaginatedResult<ProductCardResponse>(items, page, pageSize, candidates.Count);
     }
 
+    private Task<Result<IReadOnlyDictionary<Guid, bool>>> LoadStockMapAsync(
+        Guid storeId,
+        StoreProductScope storeBranchProducts,
+        IEnumerable<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        BranchProductAvailabilityScope[] scopes =
+            StoreBranchProductResolver.AvailabilityScopes(storeBranchProducts, productIds);
+
+        return audienceLookup.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
+    }
+
     private sealed record ProductStockRankRow(Guid Id, int SortOrder, string Name);
 }
+
