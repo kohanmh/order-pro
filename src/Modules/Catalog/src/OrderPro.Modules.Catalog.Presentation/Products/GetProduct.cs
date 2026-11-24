@@ -2,7 +2,6 @@ using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
-using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
@@ -55,12 +54,12 @@ internal sealed class GetProduct : IEndpoint
                     ? restricted.ProductIds
                     : null);
 
-            Result<ProductCardResponse> result = await sender.Send(query, cancellationToken);
+            Result<GetProductItemResponse> result = await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerCatalogRead)
-        .Produces<Result<ProductCardResponse>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<GetProductItemResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }

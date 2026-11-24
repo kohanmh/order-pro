@@ -27,6 +27,8 @@ using MassTransit;
 using OrderPro.Modules.Inventory.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.Modules.Inventory.IntegrationEvents;
+using OrderPro.Modules.Inventory.Infrastructure.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Infrastructure;
 
@@ -66,6 +68,7 @@ public static class InventoryModule
                         );
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<InventoryDbContext>());
+        services.AddScoped<IInventoryApi, InventoryApi>();
 
         services.AddScoped<IWarehouseRepository, WarehouseRepository>();
         services.AddScoped<IStockRepository, StockRepository>();

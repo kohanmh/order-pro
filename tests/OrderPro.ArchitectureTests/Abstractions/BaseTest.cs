@@ -5,6 +5,7 @@ public abstract class BaseTest
 {
     protected const string IdentityNamespace = "OrderPro.Modules.Identity";
     protected const string IdentityIntegrationEventsNamespace = "OrderPro.Modules.Identity.IntegrationEvents";
+    protected const string IdentityPublicApiNamespace = "OrderPro.Modules.Identity.PublicApi";
 
     protected const string CustomersNamespace = "OrderPro.Modules.Customers";
     protected const string CustomersIntegrationEventsNamespace = "OrderPro.Modules.Customers.IntegrationEvents";
@@ -23,6 +24,7 @@ public abstract class BaseTest
 
     protected const string InventoryNamespace = "OrderPro.Modules.Inventory";
     protected const string InventoryIntegrationEventsNamespace = "OrderPro.Modules.Inventory.IntegrationEvents";
+    protected const string InventoryPublicApiNamespace = "OrderPro.Modules.Inventory.PublicApi";
 
     protected const string FinanceNamespace = "OrderPro.Modules.Finance";
     protected const string FinanceIntegrationEventsNamespace = "OrderPro.Modules.Finance.IntegrationEvents";
@@ -32,6 +34,7 @@ public abstract class BaseTest
 
     protected const string EngagementNamespace = "OrderPro.Modules.Engagement";
     protected const string EngagementIntegrationEventsNamespace = "OrderPro.Modules.Engagement.IntegrationEvents";
+    protected const string EngagementPublicApiNamespace = "OrderPro.Modules.Engagement.PublicApi";
 
     protected const string NotificationNamespace = "OrderPro.Modules.Notification";
     protected const string NotificationIntegrationEventsNamespace = "OrderPro.Modules.Notification.IntegrationEvents";

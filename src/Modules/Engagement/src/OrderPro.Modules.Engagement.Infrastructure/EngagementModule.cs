@@ -26,6 +26,8 @@ using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Engagement.Infrastructure.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Media;
 using OrderPro.Modules.Engagement.Infrastructure.Promotions;
+using OrderPro.Modules.Engagement.Infrastructure.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -203,6 +205,7 @@ public static class EngagementModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Engagement)));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<EngagementDbContext>());
+        services.AddScoped<IEngagementApi, EngagementApi>();
         services.AddScoped<DiscountRepository>();
         services.AddScoped<IDiscountRepository>(static sp => sp.GetRequiredService<DiscountRepository>());
         services.AddScoped<IDiscountAdminPersistence>(static sp => sp.GetRequiredService<DiscountRepository>());

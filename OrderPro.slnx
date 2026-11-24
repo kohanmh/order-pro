@@ -50,6 +50,7 @@
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj" />
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/OrderPro.Modules.Engagement.Infrastructure.csproj" />
     <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/OrderPro.Modules.Engagement.Presentation.csproj" />
+    <Project Path="src/Modules/Engagement/src/OrderPro.Modules.Engagement.PublicApi/OrderPro.Modules.Engagement.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Engagement/tests/">
     <Project Path="src/Modules/Engagement/tests/OrderPro.Modules.Engagement.ArchitectureTests/OrderPro.Modules.Engagement.ArchitectureTests.csproj" />
@@ -95,6 +96,7 @@
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Integrationevents/OrderPro.Modules.Identity.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj" />
+    <Project Path="src/Modules/Identity/src/OrderPro.Modules.Identity.PublicApi/OrderPro.Modules.Identity.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Identity/tests/">
     <Project Path="src/Modules/Identity/tests/OrderPro.Modules.Identity.ArchitectureTests/OrderPro.Modules.Identity.ArchitectureTests.csproj" />
@@ -107,6 +109,7 @@
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents/OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj" />
+    <Project Path="src/Modules/Inventory/src/OrderPro.Modules.Inventory.PublicApi/OrderPro.Modules.Inventory.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Inventory/tests/">
     <Project Path="src/Modules/Inventory/tests/OrderPro.Modules.Inventory.ArchitectureTests/OrderPro.Modules.Inventory.ArchitectureTests.csproj" />

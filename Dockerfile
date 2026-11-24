@@ -31,6 +31,7 @@ COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Application/OrderP
 COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/OrderPro.Modules.Engagement.Domain.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Domain/"]
 COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/OrderPro.Modules.Engagement.Infrastructure.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Infrastructure/"]
 COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/OrderPro.Modules.Engagement.Presentation.csproj", "src/Modules/Engagement/src/OrderPro.Modules.Engagement.Presentation/"]
+COPY ["src/Modules/Engagement/src/OrderPro.Modules.Engagement.PublicApi/OrderPro.Modules.Engagement.PublicApi.csproj","src/Modules/Engagement/src/OrderPro.Modules.Engagement.PublicApi/"]
 
 COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/OrderPro.Modules.FieldSales.Application.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/"]
 COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/"]
@@ -48,12 +49,15 @@ COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.M
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/OrderPro.Modules.Identity.Infrastructure.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Infrastructure/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/OrderPro.Modules.Identity.Presentation.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/OrderPro.Modules.Identity.IntegrationEvents.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.IntegrationEvents/"]
+COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.PublicApi/OrderPro.Modules.Identity.PublicApi.csproj","src/Modules/Identity/src/OrderPro.Modules.Identity.PublicApi/"]
+
 
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/OrderPro.Modules.Inventory.Application.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Application/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/OrderPro.Modules.Inventory.Domain.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Domain/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/OrderPro.Modules.Inventory.Infrastructure.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents/OrderPro.Modules.Inventory.IntegrationEvents.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.IntegrationEvents/"]
 COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/OrderPro.Modules.Inventory.Presentation.csproj", "src/Modules/Inventory/src/OrderPro.Modules.Inventory.Presentation/"]
+COPY ["src/Modules/Inventory/src/OrderPro.Modules.Inventory.PublicApi/OrderPro.Modules.Inventory.PublicApi.csproj","src/Modules/Inventory/src/OrderPro.Modules.Inventory.PublicApi/"]
 
 COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/OrderPro.Modules.Ordering.Application.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/"]
 COPY ["src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/OrderPro.Modules.Ordering.Domain.csproj", "src/Modules/Ordering/src/OrderPro.Modules.Ordering.Domain/"]
