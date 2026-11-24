@@ -1,0 +1,33 @@
+{
+  "Ordering": {
+    "Outbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 50
+    },
+    "Inbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 50
+    },
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Catalog": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Customers": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Engagement": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Inventory": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Proofs": {
+      "StorageRoot": "../../../scripts/qa/reports/proof-objects"
+    }
+  }
+}

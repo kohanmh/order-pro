@@ -1,0 +1,44 @@
+{
+  "Notification": {
+    "InternalApiKey": "dev-notification-internal-key",
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "MarketingIntel": {
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Sms": {
+      "Enabled": true,
+      "Provider": "ghasedak",
+      "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
+      "VerifyUrl": "https://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
+      "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
+      "Template": "simorghotp",
+      "LineNumber": "30007609"
+    },
+    "Email": {
+      "Enabled": true,
+      "Host": "",
+      "Port": 587,
+      "UseSsl": true,
+      "UserName": "",
+      "Password": "",
+      "From": "noreply@localhost"
+    },
+    "Vapid": {
+      "Subject": "mailto:noreply@localhost",
+      "PublicKey": "",
+      "PrivateKey": ""
+    },
+    "Delivery": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 20
+    },
+    "Inbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 20
+    }
+  }
+}

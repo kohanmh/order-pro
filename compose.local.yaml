@@ -1,0 +1,71 @@
+services:
+  ####orderPro.api:
+  ####  image: harbor.pakhshmart.com/simorgh.pro/service_orderpro_api:development
+  ####  container_name: OrderPro.Api
+  ####  environment:
+  ####    - ASPNETCORE_ENVIRONMENT=Development
+  ####    - ASPNETCORE_HTTP_PORTS=8080
+  ####  ports:
+  ####    - 5000:8080
+  ####  volumes:
+  ####    - /mnt/images:/mnt/images
+  
+  ###orderPro.keycloak:
+  ###  image: harbor.pakhshmart.com/base-images/keycloak:26.7.3
+  ###  container_name: OrderPro.KeyCloak
+  ###  command: start-dev #--import-realm
+  ###  environment:
+  ###    - KC_HEALTH_ENABLED=true
+  ###    - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+  ###    - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+  ###    - KC_DB=mssql
+  ###    - KC_DB_URL=jdbc:sqlserver://172.24.0.38:1433;databaseName=OrderPro_KeyCloak;encrypt=false;trustServerCertificate=true
+  ###    - KC_DB_USERNAME=orderpro
+  ###    - KC_DB_PASSWORD=Golrang#2026
+  ###    - KC_DB_SCHEMA=keycloak
+  ###  volumes:
+  ###    - ./.containers/identity:/opt/keycloak/data
+  ###    - ./.files:/opt/keycloak/data/import
+  ###  ports:
+  ###    - 18080:8080
+  ###orderPro.seq:
+  ###  image: harbor.pakhshmart.com/base-images/seq:2026.1
+  ###  container_name: OrderPro.Seq
+  ###  environment:
+  ###    - ACCEPT_EULA=Y
+  ###    - SEQ_FIRSTRUN_ADMINPASSWORD=admin
+  ###  ports:
+  ###    - 5341:5341
+  ###    - 8081:80
+  ###  volumes:
+  ###    - orderpro_seq_data:/data
+  orderPro.redis:
+    image: harbor.pakhshmart.com/base-images/redis:8.10.1
+    container_name: OrderPro.Redis
+    restart: always
+    ports:
+      - 6379:6379
+  orderpro.queue:
+    image: harbor.pakhshmart.com/base-images/rabbitmq:management
+    container_name: OrderPro.Queue
+    hostname: orderpro-queue
+    volumes:
+      - ./.containers/queue/data/:/var/lib/rabbitmq
+      - ./.containers/queue/log/:/var/log/rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    restart: always
+    ports:
+      - 5672:5672
+      - 15672:15672
+  ###orderpro.jaeger:
+  ###  image: harbor.pakhshmart.com/base-images/all-in-one:1.76.0
+  ###  container_name: OrderPro.Jaeger
+  ###  ports:
+  ###    - 4317:4317
+  ###    - 4318:4318
+  ###    - 16686:16686
+
+###volumes:
+###  orderpro_seq_data:
