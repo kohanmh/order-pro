@@ -106,7 +106,10 @@ internal sealed class GetProductsByIdsQueryHandler(
 
         HashSet<Guid> assignedProductIds =
         [
-            .. await pricingApi.GetActiveProductIdsForBranchesAsync(branchIds, cancellationToken)
+            .. await pricingApi.GetActiveProductIdsForBranchesAsync(
+                branchIds,
+                productIds,
+                cancellationToken)
         ];
         if (assignedProductIds.Count == 0)
         {

@@ -20,6 +20,19 @@ internal sealed class GetActiveBranchProductsQueryHandler(IDbConnectionFactory d
             return Array.Empty<ActiveBranchProductResponse>();
         }
 
+        Guid[]? productIds = request.ProductIds is null
+            ? null
+            :
+            [
+                .. request.ProductIds
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        if (request.ProductIds is not null && productIds!.Length == 0)
+        {
+            return Array.Empty<ActiveBranchProductResponse>();
+        }
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
@@ -31,6 +44,7 @@ internal sealed class GetActiveBranchProductsQueryHandler(IDbConnectionFactory d
             INNER JOIN [pricing].[VendorBranches] AS vb ON vb.Id = vp.VendorBranchId
             INNER JOIN [pricing].[Vendors] AS v ON v.Id = vb.VendorId
             WHERE vp.[VendorBranchId] IN @VendorBranchIds
+              AND (@FilterProducts = 0 OR vp.[ProductId] IN @ProductIds)
               AND vp.[IsActive] = 1
               AND vb.[IsActive] = 1
               AND v.[IsActive] = 1;
@@ -39,7 +53,12 @@ internal sealed class GetActiveBranchProductsQueryHandler(IDbConnectionFactory d
         List<ActiveBranchProductResponse> products = (await connection.QueryAsync<ActiveBranchProductResponse>(
             new CommandDefinition(
                 sql,
-                new { VendorBranchIds = branchIds },
+                new
+                {
+                    VendorBranchIds = branchIds,
+                    FilterProducts = productIds is null ? 0 : 1,
+                    ProductIds = productIds ?? [Guid.Empty]
+                },
                 cancellationToken: cancellationToken))).AsList();
 
         return products;

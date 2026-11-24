@@ -56,72 +56,57 @@ internal static class GetProductsComposer
         Guid[] ids = [.. rows.Select(x => x.Id)];
         Guid[] brandIds = [.. rows.Where(x => x.BrandId.HasValue).Select(x => x.BrandId!.Value).Distinct()];
 
-        Dictionary<Guid, BrandCardRow> brands = [];
-        if (brandIds.Length > 0)
-        {
-            const string brandSql =
-                """
-                SELECT [Id], [Name], [Slug], [LatinName], [ImagePath], [Priority], [IsActive], [IsFavourite]
-                FROM [catalog].Brands
-                WHERE Id IN @Ids
-                """;
-            IEnumerable<BrandCardRow> brandRows =
-                await connection.QueryAsync<BrandCardRow>(brandSql, new { Ids = brandIds });
-            brands = brandRows.ToDictionary(x => x.Id);
-        }
-
-        const string linkSql =
+        const string sql =
             """
+            SELECT [Id], [Name], [Slug], [LatinName], [ImagePath], [Priority], [IsActive], [IsFavourite]
+            FROM [catalog].Brands
+            WHERE @HasBrands = 1 AND Id IN @BrandIds;
+
             SELECT ProductId, CategoryId
             FROM [catalog].ProductCategories
-            WHERE ProductId IN @Ids
-            """;
-        List<ProductCategoryRow> links =
-            (await connection.QueryAsync<ProductCategoryRow>(linkSql, new { Ids = ids })).AsList();
+            WHERE ProductId IN @ProductIds;
 
-        const string categorySql =
-            """
             SELECT Id, Name, Slug, ParentId, ImagePath, SortOrder, TaxRateId, IsActive
-            FROM [catalog].Categories
+            FROM [catalog].Categories;
+
+            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
+            FROM [catalog].TaxRates
+            WHERE [IsActive] = 1;
+
+            SELECT [Id], [ProductId], [ImagePath], [AltText], [IsPrimary], [SortOrder]
+            FROM [catalog].ProductImages
+            WHERE [ProductId] IN @ProductIds AND [IsArchived] = 0
+            ORDER BY [SortOrder] ASC;
+
+            SELECT ProductId
+            FROM [catalog].WishlistItems
+            WHERE @HasUser = 1 AND UserId = @UserId AND ProductId IN @ProductIds;
             """;
-        List<CategoryCardRow> allCategories =
-            (await connection.QueryAsync<CategoryCardRow>(categorySql)).AsList();
+
+        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
+            sql,
+            new
+            {
+                HasBrands = brandIds.Length > 0 ? 1 : 0,
+                BrandIds = brandIds.Length > 0 ? brandIds : [Guid.Empty],
+                ProductIds = ids,
+                HasUser = userId != Guid.Empty ? 1 : 0,
+                UserId = userId
+            });
+
+        var brands = (await results.ReadAsync<BrandCardRow>())
+            .ToDictionary(x => x.Id);
+        List<ProductCategoryRow> links = (await results.ReadAsync<ProductCategoryRow>()).AsList();
+        List<CategoryCardRow> allCategories = (await results.ReadAsync<CategoryCardRow>()).AsList();
+        var taxMap = (await results.ReadAsync<TaxRateCandidate>())
+            .ToDictionary(x => x.Id);
+        List<ImageCardRow> images = (await results.ReadAsync<ImageCardRow>()).AsList();
+        var wished = (await results.ReadAsync<Guid>()).ToHashSet();
+
         var categoryMap = allCategories.ToDictionary(x => x.Id);
         var taxCategories = allCategories.ToDictionary(
             x => x.Id,
             x => new TaxCategoryNode(x.Id, x.Name, x.ParentId, x.TaxRateId, x.IsActive));
-
-        const string taxSql =
-            """
-            SELECT [Id], [Name], [Percent], [IsDefault], [IsActive], [CreatedAtUtc]
-            FROM [catalog].TaxRates
-            WHERE [IsActive] = 1
-            """;
-        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(taxSql)).ToDictionary(x => x.Id);
-
-        const string imageSql =
-            """
-            SELECT [Id], [ProductId], [ImagePath], [AltText], [IsPrimary], [SortOrder]
-            FROM [catalog].ProductImages
-            WHERE [ProductId] IN @Ids AND [IsArchived] = 0
-            ORDER BY [SortOrder] ASC
-            """;
-        List<ImageCardRow> images =
-            (await connection.QueryAsync<ImageCardRow>(imageSql, new { Ids = ids })).AsList();
-
-        HashSet<Guid> wished = [];
-        if (userId != Guid.Empty)
-        {
-            const string wishSql =
-                """
-                SELECT ProductId
-                FROM [catalog].WishlistItems
-                WHERE UserId = @UserId AND ProductId IN @Ids
-                """;
-            IEnumerable<Guid> wishRows =
-                await connection.QueryAsync<Guid>(wishSql, new { UserId = userId, Ids = ids });
-            wished = wishRows.ToHashSet();
-        }
 
         return rows.Select(row =>
         {
