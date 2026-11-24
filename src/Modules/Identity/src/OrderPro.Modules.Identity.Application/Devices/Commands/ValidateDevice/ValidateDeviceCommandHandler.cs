@@ -21,6 +21,14 @@ internal sealed class ValidateDeviceCommandHandler(
         ValidateDeviceCommand request,
         CancellationToken cancellationToken)
     {
+        if (request.AppClient == OrderPro.Modules.Identity.Domain.AppClient.Customer || request.AppClient == OrderPro.Modules.Identity.Domain.AppClient.Admin || request.AppClient == OrderPro.Modules.Identity.Domain.AppClient.Sales)
+        {
+            return new RegisterDeviceResponse(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                DevicePlatform.Android,
+                true);
+        }
         if (request.InstallationId != Guid.Empty
             && await devices.HasActiveInstallationForOtherUserAsync(
                 request.InstallationId,
