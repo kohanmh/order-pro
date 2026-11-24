@@ -50,9 +50,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> identityAssemblies =
@@ -87,8 +90,10 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> customersAssemblies =
@@ -123,8 +128,11 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> catalogAssemblies =
@@ -160,9 +168,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> orderingAssemblies =
@@ -197,8 +208,10 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
-            CatalogPublicApiNamespace
+            CatalogPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> pricingAssemblies =
@@ -233,9 +246,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> inventoryAssemblies =
@@ -270,9 +286,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> financeAssemblies =
@@ -308,9 +327,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> fieldSalesAssemblies =
@@ -347,9 +369,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> engagementAssemblies =
@@ -389,9 +414,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> notificationAssemblies =
@@ -431,9 +459,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> assemblies =
@@ -473,9 +504,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> assemblies =
@@ -515,9 +549,12 @@ public class ModuleTests : BaseTest
         ];
         string[] publicApiModules =
         [
+            IdentityPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
-            PricingPublicApiNamespace
+            PricingPublicApiNamespace,
+            EngagementPublicApiNamespace,
+            InventoryPublicApiNamespace
         ];
 
         List<Assembly> assemblies =

@@ -5,6 +5,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
+using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
@@ -52,6 +53,34 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         IReadOnlyList<PricingActiveBranchProduct> products =
             await GetActiveBranchProductsAsync(vendorBranchIds, cancellationToken);
         return [.. products.Select(item => item.ProductId).Distinct()];
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
+        Guid vendorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new GetVendorProductIdsQuery(vendorId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi GetActiveProductIdsForVendorAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return [.. result.Value.Where(id => id != Guid.Empty).Distinct()];
     }
 
     public async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(

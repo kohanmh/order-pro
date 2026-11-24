@@ -37,7 +37,9 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Identity.Domain.Users.Repositories;
+using OrderPro.Modules.Identity.Infrastructure.PublicApi;
 using OrderPro.Modules.Identity.Infrastructure.Security;
+using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
 
 namespace OrderPro.Modules.Identity.Infrastructure;
@@ -147,6 +149,7 @@ public static class IdentityModule
         services.AddScoped<IPermissionRepository, PermissionRepository>();
 
         services.AddScoped<IPermissionService, PermissionService>();
+        services.AddScoped<IIdentityApi, IdentityApi>();
 
         services.Configure<OutboxOptions>(configuration.GetSection("Identity:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();

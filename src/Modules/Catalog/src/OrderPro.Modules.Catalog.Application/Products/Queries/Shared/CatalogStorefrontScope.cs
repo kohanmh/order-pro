@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -112,6 +113,47 @@ internal static class CatalogStorefrontScope
             storeId,
             customerCategories.Value,
             storeCategories.Value);
+    }
+
+    public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
+        ICustomerApi customerApi,
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Success<CatalogStorefrontContext?>(null);
+        }
+
+        if (customerId == Guid.Empty)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(ProductErrors.StoreUnavailable);
+        }
+
+        Task<bool> storeAllowedTask = customerApi.IsStoreAccessibleAsync(
+            userId,
+            customerId,
+            storeId,
+            cancellationToken);
+        Task<IReadOnlyList<Guid>> customerCategoriesTask =
+            customerApi.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
+        Task<IReadOnlyList<Guid>> storeCategoriesTask =
+            customerApi.GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
+
+        await Task.WhenAll(storeAllowedTask, customerCategoriesTask, storeCategoriesTask);
+
+        if (!await storeAllowedTask)
+        {
+            return Result.Success<CatalogStorefrontContext?>(null);
+        }
+
+        return new CatalogStorefrontContext(
+            customerId,
+            storeId,
+            await customerCategoriesTask,
+            await storeCategoriesTask);
     }
 
     public static object AudienceParameters(CatalogStorefrontContext? context) =>

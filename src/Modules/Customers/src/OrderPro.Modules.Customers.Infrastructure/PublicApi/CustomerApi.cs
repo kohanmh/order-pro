@@ -4,7 +4,11 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
@@ -37,6 +41,113 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         }
 
         return result.Value;
+    }
+
+    public async Task<bool> IsStoreAccessibleAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (userId == Guid.Empty)
+        {
+            Result<bool> ownership = await sender.Send(
+                new IsActiveStoreForCustomerQuery(customerId, storeId),
+                cancellationToken);
+            if (ownership.IsFailure)
+            {
+                if (logger.IsEnabled(LogLevel.Error))
+                {
+                    logger.LogError(
+                        "CustomerApi IsStoreAccessibleAsync failed: {ErrorCode} - {ErrorMessage}",
+                        ownership.Error.Code,
+                        ownership.Error.Description);
+                }
+
+                return false;
+            }
+
+            return ownership.Value;
+        }
+
+        Result<IReadOnlyList<AccessibleStoreResponse>> accessible = await sender.Send(
+            new GetAccessibleStoresQuery(userId, customerId),
+            cancellationToken);
+        if (accessible.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi IsStoreAccessibleAsync failed: {ErrorCode} - {ErrorMessage}",
+                    accessible.Error.Code,
+                    accessible.Error.Description);
+            }
+
+            return false;
+        }
+
+        return accessible.Value.Any(store => store.Id == storeId);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<CustomerCategoryResponse>> result = await sender.Send(
+            new GetCustomerCategoriesQuery(customerId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetAssignedCustomerCategoryIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<StoreCategoryResponse>> result = await sender.Send(
+            new GetStoreCategoriesQuery(storeId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetAssignedStoreCategoryIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
     }
 
     public async Task<ImportCustomersResponse> ImportCustomersAsync(

@@ -20,9 +20,9 @@ internal sealed class GetProductQueryHandler(
     IVendorListPriceClient vendorListPrices,
     IProductPricePreview pricePreview,
     IStorageProvider storage)
-    : IQueryHandler<GetProductQuery, ProductCardResponse>
+    : IQueryHandler<GetProductQuery, GetProductItemResponse>
 {
-    public async Task<Result<ProductCardResponse>> Handle(
+    public async Task<Result<GetProductItemResponse>> Handle(
         GetProductQuery request,
         CancellationToken cancellationToken)
     {
@@ -30,7 +30,7 @@ internal sealed class GetProductQueryHandler(
         // call pricing (a null Result used to become General.Null and HTTP 500).
         if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.ContextRequired);
+            return Result.Failure<GetProductItemResponse>(ProductErrors.ContextRequired);
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
@@ -40,17 +40,17 @@ internal sealed class GetProductQueryHandler(
             cancellationToken);
         if (storefront.IsFailure)
         {
-            return Result.Failure<ProductCardResponse>(storefront.Error);
+            return Result.Failure<GetProductItemResponse>(storefront.Error);
         }
 
         if (storefront.Value is null)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.StoreNotAllowed);
+            return Result.Failure<GetProductItemResponse>(ProductErrors.StoreNotAllowed);
         }
 
         if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(request.Id))
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         StoreProductScope storeProducts = await StoreBranchProductResolver.ResolveAsync(
@@ -61,7 +61,7 @@ internal sealed class GetProductQueryHandler(
             cancellationToken);
         if (!storeProducts.ProductIds.Contains(request.Id))
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -69,12 +69,12 @@ internal sealed class GetProductQueryHandler(
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
         if (rows.Count == 0)
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value))
         {
-            return Result.Failure<ProductCardResponse>(ProductErrors.NotFound(request.Id));
+            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         IReadOnlyList<ProductCardResponse> composed =
@@ -102,6 +102,6 @@ internal sealed class GetProductQueryHandler(
             ? available
             : null;
 
-        return composed[0] with { InStock = inStock };
+        return GetProductItemResponse.From(composed[0] with { InStock = inStock });
     }
 }

@@ -27,7 +27,7 @@ public sealed class GetProductQueryHandlerTests
     public async Task Missing_customer_is_400_and_does_not_price()
     {
         RecordingPrices prices = new();
-        Result<ProductCardResponse> result = await Handle(prices, Guid.Empty, StoreId, AllowStore());
+        Result<GetProductItemResponse> result = await Handle(prices, Guid.Empty, StoreId, AllowStore());
 
         AssertProblem(result, 400, ProductErrors.ContextRequired.Code);
         Assert.Equal(0, prices.Calls);
@@ -37,7 +37,7 @@ public sealed class GetProductQueryHandlerTests
     public async Task Missing_store_is_400_and_does_not_price()
     {
         RecordingPrices prices = new();
-        Result<ProductCardResponse> result = await Handle(prices, CustomerId, Guid.Empty, AllowStore());
+        Result<GetProductItemResponse> result = await Handle(prices, CustomerId, Guid.Empty, AllowStore());
 
         AssertProblem(result, 400, ProductErrors.ContextRequired.Code);
         Assert.Equal(0, prices.Calls);
@@ -46,7 +46,7 @@ public sealed class GetProductQueryHandlerTests
     [Fact]
     public async Task Missing_context_is_not_an_internal_null_failure()
     {
-        Result<ProductCardResponse> result = await Handle(new RecordingPrices(), Guid.Empty, Guid.Empty, AllowStore());
+        Result<GetProductItemResponse> result = await Handle(new RecordingPrices(), Guid.Empty, Guid.Empty, AllowStore());
 
         Assert.NotEqual(Error.NullValue.Code, result.Error.Code);
         Assert.NotEqual(StatusCodes.Status500InternalServerError, StatusOf(result));
@@ -56,7 +56,7 @@ public sealed class GetProductQueryHandlerTests
     public async Task Unknown_customer_is_404_and_does_not_price()
     {
         RecordingPrices prices = new();
-        Result<ProductCardResponse> result = await Handle(
+        Result<GetProductItemResponse> result = await Handle(
             prices,
             CustomerId,
             StoreId,
@@ -70,7 +70,7 @@ public sealed class GetProductQueryHandlerTests
     public async Task Store_outside_customer_is_400_and_does_not_price()
     {
         RecordingPrices prices = new();
-        Result<ProductCardResponse> result = await Handle(
+        Result<GetProductItemResponse> result = await Handle(
             prices,
             CustomerId,
             StoreId,
@@ -94,7 +94,7 @@ public sealed class GetProductQueryHandlerTests
     [Fact]
     public async Task Unknown_product_error_is_404()
     {
-        var result = Result.Failure<ProductCardResponse>(ProductErrors.NotFound(ProductId));
+        var result = Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(ProductId));
 
         AssertProblem(result, 404, "Products.NotFound");
     }
@@ -131,7 +131,7 @@ public sealed class GetProductQueryHandlerTests
 
     private static FakeAudience AllowStore() => new(Result.Success(true));
 
-    private static async Task<Result<ProductCardResponse>> Handle(
+    private static async Task<Result<GetProductItemResponse>> Handle(
         RecordingPrices prices,
         Guid customerId,
         Guid storeId,
@@ -150,14 +150,14 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken.None);
     }
 
-    private static void AssertProblem(Result<ProductCardResponse> result, int status, string code)
+    private static void AssertProblem(Result<GetProductItemResponse> result, int status, string code)
     {
         Assert.True(result.IsFailure);
         Assert.Equal(code, result.Error.Code);
         Assert.Equal(status, StatusOf(result));
     }
 
-    private static int? StatusOf(Result<ProductCardResponse> result)
+    private static int? StatusOf(Result<GetProductItemResponse> result)
     {
         IResult http = ApiResults.Problem(result);
         return (http as IStatusCodeHttpResult)?.StatusCode;
@@ -215,6 +215,23 @@ public sealed class GetProductQueryHandlerTests
             Guid storeId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([VendorBranchId]);
+
+        public Task<bool> IsStoreAccessibleAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+            Guid customerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
     private sealed class FakePricingApi : IPricingApi
@@ -239,6 +256,11 @@ public sealed class GetProductQueryHandlerTests
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
             IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([ProductId]);
+
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
+            Guid vendorId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([ProductId]);
 

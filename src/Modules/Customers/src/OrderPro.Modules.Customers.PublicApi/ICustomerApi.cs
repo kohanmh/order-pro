@@ -17,4 +17,18 @@ public interface ICustomerApi
     Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
+
+    Task<bool> IsStoreAccessibleAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+        Guid customerId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default);
 }

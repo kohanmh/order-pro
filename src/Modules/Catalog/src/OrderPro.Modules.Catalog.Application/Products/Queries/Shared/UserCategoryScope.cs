@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -30,9 +31,37 @@ internal static class UserCategoryScope
             return Result.Success<HashSet<Guid>?>(null);
         }
 
+        return await ExpandRestrictedAsync(connection, grant.Value.Roots);
+    }
+
+    public static async Task<Result<HashSet<Guid>?>> ExpandAsync(
+        IIdentityApi identityApi,
+        DbConnection connection,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result.Success<HashSet<Guid>?>(null);
+        }
+
+        IdentityProductCategoryGrant grant =
+            await identityApi.GetUserProductCategoryGrantAsync(userId, cancellationToken);
+        if (!grant.Restricted)
+        {
+            return Result.Success<HashSet<Guid>?>(null);
+        }
+
+        return await ExpandRestrictedAsync(connection, grant.CategoryIds);
+    }
+
+    private static async Task<Result<HashSet<Guid>?>> ExpandRestrictedAsync(
+        DbConnection connection,
+        IReadOnlyList<Guid> roots)
+    {
         const string sql = "SELECT Id, ParentId, Slug FROM [catalog].Categories";
         List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(sql)).AsList();
-        return Result.Success<HashSet<Guid>?>(Expand(tree, grant.Value.Roots));
+        return Result.Success<HashSet<Guid>?>(Expand(tree, roots));
     }
 
     public static bool Allows(HashSet<Guid>? allowed, IEnumerable<Guid> productCategoryIds)
