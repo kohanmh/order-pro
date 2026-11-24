@@ -24,6 +24,7 @@ public interface IPricingApi
 
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
+        IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
