@@ -359,20 +359,29 @@ internal sealed class GetProductsQueryHandler(
         int pageSize,
         CancellationToken cancellationToken)
     {
+        const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
+        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
+        if (totalCount == 0)
+        {
+            return EmptyPage(page, pageSize);
+        }
+
         const string candidateSql =
             $"""
             SELECT
                 p.[Id] AS {nameof(ProductStockRankRow.Id)},
                 p.[Name] AS {nameof(ProductStockRankRow.Name)}
             {BaseSql}
-            ORDER BY p.[Name] ASC;
+            ORDER BY p.[Name] ASC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
         List<ProductStockRankRow> candidates =
             (await connection.QueryAsync<ProductStockRankRow>(candidateSql, parameters)).AsList();
         if (candidates.Count == 0)
         {
-            return EmptyPage(page, pageSize);
+            return EmptyPage(page, pageSize, totalCount);
         }
 
         IReadOnlyDictionary<Guid, bool> map = await LoadStockMapAsync(
@@ -391,15 +400,8 @@ internal sealed class GetProductsQueryHandler(
                 })
                 .OrderByDescending(x => x.available)
                 .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
                 .Select(x => x.Id)
         ];
-
-        if (pageIds.Length == 0)
-        {
-            return EmptyPage(page, pageSize, candidates.Count);
-        }
 
         IReadOnlyList<GetProductsRow> loaded =
             await GetProductsComposer.LoadActiveByIdsAsync(connection, pageIds);
@@ -437,7 +439,7 @@ internal sealed class GetProductsQueryHandler(
             cards.Add(card with { InStock = inStock });
         }
 
-        return ToPage(cards, page, pageSize, candidates.Count);
+        return ToPage(cards, page, pageSize, totalCount);
     }
 
     private Task<IReadOnlyDictionary<Guid, bool>> LoadStockMapAsync(

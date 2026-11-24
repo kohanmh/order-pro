@@ -1,14 +1,10 @@
 using System.Security.Cryptography;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
-using OrderPro.Modules.Identity.Application.Otps;
 using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Domain.Otps;
