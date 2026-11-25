@@ -2,6 +2,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDisc
 
 public sealed record GetAdminDiscountsResponse(
     Guid Id,
+    string Name,
     string Code,
     string Category,
     string ValueKind,

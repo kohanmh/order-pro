@@ -7,7 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Engagement.Application.Abstractions.Security;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 
 namespace OrderPro.Modules.Engagement.Presentation.Promotions;
 

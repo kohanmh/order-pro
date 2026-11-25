@@ -39,6 +39,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
             """
             SELECT 
                 d.Id,
+                d.Name,
                 d.Code,
                 d.Category,
                 d.ValueKind,

@@ -4,7 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Engagement.Application.Abstractions.Security;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrice;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

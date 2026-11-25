@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 
-namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 
 internal static class PromotionDiscoveryMapper
 {
