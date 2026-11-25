@@ -41,9 +41,9 @@ internal sealed class GetVendorsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<VendorSummaryResponse> items = (await connection.QueryAsync<VendorSummaryResponse>(
+        List<VendorSummaryResponse> items = (await connection.QueryAsync<VendorSummaryResponse>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<VendorSummaryResponse>(
             items.Select(x => x with { ImagePath = ToPublicImagePath(x.ImagePath) }).ToList(),

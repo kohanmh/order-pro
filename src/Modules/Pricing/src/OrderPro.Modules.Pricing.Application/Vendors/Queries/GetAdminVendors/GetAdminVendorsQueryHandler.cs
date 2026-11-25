@@ -48,8 +48,8 @@ internal sealed class GetAdminVendorsQueryHandler(
             """;
 
         List<VendorListRow> rows = (await connection.QueryAsync<VendorListRow>(
-            dataSql,
-            new { Search = term, request.IsActive, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new CommandDefinition(dataSql, new { Search = term, request.IsActive, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken)))
+            .AsList();
 
         List<VendorAdminListItemResponse> items =
         [

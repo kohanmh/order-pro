@@ -17,7 +17,7 @@ internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbCon
             ) THEN 1 ELSE 0 END;
             """;
 
-        bool exists = await connection.ExecuteScalarAsync<bool>(vendorSql, new { request.VendorId });
+        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(vendorSql, new { request.VendorId }, cancellationToken: cancellationToken));
         if (!exists)
         {
             return Result.Failure<IReadOnlyList<Guid>>(VendorErrors.NotFound(request.VendorId));
@@ -34,7 +34,7 @@ internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbCon
             ORDER BY vp.ProductId;
             """;
 
-        List<Guid> ids = (await connection.QueryAsync<Guid>(sql, new { request.VendorId })).AsList();
+        List<Guid> ids = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { request.VendorId }, cancellationToken: cancellationToken))).AsList();
         return ids;
     }
 }

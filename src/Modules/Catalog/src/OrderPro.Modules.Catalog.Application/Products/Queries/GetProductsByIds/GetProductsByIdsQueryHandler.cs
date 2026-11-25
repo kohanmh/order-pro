@@ -59,23 +59,20 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value);
+        if (ids.Length == 0)
+        {
+            return Array.Empty<ProductCardResponse>();
+        }
+
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        var visible = new List<ProductCardResponse>(composed.Count);
-        foreach (ProductCardResponse card in composed)
-        {
-            if (await CatalogStorefrontScope.AllowsProductAsync(connection, card.Id, storefront.Value))
-            {
-                visible.Add(card);
-            }
-        }
-
         IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
             pricingApi,
-            visible,
+            composed,
             vendorId: null,
             request.CustomerId,
             request.StoreId,

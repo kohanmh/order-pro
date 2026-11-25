@@ -62,21 +62,46 @@ internal sealed class GetVendorListPricesQueryHandler(
 
         Guid? customerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
         Guid? storeId = request.StoreId is { } store && store != Guid.Empty ? store : null;
+        var lookups = new List<EffectivePriceRequest>();
+        foreach (VendorListPriceItem item in items)
+        {
+            foreach (OfferRow offer in offers)
+            {
+                if (offer.ProductId != item.ProductId)
+                {
+                    continue;
+                }
+
+                lookups.Add(new EffectivePriceRequest(
+                    offer.Id,
+                    Math.Max(item.Quantity, offer.MinimumQuantity ?? 1)));
+            }
+        }
+
+        IReadOnlyList<EffectivePriceMatch> resolved = await EffectivePriceSql.ResolveManyAsync(
+            connection,
+            lookups,
+            customerId,
+            storeId,
+            atUtc);
+        var byOfferQuantity = resolved
+            .GroupBy(row => (row.VendorProductId, row.Quantity))
+            .ToDictionary(group => group.Key, group => group.First());
+
         var prices = new Dictionary<Guid, VendorListPriceResponse>();
         foreach (VendorListPriceItem item in items)
         {
             decimal? best = null;
             Guid bestVendor = Guid.Empty;
-            foreach (OfferRow offer in offers.Where(offer => offer.ProductId == item.ProductId))
+            foreach (OfferRow offer in offers)
             {
-                EffectivePriceRow? row = await EffectivePriceSql.ResolveAsync(
-                    connection,
-                    offer.Id,
-                    Math.Max(item.Quantity, offer.MinimumQuantity ?? 1),
-                    customerId,
-                    storeId,
-                    atUtc);
-                if (row is null)
+                if (offer.ProductId != item.ProductId)
+                {
+                    continue;
+                }
+
+                int quantity = Math.Max(item.Quantity, offer.MinimumQuantity ?? 1);
+                if (!byOfferQuantity.TryGetValue((offer.Id, quantity), out EffectivePriceMatch? row))
                 {
                     continue;
                 }

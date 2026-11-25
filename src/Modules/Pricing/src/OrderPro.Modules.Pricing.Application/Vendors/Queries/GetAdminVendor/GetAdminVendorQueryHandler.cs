@@ -22,7 +22,7 @@ internal sealed class GetAdminVendorQueryHandler(
             WHERE v.Id = @Id;
             """;
 
-        VendorDetailRow? row = await connection.QuerySingleOrDefaultAsync<VendorDetailRow>(sql, new { request.Id });
+        VendorDetailRow? row = await connection.QuerySingleOrDefaultAsync<VendorDetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<VendorAdminDetailResponse>(VendorErrors.NotFound(request.Id));
