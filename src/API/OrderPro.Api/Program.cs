@@ -107,7 +107,7 @@ builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
 WebApplication app = builder.Build();
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local") || app.Environment.IsEnvironment("Stage"))
+if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains("Local") || app.Environment.IsEnvironment("Stage"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();

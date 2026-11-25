@@ -1,0 +1,28 @@
+{
+  "Catalog": {
+    "Inbox": {
+      "IntervalInSeconds": 5,
+      "BatchSize": 50
+    },
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Engagement": {
+      "BaseUrl": "http://localhost:5000/",
+      "InternalApiKey": "dev-notification-internal-key"
+    },
+    "Customers": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Ordering": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Pricing": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "FieldSales": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
+}

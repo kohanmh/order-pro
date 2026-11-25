@@ -1,0 +1,17 @@
+{
+  "MarketingIntel": {
+    "InternalApiKey": "dev-notification-internal-key",
+    "Ordering": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Inventory": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Identity": {
+      "BaseUrl": "http://localhost:5000/"
+    },
+    "Host": {
+      "BaseUrl": "http://localhost:5000/"
+    }
+  }
+}
