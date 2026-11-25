@@ -88,7 +88,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
                 --c.CreatedAt,
                 --c.RowVersion
             {baseSql}
-            ORDER BY c.Name ASC
+            ORDER BY c.Name ASC, c.Id ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -105,11 +105,11 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             PageSize = pageSize
         };
         List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(dataSql, parameters)).AsList();
-       
+
 
         var items = rows.Select(x =>
         {
-            
+
 
             return new CustomerItemResponse(
                 x.Id,
