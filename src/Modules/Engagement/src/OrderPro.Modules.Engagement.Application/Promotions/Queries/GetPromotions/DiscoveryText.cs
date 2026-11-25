@@ -1,0 +1,37 @@
+using System.Globalization;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
+namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+
+internal static class DiscoveryText
+{
+    public static string Describe(Discount discount, IReadOnlyList<DiscountTier>? tiers = null) =>
+        discount.Category switch
+        {
+            DiscountCategory.Payment => $"{FormatRate(discount.Value)}{Unit(discount)} discount for the selected payment method",
+            DiscountCategory.Volume => VolumeQuantityPolicy.Describe(discount, tiers ?? []),
+            DiscountCategory.Combo => $"Bundle discount: {FormatRate(discount.Value)}{Unit(discount)}",
+            _ => $"{FormatRate(discount.Value)}{Unit(discount)} discount"
+        };
+
+    public static string Hint(Discount discount, decimal subtotal, int quantity)
+    {
+        if (discount.MinimumCartAmount > subtotal)
+        {
+            return $"Add {FormatRate(discount.MinimumCartAmount - subtotal)} more to unlock {discount.Name}";
+        }
+
+        if (discount.MinimumQuantity > quantity)
+        {
+            return $"Add {discount.MinimumQuantity - quantity} more units to unlock {discount.Name}";
+        }
+
+        return string.Empty;
+    }
+
+    private static string FormatRate(decimal value) =>
+        value.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    private static string Unit(Discount discount) =>
+        discount.ValueKind == PromotionValueKind.Percent ? "%" : " currency units";
+}

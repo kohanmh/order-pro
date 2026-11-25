@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetDetailedDiscountHints;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetDiscountHints;
 
 namespace OrderPro.Modules.Engagement.Presentation.Promotions;
 

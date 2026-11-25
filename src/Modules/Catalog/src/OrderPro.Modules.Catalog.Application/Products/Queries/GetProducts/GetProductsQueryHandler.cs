@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -61,7 +62,8 @@ internal sealed class GetProductsQueryHandler(
                 OR EXISTS (
                     SELECT 1
                     FROM [catalog].ProductCategories AS pc
-                    WHERE pc.ProductId = p.Id AND pc.CategoryId IN @CategoryIds
+                    WHERE pc.ProductId = p.Id
+                        AND pc.CategoryId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CategoryIds))
                 )
             )
             AND (
@@ -74,15 +76,15 @@ internal sealed class GetProductsQueryHandler(
             )
             AND (
                 @HasVendor = 0
-                OR p.Id IN @VendorProductIds
+                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@VendorProductIds))
             )
             AND (
                 @HasStoreBranchProducts = 0
-                OR p.Id IN @StoreBranchProductIds
+                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@StoreBranchProductIds))
             )
             AND (
                 @HasVisitorProducts = 0
-                OR p.Id IN @VisitorProductIds
+                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@VisitorProductIds))
             )
             AND (
                 @ApplyAudience = 0
@@ -98,7 +100,7 @@ internal sealed class GetProductsQueryHandler(
                             FROM [catalog].ProductAudienceRestrictions AS par
                             WHERE par.ProductId = p.Id
                                 AND par.Kind = N'CustomerCategory'
-                                AND par.AudienceId IN @CustomerCategoryIds
+                                AND par.AudienceId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CustomerCategoryIds))
                         )
                     )
                     AND (
@@ -112,7 +114,7 @@ internal sealed class GetProductsQueryHandler(
                             FROM [catalog].ProductAudienceRestrictions AS par
                             WHERE par.ProductId = p.Id
                                 AND par.Kind = N'StoreCategory'
-                                AND par.AudienceId IN @StoreCategoryIds
+                                AND par.AudienceId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@StoreCategoryIds))
                         )
                     )
                 )
@@ -250,20 +252,22 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("RawTerm", term.Trim());
         parameters.Add("UseContains", contains ? 1 : 0);
         parameters.Add("HasCategory", categoryIds is not null ? 1 : 0);
-        parameters.Add("CategoryIds", categoryIds ?? [Guid.Empty]);
+        parameters.Add("CategoryIds", ToJsonIds(categoryIds));
         parameters.Add("HasBrand", brandSlug is not null ? 1 : 0);
         parameters.Add("BrandSlug", brandSlug ?? string.Empty);
         parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
-        parameters.Add("VendorProductIds", vendorProductIds);
+        parameters.Add("VendorProductIds", ToJsonIds(vendorProductIds));
         parameters.Add("HasStoreBranchProducts", hasStoreBranchProducts ? 1 : 0);
-        parameters.Add("StoreBranchProductIds", storeBranchProductIds);
+        parameters.Add("StoreBranchProductIds", ToJsonIds(storeBranchProductIds));
         parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
-        parameters.Add("VisitorProductIds", request.VisitorProductIds?.ToArray() ?? [Guid.Empty]);
+        parameters.Add("VisitorProductIds", ToJsonIds(request.VisitorProductIds));
         parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
         parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
         parameters.Add("Offset", (page - 1) * pageSize);
         parameters.Add("PageSize", pageSize);
-        parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
+        parameters.Add("ApplyAudience", storefront.Value is null ? 0 : 1);
+        parameters.Add("CustomerCategoryIds", ToJsonIds(storefront.Value?.CustomerCategoryIds));
+        parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
 
         bool rankByStock = !sortByPrice && storefront.Value is not null;
         if (rankByStock)
@@ -475,5 +479,8 @@ internal sealed class GetProductsQueryHandler(
             totalCount);
 
     private sealed record ProductStockRankRow(Guid Id, string Name);
+
+    private static string ToJsonIds(IEnumerable<Guid>? ids) =>
+        JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());
 }
 

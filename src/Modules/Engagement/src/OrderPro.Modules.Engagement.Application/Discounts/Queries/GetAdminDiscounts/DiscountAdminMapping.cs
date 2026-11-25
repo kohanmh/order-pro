@@ -12,6 +12,7 @@ internal static class DiscountAdminMapping
 
         return new GetAdminDiscountsResponse(
             row.Id,
+            row.Name,
             row.Code,
             ToPersian(row.Category),
             valueKind.ToString(),
@@ -38,6 +39,7 @@ internal static class DiscountAdminMapping
 internal sealed class GetAdminDiscountsDataRow
 {
     public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
     public string Code { get; init; } = string.Empty;
     public DiscountCategory Category { get; init; }
     public string ValueKind { get; init; } = string.Empty;

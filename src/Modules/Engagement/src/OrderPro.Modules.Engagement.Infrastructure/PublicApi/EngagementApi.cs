@@ -1,7 +1,7 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotionDiscovery;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.PublicApi;
