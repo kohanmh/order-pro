@@ -47,31 +47,20 @@ internal sealed class GetWishlistQueryHandler(
             """;
 
         Guid[] ids = (await connection.QueryAsync<Guid>(wishSql, new { request.UserId })).AsList().ToArray();
+        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value);
+        if (ids.Length == 0)
+        {
+            return Array.Empty<ProductCardResponse>();
+        }
+
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        var visible = new List<ProductCardResponse>();
-        foreach (Guid id in ids)
-        {
-            ProductCardResponse? card = composed.FirstOrDefault(x => x.Id == id);
-            if (card is null)
-            {
-                continue;
-            }
-
-            if (!await CatalogStorefrontScope.AllowsProductAsync(connection, card.Id, storefront.Value))
-            {
-                continue;
-            }
-
-            visible.Add(card);
-        }
-
         IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
             vendorListPrices,
-            visible,
+            composed,
             vendorId: null,
             request.CustomerId,
             request.StoreId,
