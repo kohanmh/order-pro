@@ -1,0 +1,75 @@
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
+namespace OrderPro.Modules.Engagement.UnitTests.Promotions;
+
+public sealed class GetAmazingProductCandidatesTests
+{
+    [Fact]
+    public void BuildResponse_ranks_unique_products_and_preserves_combo_quantities()
+    {
+        var sharedProductId = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        var comboProductId = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        AmazingDiscountCandidate[] candidates =
+        {
+            Candidate(
+                Guid.Parse("20000000-0000-0000-0000-000000000001"),
+                DiscountCategory.Product,
+                10,
+                [3],
+                new Dictionary<Guid, int> { [sharedProductId] = 0 }),
+            Candidate(
+                Guid.Parse("20000000-0000-0000-0000-000000000002"),
+                DiscountCategory.Combo,
+                15,
+                [],
+                new Dictionary<Guid, int>
+                {
+                    [sharedProductId] = 3,
+                    [comboProductId] = 2
+                })
+        };
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Equal([sharedProductId, comboProductId], response.ProductIds);
+        AmazingComboCandidateResponse combo = Assert.Single(response.ComboCandidates);
+        Assert.Equal([3, 2], combo.Products.Select(product => product.Quantity));
+    }
+
+    [Fact]
+    public void BuildResponse_limits_product_candidates_to_one_hundred()
+    {
+        AmazingDiscountCandidate[] candidates =
+        [
+            .. Enumerable.Range(1, 101).Select(index => Candidate(
+                Guid.NewGuid(),
+                DiscountCategory.Product,
+                index,
+                [],
+                new Dictionary<Guid, int> { [Guid.NewGuid()] = 0 }))
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Equal(100, response.ProductIds.Count);
+    }
+
+    private static AmazingDiscountCandidate Candidate(
+        Guid discountId,
+        DiscountCategory category,
+        decimal value,
+        IReadOnlyList<decimal> tierValues,
+        IReadOnlyDictionary<Guid, int> products) =>
+        new(
+            discountId,
+            discountId.ToString(),
+            category,
+            value,
+            0,
+            null,
+            tierValues,
+            products);
+}

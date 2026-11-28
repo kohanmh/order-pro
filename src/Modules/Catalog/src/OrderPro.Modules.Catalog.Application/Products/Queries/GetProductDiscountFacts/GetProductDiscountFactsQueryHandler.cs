@@ -52,7 +52,7 @@ internal sealed class GetProductDiscountFactsQueryHandler(
             ORDER BY [CategoryId];
             """;
         Guid[] categoryIds =
-            (await connection.QueryAsync<Guid>(categoryLinkSql, new { product.Id })).AsList().ToArray();
+            (await connection.QueryAsync<Guid>(new CommandDefinition(categoryLinkSql, new { product.Id }, cancellationToken: cancellationToken))).AsList().ToArray();
 
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,

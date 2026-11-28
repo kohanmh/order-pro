@@ -4,7 +4,6 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
@@ -26,31 +25,38 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
-        IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(
+        IReadOnlyList<AmazingDiscountCandidate> candidates =
+            await AmazingProductCandidateLoader.LoadAsync(
                 connection,
                 now,
-                excludeRequiresCode: couponCodes.Count == 0);
-        var audience = new DiscountAudience(
-            request.CustomerId,
-            (request.CustomerCategoryIds ?? []).ToHashSet(),
-            (request.StoreCategoryIds ?? []).ToHashSet(),
-            null,
-            couponCodes.ToArray());
-        Guid[] ids = candidates
-            .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
-            .Where(x => x.Scheme.Category is DiscountCategory.Product
-                or DiscountCategory.Volume
-                or DiscountCategory.Combo)
-            .Where(x => DiscountEngine.AudienceMatches(x, audience))
-            .SelectMany(candidate => candidate.ProductIds.Select(productId => new
+                request.CustomerId,
+                request.CustomerCategoryIds ?? [],
+                request.StoreCategoryIds ?? [],
+                couponCodes,
+                cancellationToken);
+
+        return BuildResponse(candidates);
+    }
+
+    internal static AmazingProductCandidatesResponse BuildResponse(
+        IReadOnlyList<AmazingDiscountCandidate> candidates)
+    {
+        ScoredCandidate[] scored =
+        [
+            .. candidates.Select(candidate => new ScoredCandidate(
+                candidate,
+                Math.Max(
+                    candidate.Value,
+                    candidate.TierValues.Count == 0 ? 0 : candidate.TierValues.Max())))
+        ];
+
+        Guid[] ids = scored
+            .SelectMany(item => item.Candidate.ProductQuantities.Keys.Select(productId => new
             {
                 ProductId = productId,
-                PotentialValue = Math.Max(
-                    candidate.Scheme.Value,
-                    candidate.Tiers.Count == 0 ? 0 : candidate.Tiers.Max(tier => tier.Value)),
-                candidate.Scheme.MaximumDiscountAmount,
-                candidate.Scheme.EndsAtUtc
+                item.PotentialValue,
+                item.Candidate.MaximumDiscountAmount,
+                item.Candidate.EndsAtUtc
             }))
             .GroupBy(item => item.ProductId)
             .Select(group => new
@@ -68,19 +74,17 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             .Select(item => item.ProductId)
             .ToArray();
         AmazingComboCandidateResponse[] comboCandidates = candidates
-            .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
-            .Where(candidate => candidate.Scheme.Category == DiscountCategory.Combo)
-            .Where(candidate => DiscountEngine.AudienceMatches(candidate, audience))
+            .Where(candidate => candidate.Category == DiscountCategory.Combo)
             .Select(candidate => new AmazingComboCandidateResponse(
-                candidate.Scheme.Id,
-                candidate.Scheme.Name,
-                candidate.ProductIds
-                    .Select(productId => new AmazingComboProductResponse(
-                        productId,
-                        Math.Max(0, candidate.ProductQuantities?.GetValueOrDefault(productId) ?? 0)))
+                candidate.DiscountId,
+                candidate.Name,
+                candidate.ProductQuantities
+                    .Select(product => new AmazingComboProductResponse(product.Key, product.Value))
                     .ToArray()))
             .Where(candidate => candidate.Products.Count > 0)
             .ToArray();
         return new AmazingProductCandidatesResponse(ids, comboCandidates);
     }
+
+    private sealed record ScoredCandidate(AmazingDiscountCandidate Candidate, decimal PotentialValue);
 }

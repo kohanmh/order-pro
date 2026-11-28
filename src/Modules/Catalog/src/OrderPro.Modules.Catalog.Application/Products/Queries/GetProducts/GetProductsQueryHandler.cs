@@ -177,7 +177,7 @@ internal sealed class GetProductsQueryHandler(
         if (categoryKey is not null)
         {
             const string treeSql = "SELECT Id, ParentId, Slug FROM [catalog].Categories WHERE IsActive = 1";
-            List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(treeSql)).AsList();
+            List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(new CommandDefinition(treeSql, cancellationToken: cancellationToken))).AsList();
             HashSet<Guid> descendants = CatalogProductComposer.Descendants(tree, categoryKey);
             if (descendants.Count == 0)
             {
@@ -377,7 +377,7 @@ internal sealed class GetProductsQueryHandler(
             """;
 
         List<ProductStockRankRow> candidates =
-            (await connection.QueryAsync<ProductStockRankRow>(candidateSql, parameters)).AsList();
+            (await connection.QueryAsync<ProductStockRankRow>(new CommandDefinition(candidateSql, parameters, cancellationToken: cancellationToken))).AsList();
         if (candidates.Count == 0)
         {
             return EmptyPage(page, pageSize, totalCount);
