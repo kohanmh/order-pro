@@ -9,6 +9,21 @@ namespace OrderPro.Modules.Inventory.Infrastructure.PublicApi;
 
 internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger) : IInventoryApi
 {
+    public async Task<Result<decimal>> GetAvailableQuantityAsync(
+        Guid productId,
+        Guid storeId,
+        Guid? vendorBranchId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Result<StoreProductAvailabilityResponse> result = await sender.Send(
+            new GetStoreProductAvailabilityQuery(productId, storeId, vendorBranchId),
+            cancellationToken);
+
+        return result.IsFailure
+            ? Result.Failure<decimal>(result.Error)
+            : Result.Success(result.Value.Available);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
         Guid storeId,
         IReadOnlyList<InventoryBranchProductScope> branchProducts,

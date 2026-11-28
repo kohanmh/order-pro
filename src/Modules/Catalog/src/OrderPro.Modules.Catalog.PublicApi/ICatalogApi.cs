@@ -1,7 +1,16 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Catalog.PublicApi;
 
 public interface ICatalogApi
 {
+    Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+        Guid productId,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<ImportCatalogProductsResponse> ImportProductsAsync(
         ImportCatalogProductsRequest request,
         CancellationToken cancellationToken = default);
