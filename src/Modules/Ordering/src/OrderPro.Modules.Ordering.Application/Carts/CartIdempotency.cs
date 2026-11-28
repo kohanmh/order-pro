@@ -1,5 +1,4 @@
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;

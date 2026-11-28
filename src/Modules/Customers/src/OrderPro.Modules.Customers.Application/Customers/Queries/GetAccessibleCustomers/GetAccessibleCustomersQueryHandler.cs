@@ -16,26 +16,23 @@ internal sealed class GetAccessibleCustomersQueryHandler(IDbConnectionFactory db
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         const string sql =
-            """
+            $"""
             SELECT
-                c.Id,
-                c.Name,
-                c.Code,
-                c.EconomicCode,
-                c.Phone,
-                c.Address
+                c.[Id] AS {nameof(AccessibleCustomerResponse.Id)},
+                c.[Name] AS {nameof(AccessibleCustomerResponse.Name)},
+                c.[Code] AS {nameof(AccessibleCustomerResponse.Code)}
             FROM [customers].Customers AS c
-            WHERE c.IsActive = 1
-              AND c.IsDeleted = 0
+            WHERE c.[IsActive] = 1
+              AND c.[IsDeleted] = 0
               AND EXISTS (
                     SELECT 1
                     FROM [customers].CustomerMemberships AS m
-                    WHERE m.CustomerId = c.Id AND m.UserId = @UserId)
-            ORDER BY c.Name;
+                    WHERE m.[CustomerId] = c.[Id] AND m.[UserId] = @UserId)
+            ORDER BY c.[Name];
             """;
 
         List<AccessibleCustomerResponse> items =
-            (await connection.QueryAsync<AccessibleCustomerResponse>(sql, new { request.UserId })).AsList();
+            (await connection.QueryAsync<AccessibleCustomerResponse>(new CommandDefinition(sql, new { request.UserId }, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

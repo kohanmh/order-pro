@@ -19,6 +19,7 @@ using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.CartCache;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
@@ -99,6 +100,7 @@ public static class OrderingModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OrderingDbContext>());
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
+        services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();
         services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
         services.AddScoped<IDeliveryMethodRepository, DeliveryMethodRepository>();

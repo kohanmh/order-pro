@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Ordering.Application.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
 

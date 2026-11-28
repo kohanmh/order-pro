@@ -30,7 +30,7 @@ internal sealed class GetIntelligenceOrderEconomicsQueryHandler(IDbConnectionFac
             """;
 
         IntelligenceOrderEconomicsResponse? row =
-            await connection.QuerySingleOrDefaultAsync<IntelligenceOrderEconomicsResponse>(sql, new { request.OrderId });
+            await connection.QuerySingleOrDefaultAsync<IntelligenceOrderEconomicsResponse>(new CommandDefinition(sql, new { request.OrderId }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<IntelligenceOrderEconomicsResponse>(OrderErrors.NotFound(request.OrderId))

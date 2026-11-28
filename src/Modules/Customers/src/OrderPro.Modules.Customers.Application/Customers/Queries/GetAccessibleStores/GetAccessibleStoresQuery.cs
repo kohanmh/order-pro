@@ -4,8 +4,3 @@ namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessible
 
 public sealed record GetAccessibleStoresQuery(Guid UserId, Guid CustomerId, Guid? DelegatedStoreId = null)
     : IQuery<IReadOnlyList<AccessibleStoreResponse>>;
-
-public sealed record AccessibleStoreResponse(
-    Guid Id,
-    string Name,
-    string Code);
