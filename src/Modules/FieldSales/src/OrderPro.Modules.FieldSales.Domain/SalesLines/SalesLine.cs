@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.FieldSales.Domain.SalesLines;
 
-public sealed class SalesLine : Entity
+public sealed class SalesLine : AggregateRoot
 {
     private readonly List<SalesLineProduct> _products = [];
 
@@ -10,7 +10,12 @@ public sealed class SalesLine : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private SalesLine(Guid id, DateTime createdAtUtc)
+        : base(id)
+    {
+        CreatedAtUtc = createdAtUtc;
+    }
+
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public Guid? VendorBranchId { get; private set; }
@@ -29,11 +34,7 @@ public sealed class SalesLine : Entity
         DateTime now,
         decimal? outSourceId = null)
     {
-        var line = new SalesLine
-        {
-            Id = Guid.NewGuid(),
-            CreatedAtUtc = now
-        };
+        var line = new SalesLine(Guid.NewGuid(), now);
 
         Result configured = line.Configure(name, code, branchId, true, now, outSourceId);
         return configured.IsFailure ? Result.Failure<SalesLine>(configured.Error) : line;

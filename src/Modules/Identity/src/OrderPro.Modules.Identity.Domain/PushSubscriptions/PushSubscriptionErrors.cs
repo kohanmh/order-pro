@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Domain.Otps;
 namespace OrderPro.Modules.Identity.Domain.PushSubscriptions;
 
 public static class PushSubscriptionErrors

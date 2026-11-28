@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public interface ICartRepository

@@ -1,8 +1,9 @@
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
-using OrderPro.Modules.Pricing.Domain.VendorBranches;
-using OrderPro.Modules.Pricing.Domain.VendorProducts;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 
@@ -17,15 +18,43 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         ResolveVerifiedOfferQuoteQuery request,
         CancellationToken cancellationToken)
     {
-        Result scope = await customersClient.EnsurePricingScopeAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.AccessToken,
-            cancellationToken);
-
-        if (scope.IsFailure)
+        HashSet<Guid>? assignedBranches = null;
+        if (request.StoreId is Guid storeId && storeId != Guid.Empty)
         {
-            return Result.Failure<VerifiedOfferQuoteResponse>(scope.Error);
+            if (request.CustomerId is not Guid customerId || customerId == Guid.Empty)
+            {
+                return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.InvalidPricingScope);
+            }
+
+            Result<IReadOnlyList<Guid>> branches = await customersClient.GetOrderableVendorBranchIdsAsync(
+                customerId,
+                storeId,
+                request.AccessToken,
+                cancellationToken);
+            if (branches.IsFailure)
+            {
+                return Result.Failure<VerifiedOfferQuoteResponse>(branches.Error);
+            }
+
+            assignedBranches =
+            [
+                .. branches.Value
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+        else
+        {
+            Result scope = await customersClient.EnsurePricingScopeAsync(
+                request.CustomerId,
+                request.StoreId,
+                request.AccessToken,
+                cancellationToken);
+
+            if (scope.IsFailure)
+            {
+                return Result.Failure<VerifiedOfferQuoteResponse>(scope.Error);
+            }
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -55,6 +84,11 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         if (offer is null)
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(VendorProductErrors.NotFound(request.VendorProductId));
+        }
+
+        if (assignedBranches is not null && !assignedBranches.Contains(offer.VendorBranchId))
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);
         }
 
         if (request.VisitorVendorBranchId is Guid visitorBranchId

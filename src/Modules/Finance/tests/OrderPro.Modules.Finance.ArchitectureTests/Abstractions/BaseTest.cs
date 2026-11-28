@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Finance.Domain.Invoices;
+using System.Reflection;
 using OrderPro.Modules.Finance.Infrastructure;
 
 namespace OrderPro.Modules.Finance.ArchitectureTests.Abstractions;

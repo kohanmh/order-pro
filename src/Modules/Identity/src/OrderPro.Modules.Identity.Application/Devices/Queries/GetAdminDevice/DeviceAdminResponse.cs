@@ -1,5 +1,6 @@
-using OrderPro.Modules.Identity.Domain.Devices;
 
+using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevice;
 
 public sealed record DeviceAdminResponse(

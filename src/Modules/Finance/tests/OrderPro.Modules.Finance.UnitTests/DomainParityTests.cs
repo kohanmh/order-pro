@@ -1,8 +1,11 @@
-using OrderPro.Modules.Finance.Domain.CreditNotes;
-using OrderPro.Modules.Finance.Domain.Credits;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.Modules.Finance.Domain.CreditNotes;
+using OrderPro.Modules.Finance.Domain.CreditReservations;
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 namespace OrderPro.Modules.Finance.UnitTests;
 
 public sealed class CreditParityTests

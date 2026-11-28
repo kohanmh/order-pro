@@ -1,24 +1,21 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup,
     ICustomerApi customerApi,
-    IPricingApi pricingApi,
-    IVendorListPriceClient vendorListPrices,
-    IProductPricePreview pricePreview,
+    IStorefrontProductPricing storefrontPricing,
+    IInventoryApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetProductQuery, GetProductItemResponse>
 {
@@ -34,7 +31,8 @@ internal sealed class GetProductQueryHandler(
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
-            audienceLookup,
+            customerApi,
+            request.UserId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -53,11 +51,12 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        StoreProductScope storeProducts = await StoreBranchProductResolver.ResolveAsync(
-            customerApi,
-            pricingApi,
+        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
             request.StoreId,
             request.VendorId,
+            request.VisitorVendorBranchId,
+            [request.Id],
+            request.VisitorProductIds,
             cancellationToken);
         if (!storeProducts.ProductIds.Contains(request.Id))
         {
@@ -79,28 +78,21 @@ internal sealed class GetProductQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
-        composed = await ProductCardVendorPrices.ApplyAsync(
-            vendorListPrices,
-            composed,
-            request.VendorId,
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-        composed = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
+        composed = await storefrontPricing.ApplyAsync(
             composed,
             storefront.Value,
+            storeProducts,
             request.CustomerId,
+            request.StoreId,
             request.VendorId,
+            quantities: null,
             cancellationToken);
 
-        Result<IReadOnlyDictionary<Guid, bool>> stock = await audienceLookup.GetPositiveStockMapAsync(
+        IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
             request.StoreId,
             StoreBranchProductResolver.AvailabilityScopes(storeProducts, [request.Id]),
             cancellationToken);
-        bool? inStock = stock.IsSuccess && stock.Value.TryGetValue(request.Id, out bool available)
-            ? available
-            : null;
+        bool inStock = stock.TryGetValue(request.Id, out bool available) && available;
 
         return GetProductItemResponse.From(composed[0] with { InStock = inStock });
     }

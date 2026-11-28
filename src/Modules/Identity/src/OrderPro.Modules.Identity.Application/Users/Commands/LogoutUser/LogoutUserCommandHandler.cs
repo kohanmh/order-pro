@@ -1,3 +1,5 @@
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Caching;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -9,7 +11,6 @@ using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUserPermissions;
-using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.LogoutUser;
 

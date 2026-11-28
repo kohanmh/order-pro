@@ -1,6 +1,6 @@
+using OrderPro.Modules.Identity.Domain.RuntimeSettings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Settings;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Settings.Configurations;
 

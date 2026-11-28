@@ -1,7 +1,8 @@
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.Modules.Identity.Application.AppClients;
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.Modules.Identity.Application.AppClients;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevice;
 

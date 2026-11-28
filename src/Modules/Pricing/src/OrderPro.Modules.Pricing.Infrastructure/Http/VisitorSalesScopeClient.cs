@@ -1,8 +1,8 @@
+using OrderPro.Modules.Pricing.Domain;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Pricing.Domain;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Http;
 

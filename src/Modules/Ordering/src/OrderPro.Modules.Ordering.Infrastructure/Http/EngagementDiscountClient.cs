@@ -1,9 +1,9 @@
+using OrderPro.Modules.Ordering.Domain;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
-using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Http;
 

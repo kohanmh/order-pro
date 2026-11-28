@@ -71,7 +71,7 @@ internal sealed class PostCycleCountCommandHandler(
                     return Result.Failure<CycleCountResponse>(variance.Error);
                 }
 
-                Result postedLine = line.Post(system, line.Reason);
+                Result postedLine = doc.PostLine(line.Id, system, line.Reason);
                 if (postedLine.IsFailure)
                 {
                     return Result.Failure<CycleCountResponse>(postedLine.Error);

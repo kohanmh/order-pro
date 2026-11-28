@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.TaxRates.Configurations;
 

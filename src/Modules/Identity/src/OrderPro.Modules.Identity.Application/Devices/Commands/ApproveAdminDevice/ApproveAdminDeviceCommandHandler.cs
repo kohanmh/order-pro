@@ -1,7 +1,9 @@
-using OrderPro.Modules.Identity.Application.Abstractions.Data;
+using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
 using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.Repositories;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ApproveAdminDevice;
 

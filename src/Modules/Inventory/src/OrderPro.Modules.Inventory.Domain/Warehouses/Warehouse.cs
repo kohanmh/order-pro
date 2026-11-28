@@ -2,13 +2,21 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Inventory.Domain.Warehouses;
 
-public sealed class Warehouse : Entity
+public sealed class Warehouse : AggregateRoot
 {
     private Warehouse()
     {
     }
 
-    public Guid Id { get; private set; }
+    private Warehouse(Guid id, string name, string code, Guid? vendorBranchId)
+        : base(id)
+    {
+        Name = name;
+        Code = code;
+        VendorBranchId = vendorBranchId;
+        IsActive = true;
+    }
+
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public Guid? VendorBranchId { get; private set; }
@@ -28,14 +36,11 @@ public sealed class Warehouse : Entity
             return Result.Failure<Warehouse>(codeText.Error);
         }
 
-        return new Warehouse
-        {
-            Id = Guid.NewGuid(),
-            Name = nameText.Value,
-            Code = codeText.Value.ToUpperInvariant(),
-            VendorBranchId = NormalizeVendorBranchId(vendorBranchId),
-            IsActive = true
-        };
+        return new Warehouse(
+            Guid.NewGuid(),
+            nameText.Value,
+            codeText.Value.ToUpperInvariant(),
+            NormalizeVendorBranchId(vendorBranchId));
     }
 
     public Result Update(string name, string code, Guid? vendorBranchId, bool isActive, bool occupancyLock = false)

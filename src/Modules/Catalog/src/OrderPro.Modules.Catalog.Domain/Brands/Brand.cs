@@ -1,7 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
-
 namespace OrderPro.Modules.Catalog.Domain.Brands;
 
 public sealed class Brand : Entity
@@ -12,7 +11,28 @@ public sealed class Brand : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Brand(
+        Guid id,
+        string name,
+        string slug,
+        DateTime now,
+        string? latinName,
+        string? imagePath,
+        int priority,
+        bool isFavourite)
+        : base(id)
+    {
+        Name = name.Trim();
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
+        Slug = slug.Trim().ToLowerInvariant();
+        LatinName = (latinName ?? string.Empty).Trim();
+        ImagePath = (imagePath ?? string.Empty).Trim();
+        Priority = priority;
+        IsActive = true;
+        IsFavourite = isFavourite;
+        CreatedAtUtc = now;
+    }
+
     public string Name { get; private set; } = null!;
     public string SearchName { get; private set; } = null!;
     public string Slug { get; private set; } = null!;
@@ -23,7 +43,7 @@ public sealed class Brand : Entity
     public bool IsFavourite { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
-    public string? OutSourceID { get;private set; }
+    public string? OutSourceID { get; private set; }
 
     public IReadOnlyCollection<Product> Products => _products.AsReadOnly();
 
@@ -34,18 +54,16 @@ public sealed class Brand : Entity
         string? latinName = null,
         string? imagePath = null,
         int priority = 0,
-        bool isFavourite = false)
-    {
-        var brand = new Brand
-        {
-            Id = Guid.NewGuid(),
-            CreatedAtUtc = now,
-            IsActive = true
-        };
-
-        brand.Update(name, slug, latinName, imagePath, priority, true, isFavourite);
-        return brand;
-    }
+        bool isFavourite = false) =>
+        new(
+            Guid.NewGuid(),
+            name,
+            slug,
+            now,
+            latinName,
+            imagePath,
+            priority,
+            isFavourite);
 
     public void Update(
         string name,

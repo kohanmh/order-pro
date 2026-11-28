@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.CustomerCategories;

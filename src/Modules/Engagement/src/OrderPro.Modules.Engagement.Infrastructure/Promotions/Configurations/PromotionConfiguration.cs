@@ -1,6 +1,6 @@
+using OrderPro.Modules.Engagement.Domain.Promotions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Promotions.Configurations;
 

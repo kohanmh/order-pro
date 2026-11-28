@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Domain.Wallets;
 

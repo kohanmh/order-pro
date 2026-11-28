@@ -1,16 +1,22 @@
+using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageSectionProducts;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductAudienceRestrictions;
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
+using OrderPro.Modules.Catalog.Domain.WishlistItems;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
-using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.Categories;
-using OrderPro.Modules.Catalog.Domain.Homepage;
-using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
-using OrderPro.Modules.Catalog.Domain.Receipts;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
-using OrderPro.Modules.Catalog.Domain.Wishlist;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Database;
 

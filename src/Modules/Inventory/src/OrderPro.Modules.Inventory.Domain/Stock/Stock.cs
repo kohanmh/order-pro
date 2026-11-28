@@ -4,13 +4,29 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Domain.Stock;
 
-public sealed class Stock : Entity
+public sealed class Stock : AggregateRoot
 {
     private Stock()
     {
     }
 
-    public Guid Id { get; private set; }
+    private Stock(
+        Guid id,
+        Guid productId,
+        Guid warehouseId,
+        decimal onHandQuantity,
+        decimal quarantinedQuantity,
+        DateTime updatedAtUtc)
+        : base(id)
+    {
+        ProductId = productId;
+        WarehouseId = warehouseId;
+        OnHandQuantity = onHandQuantity;
+        QuarantinedQuantity = quarantinedQuantity;
+        UpdatedAtUtc = updatedAtUtc;
+        IsActive = true;
+    }
+
     public Guid ProductId { get; private set; }
     public Guid WarehouseId { get; private set; }
     public decimal OnHandQuantity { get; private set; }
@@ -54,16 +70,13 @@ public sealed class Stock : Entity
             return Result.Failure<Stock>(StockErrors.QuarantineExceedsOnHand);
         }
 
-        return new Stock
-        {
-            Id = Guid.NewGuid(),
-            ProductId = productId,
-            WarehouseId = warehouseId,
-            OnHandQuantity = onHandQuantity.Value,
-            QuarantinedQuantity = quarantinedQuantity.Value,
-            UpdatedAtUtc = now,
-            IsActive = true
-        };
+        return new Stock(
+            Guid.NewGuid(),
+            productId,
+            warehouseId,
+            onHandQuantity.Value,
+            quarantinedQuantity.Value,
+            now);
     }
 
     public Result Reserve(decimal quantity, DateTime now)

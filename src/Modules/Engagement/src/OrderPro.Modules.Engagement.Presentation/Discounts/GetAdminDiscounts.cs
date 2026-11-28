@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -8,7 +9,6 @@ using Microsoft.AspNetCore.Routing;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Presentation.Discounts;
 

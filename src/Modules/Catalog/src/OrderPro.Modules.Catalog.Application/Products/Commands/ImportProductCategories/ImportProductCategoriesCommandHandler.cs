@@ -1,8 +1,9 @@
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
-using OrderPro.Modules.Catalog.Domain.Categories;
-using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 

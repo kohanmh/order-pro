@@ -1,8 +1,8 @@
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Pricing.Domain;
-using OrderPro.Modules.Pricing.Domain.Receipts;
 
 namespace OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 

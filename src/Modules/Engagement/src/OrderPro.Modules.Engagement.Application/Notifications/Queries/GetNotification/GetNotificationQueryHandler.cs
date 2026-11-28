@@ -1,9 +1,9 @@
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Notifications.Queries.GetNotification;
 

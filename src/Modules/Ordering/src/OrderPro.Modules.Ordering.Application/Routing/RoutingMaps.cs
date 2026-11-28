@@ -1,10 +1,12 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
+using OrderPro.Modules.Ordering.Domain.DeliverySlots;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain.ValueObjects;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing;
 

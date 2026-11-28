@@ -47,6 +47,7 @@ internal sealed class GetHomepage : IEndpoint
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
                 UserId: userId,
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
                     : null);

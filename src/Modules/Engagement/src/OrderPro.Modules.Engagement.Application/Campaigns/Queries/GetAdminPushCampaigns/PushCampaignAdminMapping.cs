@@ -1,5 +1,5 @@
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetAdminPushCampaigns;
 
 internal static class PushCampaignAdminMapping

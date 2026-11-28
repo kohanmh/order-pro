@@ -1,10 +1,10 @@
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
 

@@ -1,5 +1,5 @@
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Campaigns;

@@ -1,10 +1,10 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches.VendorBranchMethodRestrictions;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
-public sealed class VendorBranch : Entity
+public sealed class VendorBranch : AggregateRoot
 {
     private readonly List<VendorBranchMethodRestriction> _methodRestrictions = [];
     private readonly List<VendorProduct> _vendorProducts = [];
@@ -12,8 +12,16 @@ public sealed class VendorBranch : Entity
     private VendorBranch()
     {
     }
+    private VendorBranch(Guid id, Guid vendorId, string name, string code) : base(id)
+    {
+        VendorId = vendorId;
+        Name = name.Trim();
+        Code = code.Trim().ToUpperInvariant();
+        Phone = string.Empty;
+        Address = string.Empty;
+        IsActive = true;
+    }
 
-    public Guid Id { get; private set; }
     public Guid VendorId { get; private set; }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
@@ -33,16 +41,7 @@ public sealed class VendorBranch : Entity
             return Result.Failure<VendorBranch>(VendorBranchErrors.VendorRequired);
         }
 
-        var branch = new VendorBranch
-        {
-            Id = Guid.NewGuid(),
-            VendorId = vendorId,
-            Name = name.Trim(),
-            Code = code.Trim().ToUpperInvariant(),
-            Phone = string.Empty,
-            Address = string.Empty,
-            IsActive = true
-        };
+        var branch = new VendorBranch(Guid.NewGuid(), vendorId, name, code);
 
         return branch;
     }

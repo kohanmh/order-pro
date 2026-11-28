@@ -1,8 +1,9 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Roles.Configurations;
 

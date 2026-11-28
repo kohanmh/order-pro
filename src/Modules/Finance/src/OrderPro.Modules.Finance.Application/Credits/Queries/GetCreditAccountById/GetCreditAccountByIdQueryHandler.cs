@@ -1,9 +1,9 @@
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Credits;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditAccountById;
 

@@ -1,5 +1,7 @@
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageSectionProducts;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Catalog.Domain.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Homepage;

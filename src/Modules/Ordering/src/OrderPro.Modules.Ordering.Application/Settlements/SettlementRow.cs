@@ -1,6 +1,8 @@
-using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Domain.Routing;
+
+using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
 using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 
 namespace OrderPro.Modules.Ordering.Application.Settlements;
 

@@ -1,4 +1,4 @@
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -8,11 +8,19 @@ internal sealed record StoreBranchProducts(
     Guid VendorBranchId,
     IReadOnlyList<Guid> ProductIds);
 
+internal sealed record StoreProductOffer(
+    Guid VendorId,
+    Guid VendorBranchId,
+    Guid ProductId,
+    Guid VendorProductId,
+    int? MinimumQuantity);
+
 internal sealed record StoreProductScope(
     Guid[] ProductIds,
-    IReadOnlyList<StoreBranchProducts> Branches)
+    IReadOnlyList<StoreBranchProducts> Branches,
+    IReadOnlyList<StoreProductOffer> Offers)
 {
-    public static StoreProductScope Empty { get; } = new([], []);
+    public static StoreProductScope Empty { get; } = new([], [], []);
 }
 
 internal static class StoreBranchProductResolver
@@ -24,15 +32,76 @@ internal static class StoreBranchProductResolver
         Guid? vendorId,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<Guid> branchIds =
-            await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
-        if (branchIds.Count == 0)
+        return await ResolveAsync(
+            customerApi,
+            pricingApi,
+            storeId,
+            vendorId,
+            allowedVendorBranchId: null,
+            cancellationToken);
+    }
+
+    public static async Task<StoreProductScope> ResolveAsync(
+        ICustomerApi customerApi,
+        IPricingApi pricingApi,
+        Guid storeId,
+        Guid? vendorId,
+        Guid? allowedVendorBranchId,
+        CancellationToken cancellationToken)
+    {
+        return await ResolveAsync(
+            customerApi,
+            pricingApi,
+            storeId,
+            vendorId,
+            allowedVendorBranchId,
+            productIds: null,
+            cancellationToken);
+    }
+
+    public static async Task<StoreProductScope> ResolveAsync(
+        ICustomerApi customerApi,
+        IPricingApi pricingApi,
+        Guid storeId,
+        Guid? vendorId,
+        Guid? allowedVendorBranchId,
+        IReadOnlyCollection<Guid>? productIds,
+        CancellationToken cancellationToken)
+    {
+        Guid[] branchIds =
+        [
+            .. (await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken))
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        if (allowedVendorBranchId is Guid branchId)
+        {
+            branchIds = [.. branchIds.Where(id => id == branchId)];
+        }
+
+        if (branchIds.Length == 0)
         {
             return StoreProductScope.Empty;
         }
 
-        IReadOnlyList<PricingActiveBranchProduct> activeProducts =
-            await pricingApi.GetActiveBranchProductsAsync(branchIds, cancellationToken);
+        IReadOnlyList<PricingActiveBranchProduct> activeProducts;
+        if (productIds is null)
+        {
+            activeProducts = await pricingApi.GetActiveBranchProductsAsync(branchIds, cancellationToken);
+        }
+        else
+        {
+            var loaded = new List<PricingActiveBranchProduct>();
+            foreach (Guid[] batch in productIds.Where(id => id != Guid.Empty).Distinct().Chunk(500))
+            {
+                loaded.AddRange(await pricingApi.GetActiveBranchProductsAsync(
+                    branchIds,
+                    batch,
+                    cancellationToken));
+            }
+
+            activeProducts = loaded;
+        }
         IEnumerable<PricingActiveBranchProduct> applicable = activeProducts
             .Where(item => item.VendorBranchId != Guid.Empty && item.ProductId != Guid.Empty);
         if (vendorId is Guid selectedVendorId)
@@ -49,12 +118,26 @@ internal static class StoreBranchProductResolver
                     [.. group.Select(item => item.ProductId).Distinct()]))
         ];
 
+        StoreProductOffer[] offers =
+        [
+            .. applicable
+                .Where(item => item.VendorProductId != Guid.Empty)
+                .Select(item => new StoreProductOffer(
+                    item.VendorId,
+                    item.VendorBranchId,
+                    item.ProductId,
+                    item.VendorProductId,
+                    item.MinimumQuantity))
+                .Distinct()
+        ];
+
         return new StoreProductScope(
             [.. branches.SelectMany(branch => branch.ProductIds).Distinct()],
-            branches);
+            branches,
+            offers);
     }
 
-    public static BranchProductAvailabilityScope[] AvailabilityScopes(
+    public static InventoryBranchProductScope[] AvailabilityScopes(
         StoreProductScope storeProducts,
         IEnumerable<Guid> productIds)
     {
@@ -62,7 +145,7 @@ internal static class StoreBranchProductResolver
         return
         [
             .. storeProducts.Branches
-                .Select(branch => new BranchProductAvailabilityScope(
+                .Select(branch => new InventoryBranchProductScope(
                     branch.VendorBranchId,
                     [.. branch.ProductIds.Where(selectedProductIds.Contains)]))
                 .Where(scope => scope.ProductIds.Count > 0)

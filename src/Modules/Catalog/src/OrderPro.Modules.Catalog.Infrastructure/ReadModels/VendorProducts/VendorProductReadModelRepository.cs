@@ -1,4 +1,4 @@
-using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
+using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts;

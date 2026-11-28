@@ -1,5 +1,5 @@
-using OrderPro.Modules.Finance.Domain.Wallets;
 
+using OrderPro.Modules.Finance.Domain.Wallets;
 namespace OrderPro.Modules.Finance.UnitTests;
 
 public sealed class WalletParityTests

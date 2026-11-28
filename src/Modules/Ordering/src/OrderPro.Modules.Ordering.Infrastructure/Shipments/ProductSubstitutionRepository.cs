@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Shipments;

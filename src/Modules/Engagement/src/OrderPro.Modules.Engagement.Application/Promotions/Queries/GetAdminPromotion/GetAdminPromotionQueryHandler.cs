@@ -1,10 +1,10 @@
+using OrderPro.Modules.Engagement.Domain.Promotions;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAdminPromotions;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAdminPromotion;
 

@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Orders;

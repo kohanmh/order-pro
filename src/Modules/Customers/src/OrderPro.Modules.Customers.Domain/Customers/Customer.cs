@@ -1,10 +1,13 @@
-﻿using OrderPro.BuildingBlocks.Domain;
+
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
 using OrderPro.Modules.Customers.Domain.Customers.Events;
 using OrderPro.Modules.Customers.Domain.Stores;
-
+using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
 namespace OrderPro.Modules.Customers.Domain.Customers;
 
-public sealed class Customer : Entity
+public sealed class Customer : AggregateRoot
 {
     private readonly List<Store> _stores = [];
     private readonly List<CustomerCategoryMembership> _categoryMemberships = [];
@@ -16,7 +19,45 @@ public sealed class Customer : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Customer(
+        Guid id,
+        string code,
+        string name,
+        string firstName,
+        string lastName,
+        string nationalCode,
+        string economicCode,
+        string registrationNumber,
+        string phone,
+        string address,
+        string postalCode,
+        decimal creditLimit,
+        string outSourceId,
+        string outSourceStatusId,
+        int? outSourceCompanyId,
+        DateTime now)
+        : base(id)
+    {
+        Code = code;
+        Name = name.Trim();
+        FirstName = firstName.Trim();
+        LastName = lastName.Trim();
+        NationalCode = nationalCode.Trim();
+        EconomicCode = economicCode.Trim();
+        RegistrationNumber = registrationNumber.Trim();
+        Phone = phone.Trim();
+        Address = address.Trim();
+        PostalCode = postalCode.Trim();
+        CreditLimit = NormalizeCredit(creditLimit);
+        CurrentCredit = 0;
+        OutSourceID = outSourceId;
+        OutSourceStatusID = outSourceStatusId;
+        OutSourceCompanyID = outSourceCompanyId;
+        IsActive = true;
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
     public string Code { get; private set; } = null!;
     public string Name { get; private set; } = null!;
     public string FirstName { get; private set; } = null!;
@@ -34,9 +75,9 @@ public sealed class Customer : Entity
     public DateTime? DeletedAt { get; private set; }
     public Guid? DeletedByUserId { get; private set; }
     public string? DeleteReason { get; private set; }
-    public string OutSourceID { get;private set; }
-    public string OutSourceStatusID { get;private set; }
-    public int? OutSourceCompanyID { get;private set; }
+    public string OutSourceID { get; private set; }
+    public string OutSourceStatusID { get; private set; }
+    public int? OutSourceCompanyID { get; private set; }
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = null!;
     public DateTime CreatedAt { get; private set; }
@@ -114,28 +155,23 @@ public sealed class Customer : Entity
             ? $"CUS-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
             : code.Trim().ToUpperInvariant();
 
-        var customer = new Customer
-        {
-            Id = id,
-            Code = naturalKey,
-            Name = name.Trim(),
-            FirstName = firstName.Trim(),
-            LastName = lastName.Trim(),
-            NationalCode = nationalCode.Trim(),
-            EconomicCode = economicCode.Trim(),
-            RegistrationNumber = registrationNumber.Trim(),
-            Phone = phone.Trim(),
-            Address = address.Trim(),
-            PostalCode = postalCode.Trim(),
-            CreditLimit = NormalizeCredit(creditLimit),
-            CurrentCredit = 0,
-            OutSourceID = outSourceID,
-            OutSourceStatusID = outSourceStatusID,
-            OutSourceCompanyID = outSourceCompanyID,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var customer = new Customer(
+            id,
+            naturalKey,
+            name,
+            firstName,
+            lastName,
+            nationalCode,
+            economicCode,
+            registrationNumber,
+            phone,
+            address,
+            postalCode,
+            creditLimit,
+            outSourceID,
+            outSourceStatusID,
+            outSourceCompanyID,
+            now);
 
         customer.Raise(new CustomerCreatedDomainEvent(customer.Id));
 
@@ -165,8 +201,10 @@ public sealed class Customer : Entity
         EconomicCode = (economicCode ?? string.Empty).Trim();
         RegistrationNumber = (registrationNumber ?? string.Empty).Trim();
         Phone = (phone ?? string.Empty).Trim();
-        if(Address!=address){Address = (address ?? string.Empty).Trim();}
-        if(PostalCode!=postalCode){PostalCode = (postalCode ?? string.Empty).Trim();}
+        if (Address != address)
+        { Address = (address ?? string.Empty).Trim(); }
+        if (PostalCode != postalCode)
+        { PostalCode = (postalCode ?? string.Empty).Trim(); }
         OutSourceID = (outSourceID ?? string.Empty).Trim();
         OutSourceStatusID = (outSourceStatusID ?? string.Empty).Trim();
         OutSourceCompanyID = outSourceCompanyID;

@@ -1,10 +1,10 @@
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Catalog.Domain.Homepage;
-using OrderPro.Modules.Catalog.Domain.Receipts;
 
 namespace OrderPro.Modules.Catalog.Application.Homepage.Commands.DeleteHomepageSection;
 

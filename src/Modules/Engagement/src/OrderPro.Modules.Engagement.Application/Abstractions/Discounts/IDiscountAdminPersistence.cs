@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 

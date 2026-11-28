@@ -2,13 +2,12 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.DataImport.Domain.SyncCheckpoints;
 
-public sealed class SyncCheckpoint : Entity
+public sealed class SyncCheckpoint : Entity<long>
 {
     private SyncCheckpoint()
     {
     }
 
-    public long Id { get; private set; }
     public string SourceCode { get; private set; } = string.Empty;
     public string EntityType { get; private set; } = string.Empty;
     public string PublicationBatchId { get; private set; } = string.Empty;

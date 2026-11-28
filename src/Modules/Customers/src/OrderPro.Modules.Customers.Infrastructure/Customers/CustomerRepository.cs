@@ -1,5 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;

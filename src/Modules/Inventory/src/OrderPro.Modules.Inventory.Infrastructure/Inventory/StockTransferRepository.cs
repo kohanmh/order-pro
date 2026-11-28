@@ -16,8 +16,6 @@ internal sealed class StockTransferRepository(InventoryDbContext context) : ISto
 
     public void Insert(StockTransfer transfer) => context.StockTransfers.Add(transfer);
 
-    public void InsertLine(StockTransferLine line) => context.StockTransferLines.Add(line);
-
     public void SetOriginalRowVersion(StockTransfer transfer, byte[] rowVersion) =>
         context.Entry(transfer).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }

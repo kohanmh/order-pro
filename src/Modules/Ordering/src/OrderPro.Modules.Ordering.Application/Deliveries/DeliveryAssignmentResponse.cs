@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Deliveries;
 
 public sealed record DeliveryAssignmentResponse(

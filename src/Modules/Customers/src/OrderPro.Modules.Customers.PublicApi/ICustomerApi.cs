@@ -24,11 +24,29 @@ public interface ICustomerApi
         Guid storeId,
         CancellationToken cancellationToken = default);
 
+    Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
         Guid customerId,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
         Guid storeId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+        IReadOnlyList<Guid> storeCategoryIds,
         CancellationToken cancellationToken = default);
 }

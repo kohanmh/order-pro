@@ -1,5 +1,6 @@
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.PricingImagePolicies;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.Modules.Pricing.Domain.Upload;
 
 namespace OrderPro.Modules.Pricing.Application.Upload.Commands.UploadFile;
 

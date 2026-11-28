@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain.Otps;
 
+using OrderPro.Modules.Identity.Domain.Otps;
 namespace OrderPro.Modules.Identity.UnitTests.Otps;
 
 public sealed class OtpCodeTests

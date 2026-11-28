@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
-using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 

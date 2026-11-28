@@ -6,7 +6,6 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 
 namespace OrderPro.Modules.Ordering.Presentation.Carts;
@@ -28,13 +27,13 @@ internal sealed class GetCarts : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<IReadOnlyList<CartResponse>> result =
+            Result<IReadOnlyList<CartListItemResponse>> result =
                 await sender.Send(new GetCartsQuery(userId, storeId, bearer), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerCartsWrite)
-        .Produces<Result<IReadOnlyList<CartResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<IReadOnlyList<CartListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Carts);
     }

@@ -1,6 +1,8 @@
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Customers.Domain.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Stores.Configurations;
 

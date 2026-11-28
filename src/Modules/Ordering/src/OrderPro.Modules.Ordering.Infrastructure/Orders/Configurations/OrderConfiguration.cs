@@ -1,7 +1,7 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
+using OrderPro.Modules.Ordering.Domain.Orders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Delivery;
-using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Orders.Configurations;
 

@@ -1,10 +1,11 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 

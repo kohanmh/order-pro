@@ -1,16 +1,38 @@
-﻿using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users.Events;
-
 namespace OrderPro.Modules.Identity.Domain.Users;
 
-public sealed class User : Entity
+public sealed class User : AggregateRoot
 {
     private User() { }
+
+    private User(
+        Guid id,
+        string firstName,
+        string lastName,
+        string email,
+        string mobile,
+        string? identityId,
+        DateTime now,
+        string? passwordHash) : base(id)
+    {
+        FirstName = firstName;
+        LastName = lastName;
+        Username = email;
+        PasswordHash = passwordHash;
+        Email = email;
+        Mobile = mobile;
+        IdentityId = identityId;
+        MaxActiveDevices = DeviceTrustPolicy.DefaultMaxActiveDevices;
+        DeviceAccessIntervalHours = DeviceTrustPolicy.DefaultDeviceAccessIntervalHours;
+        SecurityStamp = Guid.NewGuid();
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
     private readonly List<Role> _roles = [];
 
-    public Guid Id { get; private set; }
     public string FirstName { get; private set; }
     public string LastName { get; private set; }
     public string? Username { get; private set; }
@@ -40,23 +62,16 @@ public sealed class User : Entity
         string? passwordHash = null)
     {
         string? normalizedIdentityId = string.IsNullOrWhiteSpace(identityId) ? null : identityId.Trim();
-        Guid identityGuid = normalizedIdentityId is not null ? Guid.Parse(normalizedIdentityId) : Guid.NewGuid();
-        var user = new User()
-        {
-            Id = identityGuid,
-            FirstName = firstName,
-            LastName = lastName,
-            Username = email,
-            PasswordHash = passwordHash,
-            Email = email,
-            Mobile = mobile,
-            IdentityId = normalizedIdentityId,
-            MaxActiveDevices = DeviceTrustPolicy.DefaultMaxActiveDevices,
-            DeviceAccessIntervalHours = DeviceTrustPolicy.DefaultDeviceAccessIntervalHours,
-            SecurityStamp = Guid.NewGuid(),
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        Guid id = normalizedIdentityId is not null ? Guid.Parse(normalizedIdentityId) : Guid.NewGuid();
+        var user = new User(
+            id,
+            firstName,
+            lastName,
+            email,
+            mobile,
+            normalizedIdentityId,
+            now,
+            passwordHash);
 
         user.Raise(new UserRegisteredDomainEvent(user.Id));
 

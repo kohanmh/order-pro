@@ -1,5 +1,11 @@
-using OrderPro.Modules.Customers.Domain.Customers;
 
+
+
+
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 namespace OrderPro.Modules.Customers.UnitTests;
 
 public sealed class StrictCustomerScopeMigrationTests

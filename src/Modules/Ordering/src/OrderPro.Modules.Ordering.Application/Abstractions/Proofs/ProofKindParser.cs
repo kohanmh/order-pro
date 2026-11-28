@@ -1,4 +1,5 @@
-using OrderPro.Modules.Ordering.Domain.Proofs;
+
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 

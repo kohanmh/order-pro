@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Carts;
-using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

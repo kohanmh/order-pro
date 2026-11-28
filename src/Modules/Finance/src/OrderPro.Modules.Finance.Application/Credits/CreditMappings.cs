@@ -1,5 +1,6 @@
-using OrderPro.Modules.Finance.Domain.Credits;
 
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.Modules.Finance.Domain.CreditReservations;
 namespace OrderPro.Modules.Finance.Application.Credits;
 
 public sealed record CreditOperationResponse(

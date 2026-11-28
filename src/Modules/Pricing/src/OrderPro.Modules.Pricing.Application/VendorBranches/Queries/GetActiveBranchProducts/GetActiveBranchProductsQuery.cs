@@ -8,4 +8,6 @@ public sealed record GetActiveBranchProductsQuery(
 public sealed record ActiveBranchProductResponse(
     Guid VendorId,
     Guid VendorBranchId,
-    Guid ProductId);
+    Guid ProductId,
+    Guid VendorProductId,
+    int? MinimumQuantity);

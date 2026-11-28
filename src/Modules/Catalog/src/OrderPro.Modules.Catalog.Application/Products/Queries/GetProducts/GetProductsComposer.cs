@@ -1,9 +1,10 @@
+using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 

@@ -1,11 +1,12 @@
+using OrderPro.Modules.Engagement.Domain;
+using OrderPro.Modules.Engagement.Domain.PromotionReservations;
+using OrderPro.Modules.Engagement.Domain.Promotions;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
-using OrderPro.Modules.Engagement.Domain;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Commands.ReservePromotion;
 

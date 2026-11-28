@@ -1,6 +1,7 @@
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Categories;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.CatalogMutationReceipts.Configurations;
 

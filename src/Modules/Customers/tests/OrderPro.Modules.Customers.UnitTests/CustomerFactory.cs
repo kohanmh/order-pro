@@ -1,6 +1,7 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 using OrderPro.Modules.Customers.Domain.Customers.Events;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.UnitTests;
 
@@ -49,5 +50,5 @@ internal static class CustomerFactory
     }
 
     public static int CreditEventCount(Customer customer) =>
-        customer.GetDomainEvents().Count(x => x is CustomerCreditChangedDomainEvent);
+        customer.DomainEvents().Count(x => x is CustomerCreditChangedDomainEvent);
 }

@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 
 public sealed record CatalogProductLookupItem(

@@ -1,9 +1,9 @@
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
-using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.Search;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.RebuildSearchIndex;
 

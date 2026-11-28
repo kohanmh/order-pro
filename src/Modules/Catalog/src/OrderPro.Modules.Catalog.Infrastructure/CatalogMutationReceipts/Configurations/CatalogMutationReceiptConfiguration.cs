@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Receipts;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.CatalogMutationReceipts.Configurations;
 

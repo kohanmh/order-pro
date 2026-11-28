@@ -1,6 +1,6 @@
+using OrderPro.Modules.Finance.Domain.Invoices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Invoices.Configurations;
 

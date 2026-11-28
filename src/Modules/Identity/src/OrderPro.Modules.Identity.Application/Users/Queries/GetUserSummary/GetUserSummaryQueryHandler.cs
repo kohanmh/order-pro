@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using OrderPro.BuildingBlocks.Application.Data;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUserSummary;
 

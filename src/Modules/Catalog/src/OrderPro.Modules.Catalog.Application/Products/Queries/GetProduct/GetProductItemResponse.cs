@@ -47,6 +47,13 @@ public sealed record GetProductItemResponse
     public bool IsWishlisted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
+    public Guid? VendorId { get; init; }
+    public Guid? VendorBranchId { get; init; }
+    public Guid? VendorProductId { get; init; }
+    public Guid? PriceId { get; init; }
+    public string PriceSource { get; init; } = string.Empty;
+    public DateTime? PriceValidFromUtc { get; init; }
+    public DateTime? PriceValidUntilUtc { get; init; }
     [JsonIgnore]
     public Guid? ListedVendorId { get; init; }
 
@@ -85,6 +92,13 @@ public sealed record GetProductItemResponse
             IsFeatured = card.IsFeatured,
             IsWishlisted = card.IsWishlisted,
             InStock = card.InStock,
+            VendorId = card.ListedVendorId,
+            VendorBranchId = card.ListedVendorBranchId,
+            VendorProductId = card.ListedVendorProductId,
+            PriceId = card.ListedPriceId,
+            PriceSource = card.ListedPriceSource,
+            PriceValidFromUtc = card.ListedPriceValidFromUtc,
+            PriceValidUntilUtc = card.ListedPriceValidUntilUtc,
             ListedVendorId = card.ListedVendorId
         };
 }

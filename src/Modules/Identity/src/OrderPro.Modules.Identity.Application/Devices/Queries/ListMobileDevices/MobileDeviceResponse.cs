@@ -1,4 +1,3 @@
-using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
 

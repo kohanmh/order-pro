@@ -1,7 +1,8 @@
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Users.Commands.UpdateUserStatus;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Presentation.Users;
 

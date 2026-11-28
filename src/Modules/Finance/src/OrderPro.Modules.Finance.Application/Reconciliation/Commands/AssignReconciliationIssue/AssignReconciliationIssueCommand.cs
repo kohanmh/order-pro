@@ -1,10 +1,11 @@
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns.ReconciliationIssues;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Reconciliation.Queries.GetReconciliationRun;
-using OrderPro.Modules.Finance.Domain.Reconciliation;
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Commands.AssignReconciliationIssue;
 

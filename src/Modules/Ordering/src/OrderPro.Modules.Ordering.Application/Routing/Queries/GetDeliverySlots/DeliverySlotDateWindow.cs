@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Domain.ValueObjects;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots;
 

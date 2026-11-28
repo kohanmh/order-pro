@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.DeliverySlots;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Ordering.Domain.Routing;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Routing;

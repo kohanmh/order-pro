@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Carts;
 

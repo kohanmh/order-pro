@@ -1,9 +1,11 @@
+using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Sessions;
-using OrderPro.Modules.Identity.Domain.Devices;
-using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.RevokeUserDevice;
 

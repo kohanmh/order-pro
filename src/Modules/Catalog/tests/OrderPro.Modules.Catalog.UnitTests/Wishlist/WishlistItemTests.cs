@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Wishlist;
 
+using OrderPro.Modules.Catalog.Domain.WishlistItems;
 namespace OrderPro.Modules.Catalog.UnitTests.Wishlist;
 
 public sealed class WishlistItemTests

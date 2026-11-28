@@ -8,17 +8,18 @@ public sealed class SalesLineProduct : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private SalesLineProduct(Guid id, Guid salesLineId, Guid productId)
+        : base(id)
+    {
+        SalesLineId = salesLineId;
+        ProductId = productId;
+    }
+
     public Guid SalesLineId { get; private set; }
     public Guid ProductId { get; private set; }
 
     public SalesLine SalesLine { get; private set; } = null!;
 
     public static SalesLineProduct Create(Guid salesLineId, Guid productId) =>
-        new()
-        {
-            Id = Guid.NewGuid(),
-            SalesLineId = salesLineId,
-            ProductId = productId
-        };
+        new(Guid.NewGuid(), salesLineId, productId);
 }

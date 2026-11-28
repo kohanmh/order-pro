@@ -1,7 +1,8 @@
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.UserProductCategories;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
 

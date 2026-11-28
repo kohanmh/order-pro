@@ -12,7 +12,7 @@ services:
   orderPro.keycloak:
     image: harbor.pakhshmart.com/base-images/keycloak:26.7.3
     container_name: OrderPro.KeyCloak
-    command: start-dev #--import-realm
+    command: start-dev --import-realm
     environment:
       - KC_HEALTH_ENABLED=true
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin

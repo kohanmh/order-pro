@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain.Roles;
 
+using OrderPro.Modules.Identity.Domain.Roles;
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetApplications;
 
 internal sealed class GetApplicationsQueryHandler

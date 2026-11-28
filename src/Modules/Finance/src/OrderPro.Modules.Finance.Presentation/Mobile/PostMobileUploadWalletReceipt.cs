@@ -1,3 +1,4 @@
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -6,7 +7,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.UploadWalletReceipt;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Presentation.Mobile;
 

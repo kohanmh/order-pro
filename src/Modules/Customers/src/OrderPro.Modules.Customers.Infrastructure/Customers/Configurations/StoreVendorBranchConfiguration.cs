@@ -1,6 +1,7 @@
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers.Configurations;
 

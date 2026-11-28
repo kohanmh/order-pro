@@ -1,10 +1,12 @@
+using OrderPro.Modules.Finance.Domain.WalletLedgers;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.DepositWallet;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.WithdrawWallet;
 

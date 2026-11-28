@@ -1,3 +1,9 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Checkout;
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,10 +12,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Carts;
-using OrderPro.Modules.Ordering.Domain.Checkout;
-using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 

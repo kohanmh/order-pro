@@ -1,9 +1,9 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 

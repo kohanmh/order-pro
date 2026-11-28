@@ -1,5 +1,7 @@
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 namespace OrderPro.Modules.Catalog.UnitTests.TaxRates;
 
 public sealed class TaxPolicyTests

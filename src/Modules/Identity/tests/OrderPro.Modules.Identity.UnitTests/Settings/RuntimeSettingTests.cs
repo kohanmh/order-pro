@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain.Settings;
 
+using OrderPro.Modules.Identity.Domain.RuntimeSettings;
 namespace OrderPro.Modules.Identity.UnitTests.Settings;
 
 public sealed class RuntimeSettingTests

@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 public static class VendorBranchErrors

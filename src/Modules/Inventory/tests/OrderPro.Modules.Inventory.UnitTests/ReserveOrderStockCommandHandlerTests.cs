@@ -39,7 +39,7 @@ public sealed class ReserveOrderStockCommandHandlerTests
         Assert.Equal(3, stock.ReservedQuantity);
         Assert.Equal(47, stock.AvailableQuantity);
         Assert.Contains(
-            stock.GetDomainEvents(),
+            stock.DomainEvents(),
             domainEvent => domainEvent is OrderPro.Modules.Inventory.Domain.Stock.Events.InventoryReservedDomainEvent reserved
                 && reserved.OrderId == orderId);
         Assert.Empty(bus.Published);
@@ -70,7 +70,7 @@ public sealed class ReserveOrderStockCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(
             StockErrors.InsufficientAvailable.Description,
-            stock.GetDomainEvents()
+            stock.DomainEvents()
                 .OfType<OrderPro.Modules.Inventory.Domain.Stock.Events.InventoryReservationFailedDomainEvent>()
                 .Single()
                 .Reason);

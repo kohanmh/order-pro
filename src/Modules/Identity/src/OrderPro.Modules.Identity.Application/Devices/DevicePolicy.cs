@@ -1,6 +1,6 @@
+
 using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Domain.Users;
-
 namespace OrderPro.Modules.Identity.Application.Devices;
 
 internal static class DevicePolicy

@@ -1,11 +1,13 @@
+using OrderPro.Modules.Finance.Domain.CreditNotes;
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Invoices;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.RecordPayment;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.ReverseInvoicePayments;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.ReversePayment;
-using OrderPro.Modules.Finance.Domain.CreditNotes;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.UnitTests;
 

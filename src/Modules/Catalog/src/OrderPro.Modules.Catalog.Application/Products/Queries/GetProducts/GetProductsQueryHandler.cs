@@ -8,7 +8,6 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -20,7 +19,7 @@ internal sealed class GetProductsQueryHandler(
     IIdentityApi identityApi,
     ICustomerApi customerApi,
     IPricingApi pricingApi,
-    IEngagementApi engagementApi,
+    IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
@@ -161,11 +160,12 @@ internal sealed class GetProductsQueryHandler(
 
         Task<StoreProductScope>? storeBranchProductsTask = storefront.Value is null
             ? null
-            : StoreBranchProductResolver.ResolveAsync(
-                customerApi,
-                pricingApi,
+            : storefrontPricing.ResolveScopeAsync(
                 storefront.Value.StoreId,
                 vendorId,
+                request.VisitorVendorBranchId,
+                productIds: null,
+                request.VisitorProductIds,
                 cancellationToken);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -317,19 +317,14 @@ internal sealed class GetProductsQueryHandler(
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(dataSql, parameters)).AsList();
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage);
-        cards = await ProductCardVendorPrices.ApplyAsync(
-            pricingApi,
-            cards,
-            request.VendorId,
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-        cards = await ProductCardDiscounts.ApplyAsync(
-            engagementApi,
+        cards = await storefrontPricing.ApplyAsync(
             cards,
             storefront.Value,
+            storeBranchProducts ?? StoreProductScope.Empty,
             request.CustomerId,
+            request.StoreId,
             request.VendorId,
+            quantities: null,
             cancellationToken);
 
         if (storefront.Value is not null && storeBranchProducts is not null)
@@ -421,19 +416,14 @@ internal sealed class GetProductsQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await GetProductsComposer.ComposeAsync(connection, userId, orderedRows, storage);
-        composed = await ProductCardVendorPrices.ApplyAsync(
-            pricingApi,
-            composed,
-            vendorId,
-            customerId,
-            storefront.StoreId,
-            cancellationToken);
-        composed = await ProductCardDiscounts.ApplyAsync(
-            engagementApi,
+        composed = await storefrontPricing.ApplyAsync(
             composed,
             storefront,
+            storeBranchProducts,
             customerId,
+            storefront.StoreId,
             vendorId,
+            quantities: null,
             cancellationToken);
 
         var cards = new List<ProductCardResponse>(composed.Count);

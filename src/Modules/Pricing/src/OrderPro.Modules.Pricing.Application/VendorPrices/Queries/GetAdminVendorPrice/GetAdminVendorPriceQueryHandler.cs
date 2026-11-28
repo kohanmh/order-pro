@@ -1,6 +1,7 @@
+using OrderPro.Modules.Pricing.Domain.VendorPrices;
+using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
-using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrice;
 

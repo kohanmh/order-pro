@@ -1,12 +1,13 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Domain.Homepage;
+
+using OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-
 namespace OrderPro.Modules.Catalog.Domain.Categories;
 
-public sealed class Category : Entity
+public sealed class Category : AggregateRoot
 {
     private readonly List<Category> _children = [];
     private readonly List<ProductCategoryMembership> _productMemberships = [];
@@ -17,7 +18,23 @@ public sealed class Category : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Category(
+        Guid id,
+        string name,
+        string slug,
+        Guid? parentId,
+        DateTime now)
+        : base(id)
+    {
+        Name = name.Trim();
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
+        Slug = slug.Trim().ToLowerInvariant();
+        ParentId = parentId;
+        ImagePath = string.Empty;
+        IsActive = true;
+        CreatedAtUtc = now;
+    }
+
     public string Name { get; private set; } = null!;
     public string SearchName { get; private set; } = null!;
     public string Slug { get; private set; } = null!;
@@ -55,19 +72,12 @@ public sealed class Category : Entity
             return Result.Failure<Category>(CategoryErrors.IdRequired);
         }
 
-        var category = new Category
+        if (parentId == id)
         {
-            Id = id,
-            Name = name.Trim(),
-            SearchName = PersianSearchNormalizer.NormalizeCollapsed(name),
-            Slug = slug.Trim().ToLowerInvariant(),
-            ImagePath = string.Empty,
-            IsActive = true,
-            CreatedAtUtc = now
-        };
+            return Result.Failure<Category>(CategoryErrors.SelfParent);
+        }
 
-        Result configured = category.Configure(parentId, new HashSet<Guid>(), null, 0, null, true);
-        return configured.IsFailure ? Result.Failure<Category>(configured.Error) : category;
+        return new Category(id, name, slug, parentId, now);
     }
 
     public Result Update(

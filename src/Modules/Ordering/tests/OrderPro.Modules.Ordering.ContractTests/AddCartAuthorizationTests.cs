@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Domain.Carts;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using MediatR;
@@ -9,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Presentation;
 using OrderPro.Modules.Ordering.Presentation.Carts;
 

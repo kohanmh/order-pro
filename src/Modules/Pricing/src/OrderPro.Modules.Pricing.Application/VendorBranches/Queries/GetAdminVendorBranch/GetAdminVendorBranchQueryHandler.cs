@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
+using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVendorBranch;
 

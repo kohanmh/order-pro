@@ -1,4 +1,13 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
+using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
+using OrderPro.Modules.Catalog.Domain.WishlistItems;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
@@ -6,14 +15,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.Categories;
-using OrderPro.Modules.Catalog.Domain.Homepage;
-using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.Receipts;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
-using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
-using OrderPro.Modules.Catalog.Domain.Wishlist;
 using OrderPro.Modules.Catalog.Infrastructure.Brands;
 using OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Infrastructure.Categories;
@@ -21,7 +22,6 @@ using OrderPro.Modules.Catalog.Infrastructure.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Products;
 using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
@@ -41,6 +41,7 @@ using OrderPro.Modules.Pricing.IntegrationEvents;
 using OrderPro.Modules.Catalog.Infrastructure.CatalogMutationReceipts;
 using OrderPro.Modules.Catalog.Infrastructure.Http.Identity;
 using OrderPro.Modules.Catalog.Infrastructure.Http.Pricing;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Infrastructure;
 
@@ -93,6 +94,7 @@ public static class CatalogModule
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
 
         services.AddScoped<ICatalogApi, CatalogApi>();
+        services.AddScoped<IStorefrontProductPricing, StorefrontProductPricing>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Catalog:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
@@ -141,22 +143,6 @@ public static class CatalogModule
             })
             .AddHttpMessageHandler<AuthTokenHandler>()
             .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
-
-        Uri customersBaseAddress = configuration.GetValue<Uri>("Catalog:Customers:BaseUrl")
-            ?? throw new InvalidOperationException("Catalog:Customers:BaseUrl is required.");
-        if (!customersBaseAddress.IsAbsoluteUri)
-        {
-            throw new InvalidOperationException("Catalog:Customers:BaseUrl must be an absolute URI.");
-        }
-
-        services.AddHttpClient<IAudienceCategoryLookupClient, AudienceCategoryLookupClient>(
-            "Catalog.Customers.Categories",
-            client =>
-            {
-                client.BaseAddress = customersBaseAddress;
-                client.Timeout = TimeSpan.FromSeconds(5);
-            }).AddHttpMessageHandler<AuthTokenHandler>()
-              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Catalog:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Catalog:Ordering:BaseUrl is required.");

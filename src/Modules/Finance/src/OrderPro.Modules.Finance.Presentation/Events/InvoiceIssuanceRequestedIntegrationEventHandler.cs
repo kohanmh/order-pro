@@ -6,7 +6,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Invoices;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.IssueInvoice;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.RecordInvoiceIssuanceFailure;
-using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.IntegrationEvents;
 
 namespace OrderPro.Modules.Finance.Presentation.Events;

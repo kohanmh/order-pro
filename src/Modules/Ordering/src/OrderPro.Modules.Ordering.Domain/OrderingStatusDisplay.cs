@@ -1,9 +1,14 @@
-using System.Globalization;
-using OrderPro.Modules.Ordering.Domain.Delivery;
-using OrderPro.Modules.Ordering.Domain.Returns;
-using OrderPro.Modules.Ordering.Domain.Routing;
+using DriverLiabilityReasonValue = OrderPro.Modules.Ordering.Domain.DriverLiabilities.DriverLiabilityReason;
+using ReturnItemConditionValue = OrderPro.Modules.Ordering.Domain.ReturnItems.ReturnItemCondition;
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
+using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
+using OrderPro.Modules.Ordering.Domain.OrderExceptions;
+using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using System.Globalization;
 
 namespace OrderPro.Modules.Ordering.Domain;
 
@@ -118,16 +123,16 @@ public static class OrderingStatusDisplay
     public static string DriverLiability(string? status) =>
         Enum.TryParse(status, true, out DriverLiabilityStatus parsed) ? DriverLiability(parsed) : status?.Trim() ?? string.Empty;
 
-    public static string DriverLiabilityReason(Returns.DriverLiabilityReason reason) =>
+    public static string DriverLiabilityReason(DriverLiabilityReasonValue reason) =>
         reason switch
         {
-            Returns.DriverLiabilityReason.Damaged => "آسیب دیده",
-            Returns.DriverLiabilityReason.Missing => "مفقود",
+            DriverLiabilityReasonValue.Damaged => "آسیب دیده",
+            DriverLiabilityReasonValue.Missing => "مفقود",
             _ => reason.ToString()
         };
 
     public static string DriverLiabilityReason(string? reason) =>
-        Enum.TryParse(reason, true, out Returns.DriverLiabilityReason parsed)
+        Enum.TryParse(reason, true, out DriverLiabilityReasonValue parsed)
             ? DriverLiabilityReason(parsed)
             : reason?.Trim() ?? string.Empty;
 
@@ -142,12 +147,12 @@ public static class OrderingStatusDisplay
             _ => status?.Trim() ?? string.Empty
         };
 
-    public static string ReturnItemCondition(Returns.ReturnItemCondition condition) =>
+    public static string ReturnItemCondition(ReturnItemConditionValue condition) =>
         condition switch
         {
-            Returns.ReturnItemCondition.Sellable => "قابل فروش",
-            Returns.ReturnItemCondition.Damaged => "آسیب دیده",
-            Returns.ReturnItemCondition.Expired => "منقضی",
+            ReturnItemConditionValue.Sellable => "قابل فروش",
+            ReturnItemConditionValue.Damaged => "آسیب دیده",
+            ReturnItemConditionValue.Expired => "منقضی",
             _ => condition.ToString()
         };
 

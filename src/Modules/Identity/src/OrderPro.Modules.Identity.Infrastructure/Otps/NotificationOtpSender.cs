@@ -1,8 +1,8 @@
+using OrderPro.Modules.Identity.Domain.Otps;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
-using OrderPro.Modules.Identity.Domain.Otps;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Otps;
 

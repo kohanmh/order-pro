@@ -1,10 +1,11 @@
+using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Search;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using System.Data.Common;
 using System.Text.Json.Serialization;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.Modules.Catalog.Domain.Products;
-using OrderPro.Modules.Catalog.Domain.Search;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -53,6 +54,25 @@ public sealed record ProductCardResponse
     public bool? InStock { get; init; }
     [JsonIgnore]
     public Guid? ListedVendorId { get; init; }
+    [JsonIgnore]
+    public Guid? ListedVendorBranchId { get; init; }
+    [JsonIgnore]
+    public Guid? ListedVendorProductId { get; init; }
+    [JsonIgnore]
+    public Guid? ListedPriceId { get; init; }
+    [JsonIgnore]
+    public string ListedPriceSource { get; init; } = string.Empty;
+    [JsonIgnore]
+    public DateTime? ListedPriceValidFromUtc { get; init; }
+    [JsonIgnore]
+    public DateTime? ListedPriceValidUntilUtc { get; init; }
+    public Guid? VendorId => ListedVendorId;
+    public Guid? VendorBranchId => ListedVendorBranchId;
+    public Guid? VendorProductId => ListedVendorProductId;
+    public Guid? PriceId => ListedPriceId;
+    public string PriceSource => ListedPriceSource;
+    public DateTime? PriceValidFromUtc => ListedPriceValidFromUtc;
+    public DateTime? PriceValidUntilUtc => ListedPriceValidUntilUtc;
 }
 
 public sealed record BrandCardResponse(

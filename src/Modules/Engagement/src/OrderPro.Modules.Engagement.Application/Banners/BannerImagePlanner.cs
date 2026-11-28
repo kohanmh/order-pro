@@ -1,6 +1,6 @@
+using OrderPro.Modules.Engagement.Domain.Banners;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Domain.Banners;
 
 namespace OrderPro.Modules.Engagement.Application.Banners;
 

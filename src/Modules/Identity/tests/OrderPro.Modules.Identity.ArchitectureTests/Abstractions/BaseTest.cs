@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Identity.Domain.Users;
+using System.Reflection;
 using OrderPro.Modules.Identity.Infrastructure;
 
 namespace OrderPro.Modules.Identity.ArchitectureTests.Abstractions;

@@ -8,4 +8,6 @@ public sealed record GetProductSubstitutesQuery(
     int Limit,
     Guid CustomerId,
     Guid StoreId,
-    Guid UserId) : IQuery<IReadOnlyList<ProductCardResponse>>;
+    Guid UserId,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<ProductCardResponse>>;

@@ -1,6 +1,6 @@
+using OrderPro.Modules.Finance.Domain.CreditReservations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Finance.Domain.Credits;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Finance.Configurations;
 

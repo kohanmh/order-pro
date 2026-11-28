@@ -1,6 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

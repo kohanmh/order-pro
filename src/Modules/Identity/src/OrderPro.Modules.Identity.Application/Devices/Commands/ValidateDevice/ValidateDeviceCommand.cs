@@ -1,5 +1,6 @@
-using OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Commands.ValidateDevice;
 

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Domain;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -7,7 +8,8 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 
@@ -18,15 +20,15 @@ internal sealed class GetCartsQueryHandler(
     ICatalogRuleClient catalogRules,
     ICustomerRuleClient customerRules,
     IEngagementDiscountClient discounts)
-    : IQueryHandler<GetCartsQuery, IReadOnlyList<CartResponse>>
+    : IQueryHandler<GetCartsQuery, IReadOnlyList<CartListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<CartResponse>>> Handle(
+    public async Task<Result<IReadOnlyList<CartListItemResponse>>> Handle(
         GetCartsQuery request,
         CancellationToken cancellationToken)
     {
         if (request.ActorUserId == Guid.Empty)
         {
-            return Result.Failure<IReadOnlyList<CartResponse>>(OrderingErrors.ActorRequired);
+            return Result.Failure<IReadOnlyList<CartListItemResponse>>(OrderingErrors.ActorRequired);
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -91,12 +93,13 @@ internal sealed class GetCartsQueryHandler(
             false,
             products,
             branches))];
-        return (await CartDisplayPriceApplier.ApplyAsync(
+        IReadOnlyList<CartResponse> priced = await CartDisplayPriceApplier.ApplyAsync(
             mapped,
             catalogRules,
             customerRules,
             discounts,
             request.BearerToken,
-            cancellationToken)).ToArray();
+            cancellationToken);
+        return priced.Select(CartListItemResponse.From).ToArray();
     }
 }

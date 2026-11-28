@@ -1,4 +1,6 @@
-﻿namespace OrderPro.Modules.Ordering.Infrastructure.Inbox;
+
+
+namespace OrderPro.Modules.Ordering.Infrastructure.Inbox;
 
 internal sealed class InboxOptions
 {

@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
 public sealed record LadderProgress(

@@ -1,8 +1,8 @@
+using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
-using OrderPro.Modules.Catalog.Domain.Categories;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 

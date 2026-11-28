@@ -1,4 +1,3 @@
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Domain.Permissions;
 

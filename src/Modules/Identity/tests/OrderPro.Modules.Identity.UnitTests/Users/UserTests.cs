@@ -1,6 +1,6 @@
+
 using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Users;
-
 namespace OrderPro.Modules.Identity.UnitTests.Users;
 
 public sealed class UserTests

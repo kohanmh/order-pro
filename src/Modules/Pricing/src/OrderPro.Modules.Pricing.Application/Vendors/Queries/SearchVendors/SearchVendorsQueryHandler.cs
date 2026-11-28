@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.Modules.Pricing.Domain.Vendors;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.SearchVendors;

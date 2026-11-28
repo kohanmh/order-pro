@@ -1,8 +1,8 @@
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Domain.Cities;
-using OrderPro.Modules.Customers.Domain.Provinces;
 
 namespace OrderPro.Modules.Customers.Application.Provinces.Commands.Delete;
 

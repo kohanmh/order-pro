@@ -1,6 +1,6 @@
-using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;
 

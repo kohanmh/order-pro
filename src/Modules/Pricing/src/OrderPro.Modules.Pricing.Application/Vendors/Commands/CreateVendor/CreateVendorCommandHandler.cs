@@ -1,11 +1,11 @@
+using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
+using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Pricing.Domain.Receipts;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.CreateVendor;
 

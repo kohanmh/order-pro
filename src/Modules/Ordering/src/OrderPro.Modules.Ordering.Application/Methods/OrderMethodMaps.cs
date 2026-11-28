@@ -1,5 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Methods;
 

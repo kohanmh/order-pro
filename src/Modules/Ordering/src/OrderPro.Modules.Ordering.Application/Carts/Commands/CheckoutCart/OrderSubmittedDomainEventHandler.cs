@@ -1,10 +1,10 @@
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.Events;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Ordering.Domain.Methods;
-using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.IntegrationEvents;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;

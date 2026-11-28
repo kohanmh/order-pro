@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Ordering.Domain.Checkout;
 
 public static class CheckoutErrors

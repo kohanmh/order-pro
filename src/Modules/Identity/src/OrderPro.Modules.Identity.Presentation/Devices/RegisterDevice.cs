@@ -1,10 +1,10 @@
+using OrderPro.Modules.Identity.Domain.Devices.DevicePushTokens;
 using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.AppClients;
 using OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
-using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Presentation.Auth;
 
 namespace OrderPro.Modules.Identity.Presentation.Devices;

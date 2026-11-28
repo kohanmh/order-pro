@@ -1,7 +1,8 @@
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Application.Session.Queries.GetAdminSessions;
-using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Application.Session.Queries.GetAdminSession;
 

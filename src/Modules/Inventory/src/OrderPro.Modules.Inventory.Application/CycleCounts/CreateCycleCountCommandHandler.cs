@@ -62,18 +62,16 @@ internal sealed class CreateCycleCountCommandHandler(
             return Result.Failure<CycleCountResponse>(create.Error);
         }
 
-        counts.Insert(create.Value);
         foreach (CycleCountLineRequest line in request.Lines)
         {
-            Result<CycleCountLine> created = CycleCountLine.Create(
-                create.Value.Id, line.LotId, line.CountedQuantity, line.Reason);
-            if (created.IsFailure)
+            Result added = create.Value.AddLine(line.LotId, line.CountedQuantity, line.Reason);
+            if (added.IsFailure)
             {
-                return Result.Failure<CycleCountResponse>(created.Error);
+                return Result.Failure<CycleCountResponse>(added.Error);
             }
-
-            counts.InsertLine(created.Value);
         }
+
+        counts.Insert(create.Value);
 
         Result<InventoryOperation> claim = InventoryOperation.Create(
             "create_count", request.IdempotencyKey, fingerprint, create.Value.Id, clock.UtcNow);

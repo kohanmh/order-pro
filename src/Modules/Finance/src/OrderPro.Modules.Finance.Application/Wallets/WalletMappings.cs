@@ -1,5 +1,7 @@
-using OrderPro.Modules.Finance.Domain.Wallets;
 
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 namespace OrderPro.Modules.Finance.Application.Wallets;
 
 public sealed record WalletOperationResponse(

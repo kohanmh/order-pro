@@ -1,8 +1,8 @@
+using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
-using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
 
 namespace OrderPro.Modules.Catalog.Application.VendorProductReadModels.Commands.CreateVendorProductReadModel;
 

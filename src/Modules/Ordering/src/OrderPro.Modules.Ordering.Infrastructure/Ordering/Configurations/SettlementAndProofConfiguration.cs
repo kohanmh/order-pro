@@ -1,7 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
+using OrderPro.Modules.Ordering.Domain.RouteSettlements.RouteSettlementLines;
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Proofs;
-using OrderPro.Modules.Ordering.Domain.Settlements;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

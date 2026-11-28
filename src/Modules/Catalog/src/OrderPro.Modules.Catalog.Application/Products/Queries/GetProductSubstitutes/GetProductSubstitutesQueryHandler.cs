@@ -1,21 +1,23 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
+using System.Text.Json;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubstitutes;
 
 internal sealed class GetProductSubstitutesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup,
-    IVendorListPriceClient vendorListPrices,
-    IProductPricePreview pricePreview,
+    ICustomerApi customerApi,
+    IStorefrontProductPricing storefrontPricing,
+    IInventoryApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetProductSubstitutesQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -24,9 +26,14 @@ internal sealed class GetProductSubstitutesQueryHandler(
         CancellationToken cancellationToken)
     {
         int limit = Math.Clamp(request.Limit, 1, 10);
+        if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.ContextRequired);
+        }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
-            audienceLookup,
+            customerApi,
+            request.UserId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -35,7 +42,24 @@ internal sealed class GetProductSubstitutesQueryHandler(
             return Result.Failure<IReadOnlyList<ProductCardResponse>>(storefront.Error);
         }
 
-        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        if (storefront.Value is null)
+        {
+            return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.StoreNotAllowed);
+        }
+
+        if (request.VisitorProductIds is { Count: 0 })
+        {
+            return Array.Empty<ProductCardResponse>();
+        }
+
+        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+            request.StoreId,
+            vendorId: null,
+            request.VisitorVendorBranchId,
+            productIds: null,
+            request.VisitorProductIds,
+            cancellationToken);
+        if (storeProducts.ProductIds.Length == 0)
         {
             return Array.Empty<ProductCardResponse>();
         }
@@ -65,6 +89,10 @@ internal sealed class GetProductSubstitutesQueryHandler(
             FROM [catalog].Products AS p
             WHERE p.IsActive = 1
                 AND p.Id <> @Id
+                AND p.Id IN (
+                    SELECT CAST([value] AS uniqueidentifier)
+                    FROM OPENJSON(@StoreProductIds)
+                )
                 AND (
                     (@BrandId IS NOT NULL AND p.BrandId = @BrandId)
                     OR (
@@ -109,8 +137,8 @@ internal sealed class GetProductSubstitutesQueryHandler(
                         )
                     )
                 )
-            ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.Name ASC
-            OFFSET 0 ROWS FETCH NEXT @Limit ROWS ONLY;
+            ORDER BY CASE WHEN p.BrandId = @BrandId THEN 0 ELSE 1 END, p.Name ASC, p.Id ASC
+            OFFSET @Offset ROWS FETCH NEXT @CandidateLimit ROWS ONLY;
             """;
 
         DynamicParameters parameters = new(new
@@ -119,27 +147,85 @@ internal sealed class GetProductSubstitutesQueryHandler(
             source.BrandId,
             HasCategories = hasCategories ? 1 : 0,
             CategoryIds = hasCategories ? categoryIds : new[] { Guid.Empty },
-            Limit = limit
+            StoreProductIds = JsonSerializer.Serialize(storeProducts.ProductIds)
         });
         parameters.AddDynamicParams(CatalogStorefrontScope.AudienceParameters(storefront.Value));
 
-        List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
-        IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
-        composed = await ProductCardVendorPrices.ApplyAsync(
-            vendorListPrices,
-            composed,
-            vendorId: null,
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-        composed = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
-            composed,
-            storefront.Value,
-            request.CustomerId,
-            vendorId: null,
-            cancellationToken);
-        return composed.ToArray();
+        const int candidateBatchSize = 50;
+        var substitutes = new List<ProductCardResponse>(limit);
+        int offset = 0;
+        while (substitutes.Count < limit)
+        {
+            parameters.Add("Offset", offset);
+            parameters.Add("CandidateLimit", candidateBatchSize);
+            List<ProductCardRow> rows =
+                (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
+            if (rows.Count == 0)
+            {
+                break;
+            }
+
+            IReadOnlyList<ProductCardResponse> composed =
+                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            composed = await storefrontPricing.ApplyAsync(
+                composed,
+                storefront.Value,
+                storeProducts,
+                request.CustomerId,
+                request.StoreId,
+                vendorId: null,
+                quantities: null,
+                cancellationToken);
+
+            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
+                request.StoreId,
+                SelectedOfferAvailabilityScopes(composed, storeProducts),
+                cancellationToken);
+            ProductCardResponse[] available =
+            [
+                .. composed.Where(card => stock.TryGetValue(card.Id, out bool inStock) && inStock)
+            ];
+            if (available.Length > 0)
+            {
+                substitutes.AddRange(available.Select(card => card with { InStock = true }));
+            }
+
+            offset += rows.Count;
+            if (rows.Count < candidateBatchSize)
+            {
+                break;
+            }
+        }
+
+        return substitutes.Take(limit).ToArray();
+    }
+
+    private static InventoryBranchProductScope[] SelectedOfferAvailabilityScopes(
+        IReadOnlyList<ProductCardResponse> cards,
+        StoreProductScope storeProducts)
+    {
+        var selected = new List<(Guid BranchId, Guid ProductId)>(cards.Count);
+        foreach (ProductCardResponse card in cards)
+        {
+            Guid branchId = card.ListedVendorBranchId
+                ?? storeProducts.Branches
+                    .Where(branch => branch.ProductIds.Contains(card.Id))
+                    .Select(branch => branch.VendorBranchId)
+                    .OrderBy(id => id)
+                    .FirstOrDefault();
+            if (branchId != Guid.Empty)
+            {
+                selected.Add((branchId, card.Id));
+            }
+        }
+
+        return
+        [
+            .. selected
+                .GroupBy(item => item.BranchId)
+                .Select(group => new InventoryBranchProductScope(
+                    group.Key,
+                    [.. group.Select(item => item.ProductId).Distinct()]))
+        ];
     }
 }

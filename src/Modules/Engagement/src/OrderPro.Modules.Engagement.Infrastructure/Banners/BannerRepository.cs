@@ -1,6 +1,8 @@
+using OrderPro.Modules.Engagement.Domain.Banners;
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategories;
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomers;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Domain.Banners;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Banners;

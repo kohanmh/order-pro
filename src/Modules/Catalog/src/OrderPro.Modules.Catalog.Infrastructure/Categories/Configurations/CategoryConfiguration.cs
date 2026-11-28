@@ -1,6 +1,7 @@
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Categories;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Categories.Configurations;
 

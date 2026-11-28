@@ -77,11 +77,14 @@ public sealed class InventoryWorkflowTests
     [Fact]
     public void CycleCountLineCapturesImmutableVariance()
     {
-        CycleCountLine line = InventoryFactory.Value(CycleCountLine.Create(Guid.NewGuid(), Guid.NewGuid(), 8, "damage"));
-        Assert.True(line.Post(10, string.Empty).IsSuccess);
+        CycleCount count = InventoryFactory.Value(
+            CycleCount.Create("CC-1", Guid.NewGuid(), DateTime.UtcNow, Guid.NewGuid()));
+        Assert.True(count.AddLine(Guid.NewGuid(), 8, "damage").IsSuccess);
+        CycleCountLine line = Assert.Single(count.Lines);
+        Assert.True(count.PostLine(line.Id, 10, string.Empty).IsSuccess);
         Assert.Equal(-2, line.VarianceQuantity);
         Assert.Equal("damage", line.Reason);
-        Assert.True(line.Post(10, "again").IsFailure);
+        Assert.True(count.PostLine(line.Id, 10, "again").IsFailure);
     }
 
     [Fact]

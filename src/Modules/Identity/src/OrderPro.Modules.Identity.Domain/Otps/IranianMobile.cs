@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.Domain.Otps;
 

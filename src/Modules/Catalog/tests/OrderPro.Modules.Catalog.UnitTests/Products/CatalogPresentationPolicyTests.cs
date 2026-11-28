@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Products;
 
+using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.UnitTests.Products;
 
 public sealed class CatalogPresentationPolicyTests

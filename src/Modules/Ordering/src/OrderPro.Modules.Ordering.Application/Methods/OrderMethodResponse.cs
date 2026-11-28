@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Methods;
 
 public sealed record OrderMethodResponse(

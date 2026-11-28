@@ -1,6 +1,7 @@
+using OrderPro.Modules.Ordering.Domain.ReturnReceipts;
+using OrderPro.Modules.Ordering.Domain.ReturnRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

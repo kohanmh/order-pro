@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Domain;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -6,7 +7,6 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Application.Shipments;
-using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminSubstitutions;
 

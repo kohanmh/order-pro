@@ -3,85 +3,6 @@ using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Domain.Documents;
 
-public enum DocumentStatus
-{
-    Draft,
-    Posted,
-    Cancelled
-}
-
-public static class InventoryDocumentErrors
-{
-    public static readonly Error IdentifiersRequired =
-        Error.Problem("InventoryDocuments.IdentifiersRequired", "Document identifiers are required");
-
-    public static readonly Error InvalidNumber =
-        Error.Problem("InventoryDocuments.InvalidNumber", "Document number is invalid");
-
-    public static readonly Error InvalidQuantity =
-        Error.Problem("InventoryDocuments.InvalidQuantity", "Quantity is invalid");
-
-    public static readonly Error InvalidCost =
-        Error.Problem("InventoryDocuments.InvalidCost", "Unit cost cannot be negative");
-
-    public static readonly Error WarehousesMustDiffer =
-        Error.Problem("StockTransfers.WarehousesMustDiffer", "Warehouses must differ");
-
-    public static readonly Error ReceiptNotDraft =
-        Error.Problem("PurchaseReceipts.NotDraft", "receipt_not_draft");
-
-    public static readonly Error PostedReceiptImmutable =
-        Error.Problem("PurchaseReceipts.PostedImmutable", "posted_receipt_is_immutable");
-
-    public static readonly Error TransferNotDraft =
-        Error.Problem("StockTransfers.NotDraft", "transfer_not_draft");
-
-    public static readonly Error TransferNotInTransit =
-        Error.Problem("StockTransfers.NotInTransit", "transfer_not_in_transit");
-
-    public static readonly Error OnlyDraftCanCancel =
-        Error.Problem("StockTransfers.OnlyDraftCanCancel", "only_draft_transfer_can_cancel");
-
-    public static readonly Error CountLineAlreadyPosted =
-        Error.Problem("CycleCounts.LineAlreadyPosted", "count_line_already_posted");
-
-    public static readonly Error InvalidFingerprint =
-        Error.Problem("InventoryOperations.InvalidFingerprint", "Request fingerprint must contain exactly 64 characters");
-
-    public static readonly Error InvalidOperationText =
-        Error.Problem("InventoryOperations.InvalidText", "Workflow receipt value is invalid");
-
-    public static Error ReceiptNotFound(Guid receiptId) =>
-        Error.NotFound("PurchaseReceipts.NotFound", $"The purchase receipt with the identifier {receiptId} was not found");
-
-    public static Error TransferNotFound(Guid transferId) =>
-        Error.NotFound("StockTransfers.NotFound", $"The transfer with the identifier {transferId} was not found");
-
-    public static Error CycleCountNotFound(Guid cycleCountId) =>
-        Error.NotFound("CycleCounts.NotFound", $"The cycle count with the identifier {cycleCountId} was not found");
-
-    public static readonly Error InvalidLineCount =
-        Error.Problem("InventoryDocuments.InvalidLineCount", "Document requires a valid number of lines.");
-
-    public static readonly Error SourceStockNotFound =
-        Error.NotFound("StockTransfers.SourceStockNotFound", "Source stock was not found.");
-
-    public static readonly Error TransferLotWrongWarehouse =
-        Error.Problem("StockTransfers.LotWrongWarehouse", "transfer_lot_wrong_source_warehouse");
-
-    public static readonly Error CountLotWrongWarehouse =
-        Error.Problem("CycleCounts.LotWrongWarehouse", "count_lot_wrong_warehouse");
-
-    public static readonly Error WarehouseVendorBranchMismatch =
-        Error.Problem("PurchaseReceipts.WarehouseVendorBranchMismatch", "receipt_vendor_branch_must_match_warehouse");
-
-    public static readonly Error TransferLotProductMismatch =
-        Error.Problem("StockTransfers.LotProductMismatch", "transfer_lot_product_mismatch");
-
-    public static readonly Error TransferLotNotSellable =
-        Error.Problem("StockTransfers.LotNotSellable", "transfer_lot_not_sellable");
-}
-
 public sealed class PurchaseReceipt : Entity
 {
     private readonly List<PurchaseReceiptLine> _lines = [];
@@ -90,7 +11,25 @@ public sealed class PurchaseReceipt : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private PurchaseReceipt(
+        Guid id,
+        string receiptNumber,
+        Guid warehouseId,
+        Guid vendorBranchId,
+        string supplierDocumentNumber,
+        DateTime receivedAtUtc,
+        Guid createdBy)
+        : base(id)
+    {
+        ReceiptNumber = receiptNumber;
+        WarehouseId = warehouseId;
+        VendorBranchId = vendorBranchId;
+        SupplierDocumentNumber = supplierDocumentNumber;
+        ReceivedAtUtc = receivedAtUtc;
+        CreatedBy = createdBy;
+        CreatedAtUtc = receivedAtUtc;
+    }
+
     public string ReceiptNumber { get; private set; } = string.Empty;
     public Guid WarehouseId { get; private set; }
     public Guid VendorBranchId { get; private set; }
@@ -124,17 +63,14 @@ public sealed class PurchaseReceipt : Entity
             return Result.Failure<PurchaseReceipt>(receiptNumber.Error);
         }
 
-        return new PurchaseReceipt
-        {
-            Id = Guid.NewGuid(),
-            ReceiptNumber = receiptNumber.Value,
-            WarehouseId = warehouseId,
-            VendorBranchId = vendorBranchId,
-            SupplierDocumentNumber = (supplierDocument ?? string.Empty).Trim(),
-            ReceivedAtUtc = receivedAt,
-            CreatedBy = creator,
-            CreatedAtUtc = receivedAt
-        };
+        return new PurchaseReceipt(
+            Guid.NewGuid(),
+            receiptNumber.Value,
+            warehouseId,
+            vendorBranchId,
+            (supplierDocument ?? string.Empty).Trim(),
+            receivedAt,
+            creator);
     }
 
     public Result Post(DateTime now)
@@ -183,7 +119,26 @@ public sealed class PurchaseReceiptLine : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private PurchaseReceiptLine(
+        Guid id,
+        Guid receiptId,
+        Guid productId,
+        decimal quantity,
+        string lotNumber,
+        DateOnly? manufacturedAt,
+        DateOnly? expiresAt,
+        decimal unitCost)
+        : base(id)
+    {
+        ReceiptId = receiptId;
+        ProductId = productId;
+        Quantity = quantity;
+        LotNumber = lotNumber;
+        ManufacturedAt = manufacturedAt;
+        ExpiresAt = expiresAt;
+        UnitCost = unitCost;
+    }
+
     public Guid ReceiptId { get; private set; }
     public Guid ProductId { get; private set; }
     public decimal Quantity { get; private set; }
@@ -220,17 +175,15 @@ public sealed class PurchaseReceiptLine : Entity
             return Result.Failure<PurchaseReceiptLine>(number.Error);
         }
 
-        return new PurchaseReceiptLine
-        {
-            Id = Guid.NewGuid(),
-            ReceiptId = receiptId,
-            ProductId = productId,
-            Quantity = amount.Value,
-            LotNumber = number.Value,
-            ManufacturedAt = manufacturedAt,
-            ExpiresAt = expiresAt,
-            UnitCost = InventoryQuantity.Money(unitCost)
-        };
+        return new PurchaseReceiptLine(
+            Guid.NewGuid(),
+            receiptId,
+            productId,
+            amount.Value,
+            number.Value,
+            manufacturedAt,
+            expiresAt,
+            InventoryQuantity.Money(unitCost));
     }
 }
 
@@ -240,7 +193,22 @@ public sealed class InventoryOperation : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private InventoryOperation(
+        Guid id,
+        string operation,
+        string idempotencyKey,
+        string requestFingerprint,
+        Guid resourceId,
+        DateTime createdAtUtc)
+        : base(id)
+    {
+        Operation = operation;
+        IdempotencyKey = idempotencyKey;
+        RequestFingerprint = requestFingerprint;
+        ResourceId = resourceId;
+        CreatedAtUtc = createdAtUtc;
+    }
+
     public string Operation { get; private set; } = string.Empty;
     public string IdempotencyKey { get; private set; } = string.Empty;
     public string RequestFingerprint { get; private set; } = string.Empty;
@@ -277,14 +245,12 @@ public sealed class InventoryOperation : Entity
             return Result.Failure<InventoryOperation>(InventoryDocumentErrors.InvalidFingerprint);
         }
 
-        return new InventoryOperation
-        {
-            Id = Guid.NewGuid(),
-            Operation = operationText.Value,
-            IdempotencyKey = idempotencyKey.Value,
-            RequestFingerprint = requestFingerprint.Value,
-            ResourceId = resourceId,
-            CreatedAtUtc = now
-        };
+        return new InventoryOperation(
+            Guid.NewGuid(),
+            operationText.Value,
+            idempotencyKey.Value,
+            requestFingerprint.Value,
+            resourceId,
+            now);
     }
 }

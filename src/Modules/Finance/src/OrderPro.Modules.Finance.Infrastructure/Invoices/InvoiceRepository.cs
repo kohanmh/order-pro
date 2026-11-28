@@ -1,5 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Invoices;

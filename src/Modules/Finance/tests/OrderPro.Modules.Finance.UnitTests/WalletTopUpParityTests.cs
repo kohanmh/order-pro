@@ -1,6 +1,8 @@
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 namespace OrderPro.Modules.Finance.UnitTests;
 
 public sealed class WalletTopUpParityTests

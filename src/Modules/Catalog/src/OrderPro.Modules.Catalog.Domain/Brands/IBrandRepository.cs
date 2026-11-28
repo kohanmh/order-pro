@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.Brands;
 
 public interface IBrandRepository

@@ -1,5 +1,8 @@
+
 using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

@@ -1,7 +1,7 @@
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Banners.Queries.GetPublicBannerMedia;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.GetPublicPushMedia;
 

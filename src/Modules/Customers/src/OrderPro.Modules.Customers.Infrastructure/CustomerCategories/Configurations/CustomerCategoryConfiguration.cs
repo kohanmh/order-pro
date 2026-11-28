@@ -1,6 +1,6 @@
+using OrderPro.Modules.Customers.Domain.CustomerCategories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Customers.Domain.CustomerCategories;
 
 namespace OrderPro.Modules.Customers.Infrastructure.CustomerCategories.Configurations;
 

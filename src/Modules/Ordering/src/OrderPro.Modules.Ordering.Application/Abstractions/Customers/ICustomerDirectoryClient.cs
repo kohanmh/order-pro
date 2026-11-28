@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 
 public sealed record NamedDirectoryItem(Guid Id, string Name);

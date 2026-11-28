@@ -1,9 +1,16 @@
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.Modules.Finance.Domain.CreditLedgers;
+using OrderPro.Modules.Finance.Domain.CreditReservations;
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
+using OrderPro.Modules.Finance.Domain.WalletLedgers;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
-using OrderPro.Modules.Finance.Domain.Credits;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.UnitTests;
 

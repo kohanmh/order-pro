@@ -1,6 +1,6 @@
+
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class ProductCardPricing
@@ -10,15 +10,31 @@ internal static class ProductCardPricing
         decimal listedPrice,
         decimal discountPercent = 0m,
         Guid? listedVendorId = null,
-        decimal maxMarginPercent = 0m)
+        decimal maxMarginPercent = 0m,
+        Guid? listedVendorBranchId = null,
+        Guid? listedVendorProductId = null,
+        Guid? listedPriceId = null,
+        DateTime? listedPriceValidFromUtc = null,
+        DateTime? listedPriceValidUntilUtc = null)
     {
         ProductDisplayPrices prices = ProductDisplayPricing.Compute(listedPrice, card.TaxPercent, discountPercent);
-        return ApplyPrices(
+        ProductCardResponse priced = ApplyPrices(
             card,
             prices,
             listedVendorId,
             discountPercent,
-            maxMarginPercent > 0 ? maxMarginPercent : discountPercent);
+            maxMarginPercent > 0 ? maxMarginPercent : discountPercent,
+            listedVendorBranchId,
+            listedVendorProductId,
+            listedPriceId);
+
+        return priced with
+        {
+            ListedPriceValidFromUtc = listedPriceValidFromUtc ?? card.ListedPriceValidFromUtc,
+            ListedPriceValidUntilUtc = listedPriceValidFromUtc.HasValue
+                ? listedPriceValidUntilUtc
+                : card.ListedPriceValidUntilUtc
+        };
     }
 
     /// <summary>
@@ -108,7 +124,10 @@ internal static class ProductCardPricing
         ProductDisplayPrices prices,
         Guid? listedVendorId,
         decimal discountPercent,
-        decimal schemeMaxMarginPercent)
+        decimal schemeMaxMarginPercent,
+        Guid? listedVendorBranchId = null,
+        Guid? listedVendorProductId = null,
+        Guid? listedPriceId = null)
     {
         // currentMarginPercent = (listPrice - finalPrice) / listPrice
         // listPrice is vendor VendorPrices.Price when active, else catalog product price.
@@ -124,7 +143,10 @@ internal static class ProductCardPricing
             DiscountPercent = discountPercent,
             MaxMarginPercent = max,
             CurrentMarginPercent = current,
-            ListedVendorId = listedVendorId ?? card.ListedVendorId
+            ListedVendorId = listedVendorId ?? card.ListedVendorId,
+            ListedVendorBranchId = listedVendorBranchId ?? card.ListedVendorBranchId,
+            ListedVendorProductId = listedVendorProductId ?? card.ListedVendorProductId,
+            ListedPriceId = listedPriceId ?? card.ListedPriceId
         };
     }
 }

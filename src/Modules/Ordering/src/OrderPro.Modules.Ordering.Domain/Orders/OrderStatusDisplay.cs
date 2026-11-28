@@ -1,3 +1,4 @@
+using OrderPro.Modules.Ordering.Domain;
 using System.Globalization;
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;

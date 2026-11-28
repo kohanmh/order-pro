@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Categories;
 
+using OrderPro.Modules.Catalog.Domain.Categories;
 namespace OrderPro.Modules.Catalog.UnitTests.Categories;
 
 public sealed class CategoryTests

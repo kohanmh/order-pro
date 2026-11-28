@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands;
 

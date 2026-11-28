@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Products;
 
+using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class ProductUnitDisplay

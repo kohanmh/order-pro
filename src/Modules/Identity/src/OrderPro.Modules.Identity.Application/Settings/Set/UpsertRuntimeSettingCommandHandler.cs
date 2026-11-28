@@ -1,6 +1,6 @@
+using OrderPro.Modules.Identity.Domain.RuntimeSettings;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
-using OrderPro.Modules.Identity.Domain.Settings;
 
 namespace OrderPro.Modules.Identity.Application.Settings.Set;
 

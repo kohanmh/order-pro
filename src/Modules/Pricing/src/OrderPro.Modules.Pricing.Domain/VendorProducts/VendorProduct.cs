@@ -1,11 +1,9 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
-
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts;
 
-public sealed class VendorProduct : Entity
+public sealed class VendorProduct : AggregateRoot
 {
     private readonly List<VendorPrice> _prices = [];
 
@@ -13,7 +11,20 @@ public sealed class VendorProduct : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private VendorProduct(
+        Guid id,
+        Guid vendorBranchId,
+        Guid productId,
+        DateTime now) : base(id)
+    {
+        VendorBranchId = vendorBranchId;
+        ProductId = productId;
+        VendorSku = string.Empty;
+        IsActive = true;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public Guid VendorBranchId { get; private set; }
     public Guid ProductId { get; private set; }
     public string VendorSku { get; private set; } = null!;
@@ -51,16 +62,7 @@ public sealed class VendorProduct : Entity
             return Result.Failure<VendorProduct>(VendorProductErrors.IdentifiersRequired);
         }
 
-        var vendorProduct = new VendorProduct
-        {
-            Id = id,
-            VendorBranchId = vendorBranchId,
-            ProductId = productId,
-            VendorSku = string.Empty,
-            IsActive = true,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        var vendorProduct = new VendorProduct(id, vendorBranchId, productId, now);
 
         Result applied = vendorProduct.ApplyState(
             vendorBranchId,

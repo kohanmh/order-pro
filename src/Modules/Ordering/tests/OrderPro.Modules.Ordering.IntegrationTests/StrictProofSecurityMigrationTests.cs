@@ -1,9 +1,9 @@
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 using OrderPro.Modules.Ordering.Application.Proofs;
 using OrderPro.Modules.Ordering.Application.Proofs.Commands.UploadProofOfDelivery;
-using OrderPro.Modules.Ordering.Domain.Proofs;
-using OrderPro.Modules.Ordering.Domain.Routing;
 using OrderPro.Modules.Ordering.Infrastructure.Proofs;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;

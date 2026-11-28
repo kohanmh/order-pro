@@ -1,6 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
 /// <summary>

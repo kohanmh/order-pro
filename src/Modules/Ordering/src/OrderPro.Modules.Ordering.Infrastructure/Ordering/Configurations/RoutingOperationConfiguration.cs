@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

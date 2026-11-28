@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.Brands;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Domain.Brands;
 
 namespace OrderPro.Modules.Catalog.Application.Brands;
 

@@ -1,6 +1,6 @@
+using OrderPro.Modules.Finance.Domain.FinanceMutationReceipts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Finance.Domain.Mutations;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Finance.Configurations;
 

@@ -15,9 +15,15 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
     public async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default) =>
-        await GetActiveBranchProductsAsync(vendorBranchIds, productIds: null, cancellationToken);
+        await LoadActiveBranchProductsAsync(vendorBranchIds, productIds: null, cancellationToken);
 
-    private async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+    public async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        await LoadActiveBranchProductsAsync(vendorBranchIds, productIds, cancellationToken);
+
+    private async Task<IReadOnlyList<PricingActiveBranchProduct>> LoadActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid>? productIds,
         CancellationToken cancellationToken = default)
@@ -50,7 +56,9 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             .. result.Value.Select(item => new PricingActiveBranchProduct(
                 item.VendorId,
                 item.VendorBranchId,
-                item.ProductId))
+                item.ProductId,
+                item.VendorProductId,
+                item.MinimumQuantity))
         ];
     }
 
@@ -65,7 +73,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         }
 
         IReadOnlyList<PricingActiveBranchProduct> products =
-            await GetActiveBranchProductsAsync(vendorBranchIds, productIds, cancellationToken);
+            await LoadActiveBranchProductsAsync(vendorBranchIds, productIds, cancellationToken);
         return [.. products.Select(item => item.ProductId).Distinct()];
     }
 
@@ -102,9 +110,47 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid? vendorId = null,
         Guid? customerId = null,
         Guid? storeId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await GetVendorListPricesCoreAsync(
+            items,
+            vendorId,
+            customerId,
+            storeId,
+            allowedVendorBranchIds: null,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+        IReadOnlyList<PricingVendorListPriceItem> items,
+        Guid? vendorId,
+        Guid? customerId,
+        Guid? storeId,
+        IReadOnlyCollection<Guid> allowedVendorBranchIds,
+        CancellationToken cancellationToken = default) =>
+        await GetVendorListPricesCoreAsync(
+            items,
+            vendorId,
+            customerId,
+            storeId,
+            allowedVendorBranchIds,
+            cancellationToken);
+
+    private async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesCoreAsync(
+        IReadOnlyList<PricingVendorListPriceItem> items,
+        Guid? vendorId,
+        Guid? customerId,
+        Guid? storeId,
+        IReadOnlyCollection<Guid>? allowedVendorBranchIds,
+        CancellationToken cancellationToken)
     {
         if (items is null || items.Count == 0)
+        {
+            return [];
+        }
+
+        HashSet<Guid>? branchScope = allowedVendorBranchIds is null
+            ? null
+            : [.. allowedVendorBranchIds.Where(id => id != Guid.Empty)];
+        if (branchScope is { Count: 0 })
         {
             return [];
         }
@@ -114,7 +160,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 [.. items.Select(item => new VendorListPriceItem(item.ProductId, item.Quantity))],
                 vendorId,
                 customerId,
-                storeId),
+                storeId,
+                AllowedVendorBranchIds: branchScope),
             cancellationToken);
 
         if (result.IsFailure)
@@ -135,7 +182,12 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             .. result.Value.Select(item => new PricingVendorListPrice(
                 item.ProductId,
                 item.Price,
-                item.VendorId))
+                item.VendorId,
+                item.VendorBranchId,
+                item.VendorProductId,
+                item.PriceId,
+                item.ValidFromUtc,
+                item.ValidUntilUtc))
         ];
     }
 

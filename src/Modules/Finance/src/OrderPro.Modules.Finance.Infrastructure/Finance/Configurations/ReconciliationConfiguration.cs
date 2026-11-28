@@ -1,6 +1,7 @@
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns.ReconciliationIssues;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Finance.Domain.Reconciliation;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Finance.Configurations;
 

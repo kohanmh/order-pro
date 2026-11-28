@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Domain.Methods;
 

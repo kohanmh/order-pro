@@ -1,7 +1,8 @@
+using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using System.Data.Common;
 using System.Text.Json.Serialization;
 using Dapper;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 

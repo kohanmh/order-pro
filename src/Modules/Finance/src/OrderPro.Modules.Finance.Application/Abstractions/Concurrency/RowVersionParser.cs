@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Domain;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 

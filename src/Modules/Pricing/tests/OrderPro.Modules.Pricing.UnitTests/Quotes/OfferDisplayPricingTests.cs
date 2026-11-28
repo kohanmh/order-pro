@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.Quotes;
 
+using OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
 namespace OrderPro.Modules.Pricing.UnitTests.Quotes;
 
 public sealed class OfferDisplayPricingTests

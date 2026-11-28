@@ -1,5 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Domain.Shipments;
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Shipments;

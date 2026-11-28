@@ -1,3 +1,23 @@
+using OrderPro.Modules.Engagement.Domain.Banners;
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategories;
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomers;
+using OrderPro.Modules.Engagement.Domain.DiscountReservations;
+using OrderPro.Modules.Engagement.Domain.DiscountReservations.DiscountReservationEntries;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomers;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountProducts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountStoreCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendors;
+using OrderPro.Modules.Engagement.Domain.DiscountUsages;
+using OrderPro.Modules.Engagement.Domain.DiscountUsages.OrderItemDiscounts;
+using OrderPro.Modules.Engagement.Domain.PromotionReservations;
+using OrderPro.Modules.Engagement.Domain.Promotions;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns.PushCampaignRecipients;
 using System.Data;
 using System.Data.Common;
 using Microsoft.Data.SqlClient;
@@ -7,10 +27,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
-using OrderPro.Modules.Engagement.Domain.Banners;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
-using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Database;
 

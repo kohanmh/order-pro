@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 
 public sealed record SearchAdminOrdersResponse(

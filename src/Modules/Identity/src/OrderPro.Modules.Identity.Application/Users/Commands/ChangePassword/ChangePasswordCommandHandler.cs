@@ -1,3 +1,6 @@
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Application.Authentication;
@@ -10,9 +13,6 @@ using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
-using OrderPro.Modules.Identity.Domain.Sessions;
-using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.ChangePassword;
 

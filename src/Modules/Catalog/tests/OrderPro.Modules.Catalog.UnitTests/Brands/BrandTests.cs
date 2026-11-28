@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Brands;
 
+using OrderPro.Modules.Catalog.Domain.Brands;
 namespace OrderPro.Modules.Catalog.UnitTests.Brands;
 
 public sealed class BrandTests

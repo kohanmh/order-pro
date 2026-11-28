@@ -1,3 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
+
 namespace OrderPro.Modules.Ordering.Domain.Methods;
 
 public sealed class ActiveOrderMethodSnapshot

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Domain.Banners;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -6,7 +7,6 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanners;
-using OrderPro.Modules.Engagement.Domain.Banners;
 
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetAdminBanner;
 

@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
+using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.Modules.Pricing.IntegrationEvents;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.CreateVendorProduct;

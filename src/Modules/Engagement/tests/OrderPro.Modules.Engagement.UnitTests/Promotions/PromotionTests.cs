@@ -1,6 +1,7 @@
-using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.PromotionReservations;
+using OrderPro.Modules.Engagement.Domain.Promotions;
 namespace OrderPro.Modules.Engagement.UnitTests.Promotions;
 
 public sealed class PromotionTests

@@ -187,8 +187,11 @@ public sealed class StrictInventoryMigrationTests
     {
         (Guid Product, Guid Warehouse) scope = Scope();
         InventoryLot lot = Lot(scope.Product, scope.Warehouse, "COUNT", 5, Today.AddDays(40));
-        CycleCountLine line = InventoryFactory.Value(CycleCountLine.Create(Guid.NewGuid(), lot.Id, 7));
-        Assert.True(line.Post(lot.Quantity, "physical count").IsSuccess);
+        CycleCount count = InventoryFactory.Value(
+            CycleCount.Create("CC-1", scope.Warehouse, Now, Guid.NewGuid()));
+        Assert.True(count.AddLine(lot.Id, 7).IsSuccess);
+        CycleCountLine line = Assert.Single(count.Lines);
+        Assert.True(count.PostLine(line.Id, lot.Quantity, "physical count").IsSuccess);
         Assert.True(lot.Reconcile(line.CountedQuantity, Now).IsSuccess);
 
         Assert.Equal(2, line.VarianceQuantity);

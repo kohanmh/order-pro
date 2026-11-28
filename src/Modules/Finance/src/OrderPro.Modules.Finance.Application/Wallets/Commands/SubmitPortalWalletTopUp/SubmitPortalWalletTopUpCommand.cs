@@ -1,3 +1,6 @@
+using OrderPro.Modules.Finance.Domain.WalletLedgers;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using FluentValidation;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -6,7 +9,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitWalletTopUp;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitPortalWalletTopUp;
 

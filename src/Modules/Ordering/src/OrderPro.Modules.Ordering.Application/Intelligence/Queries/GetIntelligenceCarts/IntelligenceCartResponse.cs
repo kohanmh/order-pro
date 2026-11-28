@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceCarts;
 
 public sealed record IntelligenceCartResponse(

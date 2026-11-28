@@ -1,8 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.Methods;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Methods.Commands.SaveOrderMethod;
-using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Commands.ImportOrderMethods;
 

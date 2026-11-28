@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
@@ -6,7 +7,6 @@ using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;

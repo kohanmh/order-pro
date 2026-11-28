@@ -1,10 +1,12 @@
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.DebitWallet;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.OpenWallet;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.RefundWallet;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.SubmitWalletTopUp;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.UnitTests;
 

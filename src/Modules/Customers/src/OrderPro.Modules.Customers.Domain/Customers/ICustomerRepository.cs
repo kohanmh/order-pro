@@ -1,3 +1,7 @@
+
+
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCreditLedgers;
 namespace OrderPro.Modules.Customers.Domain.Customers;
 
 public interface ICustomerRepository

@@ -1,6 +1,7 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Devices.DeviceAccessControls;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.Application.Devices;
 

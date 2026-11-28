@@ -25,11 +25,11 @@ public sealed class InsertOutboxMessagesInterceptor : SaveChangesInterceptor
     {
         var outboxMessages = context
             .ChangeTracker
-            .Entries<Entity>()
+            .Entries<IAggregateRoot>()
             .Select(entry => entry.Entity)
             .SelectMany(entity =>
             {
-                IReadOnlyCollection<IDomainEvent> domainEvents = entity.GetDomainEvents();
+                IReadOnlyCollection<IDomainEvent> domainEvents = entity.DomainEvents();
 
                 entity.ClearDomainEvents();
 

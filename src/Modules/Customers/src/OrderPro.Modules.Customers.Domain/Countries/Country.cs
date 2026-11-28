@@ -1,9 +1,8 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Domain.Provinces;
 
 namespace OrderPro.Modules.Customers.Domain.Countries;
 
-public sealed class Country : Entity
+public sealed class Country : AggregateRoot<int>
 {
     private readonly List<Province> _provinces = [];
 
@@ -18,7 +17,6 @@ public sealed class Country : Entity
         IsActive = true;
     }
 
-    public int Id { get; private set; }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public bool IsActive { get; private set; }

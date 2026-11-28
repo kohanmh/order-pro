@@ -1,7 +1,7 @@
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Customers;
-using OrderPro.Modules.Finance.Domain.Credits;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetMobileCredit;
 

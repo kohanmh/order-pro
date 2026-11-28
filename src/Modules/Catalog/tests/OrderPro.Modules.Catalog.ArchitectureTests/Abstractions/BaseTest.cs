@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using System.Reflection;
 using OrderPro.Modules.Catalog.Infrastructure;
 
 namespace OrderPro.Modules.Catalog.ArchitectureTests.Abstractions;

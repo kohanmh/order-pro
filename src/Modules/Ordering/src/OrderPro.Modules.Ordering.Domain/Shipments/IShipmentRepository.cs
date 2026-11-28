@@ -1,3 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
+using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
+
 namespace OrderPro.Modules.Ordering.Domain.Shipments;
 
 public interface IShipmentRepository

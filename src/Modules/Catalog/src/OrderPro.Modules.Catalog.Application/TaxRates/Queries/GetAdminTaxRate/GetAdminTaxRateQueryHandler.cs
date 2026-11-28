@@ -1,10 +1,10 @@
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAdminTaxRates;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.TaxRates.Queries.GetAdminTaxRate;
 

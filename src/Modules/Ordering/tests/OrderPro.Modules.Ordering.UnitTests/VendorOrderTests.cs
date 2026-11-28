@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 
