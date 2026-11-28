@@ -36,44 +36,44 @@ internal sealed class GetCartsQueryHandler(
         const string sql =
             """
             SELECT
-                c.Id,
-                c.CustomerId,
-                c.StoreId,
-                c.CouponCodes,
-                c.RowVersion
+                c.[Id],
+                c.[CustomerId],
+                c.[StoreId],
+                c.[CouponCodes],
+                c.[RowVersion]
             FROM [ordering].Carts AS c
-            WHERE c.UserId = @ActorUserId
-              AND c.StoreId = @StoreId
-            ORDER BY c.UpdatedAtUtc DESC;
+            WHERE c.[UserId] = @ActorUserId
+              AND c.[StoreId] = @StoreId
+            ORDER BY c.[UpdatedAtUtc] DESC;
 
             SELECT
-                i.Id,
-                i.CartId,
-                i.ProductId,
-                i.VendorProductId,
-                i.VendorId,
-                i.VendorBranchId,
-                i.PriceId,
-                i.Quantity,
-                i.ProductMinimumQuantity,
-                i.ProductMaximumQuantity,
-                i.PackSize,
-                i.OfferMinimumQuantity,
-                i.UnitPriceMinorUnits,
-                i.Currency,
-                i.PricedAtUtc,
-                i.PriceValidFromUtc,
-                i.PriceValidUntilUtc,
-                i.RowVersion
+                i.[Id],
+                i.[CartId],
+                i.[ProductId],
+                i.[VendorProductId],
+                i.[VendorId],
+                i.[VendorBranchId],
+                i.[PriceId],
+                i.[Quantity],
+                i.[ProductMinimumQuantity],
+                i.[ProductMaximumQuantity],
+                i.[PackSize],
+                i.[OfferMinimumQuantity],
+                i.[UnitPriceMinorUnits],
+                i.[Currency],
+                i.[PricedAtUtc],
+                i.[PriceValidFromUtc],
+                i.[PriceValidUntilUtc],
+                i.[RowVersion]
             FROM [ordering].CartItems AS i
             INNER JOIN [ordering].Carts AS c ON c.Id = i.CartId
-            WHERE c.UserId = @ActorUserId
-              AND c.StoreId = @StoreId
+            WHERE c.[UserId] = @ActorUserId
+              AND c.[StoreId] = @StoreId
             ORDER BY i.Id;
             """;
 
         await using SqlMapper.GridReader grid =
-            await connection.QueryMultipleAsync(sql, new { request.ActorUserId, request.StoreId });
+            await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.ActorUserId, request.StoreId }, cancellationToken: cancellationToken));
 
         List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();

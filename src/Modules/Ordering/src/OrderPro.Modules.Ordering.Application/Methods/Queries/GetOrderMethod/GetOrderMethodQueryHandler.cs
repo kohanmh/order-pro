@@ -3,7 +3,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethod;
@@ -33,20 +32,20 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
             const string sql =
                 """
                 SELECT
-                    m.Id,
-                    m.Code,
-                    m.Name,
-                    m.Description,
-                    m.SortOrder,
-                    m.IsDefault,
-                    m.IsActive,
-                    m.UsesCustomerCredit,
-                    m.UsesWallet,
-                    m.CreatedAtUtc,
-                    m.UpdatedAtUtc,
-                    m.RowVersion
+                    m.[Id],
+                    m.[Code],
+                    m.[Name],
+                    m.[Description],
+                    m.[SortOrder],
+                    m.[IsDefault],
+                    m.[IsActive],
+                    m.[UsesCustomerCredit],
+                    m.[UsesWallet],
+                    m.[CreatedAtUtc],
+                    m.[UpdatedAtUtc],
+                    m.[RowVersion]
                 FROM [ordering].PaymentMethods AS m
-                WHERE m.Id = @Id;
+                WHERE m.[Id] = @Id;
                 """;
 
             PaymentRow? payment = await connection.QuerySingleOrDefaultAsync<PaymentRow>(
@@ -75,16 +74,16 @@ internal sealed class GetOrderMethodQueryHandler(IDbConnectionFactory dbConnecti
         const string deliverySql =
             """
             SELECT
-                m.Id,
-                m.Code,
-                m.Name,
-                m.Description,
-                m.SortOrder,
-                m.IsDefault,
-                m.IsActive,
-                m.CreatedAtUtc,
-                m.UpdatedAtUtc,
-                m.RowVersion
+                m.[Id],
+                m.[Code],
+                m.[Name],
+                m.[Description],
+                m.[SortOrder],
+                m.[IsDefault],
+                m.[IsActive],
+                m.[CreatedAtUtc],
+                m.[UpdatedAtUtc],
+                m.[RowVersion]
             FROM [ordering].DeliveryMethods AS m
             WHERE m.Id = @Id;
             """;

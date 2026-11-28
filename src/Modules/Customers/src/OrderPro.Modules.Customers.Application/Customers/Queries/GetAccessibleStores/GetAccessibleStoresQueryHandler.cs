@@ -1,4 +1,3 @@
-using OrderPro.Modules.Customers.Domain.Customers;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -16,52 +15,33 @@ internal sealed class GetAccessibleStoresQueryHandler(IDbConnectionFactory dbCon
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        const string memberSql =
-            """
-            SELECT CASE WHEN EXISTS (
-                SELECT 1 FROM [customers].CustomerMemberships
-                WHERE UserId = @UserId AND CustomerId = @CustomerId) THEN 1 ELSE 0 END;
-            """;
-
-        bool isMember = await connection.ExecuteScalarAsync<bool>(
-            memberSql,
-            new { request.UserId, request.CustomerId });
-
-        if (!CustomerAccessPolicy.CanAccessCustomer(isMember) && !request.DelegatedStoreId.HasValue)
-        {
-            return Result.Failure<IReadOnlyList<AccessibleStoreResponse>>(CustomerErrors.NotFound(request.CustomerId));
-        }
-
         const string sql =
-            """
+            $"""
             SELECT
-                s.Id,
-                s.Name,
-                s.Code
-                --s.Phone,
-                --s.Address,
-                --s.PostalCode
+                s.[Id] AS {nameof(AccessibleStoreResponse.Id)},
+                s.[Name] AS {nameof(AccessibleStoreResponse.Name)},
+                s.[Code] AS {nameof(AccessibleStoreResponse.Code)}
             FROM [customers].Stores AS s
-            WHERE s.CustomerId = @CustomerId
-              AND s.IsActive = 1
-              AND (@DelegatedStoreId IS NULL OR s.Id = @DelegatedStoreId)
+            WHERE s.[CustomerId] = @CustomerId
+              AND s.[IsActive] = 1
+              AND (@DelegatedStoreId IS NULL OR s.[Id] = @DelegatedStoreId)
               AND (
                     NOT EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants AS g
-                        WHERE g.UserId = @UserId AND g.CustomerId = @CustomerId)
+                        WHERE g.[UserId] = @UserId AND g.[CustomerId] = @CustomerId)
                     OR EXISTS (
                         SELECT 1 FROM [customers].StoreAccessGrants AS g
-                        WHERE g.UserId = @UserId AND g.StoreId = s.Id))
-            ORDER BY s.Name;
+                        WHERE g.[UserId] = @UserId AND g.[StoreId] = s.[Id]))
+            ORDER BY s.[Name];
             """;
-
+        var parameters = new
+        {
+            request.UserId,
+            request.CustomerId,
+            request.DelegatedStoreId
+        };
         List<AccessibleStoreResponse> items =
-            (await connection.QueryAsync<AccessibleStoreResponse>(sql, new
-            {
-                request.UserId,
-                request.CustomerId,
-                request.DelegatedStoreId
-            })).AsList();
+            (await connection.QueryAsync<AccessibleStoreResponse>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

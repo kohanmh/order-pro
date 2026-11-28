@@ -20,10 +20,10 @@ internal sealed class GetStoreProductAvailability : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<StoreProductAvailabilityResponse> result =
-                await sender.Send(
-                    new GetStoreProductAvailabilityQuery(productId, storeId, vendorBranchId),
-                    cancellationToken);
+            var query = new GetStoreProductAvailabilityQuery(productId, storeId, vendorBranchId);
+
+            Result<StoreProductAvailabilityResponse> result = await sender.Send(query, cancellationToken);
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         // Storefront/cross-module read used by Ordering cart + Catalog homepage with Customer tokens.

@@ -48,7 +48,7 @@ internal sealed class GetIntelligenceOrderQueryHandler(IDbConnectionFactory dbCo
             ORDER BY l.Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.OrderId });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.OrderId }, cancellationToken: cancellationToken));
         OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
         if (order is null)
         {

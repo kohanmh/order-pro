@@ -3,7 +3,4 @@ namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessible
 public sealed record AccessibleCustomerResponse(
     Guid Id,
     string Name,
-    string Code,
-    string EconomicCode,
-    string Phone,
-    string Address);
+    string Code);

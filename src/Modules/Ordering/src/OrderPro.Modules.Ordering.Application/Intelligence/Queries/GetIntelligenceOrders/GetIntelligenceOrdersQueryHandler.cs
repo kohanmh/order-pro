@@ -19,22 +19,22 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
         const string orderSql =
             """
             SELECT TOP (500)
-                o.Id,
-                o.UserId,
-                o.CustomerId,
-                o.Status,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc
+                o.[Id],
+                o.[UserId],
+                o.[CustomerId],
+                o.[Status],
+                o.[SubtotalMinorUnits],
+                o.[DiscountMinorUnits],
+                o.[TaxMinorUnits],
+                o.[TotalMinorUnits],
+                o.[Currency],
+                o.[CreatedAtUtc]
             FROM [ordering].Orders AS o
-            WHERE @CustomerId IS NULL OR o.CustomerId = @CustomerId
-            ORDER BY o.CreatedAtUtc DESC;
+            WHERE @CustomerId IS NULL OR o.[CustomerId] = @CustomerId
+            ORDER BY o.[CreatedAtUtc] DESC;
             """;
 
-        List<OrderRow> orders = (await connection.QueryAsync<OrderRow>(orderSql, new { request.CustomerId })).AsList();
+        List<OrderRow> orders = (await connection.QueryAsync<OrderRow>(new CommandDefinition(orderSql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
         if (orders.Count == 0)
         {
             return Array.Empty<IntelligenceOrderResponse>();
@@ -44,22 +44,22 @@ internal sealed class GetIntelligenceOrdersQueryHandler(IDbConnectionFactory dbC
         const string lineSql =
             """
             SELECT
-                l.Id,
-                l.OrderId,
-                l.ProductId,
-                l.VendorProductId,
-                l.VendorBranchId,
-                l.Quantity,
-                l.UnitPriceMinorUnits,
-                l.DiscountMinorUnits,
-                l.TaxMinorUnits,
-                l.Currency
+                l.[Id],
+                l.[OrderId],
+                l.[ProductId],
+                l.[VendorProductId],
+                l.[VendorBranchId],
+                l.[Quantity],
+                l.[UnitPriceMinorUnits],
+                l.[DiscountMinorUnits],
+                l.[TaxMinorUnits],
+                l.[Currency]
             FROM [ordering].OrderLines AS l
-            WHERE l.OrderId IN @OrderIds
-            ORDER BY l.Id;
+            WHERE l.[OrderId] IN @OrderIds
+            ORDER BY l.[Id];
             """;
 
-        List<LineRow> lines = (await connection.QueryAsync<LineRow>(lineSql, new { OrderIds = orderIds })).AsList();
+        List<LineRow> lines = (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { OrderIds = orderIds }, cancellationToken: cancellationToken))).AsList();
         ILookup<Guid, LineRow> grouped = lines.ToLookup(x => x.OrderId);
 
         return orders.Select(order => new IntelligenceOrderResponse(

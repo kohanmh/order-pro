@@ -19,13 +19,14 @@ internal sealed class GetStoreProductsAvailability : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<StoreProductAvailabilityResponse>> result =
-                await sender.Send(
-                    new GetStoreProductsAvailabilityQuery(
+            var query = new GetStoreProductsAvailabilityQuery(
                         request.StoreId,
                         request.ProductIds ?? [],
-                        request.VendorBranchId),
-                    cancellationToken);
+                        request.VendorBranchId);
+
+            Result<IReadOnlyList<StoreProductAvailabilityResponse>> result =
+                await sender.Send(query, cancellationToken);
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         // Batch storefront availability for Catalog/Ordering with Customer tokens (not admin stock UI).

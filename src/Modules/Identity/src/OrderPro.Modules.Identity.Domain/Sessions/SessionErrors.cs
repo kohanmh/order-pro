@@ -11,5 +11,5 @@ public static class SessionErrors
         Error.NotFound("Sessions.NotFound", "The session was not found.");
 
     public static readonly Error NotActive =
-        Error.Problem("Sessions.NotActive", "The session is not active.");
+        Error.Unauthorized("Sessions.NotActive", "The session is not active.");
 }

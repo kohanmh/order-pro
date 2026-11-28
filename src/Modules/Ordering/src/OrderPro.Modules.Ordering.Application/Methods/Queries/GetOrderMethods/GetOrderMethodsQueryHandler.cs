@@ -3,7 +3,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
@@ -28,24 +27,23 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
             const string sql =
                 """
                 SELECT
-                    m.Id,
-                    m.Code,
-                    m.Name,
-                    m.Description,
-                    m.SortOrder,
-                    m.IsDefault,
-                    m.IsActive,
-                    m.UsesCustomerCredit,
-                    m.UsesWallet,
-                    m.RowVersion
+                    m.[Id],
+                    m.[Code],
+                    m.[Name],
+                    m.[Description],
+                    m.[SortOrder],
+                    m.[IsDefault],
+                    m.[IsActive],
+                    m.[UsesCustomerCredit],
+                    m.[UsesWallet],
+                    m.[RowVersion]
                 FROM [ordering].PaymentMethods AS m
-                WHERE (@ActiveOnly = 0 OR m.IsActive = 1)
-                ORDER BY m.IsDefault DESC, m.SortOrder, m.Id;
+                WHERE (@ActiveOnly = 0 OR m.[IsActive] = 1)
+                ORDER BY m.[IsDefault] DESC, m.[Id];
                 """;
 
             List<PaymentRow> rows = (await connection.QueryAsync<PaymentRow>(
-                sql,
-                new { request.ActiveOnly })).AsList();
+                new CommandDefinition(sql, new { request.ActiveOnly }, cancellationToken: cancellationToken))).AsList();
             return rows.Select(row => new OrderMethodResponse(
                 row.Id,
                 "payment",
@@ -78,8 +76,7 @@ internal sealed class GetOrderMethodsQueryHandler(IDbConnectionFactory dbConnect
             """;
 
         List<DeliveryRow> deliveries = (await connection.QueryAsync<DeliveryRow>(
-            deliverySql,
-            new { request.ActiveOnly })).AsList();
+            new CommandDefinition(deliverySql, new { request.ActiveOnly }, cancellationToken: cancellationToken))).AsList();
         return deliveries.Select(row => new OrderMethodResponse(
             row.Id,
             "delivery",
