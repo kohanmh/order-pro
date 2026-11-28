@@ -5,107 +5,107 @@ namespace OrderPro.Modules.Ordering.Domain;
 public static class OrderingErrors
 {
     public static readonly Error ActorRequired =
-        Error.Failure("Ordering.ActorRequired", "A unique subject claim is required.");
+        Error.Failure("Ordering.ActorRequired", "شناسه یکتای کاربر الزامی است.");
 
     public static readonly Error BearerRequired =
-        Error.Failure("Ordering.BearerRequired", "Bearer token is required.");
+        Error.Failure("Ordering.BearerRequired", "توکن احراز هویت الزامی است.");
 
     public static readonly Error IdempotencyKeyRequired =
-        Error.Problem("Ordering.IdempotencyKeyRequired", "Idempotency key is invalid.");
+        Error.Problem("Ordering.IdempotencyKeyRequired", "کلید یکتای درخواست (Idempotency Key) نامعتبر است.");
 
     public static readonly Error IdempotencyKeyTooLong =
-        Error.Problem("Ordering.IdempotencyKeyTooLong", "Scoped idempotency key is too long.");
+        Error.Problem("Ordering.IdempotencyKeyTooLong", "طول کلید یکتای درخواست بیش از حد مجاز است.");
 
     public static readonly Error IdempotencyConflict =
-        Error.Conflict("Ordering.IdempotencyConflict", "idempotency_conflict");
+        Error.Conflict("Ordering.IdempotencyConflict", "درخواست تکراری با داده های متفاوت ارسال شده است.");
 
     public static readonly Error InvalidRowVersion =
-        Error.Problem("Ordering.InvalidRowVersion", "Row version is invalid.");
+        Error.Problem("Ordering.InvalidRowVersion", "نسخه داده ارسال شده نامعتبر است.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Ordering.ConcurrencyConflict", "Row version changed.");
+        Error.Conflict("Ordering.ConcurrencyConflict", "داده ها از زمان بارگذاری تغییر کرده اند. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error Conflict =
-        Error.Conflict("Ordering.Conflict", "The operation could not be saved.");
+        Error.Conflict("Ordering.Conflict", "ذخیره تغییرات با خطا مواجه شد. لطفا دوباره تلاش کنید.");
 
     public static readonly Error DiscountQuoteFailed =
-        Error.Problem("Ordering.DiscountQuoteFailed", "discount_quote_failed");
+        Error.Problem("Ordering.DiscountQuoteFailed", "محاسبه تخفیف با خطا مواجه شد.");
 
     public static readonly Error DiscountReservationFailed =
-        Error.Problem("Ordering.DiscountReservationFailed", "discount_reservation_failed");
+        Error.Problem("Ordering.DiscountReservationFailed", "رزرو تخفیف با خطا مواجه شد.");
 
     public static readonly Error DiscountReleaseFailed =
-        Error.Problem("Ordering.DiscountReleaseFailed", "discount_release_failed");
+        Error.Problem("Ordering.DiscountReleaseFailed", "آزادسازی تخفیف با خطا مواجه شد.");
 
     public static readonly Error DiscountCommitFailed =
-        Error.Problem("Ordering.DiscountCommitFailed", "discount_commit_failed");
+        Error.Problem("Ordering.DiscountCommitFailed", "ثبت نهایی تخفیف با خطا مواجه شد.");
 
     public static readonly Error PricingQuoteFailed =
-        Error.Problem("Ordering.PricingQuoteFailed", "pricing_quote_failed");
+        Error.Problem("Ordering.PricingQuoteFailed", "دریافت پیشنهاد قیمت با خطا مواجه شد.");
 
     public static readonly Error ProductOfferResolutionFailed =
-        Error.Problem("Ordering.ProductOfferResolutionFailed", "product_offer_resolution_failed");
+        Error.Problem("Ordering.ProductOfferResolutionFailed", "تعیین پیشنهاد قیمت برای محصول با خطا مواجه شد.");
 
     public static readonly Error CatalogFactsFailed =
-        Error.Problem("Ordering.CatalogFactsFailed", "catalog_discount_facts_failed");
+        Error.Problem("Ordering.CatalogFactsFailed", "دریافت اطلاعات تخفیف از کاتالوگ با خطا مواجه شد.");
 
     public static readonly Error CustomerFactsFailed =
-        Error.Problem("Ordering.CustomerFactsFailed", "customer_discount_facts_failed");
+        Error.Problem("Ordering.CustomerFactsFailed", "دریافت اطلاعات تخفیف مشتری با خطا مواجه شد.");
 
     public static readonly Error CatalogStoreRequired =
-        Error.Problem("Ordering.CatalogStoreRequired", "catalog_store_context_required");
+        Error.Problem("Ordering.CatalogStoreRequired", "اطلاعات فروشگاه برای بررسی کاتالوگ الزامی است.");
 
     public static readonly Error PaymentMethodRequired =
-        Error.Problem("Ordering.PaymentMethodRequired", "payment_method_required");
+        Error.Problem("Ordering.PaymentMethodRequired", "انتخاب روش پرداخت الزامی است.");
 
     public static readonly Error PaymentMethodUnavailable =
-        Error.Problem("Ordering.PaymentMethodUnavailable", "payment_method_unavailable");
+        Error.Problem("Ordering.PaymentMethodUnavailable", "روش پرداخت انتخابی در دسترس نیست.");
 
     public static readonly Error DeliveryMethodRequired =
-        Error.Problem("Ordering.DeliveryMethodRequired", "delivery_method_required");
+        Error.Problem("Ordering.DeliveryMethodRequired", "انتخاب روش تحویل الزامی است.");
 
     public static readonly Error DeliveryMethodUnavailable =
-        Error.Problem("Ordering.DeliveryMethodUnavailable", "delivery_method_unavailable");
+        Error.Problem("Ordering.DeliveryMethodUnavailable", "روش تحویل انتخابی در دسترس نیست.");
 
     public static readonly Error PaymentNotAllowedForProducts =
-        Error.Problem("Ordering.PaymentNotAllowedForProducts", "payment_method_not_allowed_for_products");
+        Error.Problem("Ordering.PaymentNotAllowedForProducts", "روش پرداخت انتخابی برای محصولات این سبد مجاز نیست.");
 
     public static readonly Error DeliveryNotAllowedForProducts =
-        Error.Problem("Ordering.DeliveryNotAllowedForProducts", "delivery_method_not_allowed_for_products");
+        Error.Problem("Ordering.DeliveryNotAllowedForProducts", "روش تحویل انتخابی برای محصولات این سبد مجاز نیست.");
 
     public static readonly Error PaymentNotAllowedForStore =
-        Error.Problem("Ordering.PaymentNotAllowedForStore", "payment_method_not_allowed_for_store");
+        Error.Problem("Ordering.PaymentNotAllowedForStore", "روش پرداخت انتخابی برای این فروشگاه مجاز نیست.");
 
     public static readonly Error DeliveryNotAllowedForStore =
-        Error.Problem("Ordering.DeliveryNotAllowedForStore", "delivery_method_not_allowed_for_store");
+        Error.Problem("Ordering.DeliveryNotAllowedForStore", "روش تحویل انتخابی برای این فروشگاه مجاز نیست.");
 
     public static readonly Error PaymentNotSupportedByVendor =
-        Error.Problem("Ordering.PaymentNotSupportedByVendor", "payment_method_not_supported_by_vendor");
+        Error.Problem("Ordering.PaymentNotSupportedByVendor", "تامین کننده از روش پرداخت انتخابی پشتیبانی نمی کند.");
 
     public static readonly Error DeliveryNotSupportedByVendor =
-        Error.Problem("Ordering.DeliveryNotSupportedByVendor", "delivery_method_not_supported_by_vendor");
+        Error.Problem("Ordering.DeliveryNotSupportedByVendor", "تامین کننده از روش تحویل انتخابی پشتیبانی نمی کند.");
 
     public static readonly Error DiscountAllocationInvalid =
-        Error.Problem("Ordering.DiscountAllocationInvalid", "discount_allocation_invalid");
+        Error.Problem("Ordering.DiscountAllocationInvalid", "تخصیص تخفیف به محصولات نامعتبر است.");
 
     public static readonly Error DiscountTotalsMismatch =
-        Error.Problem("Ordering.DiscountTotalsMismatch", "discount_quote_totals_mismatch");
+        Error.Problem("Ordering.DiscountTotalsMismatch", "مجموع مبالغ تخفیف محاسبه شده مطابقت ندارد.");
 
     public static readonly Error CouponLimitReached =
-        Error.Problem("Ordering.CouponLimitReached", "coupon_limit_reached");
+        Error.Problem("Ordering.CouponLimitReached", "سقف مجاز استفاده از این کد تخفیف به پایان رسیده است.");
 
     public static readonly Error CouponNotEligible =
-        Error.Problem("Ordering.CouponNotEligible", "coupon_not_eligible");
+        Error.Problem("Ordering.CouponNotEligible", "شما واجد شرایط استفاده از این کد تخفیف نیستید.");
 
     public static readonly Error CouponCodeInvalid =
-        Error.Problem("Ordering.CouponCodeInvalid", "Coupon code is invalid.");
+        Error.Problem("Ordering.CouponCodeInvalid", "کد تخفیف وارد شده معتبر نیست.");
 
     public static readonly Error VendorInvalid =
-        Error.Problem("Ordering.VendorInvalid", "Vendor identifier is invalid.");
+        Error.Problem("Ordering.VendorInvalid", "شناسه تامین کننده نامعتبر است.");
 
     public static readonly Error ProductLinesInvalid =
-        Error.Problem("Ordering.ProductLinesInvalid", "Product lines are invalid.");
+        Error.Problem("Ordering.ProductLinesInvalid", "اطلاعات محصولات در سبد خرید نامعتبر است.");
 
     public static readonly Error ExternalCallFailed =
-        Error.Problem("Ordering.ExternalCallFailed", "An upstream service call failed.");
+        Error.Problem("Ordering.ExternalCallFailed", "ارتباط با سرویس های خارجی با خطا مواجه شد.");
 }

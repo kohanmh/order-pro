@@ -5,64 +5,64 @@ namespace OrderPro.Modules.Ordering.Domain.Carts;
 public static class CartErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("Carts.IdentifiersRequired", "Cart identifiers are required");
+        Error.Problem("Carts.IdentifiersRequired", "شناسه های سبد خرید الزامی هستند.");
 
     public static readonly Error InvalidCoupons =
-        Error.Problem("Carts.InvalidCoupons", "Coupon codes are invalid");
+        Error.Problem("Carts.InvalidCoupons", "کدهای تخفیف وارد شده معتبر نیستند.");
 
     public static readonly Error NegativePrice =
-        Error.Problem("Carts.NegativePrice", "Unit price cannot be negative");
+        Error.Problem("Carts.NegativePrice", "قیمت واحد محصول نمی تواند منفی باشد.");
 
     public static readonly Error VendorRequired =
-        Error.Problem("Carts.VendorRequired", "Vendor identifier is required");
+        Error.Problem("Carts.VendorRequired", "شناسه تامین کننده الزامی است.");
 
     public static readonly Error InvalidQuoteWindow =
-        Error.Problem("Carts.InvalidQuoteWindow", "Quote snapshot is outside its validity window");
+        Error.Problem("Carts.InvalidQuoteWindow", "زمان اعتبار پیشنهاد قیمت به پایان رسیده یا هنوز شروع نشده است.");
 
     public static readonly Error InvalidQuantityRules =
-        Error.Problem("Carts.InvalidQuantityRules", "Quantity rules are invalid");
+        Error.Problem("Carts.InvalidQuantityRules", "قوانین مربوط به تعداد محصولات نامعتبر است.");
 
     public static readonly Error InvalidQuantity =
-        Error.Problem("Carts.InvalidQuantity", "order_quantity_invalid");
+        Error.Problem("Carts.InvalidQuantity", "تعداد درخواستی برای این محصول نامعتبر است.");
 
     public static Error NotFound(Guid cartId) =>
-        Error.NotFound("Carts.NotFound", $"The cart with the identifier {cartId} was not found");
+        Error.NotFound("Carts.NotFound", $"سبد خریدی با شناسه {cartId} یافت نشد.");
 
     public static readonly Error ItemNotFound =
-        Error.NotFound("Carts.ItemNotFound", "Cart item was not found");
+        Error.NotFound("Carts.ItemNotFound", "محصول مورد نظر در سبد خرید یافت نشد.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Carts.ConcurrencyConflict", "Cart changed since it was loaded");
+        Error.Conflict("Carts.ConcurrencyConflict", "سبد خرید از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error Conflict =
-        Error.Conflict("Carts.Conflict", "Cart could not be saved");
+        Error.Conflict("Carts.Conflict", "ذخیره تغییرات سبد خرید با خطا مواجه شد. لطفا دوباره تلاش کنید.");
 
     public static readonly Error Empty =
-        Error.Problem("Carts.Empty", "cart_is_empty");
+        Error.Problem("Carts.Empty", "سبد خرید خالی است.");
 
     public static readonly Error OfferSnapshotIncomplete =
-        Error.Problem("Carts.OfferSnapshotIncomplete", "cart_offer_snapshot_incomplete");
+        Error.Problem("Carts.OfferSnapshotIncomplete", "اطلاعات کامل پیشنهاد قیمت در سبد خرید موجود نیست.");
 
     public static readonly Error PriceExpired =
-        Error.Problem("Carts.PriceExpired", "cart_price_expired");
+        Error.Problem("Carts.PriceExpired", "اعتبار قیمت سبد خرید به پایان رسیده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error CartCurrencyMismatch =
-        Error.Problem("Carts.CurrencyMismatch", "cart_currency_mismatch");
+        Error.Problem("Carts.CurrencyMismatch", "واحد پول سبد خرید با واحد پول محصولات انتخابی مطابقت ندارد.");
 
     public static readonly Error PriceChanged =
-        Error.Problem("Carts.PriceChanged", "cart_price_changed");
+        Error.Problem("Carts.PriceChanged", "قیمت محصولات سبد خرید تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error VendorChanged =
-        Error.Problem("Carts.VendorChanged", "offer_vendor_changed");
+            Error.Problem("Carts.VendorChanged", "تامین کننده پیشنهاد شده برای این محصول تغییر کرده است.");
 
     public static readonly Error UnsupportedCurrency =
-        Error.Problem("Carts.UnsupportedCurrency", "unsupported_cart_currency");
+        Error.Problem("Carts.UnsupportedCurrency", "واحد پول انتخابی برای سبد خرید پشتیبانی نمی شود.");
 
     public static readonly Error AmountNotRepresentable =
-        Error.Problem("Carts.AmountNotRepresentable", "pricing_amount_not_representable");
+        Error.Problem("Carts.AmountNotRepresentable", "مبلغ محاسبه شده قابل نمایش یا پرداخت نیست.");
 
     public static readonly Error VendorBranchRequired =
-        Error.Problem("Carts.VendorBranchRequired", "Vendor branch is invalid.");
+        Error.Problem("Carts.VendorBranchRequired", "شعبه تامین کننده برای این محصول نامعتبر یا نامشخص است.");
 
     public static readonly Error VendorBranchInactive =
         Error.Problem("Carts.VendorBranchInactive", "شعبه فعال نیست - لطفا با مدیریت تماس بگیرید");
@@ -80,5 +80,5 @@ public static class CartErrors
         Error.Problem("Carts.InventoryUnavailable", "سرویس موجودی در دسترس نیست");
 
     public static readonly Error OfferUnavailable =
-        Error.Problem("Carts.OfferUnavailable", "offer_unavailable");
+        Error.Problem("Carts.OfferUnavailable", "پیشنهاد قیمت برای این محصول در حال حاضر در دسترس نیست.");
 }

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Pricing.PublicApi;
 
 public sealed record PricingActiveBranchProduct(
@@ -13,6 +15,23 @@ public sealed record PricingBranchProductIdsLookup(
 
 public interface IPricingApi
 {
+    Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<PricingProductOfferLine> lines,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    Task<Result<PricingVerifiedOffer>> ResolveVerifiedOfferAsync(
+        Guid vendorProductId,
+        int quantity,
+        Guid customerId,
+        Guid? storeId,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
         ImportPricingVendorProductsRequest request,
         CancellationToken cancellationToken = default);

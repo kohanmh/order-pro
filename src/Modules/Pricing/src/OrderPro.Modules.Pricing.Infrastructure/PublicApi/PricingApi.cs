@@ -2,6 +2,8 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
@@ -12,6 +14,54 @@ namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
 {
+    public async Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<PricingProductOfferLine> lines,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        Result<ResolvedProductOffersResponse> result = await sender.Send(
+            new ResolveProductOffersQuery(
+                customerId,
+                storeId,
+                [.. lines.Select(line => new ProductOfferLineRequest(line.ProductId, line.Quantity))],
+                accessToken),
+            cancellationToken);
+
+        return result.IsFailure
+            ? Result.Failure<IReadOnlyList<PricingResolvedProductOffer>>(result.Error)
+            : Result.Success<IReadOnlyList<PricingResolvedProductOffer>>(
+                [.. result.Value.Items.Select(item => new PricingResolvedProductOffer(
+                    item.ProductId,
+                    item.RequestedQuantity,
+                    item.Offer is null ? null : Map(item.Offer),
+                    item.SkipReason))]);
+    }
+
+    public async Task<Result<PricingVerifiedOffer>> ResolveVerifiedOfferAsync(
+        Guid vendorProductId,
+        int quantity,
+        Guid customerId,
+        Guid? storeId,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        Result<VerifiedOfferQuoteResponse> result = await sender.Send(
+            new ResolveVerifiedOfferQuoteQuery(
+                vendorProductId,
+                quantity,
+                accessToken,
+                customerId,
+                storeId,
+                AtUtc: null),
+            cancellationToken);
+
+        return result.IsFailure
+            ? Result.Failure<PricingVerifiedOffer>(result.Error)
+            : Result.Success(Map(result.Value));
+    }
+
     public async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default) =>
@@ -266,6 +316,26 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 item.Succeeded,
                 item.ErrorCode))]);
     }
+
+    private static PricingVerifiedOffer Map(VerifiedOfferQuoteResponse quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 
     public async Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
         ImportPricingVendorPricesRequest request,

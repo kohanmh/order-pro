@@ -7,12 +7,41 @@ using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;
 
 internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : ICatalogApi
 {
+    public async Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+        Guid productId,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<ProductDiscountFactsResponse> result = await sender.Send(
+            new GetProductDiscountFactsQuery(productId, customerId, storeId, userId),
+            cancellationToken);
+
+        return result.IsFailure
+            ? Result.Failure<CatalogProductDiscountFacts>(result.Error)
+            : Result.Success(new CatalogProductDiscountFacts(
+                result.Value.ProductId,
+                result.Value.ProductName,
+                result.Value.ProductSku,
+                result.Value.Unit,
+                result.Value.MinOrderQuantity,
+                result.Value.MaxOrderQuantity,
+                result.Value.PackSize,
+                result.Value.PiecesPerCarton,
+                result.Value.TaxPercent,
+                result.Value.CategoryIds,
+                result.Value.AllowedPaymentMethodIds,
+                result.Value.AllowedDeliveryMethodIds));
+    }
+
     public async Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default)
