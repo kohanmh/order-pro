@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -63,6 +64,15 @@ public sealed class StorefrontProductPricingTests
         Assert.Equal(StorefrontPriceSources.VendorPrice, product.PriceSource);
         Assert.Equal(ValidFromUtc, product.PriceValidFromUtc);
         Assert.Equal(ValidUntilUtc, product.PriceValidUntilUtc);
+
+        var response = GetProductsItemResponse.From(product);
+        Assert.Equal(VendorId, response.VendorId);
+        Assert.Equal(AllowedBranchId, response.VendorBranchId);
+        Assert.Equal(VendorProductId, response.VendorProductId);
+        Assert.Equal(PriceId, response.PriceId);
+        Assert.Equal(StorefrontPriceSources.VendorPrice, response.PriceSource);
+        Assert.Equal(ValidFromUtc, response.PriceValidFromUtc);
+        Assert.Equal(ValidUntilUtc, response.PriceValidUntilUtc);
     }
 
     [Fact]
@@ -95,6 +105,34 @@ public sealed class StorefrontProductPricingTests
         Assert.Equal(StorefrontPriceSources.CatalogBasePrice, product.PriceSource);
         Assert.Null(product.PriceValidFromUtc);
         Assert.Null(product.PriceValidUntilUtc);
+    }
+
+    [Fact]
+    public async Task Returns_selected_offer_minimum_and_aligned_first_order_quantity()
+    {
+        var pricing = new RecordingPricingApi { OfferMinimumQuantity = 10 };
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        StoreProductScope scope = await service.ResolveScopeAsync(
+            StoreId,
+            vendorId: null,
+            visitorVendorBranchId: null,
+            [ProductId],
+            visitorProductIds: null,
+            CancellationToken.None);
+
+        ProductCardResponse product = Assert.Single(await service.ApplyAsync(
+            [Card() with { MinOrderQuantity = 1, PackSize = 6, FirstValidOrderQuantity = 6 }],
+            new CatalogStorefrontContext(CustomerId, StoreId, [], []),
+            scope,
+            CustomerId,
+            StoreId,
+            vendorId: null,
+            quantities: null,
+            CancellationToken.None));
+
+        Assert.Equal(10, product.OfferMinimumQuantity);
+        Assert.Equal(10, product.MinOrderQuantity);
+        Assert.Equal(12, product.FirstValidOrderQuantity);
     }
 
     private static ProductCardResponse Card() =>
@@ -161,6 +199,7 @@ public sealed class StorefrontProductPricingTests
     private sealed class RecordingPricingApi : IPricingApi
     {
         public bool ReturnVendorPrice { get; init; } = true;
+        public int OfferMinimumQuantity { get; init; } = 1;
         public Guid[] SeenBranches { get; private set; } = [];
         public Guid[] SeenProductIds { get; private set; } = [];
         public int SeenQuantity { get; private set; }
@@ -173,7 +212,12 @@ public sealed class StorefrontProductPricingTests
             SeenBranches = [.. vendorBranchIds];
             SeenProductIds = [.. productIds];
             return Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>(
-                [new PricingActiveBranchProduct(VendorId, AllowedBranchId, ProductId, VendorProductId, 1)]);
+                [new PricingActiveBranchProduct(
+                    VendorId,
+                    AllowedBranchId,
+                    ProductId,
+                    VendorProductId,
+                    OfferMinimumQuantity)]);
         }
 
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(

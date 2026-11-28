@@ -16,6 +16,7 @@ public sealed record GetProductsItemResponse
     public int PackSize { get; init; }
     public int PiecesPerCarton { get; init; }
     public int FirstValidOrderQuantity { get; init; }
+    public int OfferMinimumQuantity { get; init; }
     [JsonPropertyName("price")]
     public decimal Price { get; init; }
     public decimal CatalogPrice { get; init; }
@@ -39,6 +40,13 @@ public sealed record GetProductsItemResponse
     public bool IsWishlisted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
+    public Guid? VendorId { get; init; }
+    public Guid? VendorBranchId { get; init; }
+    public Guid? VendorProductId { get; init; }
+    public Guid? PriceId { get; init; }
+    public string PriceSource { get; init; } = string.Empty;
+    public DateTime? PriceValidFromUtc { get; init; }
+    public DateTime? PriceValidUntilUtc { get; init; }
     [JsonIgnore]
     public Guid? ListedVendorId { get; init; }
 
@@ -57,6 +65,7 @@ public sealed record GetProductsItemResponse
             PackSize = card.PackSize,
             PiecesPerCarton = card.PiecesPerCarton,
             FirstValidOrderQuantity = card.FirstValidOrderQuantity,
+            OfferMinimumQuantity = card.OfferMinimumQuantity,
             Price = card.Price,
             CatalogPrice = card.CatalogPrice,
             BasePrice = card.BasePrice,
@@ -70,6 +79,13 @@ public sealed record GetProductsItemResponse
             IsFeatured = card.IsFeatured,
             IsWishlisted = card.IsWishlisted,
             InStock = card.InStock,
+            VendorId = card.VendorId,
+            VendorBranchId = card.VendorBranchId,
+            VendorProductId = card.VendorProductId,
+            PriceId = card.PriceId,
+            PriceSource = card.PriceSource,
+            PriceValidFromUtc = card.PriceValidFromUtc,
+            PriceValidUntilUtc = card.PriceValidUntilUtc,
             ListedVendorId = card.ListedVendorId
         };
 }

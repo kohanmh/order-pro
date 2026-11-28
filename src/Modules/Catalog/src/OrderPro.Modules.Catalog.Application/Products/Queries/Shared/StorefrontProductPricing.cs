@@ -1,4 +1,5 @@
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -81,9 +82,9 @@ internal sealed class StorefrontProductPricing(
             }
         }
 
-        var originalQuantities = scoped.ToDictionary(
+        var originalOrdering = scoped.ToDictionary(
             product => product.Id,
-            product => product.FirstValidOrderQuantity);
+            product => (product.MinOrderQuantity, product.FirstValidOrderQuantity));
         ProductCardResponse[] quantityAdjusted =
         [
             .. scoped.Select(product => product with
@@ -113,6 +114,7 @@ internal sealed class StorefrontProductPricing(
                 cancellationToken);
 
         priced = ApplyFallbackOfferIdentity(priced, scope);
+        priced = ApplyOfferOrderingConstraints(priced, scope, keepHigherFirstValidQuantity: true);
 
         IReadOnlyList<ProductCardResponse> discounted = await ProductCardDiscounts.ApplyAsync(
             pricePreview,
@@ -122,16 +124,19 @@ internal sealed class StorefrontProductPricing(
             vendorId,
             cancellationToken);
 
-        return
+        ProductCardResponse[] restored =
         [
             .. discounted.Select(product => product with
             {
-                FirstValidOrderQuantity = originalQuantities[product.Id],
+                MinOrderQuantity = originalOrdering[product.Id].MinOrderQuantity,
+                FirstValidOrderQuantity = originalOrdering[product.Id].FirstValidOrderQuantity,
                 ListedPriceSource = product.ListedPriceId.HasValue
                     ? StorefrontPriceSources.VendorPrice
                     : StorefrontPriceSources.CatalogBasePrice
             })
         ];
+
+        return ApplyOfferOrderingConstraints(restored, scope, keepHigherFirstValidQuantity: false);
     }
 
     private static IReadOnlyList<ProductCardResponse> ApplyFallbackOfferIdentity(
@@ -168,6 +173,46 @@ internal sealed class StorefrontProductPricing(
                     ListedVendorId = selected.VendorId,
                     ListedVendorBranchId = selected.VendorBranchId,
                     ListedVendorProductId = selected.VendorProductId
+                };
+            })
+        ];
+    }
+
+    private static IReadOnlyList<ProductCardResponse> ApplyOfferOrderingConstraints(
+        IReadOnlyList<ProductCardResponse> products,
+        StoreProductScope scope,
+        bool keepHigherFirstValidQuantity)
+    {
+        if (scope.Offers.Count == 0)
+        {
+            return products;
+        }
+
+        var offersByVendorProduct = scope.Offers
+            .GroupBy(offer => offer.VendorProductId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        return
+        [
+            .. products.Select(product =>
+            {
+                if (product.ListedVendorProductId is not Guid vendorProductId
+                    || !offersByVendorProduct.TryGetValue(vendorProductId, out StoreProductOffer? offer))
+                {
+                    return product;
+                }
+
+                int offerMinimum = Math.Max(1, offer.MinimumQuantity ?? product.MinOrderQuantity);
+                int minimum = Math.Max(product.MinOrderQuantity, offerMinimum);
+                int firstValid = Product.FirstPackMultiple(minimum, Math.Max(1, product.PackSize));
+
+                return product with
+                {
+                    OfferMinimumQuantity = offerMinimum,
+                    MinOrderQuantity = minimum,
+                    FirstValidOrderQuantity = keepHigherFirstValidQuantity
+                        ? Math.Max(product.FirstValidOrderQuantity, firstValid)
+                        : firstValid
                 };
             })
         ];

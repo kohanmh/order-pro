@@ -28,6 +28,7 @@ public sealed record ProductCardResponse
     public int PackSize { get; init; }
     public int PiecesPerCarton { get; init; }
     public int FirstValidOrderQuantity { get; init; }
+    public int OfferMinimumQuantity { get; init; }
     [JsonPropertyName("price")]
     public decimal Price { get; init; }
     public decimal CatalogPrice { get; init; }
