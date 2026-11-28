@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
 internal sealed class OutboxOptions

@@ -1,6 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

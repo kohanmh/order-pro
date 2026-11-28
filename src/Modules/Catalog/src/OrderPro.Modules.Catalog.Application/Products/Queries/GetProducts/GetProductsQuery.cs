@@ -15,4 +15,5 @@ public sealed record GetProductsQuery(
     Guid CustomerId,
     Guid StoreId,
     Guid UserId,
-    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<PaginatedResult<GetProductsItemResponse>>;
+    IReadOnlySet<Guid>? VisitorProductIds = null,
+    Guid? VisitorVendorBranchId = null) : IQuery<PaginatedResult<GetProductsItemResponse>>;

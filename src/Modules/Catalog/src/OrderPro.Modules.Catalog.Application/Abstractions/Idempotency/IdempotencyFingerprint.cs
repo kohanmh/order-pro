@@ -1,8 +1,8 @@
+using OrderPro.Modules.Catalog.Domain;
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Domain;
-using OrderPro.Modules.Catalog.Domain.Receipts;
 
 namespace OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 

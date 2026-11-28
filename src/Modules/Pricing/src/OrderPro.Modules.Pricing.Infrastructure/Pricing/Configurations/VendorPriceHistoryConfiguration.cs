@@ -1,6 +1,6 @@
+using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Pricing.Configurations;
 

@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Domain.CustomerCategories;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.CustomerCategories;

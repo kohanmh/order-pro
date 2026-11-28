@@ -1,9 +1,10 @@
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUser;
 

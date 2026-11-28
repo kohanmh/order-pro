@@ -1,6 +1,6 @@
-using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
+using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 

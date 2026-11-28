@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 namespace OrderPro.Modules.Identity.Domain.PushSubscriptions;
 
 public sealed class PushSubscription

@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Intelligence.Queries.GetIntelligenceOrderEconomics;
 
 public sealed record IntelligenceOrderEconomicsResponse(

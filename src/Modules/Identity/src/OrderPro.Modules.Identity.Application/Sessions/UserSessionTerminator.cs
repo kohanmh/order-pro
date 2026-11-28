@@ -1,6 +1,6 @@
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
-using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Application.Sessions;
 

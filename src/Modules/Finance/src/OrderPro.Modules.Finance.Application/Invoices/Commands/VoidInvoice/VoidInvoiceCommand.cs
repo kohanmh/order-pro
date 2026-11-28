@@ -1,3 +1,5 @@
+using OrderPro.Modules.Finance.Domain.FinanceMutationReceipts;
+using OrderPro.Modules.Finance.Domain.Invoices;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -5,8 +7,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Mutations;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.VoidInvoice;
 

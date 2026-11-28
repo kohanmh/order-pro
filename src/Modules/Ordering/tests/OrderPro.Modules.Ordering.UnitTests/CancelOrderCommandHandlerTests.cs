@@ -1,8 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.CancelOrder;
-using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

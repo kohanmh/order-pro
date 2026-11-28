@@ -1,9 +1,8 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerCategoryMemberships;
 
 namespace OrderPro.Modules.Customers.Domain.CustomerCategories;
 
-public sealed class CustomerCategory : Entity
+public sealed class CustomerCategory : AggregateRoot
 {
     private readonly List<CustomerCategoryMembership> _memberships = [];
 
@@ -11,7 +10,25 @@ public sealed class CustomerCategory : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private CustomerCategory(
+        Guid id,
+        string name,
+        string slug,
+        string description,
+        string color,
+        int sortOrder,
+        DateTime createdAt)
+        : base(id)
+    {
+        Name = name.Trim();
+        Slug = slug.Trim().ToLowerInvariant();
+        Description = description?.Trim() ?? string.Empty;
+        Color = color.Trim();
+        SortOrder = sortOrder;
+        IsActive = true;
+        CreatedAt = createdAt;
+    }
+
     public string Name { get; private set; } = null!;
     public string Slug { get; private set; } = null!;
     public string Description { get; private set; } = null!;
@@ -31,17 +48,14 @@ public sealed class CustomerCategory : Entity
         int sortOrder,
         DateTime createdAt)
     {
-        return new CustomerCategory
-        {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            Slug = slug.Trim().ToLowerInvariant(),
-            Description = description?.Trim() ?? string.Empty,
-            Color = color.Trim(),
-            SortOrder = sortOrder,
-            IsActive = true,
-            CreatedAt = createdAt
-        };
+        return new CustomerCategory(
+            Guid.NewGuid(),
+            name,
+            slug,
+            description,
+            color,
+            sortOrder,
+            createdAt);
     }
 
     public void Update(

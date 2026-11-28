@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -7,8 +9,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Application.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
@@ -65,9 +66,9 @@ internal sealed class GetCartQueryHandler(
             ORDER BY i.Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(
             sql,
-            new { request.CartId, request.ActorUserId });
+            new { request.CartId, request.ActorUserId }, cancellationToken: cancellationToken));
 
         CartReadRow? cart = await grid.ReadSingleOrDefaultAsync<CartReadRow>();
         if (cart is null)

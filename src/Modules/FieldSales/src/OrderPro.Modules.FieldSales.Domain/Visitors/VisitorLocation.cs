@@ -8,7 +8,30 @@ public sealed class VisitorLocation : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private VisitorLocation(
+        Guid id,
+        Guid visitorId,
+        decimal latitude,
+        decimal longitude,
+        decimal? accuracyMeters,
+        decimal? altitudeMeters,
+        decimal? speedMetersPerSecond,
+        decimal? headingDegrees,
+        DateTime capturedAtUtc,
+        DateTime receivedAtUtc)
+        : base(id)
+    {
+        VisitorId = visitorId;
+        Latitude = latitude;
+        Longitude = longitude;
+        AccuracyMeters = accuracyMeters;
+        AltitudeMeters = altitudeMeters;
+        SpeedMetersPerSecond = speedMetersPerSecond;
+        HeadingDegrees = headingDegrees;
+        CapturedAtUtc = capturedAtUtc;
+        ReceivedAtUtc = receivedAtUtc;
+    }
+
     public Guid VisitorId { get; private set; }
     public decimal Latitude { get; private set; }
     public decimal Longitude { get; private set; }
@@ -43,19 +66,17 @@ public sealed class VisitorLocation : Entity
             return Result.Failure<VisitorLocation>(VisitorErrors.InvalidLocation);
         }
 
-        return new VisitorLocation
-        {
-            Id = Guid.NewGuid(),
-            VisitorId = visitorId,
-            Latitude = latitude,
-            Longitude = longitude,
-            AccuracyMeters = accuracyMeters,
-            AltitudeMeters = altitudeMeters,
-            SpeedMetersPerSecond = speedMetersPerSecond,
-            HeadingDegrees = headingDegrees,
-            CapturedAtUtc = capturedAtUtc,
-            ReceivedAtUtc = receivedAtUtc
-        };
+        return new VisitorLocation(
+            Guid.NewGuid(),
+            visitorId,
+            latitude,
+            longitude,
+            accuracyMeters,
+            altitudeMeters,
+            speedMetersPerSecond,
+            headingDegrees,
+            capturedAtUtc,
+            receivedAtUtc);
     }
 }
 

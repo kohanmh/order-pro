@@ -51,7 +51,8 @@ internal sealed class SearchProductByBarcode : IEndpoint
                 UserId: userId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
-                    : null);
+                    : null,
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId);
 
             Result<ProductCardResponse> result = await sender.Send(query, cancellationToken);
 

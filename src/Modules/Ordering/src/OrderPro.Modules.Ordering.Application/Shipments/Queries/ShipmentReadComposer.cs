@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Shipments;
 using System.Data.Common;
 using Dapper;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Shipments;
-using OrderPro.Modules.Ordering.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Queries;
 

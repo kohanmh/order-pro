@@ -1,7 +1,8 @@
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Customers;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletReceiptByPath;
 

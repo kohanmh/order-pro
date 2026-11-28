@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Homepage;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Homepage.Configurations;
 

@@ -1,8 +1,8 @@
+using OrderPro.Modules.Ordering.Domain;
 using System.Net;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Infrastructure.Http;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;

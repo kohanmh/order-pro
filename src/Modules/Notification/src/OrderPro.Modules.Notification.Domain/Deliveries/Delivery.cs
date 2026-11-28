@@ -3,7 +3,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Notification.Domain.Deliveries;
 
-public sealed class Delivery : Entity
+public sealed class Delivery : AggregateRoot
 {
     public const int MaxAttempts = 3;
     public const int MaxLastErrorLength = 4000;
@@ -12,8 +12,33 @@ public sealed class Delivery : Entity
     private Delivery()
     {
     }
+    private Delivery(
+        Guid id,
+        NotificationChannel channel,
+        NotificationPurpose purpose,
+        Guid? userId,
+        Guid? subscriptionId,
+        string destination,
+        string payloadJson,
+        string? correlationId,
+        string idempotencyKey,
+        string? actor,
+        DateTime now) : base(id)
+    {
+        Channel = channel;
+        Purpose = purpose;
+        UserId = userId;
+        SubscriptionId = subscriptionId;
+        Destination = destination;
+        PayloadJson = payloadJson;
+        CorrelationId = correlationId;
+        IdempotencyKey = idempotencyKey;
+        Actor = actor;
+        Status = DeliveryStatus.Pending;
+        NextAttemptAtUtc = now;
+        CreatedAtUtc = now;
+    }
 
-    public Guid Id { get; private set; }
     public NotificationChannel Channel { get; private set; }
     public NotificationPurpose Purpose { get; private set; }
     public Guid? UserId { get; private set; }
@@ -82,22 +107,26 @@ public sealed class Delivery : Entity
             }
         }
 
-        return new Delivery
-        {
-            Id = Guid.NewGuid(),
-            Channel = channel,
-            Purpose = purpose,
-            UserId = userId,
-            SubscriptionId = subscriptionId,
-            Destination = canonical.Value,
-            PayloadJson = payloadJson,
-            CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim(),
-            IdempotencyKey = normalizedKey,
-            Actor = string.IsNullOrWhiteSpace(actor) ? null : actor.Trim()[..Math.Min(actor.Trim().Length, 160)],
-            Status = DeliveryStatus.Pending,
-            NextAttemptAtUtc = now,
-            CreatedAtUtc = now
-        };
+        string? normalizedActor = string.IsNullOrWhiteSpace(actor)
+            ? null
+            : actor.Trim()[..Math.Min(actor.Trim().Length, 160)];
+
+        string? normalizedCorrelationId = string.IsNullOrWhiteSpace(correlationId)
+            ? null
+            : correlationId.Trim();
+
+        return new Delivery(
+            Guid.NewGuid(),
+            channel,
+            purpose,
+            userId,
+            subscriptionId,
+            canonical.Value,
+            payloadJson,
+            normalizedCorrelationId,
+            normalizedKey,
+            normalizedActor,
+            now);
     }
 
     public Result Claim(DateTime now)

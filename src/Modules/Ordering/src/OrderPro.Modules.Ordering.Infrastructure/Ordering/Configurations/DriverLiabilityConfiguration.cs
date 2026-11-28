@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

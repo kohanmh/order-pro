@@ -1,6 +1,7 @@
+using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.List;
 

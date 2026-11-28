@@ -1,3 +1,7 @@
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Text;
 using System.Text.Json;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
@@ -5,9 +9,6 @@ using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.AppClients;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
-using OrderPro.Modules.Identity.Domain;
-using OrderPro.Modules.Identity.Domain.Sessions;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Application.Sessions;
 

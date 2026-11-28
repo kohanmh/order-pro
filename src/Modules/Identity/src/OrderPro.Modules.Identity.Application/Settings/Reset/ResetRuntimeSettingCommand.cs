@@ -1,9 +1,9 @@
+using OrderPro.Modules.Identity.Domain.RuntimeSettings;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Settings;
-using OrderPro.Modules.Identity.Domain.Settings;
 
 namespace OrderPro.Modules.Identity.Application.Settings.Reset;
 

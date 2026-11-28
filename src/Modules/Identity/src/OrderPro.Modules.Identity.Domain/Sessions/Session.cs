@@ -1,15 +1,42 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
-
 namespace OrderPro.Modules.Identity.Domain.Sessions;
 
-public sealed class Session
+public sealed class Session : Entity
 {
     private Session()
     {
     }
-
-    public Guid Id { get; private set; }
+    private Session(
+            Guid id,
+            Guid userId,
+            ClientType clientType,
+            AppClient appClient,
+            string refreshTokenHash,
+            DateTime refreshTokenExpiresAt,
+            DateTime sessionExpiresAt,
+            DateTime now,
+            string? ipAddress,
+            string? userAgent,
+            string? externalSessionId,
+            Guid? customerId,
+            Guid? storeId) : base(id)
+    {
+        UserId = userId;
+        ClientType = clientType;
+        AppClient = appClient;
+        CustomerId = NormalizeOptionalId(customerId);
+        StoreId = NormalizeOptionalId(storeId);
+        Status = SessionStatus.PendingDeviceValidation;
+        CreatedAt = now;
+        LastActivityAt = now;
+        ExpiresAt = sessionExpiresAt;
+        RefreshTokenHash = refreshTokenHash.Trim();
+        RefreshTokenExpiresAt = refreshTokenExpiresAt;
+        RefreshTokenCreatedAt = now;
+        ExternalSessionId = TrimTo(externalSessionId, 64);
+        IpAddress = TrimTo(ipAddress, 45);
+        UserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim();
+    }
     public Guid UserId { get; private set; }
     public Guid? DeviceId { get; private set; }
     public ClientType ClientType { get; private set; }
@@ -61,25 +88,22 @@ public sealed class Session
             return Result.Failure<Session>(SessionErrors.InvalidStart);
         }
 
-        return Result.Success(new Session
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            ClientType = clientType,
-            AppClient = appClient,
-            CustomerId = NormalizeOptionalId(customerId),
-            StoreId = NormalizeOptionalId(storeId),
-            Status = SessionStatus.PendingDeviceValidation,
-            CreatedAt = now,
-            LastActivityAt = now,
-            ExpiresAt = sessionExpiresAt,
-            RefreshTokenHash = hash,
-            RefreshTokenExpiresAt = refreshTokenExpiresAt,
-            RefreshTokenCreatedAt = now,
-            ExternalSessionId = TrimTo(externalSessionId, 64),
-            IpAddress = TrimTo(ipAddress, 45),
-            UserAgent = string.IsNullOrWhiteSpace(userAgent) ? null : userAgent.Trim()
-        });
+        var session = new Session(
+            Guid.NewGuid(),
+            userId,
+            clientType,
+            appClient,
+            hash,
+            refreshTokenExpiresAt,
+            sessionExpiresAt,
+            now,
+            ipAddress,
+            userAgent,
+            externalSessionId,
+            customerId,
+            storeId);
+
+        return Result.Success(session);
     }
 
     public void SetBusinessContext(Guid? customerId, Guid? storeId, DateTime now)

@@ -1,4 +1,4 @@
-using OrderPro.BuildingBlocks.Domain;
+
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
@@ -21,7 +21,6 @@ public static class OrderErrors
 
     public static readonly Error OnlyDraftCanSubmit =
         Error.Problem("Orders.OnlyDraftCanSubmit", "فقط سفارش در وضعیت پیش نویس قابل ثبت است.");
-
 
     public static readonly Error LineIdentifiersRequired =
         Error.Problem("Orders.LineIdentifiersRequired", "شناسه های اقلام سفارش الزامی هستند");

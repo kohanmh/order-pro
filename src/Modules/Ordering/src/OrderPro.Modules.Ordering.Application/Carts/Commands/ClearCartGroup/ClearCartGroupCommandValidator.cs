@@ -1,5 +1,5 @@
-using FluentValidation;
 using OrderPro.Modules.Ordering.Domain.Carts;
+using FluentValidation;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ClearCartGroup;
 

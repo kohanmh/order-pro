@@ -1,3 +1,5 @@
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+
 using OrderPro.Modules.Ordering.Domain.Carts;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;

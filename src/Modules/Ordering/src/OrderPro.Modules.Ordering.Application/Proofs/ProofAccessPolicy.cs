@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Proofs;
 
 internal static class ProofAccessPolicy

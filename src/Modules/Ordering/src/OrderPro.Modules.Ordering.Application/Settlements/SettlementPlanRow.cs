@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Settlements;
 
 internal sealed record SettlementPlanRow(

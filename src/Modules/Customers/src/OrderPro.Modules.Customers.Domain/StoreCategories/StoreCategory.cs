@@ -1,5 +1,5 @@
+using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 
@@ -11,7 +11,23 @@ public sealed class StoreCategory : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private StoreCategory(
+        Guid id,
+        string name,
+        decimal discountPercent,
+        bool isDefault,
+        int sortOrder,
+        DateTime now)
+        : base(id)
+    {
+        Name = name.Trim();
+        DiscountPercent = discountPercent;
+        IsDefault = isDefault;
+        SortOrder = sortOrder;
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
     public string Name { get; private set; } = null!;
     public decimal DiscountPercent { get; private set; }
     public bool IsDefault { get; private set; }
@@ -30,16 +46,13 @@ public sealed class StoreCategory : Entity
     {
         DateTime now = DateTime.UtcNow;
 
-        return new StoreCategory
-        {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            DiscountPercent = discountPercent,
-            IsDefault = isDefault,
-            SortOrder = sortOrder,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        return new StoreCategory(
+            Guid.NewGuid(),
+            name,
+            discountPercent,
+            isDefault,
+            sortOrder,
+            now);
     }
 
     public void Update(

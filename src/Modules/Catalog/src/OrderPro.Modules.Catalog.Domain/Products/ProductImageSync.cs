@@ -1,8 +1,0 @@
-namespace OrderPro.Modules.Catalog.Domain.Products;
-
-public readonly record struct ProductImageSync(
-    Guid? Id,
-    string ImagePath,
-    string? AltText,
-    bool IsPrimary,
-    int SortOrder);

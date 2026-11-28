@@ -1,15 +1,16 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Microsoft.AspNetCore.Http;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.UnitTests.Products;
 
@@ -35,7 +36,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
     public async Task Valid_barcode_without_context_is_400_and_does_not_price()
     {
         RecordingPreview preview = new();
-        FakeAudience audience = AllowStore();
+        FakeCustomerApi audience = AllowStore();
         Result<ProductCardResponse> result = await Handle(preview, Barcode, Guid.Empty, Guid.Empty, audience);
 
         AssertProblem(result, 400, ProductErrors.ContextRequired.Code);
@@ -93,7 +94,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             Barcode,
             CustomerId,
             StoreId,
-            new FakeAudience(Result.Failure<bool>(ProductErrors.CustomerNotFound(CustomerId))));
+            new FakeCustomerApi(CustomerStorefrontAudienceStatus.CustomerNotFound));
 
         AssertProblem(result, 404, ProductErrors.CustomerNotFound(CustomerId).Code);
         Assert.Equal(0, preview.Calls);
@@ -108,27 +109,27 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             Barcode,
             CustomerId,
             StoreId,
-            new FakeAudience(Result.Success(false)));
+            new FakeCustomerApi(CustomerStorefrontAudienceStatus.StoreNotAllowed));
 
         AssertProblem(result, 400, ProductErrors.StoreNotAllowed.Code);
         Assert.Equal(0, preview.Calls);
         Assert.NotEqual(Error.NullValue.Code, result.Error.Code);
     }
 
-    private static FakeAudience AllowStore() => new(Result.Success(true));
+    private static FakeCustomerApi AllowStore() => new();
 
     private static async Task<Result<ProductCardResponse>> Handle(
         RecordingPreview preview,
         string barcode,
         Guid customerId,
         Guid storeId,
-        FakeAudience audience)
+        FakeCustomerApi customerApi)
     {
         SearchProductByBarcodeQueryHandler handler = new(
             new ThrowingConnections(),
             new UnusedAccess(),
-            preview,
-            audience,
+            new StorefrontProductPricing(customerApi, new FakePricingApi(), preview),
+            customerApi,
             new UnusedStorage());
         return await handler.Handle(
             new SearchProductByBarcodeQuery(barcode, customerId, storeId, UserId),
@@ -198,64 +199,127 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             throw new InvalidOperationException("access");
     }
 
-    private sealed class FakeAudience(Result<bool> storeAllowed) : IAudienceCategoryLookupClient
+    private sealed class FakeCustomerApi(
+        CustomerStorefrontAudienceStatus storefrontStatus = CustomerStorefrontAudienceStatus.Accessible) : ICustomerApi
     {
         public int StoreChecks { get; private set; }
 
-        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
-            IReadOnlyCollection<Guid> ids,
+        public Task<ImportCustomersResponse> ImportCustomersAsync(
+            ImportCustomersRequest request,
             CancellationToken cancellationToken = default) =>
-            EmptyNames();
+            throw new InvalidOperationException("customers-import");
 
-        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
-            IReadOnlyCollection<Guid> ids,
+        public Task<ImportStoresResponse> ImportStoresAsync(
+            ImportStoresRequest request,
             CancellationToken cancellationToken = default) =>
-            EmptyNames();
+            throw new InvalidOperationException("stores-import");
 
-        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
-            IReadOnlyCollection<Guid> ids,
+        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
+            ImportStoreVendorBranchesRequest request,
             CancellationToken cancellationToken = default) =>
-            EmptyNames();
+            throw new InvalidOperationException("store-branches-import");
 
-        public Task<Result<IReadOnlyList<Guid>>> GetAssignedCustomerCategoryIdsAsync(
-            Guid customerId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
-
-        public Task<Result<IReadOnlyList<Guid>>> GetAssignedStoreCategoryIdsAsync(
+        public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
             Guid storeId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<IReadOnlyList<Guid>>([]));
+            Task.FromResult<IReadOnlyList<Guid>>([]);
 
-        public Task<Result<bool>> IsActiveStoreForCustomerAsync(
+        public Task<bool> IsStoreAccessibleAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
+            Guid userId,
             Guid customerId,
             Guid storeId,
             CancellationToken cancellationToken = default)
         {
             StoreChecks++;
-            return Task.FromResult(storeAllowed);
+            CustomerStorefrontAudience? audience = storefrontStatus == CustomerStorefrontAudienceStatus.Accessible
+                ? new CustomerStorefrontAudience(customerId, storeId, [], [])
+                : null;
+            return Task.FromResult(new CustomerStorefrontAudienceLookup(storefrontStatus, audience));
         }
 
-        public Task<Result<bool>> HasPositiveStockAsync(
-            Guid storeId,
-            Guid productId,
+        public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+            Guid customerId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success(false));
+            Task.FromResult<IReadOnlyList<Guid>>([]);
 
-        public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
+        public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
             Guid storeId,
-            IReadOnlyList<Guid> productIds,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
+            Task.FromResult<IReadOnlyList<Guid>>([]);
 
-        public Task<Result<IReadOnlyDictionary<Guid, bool>>> GetPositiveStockMapAsync(
-            Guid storeId,
-            IReadOnlyList<BranchProductAvailabilityScope> branchProducts,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>()));
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+            IReadOnlyList<Guid> customerIds,
+            CancellationToken cancellationToken = default) => EmptyNames();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+            IReadOnlyList<Guid> customerCategoryIds,
+            CancellationToken cancellationToken = default) => EmptyNames();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+            IReadOnlyList<Guid> storeCategoryIds,
+            CancellationToken cancellationToken = default) => EmptyNames();
 
         private static Task<IReadOnlyDictionary<Guid, string>> EmptyNames() =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+    }
+
+    private sealed class FakePricingApi : IPricingApi
+    {
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-products-import");
+
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-prices-import");
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+            IReadOnlyList<PricingVendorListPriceItem> items,
+            Guid? vendorId = null,
+            Guid? customerId = null,
+            Guid? storeId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-list-prices");
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+            IReadOnlyList<PricingVendorListPriceItem> items,
+            Guid? vendorId,
+            Guid? customerId,
+            Guid? storeId,
+            IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("vendor-list-prices");
+
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
+            Guid vendorId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>([]);
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PricingActiveBranchProduct>>([]);
     }
 
     private sealed class UnusedStorage : IStorageProvider

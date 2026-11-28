@@ -12,7 +12,29 @@ public sealed class RouteVisit : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private RouteVisit(
+        Guid id,
+        Guid routeId,
+        Guid visitorId,
+        Guid storeId,
+        Guid customerId,
+        DateTime visitDate,
+        int sequence,
+        string clientOperationId,
+        DateTime now)
+        : base(id)
+    {
+        RouteId = routeId;
+        VisitorId = visitorId;
+        StoreId = storeId;
+        CustomerId = customerId;
+        VisitDate = visitDate;
+        Sequence = sequence;
+        ClientOperationId = clientOperationId;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public Guid RouteId { get; private set; }
     public Guid VisitorId { get; private set; }
     public Guid StoreId { get; private set; }
@@ -60,19 +82,16 @@ public sealed class RouteVisit : Entity
             return Result.Failure<RouteVisit>(key.Error);
         }
 
-        return new RouteVisit
-        {
-            Id = Guid.NewGuid(),
-            RouteId = routeId,
-            VisitorId = visitorId,
-            StoreId = storeId,
-            CustomerId = customerId,
-            VisitDate = date,
-            Sequence = sequence,
-            ClientOperationId = key.Value,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        return new RouteVisit(
+            Guid.NewGuid(),
+            routeId,
+            visitorId,
+            storeId,
+            customerId,
+            date,
+            sequence,
+            key.Value,
+            now);
     }
 
     public Result Start(DateTime now)
@@ -194,49 +213,5 @@ public sealed class RouteVisit : Entity
         CompletedAtUtc = now;
         UpdatedAtUtc = now;
         return Result.Success();
-    }
-}
-
-public sealed class AssistedOrder : Entity
-{
-    private AssistedOrder()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid VisitId { get; private set; }
-    public Guid CustomerId { get; private set; }
-    public Guid StoreId { get; private set; }
-    public Guid VisitorId { get; private set; }
-    public string ClientOperationId { get; private set; } = null!;
-    public string Status { get; private set; } = "submitted";
-    public DateTime CreatedAtUtc { get; private set; }
-
-    public RouteVisit Visit { get; private set; } = null!;
-
-    public static Result<AssistedOrder> Submit(
-        Guid visitId,
-        Guid customerId,
-        Guid storeId,
-        Guid visitorId,
-        string key,
-        DateTime now)
-    {
-        Result<string> clientKey = FieldSalesText.Required(key, 160, SalesRouteErrors.InvalidText);
-        if (clientKey.IsFailure)
-        {
-            return Result.Failure<AssistedOrder>(clientKey.Error);
-        }
-
-        return new AssistedOrder
-        {
-            Id = Guid.NewGuid(),
-            VisitId = visitId,
-            CustomerId = customerId,
-            StoreId = storeId,
-            VisitorId = visitorId,
-            ClientOperationId = clientKey.Value,
-            CreatedAtUtc = now
-        };
     }
 }

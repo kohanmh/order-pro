@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.BuildingBlocks.Application.Data;
 
 namespace OrderPro.Modules.Identity.Application.Roles.Queries.GetRole;
 

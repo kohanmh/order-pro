@@ -1,10 +1,10 @@
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Catalog.Domain.Receipts;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 
 namespace OrderPro.Modules.Catalog.Application.TaxRates.Commands.ArchiveTaxRate;
 

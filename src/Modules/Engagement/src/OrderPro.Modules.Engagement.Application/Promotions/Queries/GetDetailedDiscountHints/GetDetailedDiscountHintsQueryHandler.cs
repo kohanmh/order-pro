@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Domain.Discounts;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -6,7 +7,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetDiscountHints;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetDetailedDiscountHints;
 

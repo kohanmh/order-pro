@@ -17,6 +17,7 @@ using OrderPro.Modules.Ordering.Presentation.Orders;
 using OrderPro.Modules.Ordering.Presentation.Returns;
 using OrderPro.Modules.Ordering.Presentation.Routing;
 using OrderPro.Modules.Ordering.Presentation.Shipments;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 namespace OrderPro.Modules.Ordering.ContractTests;
 

@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -6,7 +7,6 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImages;
 using OrderPro.Modules.Catalog.Application.ProductImages.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.ProductImages.Queries.GetAdminProductImage;
 

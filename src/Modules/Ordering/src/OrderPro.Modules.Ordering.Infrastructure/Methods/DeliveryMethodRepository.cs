@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Ordering.Domain.Methods;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Methods;

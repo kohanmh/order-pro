@@ -1,5 +1,6 @@
-using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
+using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
+using OrderPro.Modules.Pricing.Domain.VendorPrices;
 namespace OrderPro.Modules.Pricing.UnitTests.VendorPrices;
 
 public sealed class VendorPriceHistoryTests

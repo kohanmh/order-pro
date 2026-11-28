@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Ordering.Domain.Delivery;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Delivery;

@@ -2,7 +2,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;

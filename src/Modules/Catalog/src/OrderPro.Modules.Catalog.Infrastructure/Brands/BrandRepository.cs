@@ -1,5 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Domain.Brands;
+using OrderPro.Modules.Catalog.Domain.Products;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Brands;

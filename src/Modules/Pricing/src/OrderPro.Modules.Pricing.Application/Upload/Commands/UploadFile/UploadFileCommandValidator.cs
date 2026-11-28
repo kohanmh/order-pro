@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.Upload;
 
+using OrderPro.Modules.Pricing.Domain.PricingImagePolicies;
 namespace OrderPro.Modules.Pricing.Application.Upload.Commands.UploadFile;
 
 internal sealed class UploadFileCommandValidator : AbstractValidator<UploadFileCommand>

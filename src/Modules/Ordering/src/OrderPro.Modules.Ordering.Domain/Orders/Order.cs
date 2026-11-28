@@ -1,13 +1,15 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Delivery;
+
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
 using OrderPro.Modules.Ordering.Domain.Orders.Events;
-using OrderPro.Modules.Ordering.Domain.Returns;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
+using OrderPro.Modules.Ordering.Domain.ReturnRequests;
 using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
-public sealed class Order : Entity
+public sealed class Order : AggregateRoot
 {
     private readonly List<OrderLine> _lines = [];
     private readonly List<OrderStatusHistory> _statusHistory = [];
@@ -18,8 +20,37 @@ public sealed class Order : Entity
     private Order()
     {
     }
-
-    public Guid Id { get; private set; }
+    private Order(
+            Guid id,
+            Guid userId,
+            Guid? createdByUserId,
+            Guid? visitId,
+            Guid customerId,
+            Guid? storeId,
+            DateTime now) : base(id)
+    {
+        UserId = userId;
+        CreatedByUserId = createdByUserId is null || createdByUserId == Guid.Empty
+            ? userId
+            : createdByUserId;
+        VisitId = visitId is null || visitId == Guid.Empty ? null : visitId;
+        CustomerId = customerId;
+        StoreId = storeId;
+        DeliveryAddressSnapshot = string.Empty;
+        RecipientNameSnapshot = string.Empty;
+        RecipientPhoneSnapshot = string.Empty;
+        CustomerNameSnapshot = string.Empty;
+        StoreNameSnapshot = string.Empty;
+        VendorNameSnapshot = string.Empty;
+        CustomerNationalCodeSnapshot = string.Empty;
+        CustomerEconomicCodeSnapshot = string.Empty;
+        CustomerAddressSnapshot = string.Empty;
+        CustomerPostalCodeSnapshot = string.Empty;
+        StoreAddressSnapshot = string.Empty;
+        Status = OrderStatus.Draft;
+        Currency = "IRR";
+        CreatedAtUtc = now;
+    }
     public Guid UserId { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
     public Guid? VisitId { get; private set; }
@@ -67,31 +98,14 @@ public sealed class Order : Entity
             return Result.Failure<Order>(OrderErrors.CustomerRequired);
         }
 
-        return new Order
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            CreatedByUserId = createdByUserId is null || createdByUserId == Guid.Empty
-                ? userId
-                : createdByUserId,
-            VisitId = visitId is null || visitId == Guid.Empty ? null : visitId,
-            CustomerId = customerId,
-            StoreId = storeId,
-            DeliveryAddressSnapshot = string.Empty,
-            RecipientNameSnapshot = string.Empty,
-            RecipientPhoneSnapshot = string.Empty,
-            CustomerNameSnapshot = string.Empty,
-            StoreNameSnapshot = string.Empty,
-            VendorNameSnapshot = string.Empty,
-            CustomerNationalCodeSnapshot = string.Empty,
-            CustomerEconomicCodeSnapshot = string.Empty,
-            CustomerAddressSnapshot = string.Empty,
-            CustomerPostalCodeSnapshot = string.Empty,
-            StoreAddressSnapshot = string.Empty,
-            Status = OrderStatus.Draft,
-            Currency = "IRR",
-            CreatedAtUtc = now
-        };
+        return new Order(
+            Guid.NewGuid(),
+            userId,
+            createdByUserId,
+            visitId,
+            customerId,
+            storeId,
+            now);
     }
 
     public void CaptureCheckoutSnapshot(

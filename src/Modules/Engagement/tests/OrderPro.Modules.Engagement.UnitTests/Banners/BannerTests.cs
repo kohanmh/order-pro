@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Banners;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Banners;
 

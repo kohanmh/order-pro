@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Routing;
 
 internal sealed record RouteStopRow(

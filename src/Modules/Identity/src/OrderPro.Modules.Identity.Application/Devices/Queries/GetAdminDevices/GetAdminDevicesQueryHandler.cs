@@ -1,3 +1,6 @@
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -6,8 +9,6 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.AppClients;
 using OrderPro.Modules.Identity.Application.Devices;
-using OrderPro.Modules.Identity.Domain;
-using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevices;
 

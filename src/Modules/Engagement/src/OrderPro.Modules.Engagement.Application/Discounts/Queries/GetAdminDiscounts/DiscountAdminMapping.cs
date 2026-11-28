@@ -1,5 +1,5 @@
-using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscounts;
 

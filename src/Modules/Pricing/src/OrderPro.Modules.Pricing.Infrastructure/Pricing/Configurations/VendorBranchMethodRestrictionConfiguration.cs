@@ -1,6 +1,7 @@
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
+using OrderPro.Modules.Pricing.Domain.VendorBranches.VendorBranchMethodRestrictions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Pricing.Configurations;
 

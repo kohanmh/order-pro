@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain.Devices;
 
+using OrderPro.Modules.Identity.Domain.Devices;
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.ListUserDevices;
 
 public sealed record UserDeviceList(

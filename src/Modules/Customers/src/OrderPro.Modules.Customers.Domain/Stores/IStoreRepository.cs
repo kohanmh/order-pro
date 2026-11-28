@@ -1,5 +1,8 @@
-using OrderPro.Modules.Customers.Domain.Customers;
 
+
+
+using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
 public interface IStoreRepository

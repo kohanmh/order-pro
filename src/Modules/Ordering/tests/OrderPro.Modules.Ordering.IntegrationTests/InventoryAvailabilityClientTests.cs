@@ -1,7 +1,7 @@
+using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Net;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Http;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;

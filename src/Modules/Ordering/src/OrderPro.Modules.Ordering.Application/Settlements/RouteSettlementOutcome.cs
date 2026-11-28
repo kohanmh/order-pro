@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Settlements;
 
 public sealed record RouteSettlementOutcome(

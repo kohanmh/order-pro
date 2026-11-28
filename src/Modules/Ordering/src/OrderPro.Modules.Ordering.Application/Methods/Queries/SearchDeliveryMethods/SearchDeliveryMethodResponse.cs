@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchDeliveryMethods;
 
 public sealed record SearchDeliveryMethodResponse(Guid Id, string Name);

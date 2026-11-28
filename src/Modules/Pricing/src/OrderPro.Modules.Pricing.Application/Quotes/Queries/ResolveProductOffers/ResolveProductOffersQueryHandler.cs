@@ -1,9 +1,10 @@
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
-using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 

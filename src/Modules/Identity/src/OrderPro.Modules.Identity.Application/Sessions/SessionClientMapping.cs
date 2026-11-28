@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain.Sessions;
 
+using OrderPro.Modules.Identity.Domain.Sessions;
 namespace OrderPro.Modules.Identity.Application.Sessions;
 
 internal static class SessionClientMapping

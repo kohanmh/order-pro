@@ -1,10 +1,9 @@
-using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Products;
-
 namespace OrderPro.Modules.Catalog.Domain.TaxRates;
 
-public sealed class TaxRate : Entity
+public sealed class TaxRate : AggregateRoot
 {
     private readonly List<Category> _categories = [];
     private readonly List<Product> _products = [];
@@ -13,7 +12,21 @@ public sealed class TaxRate : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private TaxRate(
+        Guid id,
+        string name,
+        decimal percent,
+        bool isDefault,
+        DateTime now)
+        : base(id)
+    {
+        Name = name.Trim();
+        Percent = decimal.Round(percent, 2, MidpointRounding.ToEven);
+        IsDefault = isDefault;
+        IsActive = true;
+        CreatedAtUtc = now;
+    }
+
     public string Name { get; private set; } = null!;
     public decimal Percent { get; private set; }
     public bool IsDefault { get; private set; }
@@ -30,19 +43,12 @@ public sealed class TaxRate : Entity
         bool isDefault,
         DateTime now)
     {
-        var taxRate = new TaxRate
+        if (percent is < 0 or > 100)
         {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            IsDefault = isDefault,
-            IsActive = true,
-            CreatedAtUtc = now
-        };
+            return Result.Failure<TaxRate>(TaxRateErrors.InvalidPercent);
+        }
 
-        Result percentResult = taxRate.SetPercent(percent);
-        return percentResult.IsFailure
-            ? Result.Failure<TaxRate>(percentResult.Error)
-            : taxRate;
+        return new TaxRate(Guid.NewGuid(), name, percent, isDefault, now);
     }
 
     public Result Update(string name, decimal percent, bool isDefault, bool isActive)

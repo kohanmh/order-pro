@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Application.Devices;
 using OrderPro.Modules.Identity.Domain.Devices;
+using OrderPro.Modules.Identity.Application.Devices;
 
 namespace OrderPro.Modules.Identity.UnitTests.Devices;
 

@@ -1,5 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Domain.Categories;
+using OrderPro.Modules.Catalog.Domain.Categories.CategoryMethodRestrictions;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Categories;

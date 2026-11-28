@@ -3,15 +3,28 @@ using OrderPro.Modules.DataImport.Domain.ImportRecords;
 
 namespace OrderPro.Modules.DataImport.Domain.ImportBatches;
 
-public sealed class ImportBatch : Entity
+public sealed class ImportBatch : AggregateRoot
 {
     private readonly List<ImportRecord> _records = [];
 
     private ImportBatch()
     {
     }
+    private ImportBatch(
+        Guid id,
+        string sourceCode,
+        string entityType,
+        string? sourceBatchId,
+        DateTime now) : base(id)
+    {
+        SourceCode = sourceCode;
+        EntityType = entityType;
+        SourceBatchId = sourceBatchId;
+        Status = ImportBatchStatus.Pending;
+        StartedAt = now;
+        CreatedAt = now;
+    }
 
-    public Guid Id { get; private set; }
     public string SourceCode { get; private set; } = string.Empty;
     public string EntityType { get; private set; } = string.Empty;
     public string? SourceBatchId { get; private set; }
@@ -44,16 +57,13 @@ public sealed class ImportBatch : Entity
             return Result.Failure<ImportBatch>(ImportBatchErrors.EntityTypeRequired);
         }
 
-        return new ImportBatch
-        {
-            Id = Guid.NewGuid(),
-            SourceCode = normalizedSource,
-            EntityType = normalizedEntityType,
-            SourceBatchId = string.IsNullOrWhiteSpace(sourceBatchId) ? null : sourceBatchId.Trim(),
-            Status = ImportBatchStatus.Pending,
-            StartedAt = now,
-            CreatedAt = now
-        };
+        var batch = new ImportBatch(
+            Guid.NewGuid(),
+            normalizedSource,
+            normalizedEntityType,
+            string.IsNullOrWhiteSpace(sourceBatchId) ? null : sourceBatchId.Trim(),
+            now);
+        return batch;
     }
 
     public Result MarkProcessing()

@@ -1,6 +1,7 @@
+using OrderPro.Modules.Identity.Domain.Users.UserProductCategories;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Users.Repositories;
 

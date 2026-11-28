@@ -1,6 +1,6 @@
+using OrderPro.Modules.Identity.Domain.Otps;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Otps;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Otps;
 

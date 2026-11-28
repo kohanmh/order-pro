@@ -1,3 +1,4 @@
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 using System.Data.Common;
 using System.Text.Json;
 using Dapper;
@@ -6,7 +7,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Queries.PreviewPushCampaignAudience;
 

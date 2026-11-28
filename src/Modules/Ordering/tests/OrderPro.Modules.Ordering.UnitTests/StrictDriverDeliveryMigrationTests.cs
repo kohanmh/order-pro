@@ -1,7 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
+using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Proofs;
-using OrderPro.Modules.Ordering.Domain.Routing;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

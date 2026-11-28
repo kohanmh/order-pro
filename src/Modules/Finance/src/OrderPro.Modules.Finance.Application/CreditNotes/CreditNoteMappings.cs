@@ -1,5 +1,5 @@
-using OrderPro.Modules.Finance.Domain.CreditNotes;
 
+using OrderPro.Modules.Finance.Domain.CreditNotes;
 namespace OrderPro.Modules.Finance.Application.CreditNotes;
 
 public sealed record CreditNoteResponse(

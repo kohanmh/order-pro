@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Pricing.Domain.Vendors;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Vendors;

@@ -4,7 +4,7 @@ using OrderPro.Modules.FieldSales.Domain.Verification;
 
 namespace OrderPro.Modules.FieldSales.Domain.SalesRoutes;
 
-public sealed class SalesRoute : Entity
+public sealed class SalesRoute : AggregateRoot
 {
     private readonly List<RouteStore> _stores = [];
     private readonly List<RouteSchedule> _schedules = [];
@@ -14,7 +14,14 @@ public sealed class SalesRoute : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private SalesRoute(Guid id, string name, string code, DateTime createdAtUtc)
+        : base(id)
+    {
+        Name = name;
+        Code = code;
+        CreatedAtUtc = createdAtUtc;
+    }
+
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public bool IsActive { get; private set; } = true;
@@ -44,13 +51,7 @@ public sealed class SalesRoute : Entity
             return Result.Failure<SalesRoute>(codeText.Error);
         }
 
-        return new SalesRoute
-        {
-            Id = Guid.NewGuid(),
-            Name = nameText.Value,
-            Code = codeText.Value.ToUpperInvariant(),
-            CreatedAtUtc = now
-        };
+        return new SalesRoute(Guid.NewGuid(), nameText.Value, codeText.Value.ToUpperInvariant(), now);
     }
 
     public Result AssignVerificationPolicy(Guid? policyId)

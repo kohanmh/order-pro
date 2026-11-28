@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
 

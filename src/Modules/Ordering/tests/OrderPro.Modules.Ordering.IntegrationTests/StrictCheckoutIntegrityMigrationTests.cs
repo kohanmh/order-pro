@@ -1,3 +1,8 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
+using OrderPro.Modules.Ordering.Domain.VendorOrders;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
@@ -5,10 +10,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Carts;
-using OrderPro.Modules.Ordering.Domain.Methods;
-using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
 

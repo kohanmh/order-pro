@@ -6,4 +6,6 @@ namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 public sealed record GetWishlistQuery(
     Guid UserId,
     Guid CustomerId,
-    Guid StoreId) : IQuery<IReadOnlyList<ProductCardResponse>>;
+    Guid StoreId,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<ProductCardResponse>>;

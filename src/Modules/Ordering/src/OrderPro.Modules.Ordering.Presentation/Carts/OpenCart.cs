@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.OpenCart;
 using OrderPro.BuildingBlocks.Application.Authentication;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 namespace OrderPro.Modules.Ordering.Presentation.Carts;
 

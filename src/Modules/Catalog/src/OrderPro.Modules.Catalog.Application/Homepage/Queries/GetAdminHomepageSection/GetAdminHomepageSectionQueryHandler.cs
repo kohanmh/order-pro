@@ -1,16 +1,16 @@
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
-using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Homepage.Queries.GetAdminHomepageSection;
 
 internal sealed class GetAdminHomepageSectionQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup)
+    ICustomerApi customerApi)
     : IQueryHandler<GetAdminHomepageSectionQuery, HomepageSectionAdminDetailResponse>
 {
     public async Task<Result<HomepageSectionAdminDetailResponse>> Handle(
@@ -66,11 +66,11 @@ internal sealed class GetAdminHomepageSectionQueryHandler(
         Guid[] storeCategoryIds = AudienceIds(audiences, nameof(HomepageAudienceKind.StoreCategory));
 
         Task<IReadOnlyDictionary<Guid, string>> customerNamesTask =
-            audienceLookup.GetCustomerNamesAsync(customerIds, cancellationToken);
+            customerApi.GetCustomerNamesAsync(customerIds, cancellationToken);
         Task<IReadOnlyDictionary<Guid, string>> customerCategoryNamesTask =
-            audienceLookup.GetCustomerCategoryNamesAsync(customerCategoryIds, cancellationToken);
+            customerApi.GetCustomerCategoryNamesAsync(customerCategoryIds, cancellationToken);
         Task<IReadOnlyDictionary<Guid, string>> storeCategoryNamesTask =
-            audienceLookup.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
+            customerApi.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
         await Task.WhenAll(customerNamesTask, customerCategoryNamesTask, storeCategoryNamesTask);
 
         return new HomepageSectionAdminDetailResponse(

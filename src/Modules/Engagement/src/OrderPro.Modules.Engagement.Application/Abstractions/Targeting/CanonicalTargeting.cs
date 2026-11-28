@@ -1,6 +1,7 @@
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 

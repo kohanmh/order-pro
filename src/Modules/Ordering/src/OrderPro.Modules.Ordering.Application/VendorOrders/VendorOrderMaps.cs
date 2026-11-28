@@ -1,6 +1,6 @@
-using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
+using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders;
 

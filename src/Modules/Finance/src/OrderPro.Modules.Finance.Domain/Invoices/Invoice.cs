@@ -1,9 +1,10 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Invoices.Events;
 
+using OrderPro.Modules.Finance.Domain;
+using OrderPro.Modules.Finance.Domain.Invoices.Events;
+using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 namespace OrderPro.Modules.Finance.Domain.Invoices;
 
-public sealed class Invoice : Entity
+public sealed class Invoice : AggregateRoot
 {
     private readonly List<InvoiceLine> _lines = [];
 
@@ -11,7 +12,36 @@ public sealed class Invoice : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Invoice(
+        Guid id,
+        Guid customerId,
+        Guid orderId,
+        string invoiceNumber,
+        string currency,
+        DateTime issuedAtUtc,
+        DateOnly? dueDate,
+        InvoiceHeaderSnapshots snapshots)
+        : base(id)
+    {
+        CustomerId = customerId;
+        OrderId = orderId;
+        InvoiceNumber = invoiceNumber;
+        Currency = currency;
+        DocumentType = InvoiceDocumentType.Final;
+        DocumentStatus = InvoiceDocumentStatus.Issued;
+        IssuedAtUtc = issuedAtUtc;
+        DueDate = dueDate;
+        Status = InvoiceStatus.Unpaid;
+        CustomerNameSnapshot = snapshots.CustomerName;
+        StoreNameSnapshot = snapshots.StoreName;
+        VendorNameSnapshot = snapshots.VendorName;
+        CustomerNationalCodeSnapshot = snapshots.CustomerNationalCode;
+        CustomerEconomicCodeSnapshot = snapshots.CustomerEconomicCode;
+        CustomerAddressSnapshot = snapshots.CustomerAddress;
+        CustomerPostalCodeSnapshot = snapshots.CustomerPostalCode;
+        StoreAddressSnapshot = snapshots.StoreAddress;
+    }
+
     public Guid CustomerId { get; private set; }
     public Guid OrderId { get; private set; }
     public string InvoiceNumber { get; private set; } = string.Empty;
@@ -70,27 +100,15 @@ public sealed class Invoice : Entity
         }
 
         InvoiceHeaderSnapshots snapshots = header ?? InvoiceHeaderSnapshots.Empty;
-        return new Invoice
-        {
-            Id = id,
-            CustomerId = customerId,
-            OrderId = orderId,
-            InvoiceNumber = number.Value,
-            Currency = currencyCode,
-            DocumentType = InvoiceDocumentType.Final,
-            DocumentStatus = InvoiceDocumentStatus.Issued,
-            IssuedAtUtc = issuedAt,
-            DueDate = dueDate,
-            Status = InvoiceStatus.Unpaid,
-            CustomerNameSnapshot = snapshots.CustomerName,
-            StoreNameSnapshot = snapshots.StoreName,
-            VendorNameSnapshot = snapshots.VendorName,
-            CustomerNationalCodeSnapshot = snapshots.CustomerNationalCode,
-            CustomerEconomicCodeSnapshot = snapshots.CustomerEconomicCode,
-            CustomerAddressSnapshot = snapshots.CustomerAddress,
-            CustomerPostalCodeSnapshot = snapshots.CustomerPostalCode,
-            StoreAddressSnapshot = snapshots.StoreAddress
-        };
+        return new Invoice(
+            id,
+            customerId,
+            orderId,
+            number.Value,
+            currencyCode,
+            issuedAt,
+            dueDate,
+            snapshots);
     }
 
     public Result AddLine(InvoiceLine line)

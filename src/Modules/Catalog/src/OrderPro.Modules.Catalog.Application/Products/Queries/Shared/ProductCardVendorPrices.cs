@@ -32,6 +32,38 @@ internal static class ProductCardVendorPrices
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
+        IPricingApi pricingApi,
+        IReadOnlyList<ProductCardResponse> cards,
+        Guid? vendorId,
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyCollection<Guid> allowedVendorBranchIds,
+        CancellationToken cancellationToken)
+    {
+        if (cards.Count == 0 || allowedVendorBranchIds.Count == 0)
+        {
+            return cards;
+        }
+
+        var prices = new List<PricingVendorListPrice>(cards.Count);
+        foreach (ProductCardResponse[] batch in cards.Chunk(100))
+        {
+            IReadOnlyList<PricingVendorListPrice> batchPrices = await pricingApi.GetVendorListPricesAsync(
+                batch.Select(card => new PricingVendorListPriceItem(
+                    card.Id,
+                    Math.Max(1, card.FirstValidOrderQuantity))).ToArray(),
+                vendorId,
+                customerId == Guid.Empty ? null : customerId,
+                storeId == Guid.Empty ? null : storeId,
+                allowedVendorBranchIds,
+                cancellationToken);
+            prices.AddRange(batchPrices);
+        }
+
+        return ApplyListed(cards, prices);
+    }
+
+    public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
         IVendorListPriceClient vendorListPrices,
         IReadOnlyList<ProductCardResponse> cards,
         Guid? vendorId,
@@ -82,7 +114,22 @@ internal static class ProductCardVendorPrices
             }
 
             Guid? listedVendor = listed.VendorId == Guid.Empty ? null : listed.VendorId;
-            return ProductCardPricing.WithListedPrice(card, listed.Price, listedVendorId: listedVendor);
+            Guid? listedVendorBranch = listed.VendorBranchId == Guid.Empty
+                ? null
+                : listed.VendorBranchId;
+            Guid? listedVendorProduct = listed.VendorProductId == Guid.Empty
+                ? null
+                : listed.VendorProductId;
+            Guid? listedPrice = listed.PriceId == Guid.Empty ? null : listed.PriceId;
+            return ProductCardPricing.WithListedPrice(
+                card,
+                listed.Price,
+                listedVendorId: listedVendor,
+                listedVendorBranchId: listedVendorBranch,
+                listedVendorProductId: listedVendorProduct,
+                listedPriceId: listedPrice,
+                listedPriceValidFromUtc: listed.ValidFromUtc == default ? null : listed.ValidFromUtc,
+                listedPriceValidUntilUtc: listed.ValidUntilUtc);
         }).ToArray();
     }
 }

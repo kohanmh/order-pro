@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
+using OrderPro.Modules.Pricing.Domain.VendorBranches;
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVendorBranch;
 
 internal sealed record BranchRow(

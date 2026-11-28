@@ -1,10 +1,10 @@
+using OrderPro.Modules.Engagement.Domain.Banners;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Domain.Banners;
 
 namespace OrderPro.Modules.Engagement.Application.Banners.Queries.GetPublicBannerMedia;
 

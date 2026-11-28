@@ -1,3 +1,4 @@
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 using System.Data.Common;
 using System.Globalization;
 using System.Text;
@@ -5,7 +6,6 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Reconciliation;
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.ExportReconciliationRun;
 

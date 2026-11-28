@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Roles;
 namespace OrderPro.Modules.Identity.Domain.Users;
 
 public static class UserErrors

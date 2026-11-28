@@ -1,10 +1,10 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Settlements;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Settlements.Queries.GetRouteSettlementPlan;
 

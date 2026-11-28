@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.UnitTests.Products;
 

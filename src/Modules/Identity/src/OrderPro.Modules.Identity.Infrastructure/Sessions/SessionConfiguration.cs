@@ -1,6 +1,8 @@
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Sessions;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Sessions;
 

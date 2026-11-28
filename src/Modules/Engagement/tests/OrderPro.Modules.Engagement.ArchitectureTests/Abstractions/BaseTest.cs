@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using System.Reflection;
 using OrderPro.Modules.Engagement.Infrastructure;
 
 namespace OrderPro.Modules.Engagement.ArchitectureTests.Abstractions;

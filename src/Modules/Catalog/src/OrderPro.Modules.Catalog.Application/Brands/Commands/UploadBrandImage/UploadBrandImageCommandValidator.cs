@@ -1,5 +1,5 @@
-using FluentValidation;
 using OrderPro.Modules.Catalog.Domain.Products;
+using FluentValidation;
 
 namespace OrderPro.Modules.Catalog.Application.Brands.Commands.UploadBrandImage;
 

@@ -1,9 +1,9 @@
+using OrderPro.Modules.Customers.Domain.StoreCategories;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetAll;

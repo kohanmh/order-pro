@@ -3,7 +3,9 @@ namespace OrderPro.Modules.Pricing.PublicApi;
 public sealed record PricingActiveBranchProduct(
     Guid VendorId,
     Guid VendorBranchId,
-    Guid ProductId);
+    Guid ProductId,
+    Guid VendorProductId = default,
+    int? MinimumQuantity = null);
 
 public interface IPricingApi
 {
@@ -22,6 +24,14 @@ public interface IPricingApi
         Guid? storeId = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+        IReadOnlyList<PricingVendorListPriceItem> items,
+        Guid? vendorId,
+        Guid? customerId,
+        Guid? storeId,
+        IReadOnlyCollection<Guid> allowedVendorBranchIds,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid> productIds,
@@ -33,5 +43,10 @@ public interface IPricingApi
 
     Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
 }

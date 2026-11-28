@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Routing;
 
 public sealed record DeliverySlotVendorBranchRef(Guid Id, string Name);

@@ -1,8 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 using OrderPro.Modules.Ordering.Application.Proofs;
-using OrderPro.Modules.Ordering.Domain.Proofs;
 
 namespace OrderPro.Modules.Ordering.Application.Proofs.Commands.UploadProofOfDelivery;
 

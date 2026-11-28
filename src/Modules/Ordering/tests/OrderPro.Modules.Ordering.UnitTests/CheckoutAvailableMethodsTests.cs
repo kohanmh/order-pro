@@ -1,8 +1,9 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
-using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

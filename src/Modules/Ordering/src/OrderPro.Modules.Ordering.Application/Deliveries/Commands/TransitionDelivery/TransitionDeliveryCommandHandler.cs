@@ -1,10 +1,11 @@
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Deliveries;
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Delivery;
 
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Commands.TransitionDelivery;
 

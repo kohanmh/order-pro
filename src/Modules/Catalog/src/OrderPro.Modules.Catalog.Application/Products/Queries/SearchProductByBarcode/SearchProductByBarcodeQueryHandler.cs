@@ -1,22 +1,22 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 
 internal sealed class SearchProductByBarcodeQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IUserProductAccess productAccess,
-    IProductPricePreview pricePreview,
-    IAudienceCategoryLookupClient audienceLookup,
+    IStorefrontProductPricing storefrontPricing,
+    ICustomerApi customerApi,
     IStorageProvider storage)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
@@ -37,7 +37,8 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
-            audienceLookup,
+            customerApi,
+            request.UserId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -78,6 +79,18 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
+        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+            request.StoreId,
+            vendorId: null,
+            request.VisitorVendorBranchId,
+            [row.Id],
+            request.VisitorProductIds,
+            cancellationToken);
+        if (!storeProducts.ProductIds.Contains(row.Id))
+        {
+            return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
+        }
+
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, row.Id, storefront.Value))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
@@ -110,13 +123,14 @@ internal sealed class SearchProductByBarcodeQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, [row], storage);
-        ProductCardResponse card = composed[0];
-        IReadOnlyList<ProductCardResponse> discounted = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
-            [card],
+        IReadOnlyList<ProductCardResponse> discounted = await storefrontPricing.ApplyAsync(
+            composed,
             storefront.Value,
+            storeProducts,
             request.CustomerId,
+            request.StoreId,
             vendorId: null,
+            quantities: null,
             cancellationToken);
         return discounted[0];
     }

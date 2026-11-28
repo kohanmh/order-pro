@@ -1,8 +1,15 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Engagement.Domain;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCatalogCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomerCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountCustomers;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountProducts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountStoreCategories;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountVendors;
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
-public sealed class Discount : Entity
+public sealed class Discount : AggregateRoot
 {
     private readonly List<DiscountTier> _tiers = [];
     private readonly List<DiscountProduct> _products = [];
@@ -15,8 +22,89 @@ public sealed class Discount : Entity
     private Discount()
     {
     }
-
-    public Guid Id { get; private set; }
+    private Discount(
+        Guid id,
+        string name,
+        string code,
+        DiscountCategory category,
+        PromotionValueKind valueKind,
+        decimal value,
+        decimal minCart,
+        decimal maxAmount,
+        int minQuantity,
+        bool exclusive,
+        bool requiresCode,
+        int priority,
+        int usageLimit,
+        DateTime? start,
+        DateTime? end,
+        DateTime now) : base(id)
+    {
+        Name = name;
+        Code = code;
+        Category = category;
+        ValueKind = valueKind;
+        Value = value;
+        MinimumCartAmount = minCart;
+        MaximumDiscountAmount = maxAmount;
+        MinimumQuantity = minQuantity;
+        IsExclusive = exclusive;
+        RequiresCode = requiresCode;
+        Priority = priority;
+        UsageLimit = usageLimit;
+        StartsAtUtc = start;
+        EndsAtUtc = end;
+        CreatedAtUtc = now;
+        IsActive = true;
+    }
+    private Discount(
+            Guid id,
+            string name,
+            string code,
+            bool requiresCode,
+            DiscountCategory category,
+            PromotionValueKind valueKind,
+            decimal value,
+            decimal minimumCartAmount,
+            decimal maximumDiscountAmount,
+            Guid? paymentMethodId,
+            DiscountQuantityUnit quantityUnit,
+            int minimumQuantity,
+            bool isExclusive,
+            bool isActive,
+            DateTime? startsAtUtc,
+            DateTime? endsAtUtc,
+            int priority,
+            int usageLimit,
+            int usageCount,
+            int reservedUsageCount,
+            int maximumDiscountedQuantity,
+            int discountedQuantity,
+            int reservedDiscountedQuantity) : base(id)
+    {
+        Name = name;
+        Code = code;
+        RequiresCode = requiresCode;
+        Category = category;
+        ValueKind = valueKind;
+        Value = value;
+        MinimumCartAmount = minimumCartAmount;
+        MaximumDiscountAmount = maximumDiscountAmount;
+        PaymentMethodId = paymentMethodId;
+        QuantityUnit = quantityUnit;
+        MinimumQuantity = minimumQuantity;
+        IsExclusive = isExclusive;
+        IsActive = isActive;
+        StartsAtUtc = startsAtUtc;
+        EndsAtUtc = endsAtUtc;
+        Priority = priority;
+        UsageLimit = usageLimit;
+        UsageCount = usageCount;
+        ReservedUsageCount = reservedUsageCount;
+        MaximumDiscountedQuantity = maximumDiscountedQuantity;
+        DiscountedQuantity = discountedQuantity;
+        ReservedDiscountedQuantity = reservedDiscountedQuantity;
+    }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public bool RequiresCode { get; private set; }
@@ -93,25 +181,23 @@ public sealed class Discount : Entity
             return Result.Failure<Discount>(codeText.Error);
         }
 
-        return new Discount
-        {
-            Id = Guid.NewGuid(),
-            Name = nameText.Value,
-            Code = codeText.Value.ToUpperInvariant(),
-            Category = category,
-            ValueKind = valueKind,
-            Value = value,
-            MinimumCartAmount = minCart,
-            MaximumDiscountAmount = maxAmount,
-            MinimumQuantity = minQuantity,
-            IsExclusive = exclusive,
-            RequiresCode = requiresCode,
-            Priority = priority,
-            UsageLimit = usageLimit,
-            StartsAtUtc = start,
-            EndsAtUtc = end,
-            CreatedAtUtc = now
-        };
+        return new Discount(
+            Guid.NewGuid(),
+            nameText.Value,
+            codeText.Value.ToUpperInvariant(),
+            category,
+            valueKind,
+            value,
+            minCart,
+            maxAmount,
+            minQuantity,
+            exclusive,
+            requiresCode,
+            priority,
+            usageLimit,
+            start,
+            end,
+            now);
     }
 
     public static Discount Rehydrate(
@@ -140,32 +226,30 @@ public sealed class Discount : Entity
         int reservedDiscountedQuantity,
         IReadOnlyList<DiscountTier>? tiers = null)
     {
-        var discount = new Discount
-        {
-            Id = id,
-            Name = name,
-            Code = code,
-            RequiresCode = requiresCode,
-            Category = category,
-            ValueKind = valueKind,
-            Value = value,
-            MinimumCartAmount = minimumCartAmount,
-            MaximumDiscountAmount = maximumDiscountAmount,
-            PaymentMethodId = paymentMethodId,
-            QuantityUnit = quantityUnit,
-            MinimumQuantity = minimumQuantity,
-            IsExclusive = isExclusive,
-            IsActive = isActive,
-            StartsAtUtc = startsAtUtc,
-            EndsAtUtc = endsAtUtc,
-            Priority = priority,
-            UsageLimit = usageLimit,
-            UsageCount = usageCount,
-            ReservedUsageCount = reservedUsageCount,
-            MaximumDiscountedQuantity = maximumDiscountedQuantity,
-            DiscountedQuantity = discountedQuantity,
-            ReservedDiscountedQuantity = reservedDiscountedQuantity
-        };
+        var discount = new Discount(
+            id,
+            name,
+            code,
+            requiresCode,
+            category,
+            valueKind,
+            value,
+            minimumCartAmount,
+            maximumDiscountAmount,
+            paymentMethodId,
+            quantityUnit,
+            minimumQuantity,
+            isExclusive,
+            isActive,
+            startsAtUtc,
+            endsAtUtc,
+            priority,
+            usageLimit,
+            usageCount,
+            reservedUsageCount,
+            maximumDiscountedQuantity,
+            discountedQuantity,
+            reservedDiscountedQuantity);
 
         if (tiers is not null)
         {

@@ -1,9 +1,9 @@
+using OrderPro.Modules.Finance.Domain.Wallets;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletById;
 

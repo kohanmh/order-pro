@@ -1,3 +1,6 @@
+using OrderPro.Modules.Engagement.Domain.DiscountReservations;
+using OrderPro.Modules.Engagement.Domain.DiscountReservations.DiscountReservationEntries;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,7 +11,6 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.ReserveDiscounts;
 

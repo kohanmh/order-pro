@@ -1,7 +1,9 @@
+using OrderPro.Modules.Pricing.Domain;
+using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
+using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
+using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Pricing.Domain.Receipts;
-using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Commands.SetVendorPriceActivation;
 

@@ -1,3 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
+using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -7,7 +10,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute;
-using OrderPro.Modules.Ordering.Domain.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Commands.ReorderRouteStops;
 

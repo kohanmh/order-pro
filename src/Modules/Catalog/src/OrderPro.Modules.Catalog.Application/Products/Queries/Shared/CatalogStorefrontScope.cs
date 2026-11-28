@@ -1,9 +1,8 @@
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
-using OrderPro.Modules.Catalog.Domain.Homepage;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
@@ -58,64 +57,6 @@ internal static class CatalogStorefrontScope
         """;
 
     public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
-        IAudienceCategoryLookupClient audienceLookup,
-        Guid customerId,
-        Guid storeId,
-        CancellationToken cancellationToken)
-    {
-        if (storeId == Guid.Empty)
-        {
-            return Result.Success<CatalogStorefrontContext?>(null);
-        }
-
-        // Store without customer is not a valid storefront scope (avoids ambiguous null → 404/500).
-        if (customerId == Guid.Empty)
-        {
-            return Result.Failure<CatalogStorefrontContext?>(ProductErrors.StoreUnavailable);
-        }
-
-        Task<Result<bool>> storeAllowedTask = audienceLookup.IsActiveStoreForCustomerAsync(
-            customerId,
-            storeId,
-            cancellationToken);
-        Task<Result<IReadOnlyList<Guid>>> customerCategoriesTask =
-            audienceLookup.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
-        Task<Result<IReadOnlyList<Guid>>> storeCategoriesTask =
-            audienceLookup.GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
-
-        await Task.WhenAll(storeAllowedTask, customerCategoriesTask, storeCategoriesTask);
-
-        Result<bool> storeAllowed = await storeAllowedTask;
-        if (storeAllowed.IsFailure)
-        {
-            return Result.Failure<CatalogStorefrontContext?>(storeAllowed.Error);
-        }
-
-        if (!storeAllowed.Value)
-        {
-            return Result.Success<CatalogStorefrontContext?>(null);
-        }
-
-        Result<IReadOnlyList<Guid>> customerCategories = await customerCategoriesTask;
-        if (customerCategories.IsFailure)
-        {
-            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
-        }
-
-        Result<IReadOnlyList<Guid>> storeCategories = await storeCategoriesTask;
-        if (storeCategories.IsFailure)
-        {
-            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
-        }
-
-        return new CatalogStorefrontContext(
-            customerId,
-            storeId,
-            customerCategories.Value,
-            storeCategories.Value);
-    }
-
-    public static async Task<Result<CatalogStorefrontContext?>> ResolveAsync(
         ICustomerApi customerApi,
         Guid userId,
         Guid customerId,
@@ -132,28 +73,32 @@ internal static class CatalogStorefrontScope
             return Result.Failure<CatalogStorefrontContext?>(ProductErrors.StoreUnavailable);
         }
 
-        Task<bool> storeAllowedTask = customerApi.IsStoreAccessibleAsync(
+        CustomerStorefrontAudienceLookup lookup = await customerApi.GetStorefrontAudienceAsync(
             userId,
             customerId,
             storeId,
             cancellationToken);
-        Task<IReadOnlyList<Guid>> customerCategoriesTask =
-            customerApi.GetAssignedCustomerCategoryIdsAsync(customerId, cancellationToken);
-        Task<IReadOnlyList<Guid>> storeCategoriesTask =
-            customerApi.GetAssignedStoreCategoryIdsAsync(storeId, cancellationToken);
+        if (lookup.Status == CustomerStorefrontAudienceStatus.CustomerNotFound)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(ProductErrors.CustomerNotFound(customerId));
+        }
 
-        await Task.WhenAll(storeAllowedTask, customerCategoriesTask, storeCategoriesTask);
+        if (lookup.Status == CustomerStorefrontAudienceStatus.Unavailable)
+        {
+            return Result.Failure<CatalogStorefrontContext?>(HomepageSectionErrors.AudienceUnavailable);
+        }
 
-        if (!await storeAllowedTask)
+        if (lookup.Audience is null)
         {
             return Result.Success<CatalogStorefrontContext?>(null);
         }
 
+        CustomerStorefrontAudience audience = lookup.Audience;
         return new CatalogStorefrontContext(
-            customerId,
-            storeId,
-            await customerCategoriesTask,
-            await storeCategoriesTask);
+            audience.CustomerId,
+            audience.StoreId,
+            audience.CustomerCategoryIds,
+            audience.StoreCategoryIds);
     }
 
     public static object AudienceParameters(CatalogStorefrontContext? context) =>

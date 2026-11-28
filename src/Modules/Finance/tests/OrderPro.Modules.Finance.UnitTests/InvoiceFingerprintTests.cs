@@ -1,7 +1,7 @@
+using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Invoices;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.IssueInvoice;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.UnitTests;
 

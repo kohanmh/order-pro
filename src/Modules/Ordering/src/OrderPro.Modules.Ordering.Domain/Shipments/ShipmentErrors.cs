@@ -1,4 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
+
+using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments;
 

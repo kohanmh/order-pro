@@ -46,7 +46,8 @@ internal sealed class GetVendorListPrices : IEndpoint
                     visitorScope.Value?.VendorBranchId,
                     visitorScope.Value is { Restricted: true } restricted
                         ? restricted.ProductIds
-                        : null),
+                        : null,
+                    AccessToken: AccessToken.From(httpContext)),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

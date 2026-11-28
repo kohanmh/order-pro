@@ -1,5 +1,5 @@
+using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Pricing.Domain.Receipts;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.Receipts;

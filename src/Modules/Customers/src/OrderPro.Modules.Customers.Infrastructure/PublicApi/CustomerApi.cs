@@ -6,6 +6,9 @@ using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
+using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
+using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
@@ -94,6 +97,91 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         return accessible.Value.Any(store => store.Id == storeId);
     }
 
+    public async Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return new CustomerStorefrontAudienceLookup(
+                CustomerStorefrontAudienceStatus.StoreNotAllowed,
+                null);
+        }
+
+        if (userId == Guid.Empty)
+        {
+            Result<bool> ownership = await sender.Send(
+                new IsActiveStoreForCustomerQuery(customerId, storeId),
+                cancellationToken);
+            if (ownership.IsFailure)
+            {
+                LogStorefrontFailure(ownership.Error);
+                return new CustomerStorefrontAudienceLookup(
+                    CustomerStorefrontAudienceStatus.Unavailable,
+                    null);
+            }
+
+            if (!ownership.Value)
+            {
+                return new CustomerStorefrontAudienceLookup(
+                    CustomerStorefrontAudienceStatus.StoreNotAllowed,
+                    null);
+            }
+        }
+        else
+        {
+            Result<IReadOnlyList<AccessibleStoreResponse>> accessible = await sender.Send(
+                new GetAccessibleStoresQuery(userId, customerId),
+                cancellationToken);
+            if (accessible.IsFailure)
+            {
+                LogStorefrontFailure(accessible.Error);
+                CustomerStorefrontAudienceStatus status = accessible.Error.Code == "Customers.NotFound"
+                    ? CustomerStorefrontAudienceStatus.CustomerNotFound
+                    : CustomerStorefrontAudienceStatus.Unavailable;
+                return new CustomerStorefrontAudienceLookup(status, null);
+            }
+
+            if (!accessible.Value.Any(store => store.Id == storeId))
+            {
+                return new CustomerStorefrontAudienceLookup(
+                    CustomerStorefrontAudienceStatus.StoreNotAllowed,
+                    null);
+            }
+        }
+
+        Task<Result<IReadOnlyList<CustomerCategoryResponse>>> customerCategoriesTask = sender.Send(
+            new GetCustomerCategoriesQuery(customerId),
+            cancellationToken);
+        Task<Result<IReadOnlyList<StoreCategoryResponse>>> storeCategoriesTask = sender.Send(
+            new GetStoreCategoriesQuery(storeId),
+            cancellationToken);
+
+        await Task.WhenAll(customerCategoriesTask, storeCategoriesTask);
+
+        Result<IReadOnlyList<CustomerCategoryResponse>> customerCategories = await customerCategoriesTask;
+        Result<IReadOnlyList<StoreCategoryResponse>> storeCategories = await storeCategoriesTask;
+        if (customerCategories.IsFailure || storeCategories.IsFailure)
+        {
+            LogStorefrontFailure(customerCategories.IsFailure
+                ? customerCategories.Error
+                : storeCategories.Error);
+            return new CustomerStorefrontAudienceLookup(
+                CustomerStorefrontAudienceStatus.Unavailable,
+                null);
+        }
+
+        return new CustomerStorefrontAudienceLookup(
+            CustomerStorefrontAudienceStatus.Accessible,
+            new CustomerStorefrontAudience(
+                customerId,
+                storeId,
+                [.. customerCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()],
+                [.. storeCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()]));
+    }
+
     public async Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
         Guid customerId,
         CancellationToken cancellationToken = default)
@@ -148,6 +236,91 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         }
 
         return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+        IReadOnlyList<Guid> customerIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = NormalizeIds(customerIds);
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        Result<IReadOnlyList<CustomerNameResponse>> result = await sender.Send(
+            new GetCustomersByIdsQuery(ids),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
+            : LogLookupFailure("GetCustomerNamesAsync", result.Error);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+        IReadOnlyList<Guid> customerCategoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = NormalizeIds(customerCategoryIds);
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        Result<IReadOnlyList<CategoryNameResponse>> result = await sender.Send(
+            new GetCustomerCategoriesByIdsQuery(ids),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
+            : LogLookupFailure("GetCustomerCategoryNamesAsync", result.Error);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+        IReadOnlyList<Guid> storeCategoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = NormalizeIds(storeCategoryIds);
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        Result<IReadOnlyList<CategoryNameResponse>> result = await sender.Send(
+            new GetStoreCategoriesByIdsQuery(ids),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
+            : LogLookupFailure("GetStoreCategoryNamesAsync", result.Error);
+    }
+
+    private static Guid[] NormalizeIds(IReadOnlyList<Guid> ids) =>
+        [.. ids.Where(id => id != Guid.Empty).Distinct()];
+
+    private Dictionary<Guid, string> LogLookupFailure(string operation, Error error)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "CustomerApi {Operation} failed: {ErrorCode} - {ErrorMessage}",
+                operation,
+                error.Code,
+                error.Description);
+        }
+
+        return new Dictionary<Guid, string>();
+    }
+
+    private void LogStorefrontFailure(Error error)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "CustomerApi GetStorefrontAudienceAsync failed: {ErrorCode} - {ErrorMessage}",
+                error.Code,
+                error.Description);
+        }
     }
 
     public async Task<ImportCustomersResponse> ImportCustomersAsync(

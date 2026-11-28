@@ -1,10 +1,12 @@
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
+using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 
 internal sealed class GetVendorListPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ICustomersClient customersClient)
     : IQueryHandler<GetVendorListPricesQuery, IReadOnlyList<VendorListPriceResponse>>
 {
     public async Task<Result<IReadOnlyList<VendorListPriceResponse>>> Handle(
@@ -31,6 +33,59 @@ internal sealed class GetVendorListPricesQueryHandler(
         {
             return Array.Empty<VendorListPriceResponse>();
         }
+
+        IReadOnlySet<Guid>? allowedBranchScope = request.AllowedVendorBranchIds;
+        if (request.StoreId is Guid scopedStoreId && scopedStoreId != Guid.Empty)
+        {
+            if (!string.IsNullOrWhiteSpace(request.AccessToken))
+            {
+                if (request.CustomerId is not Guid scopedCustomerId || scopedCustomerId == Guid.Empty)
+                {
+                    return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(
+                        PricingErrors.InvalidPricingScope);
+                }
+
+                Result<IReadOnlyList<Guid>> assigned = await customersClient.GetOrderableVendorBranchIdsAsync(
+                    scopedCustomerId,
+                    scopedStoreId,
+                    request.AccessToken,
+                    cancellationToken);
+                if (assigned.IsFailure)
+                {
+                    return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(assigned.Error);
+                }
+
+                HashSet<Guid> serverScope =
+                [
+                    .. assigned.Value
+                        .Where(id => id != Guid.Empty)
+                        .Distinct()
+                ];
+                allowedBranchScope = allowedBranchScope is null
+                    ? serverScope
+                    : [.. allowedBranchScope.Where(serverScope.Contains)];
+            }
+            else if (allowedBranchScope is null)
+            {
+                return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(
+                    PricingErrors.CustomerStoreAccessDenied);
+            }
+        }
+
+        IEnumerable<Guid> requestedVendorBranchIds = allowedBranchScope is null
+            ? Array.Empty<Guid>()
+            : allowedBranchScope;
+        Guid[] allowedVendorBranchIds =
+        [
+            .. requestedVendorBranchIds
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        if (allowedBranchScope is not null && allowedVendorBranchIds.Length == 0)
+        {
+            return Array.Empty<VendorListPriceResponse>();
+        }
+
         DateTime atUtc = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         List<OfferRow> offers = (await connection.QueryAsync<OfferRow>(
@@ -50,6 +105,7 @@ internal sealed class GetVendorListPricesQueryHandler(
               AND vp.ProductId IN @ProductIds
               AND (@HasVendor = 0 OR v.Id = @VendorId)
               AND (@HasVisitorBranch = 0 OR vp.VendorBranchId = @VisitorVendorBranchId)
+              AND (@HasAllowedBranches = 0 OR vp.VendorBranchId IN @AllowedVendorBranchIds)
             """,
             new
             {
@@ -57,11 +113,15 @@ internal sealed class GetVendorListPricesQueryHandler(
                 HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
                 VendorId = request.VendorId ?? Guid.Empty,
                 HasVisitorBranch = request.VisitorVendorBranchId.HasValue ? 1 : 0,
-                VisitorVendorBranchId = request.VisitorVendorBranchId ?? Guid.Empty
+                VisitorVendorBranchId = request.VisitorVendorBranchId ?? Guid.Empty,
+                HasAllowedBranches = allowedBranchScope is null ? 0 : 1,
+                AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0
+                    ? [Guid.Empty]
+                    : allowedVendorBranchIds
             })).AsList();
 
-        Guid? customerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
-        Guid? storeId = request.StoreId is { } store && store != Guid.Empty ? store : null;
+        Guid? effectiveCustomerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
+        Guid? effectiveStoreId = request.StoreId is { } store && store != Guid.Empty ? store : null;
         var lookups = new List<EffectivePriceRequest>();
         foreach (VendorListPriceItem item in items)
         {
@@ -81,8 +141,8 @@ internal sealed class GetVendorListPricesQueryHandler(
         IReadOnlyList<EffectivePriceMatch> resolved = await EffectivePriceSql.ResolveManyAsync(
             connection,
             lookups,
-            customerId,
-            storeId,
+            effectiveCustomerId,
+            effectiveStoreId,
             atUtc);
         var byOfferQuantity = resolved
             .GroupBy(row => (row.VendorProductId, row.Quantity))
@@ -93,6 +153,11 @@ internal sealed class GetVendorListPricesQueryHandler(
         {
             decimal? best = null;
             Guid bestVendor = Guid.Empty;
+            Guid bestVendorBranch = Guid.Empty;
+            Guid bestVendorProduct = Guid.Empty;
+            Guid bestPrice = Guid.Empty;
+            DateTime bestValidFromUtc = default;
+            DateTime? bestValidUntilUtc = null;
             foreach (OfferRow offer in offers)
             {
                 if (offer.ProductId != item.ProductId)
@@ -108,17 +173,38 @@ internal sealed class GetVendorListPricesQueryHandler(
 
                 bool better = best is null
                     || row.Price < best.Value
-                    || row.Price == best.Value && offer.VendorId.CompareTo(bestVendor) < 0;
+                    || row.Price == best.Value && offer.VendorId.CompareTo(bestVendor) < 0
+                    || row.Price == best.Value && offer.VendorId == bestVendor
+                        && offer.VendorBranchId.CompareTo(bestVendorBranch) < 0
+                    || row.Price == best.Value && offer.VendorId == bestVendor
+                        && offer.VendorBranchId == bestVendorBranch
+                        && offer.Id.CompareTo(bestVendorProduct) < 0;
                 if (better)
                 {
                     best = row.Price;
                     bestVendor = offer.VendorId;
+                    bestVendorBranch = offer.VendorBranchId;
+                    bestVendorProduct = offer.Id;
+                    bestPrice = row.Id;
+                    bestValidFromUtc = row.ValidFromUtc;
+                    bestValidUntilUtc = row.ValidUntilUtc;
                 }
             }
 
-            if (best is decimal price && bestVendor != Guid.Empty)
+            if (best is decimal price
+                && bestVendor != Guid.Empty
+                && bestVendorBranch != Guid.Empty
+                && bestVendorProduct != Guid.Empty)
             {
-                prices[item.ProductId] = new VendorListPriceResponse(item.ProductId, price, bestVendor);
+                prices[item.ProductId] = new VendorListPriceResponse(
+                    item.ProductId,
+                    price,
+                    bestVendor,
+                    bestVendorBranch,
+                    bestVendorProduct,
+                    bestPrice,
+                    bestValidFromUtc,
+                    bestValidUntilUtc);
             }
         }
 

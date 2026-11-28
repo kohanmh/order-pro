@@ -1,6 +1,6 @@
+using OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
-using OrderPro.Modules.Pricing.Domain.Quotes;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 

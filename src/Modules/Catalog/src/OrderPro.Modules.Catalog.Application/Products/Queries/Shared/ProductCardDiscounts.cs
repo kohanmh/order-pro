@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
-using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;

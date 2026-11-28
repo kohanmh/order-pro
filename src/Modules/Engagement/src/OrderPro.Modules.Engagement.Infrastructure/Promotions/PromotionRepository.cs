@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Engagement.Domain.Promotions;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Promotions;

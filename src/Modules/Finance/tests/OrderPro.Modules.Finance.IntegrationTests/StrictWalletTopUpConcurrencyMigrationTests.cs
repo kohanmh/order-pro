@@ -1,6 +1,6 @@
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
-using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 
 namespace OrderPro.Modules.Finance.IntegrationTests;

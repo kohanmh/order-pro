@@ -1,5 +1,5 @@
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
+using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
 internal sealed class DiscountDataRow

@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Domain.Roles;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Roles;

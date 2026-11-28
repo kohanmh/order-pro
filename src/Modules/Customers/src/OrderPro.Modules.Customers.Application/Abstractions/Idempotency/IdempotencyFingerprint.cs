@@ -1,7 +1,8 @@
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
 

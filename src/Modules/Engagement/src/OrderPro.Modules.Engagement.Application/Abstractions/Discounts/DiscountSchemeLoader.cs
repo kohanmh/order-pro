@@ -1,7 +1,8 @@
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using System.Data.Common;
 using Dapper;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 

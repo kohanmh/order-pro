@@ -1,11 +1,11 @@
-﻿using System.Data.Common;
+using OrderPro.Modules.Catalog.Domain.Categories;
+using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
-using OrderPro.Modules.Catalog.Domain.Categories;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategory;
 

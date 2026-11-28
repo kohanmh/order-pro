@@ -1,7 +1,7 @@
+using OrderPro.Modules.Customers.Domain.Provinces;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
-using OrderPro.Modules.Customers.Domain.Provinces;
 
 namespace OrderPro.Modules.Customers.Application.Provinces.Commands.Update;
 

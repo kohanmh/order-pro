@@ -1,24 +1,21 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup,
     ICustomerApi customerApi,
-    IPricingApi pricingApi,
-    IProductPricePreview pricePreview,
+    IStorefrontProductPricing storefrontPricing,
+    IInventoryApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -33,7 +30,8 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
-            audienceLookup,
+            customerApi,
+            request.UserId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -48,10 +46,26 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         Guid[] ids = IdentifierNormalizer.DistinctPreserve(requested);
+        if (request.VisitorProductIds is not null)
+        {
+            ids = [.. ids.Where(request.VisitorProductIds.Contains)];
+            if (ids.Length == 0)
+            {
+                return Array.Empty<ProductCardResponse>();
+            }
+        }
 
+        StoreProductScope storeProducts = StoreProductScope.Empty;
         if (storefront.Value is { } ctx)
         {
-            ids = await FilterToStoreVendorProductsAsync(ctx.StoreId, ids, cancellationToken);
+            storeProducts = await storefrontPricing.ResolveScopeAsync(
+                ctx.StoreId,
+                vendorId: null,
+                request.VisitorVendorBranchId,
+                ids,
+                request.VisitorProductIds,
+                cancellationToken);
+            ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
             if (ids.Length == 0)
             {
                 return Array.Empty<ProductCardResponse>();
@@ -70,49 +84,39 @@ internal sealed class GetProductsByIdsQueryHandler(
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
-            pricingApi,
+        IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,
-            vendorId: null,
+            storefront.Value,
+            storeProducts,
             request.CustomerId,
             request.StoreId,
-            cancellationToken);
-        priced = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
-            priced,
-            storefront.Value,
-            request.CustomerId,
             vendorId: null,
+            quantities: null,
             cancellationToken);
+
+        if (storefront.Value is not null)
+        {
+            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
+                request.StoreId,
+                [
+                    .. StoreBranchProductResolver.AvailabilityScopes(storeProducts, priced.Select(card => card.Id))
+                        .Select(scope => new InventoryBranchProductScope(
+                            scope.VendorBranchId,
+                            scope.ProductIds))
+                ],
+                cancellationToken);
+
+            priced =
+            [
+                .. priced.Select(card => card with
+                {
+                    InStock = stock.TryGetValue(card.Id, out bool available) && available
+                })
+            ];
+        }
 
         var map = priced.ToDictionary(x => x.Id);
         return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
     }
 
-    private async Task<Guid[]> FilterToStoreVendorProductsAsync(
-        Guid storeId,
-        Guid[] productIds,
-        CancellationToken cancellationToken)
-    {
-        IReadOnlyList<Guid> branchIds =
-            await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken);
-        if (branchIds.Count == 0)
-        {
-            return [];
-        }
-
-        HashSet<Guid> assignedProductIds =
-        [
-            .. await pricingApi.GetActiveProductIdsForBranchesAsync(
-                branchIds,
-                productIds,
-                cancellationToken)
-        ];
-        if (assignedProductIds.Count == 0)
-        {
-            return [];
-        }
-
-        return [.. productIds.Where(assignedProductIds.Contains)];
-    }
 }

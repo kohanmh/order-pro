@@ -1,10 +1,11 @@
+using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Domain.Roles;
-using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.SearchUsers;

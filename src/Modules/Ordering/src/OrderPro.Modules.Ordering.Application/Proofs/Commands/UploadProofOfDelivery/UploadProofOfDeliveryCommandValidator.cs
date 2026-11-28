@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 using FluentValidation;
-using OrderPro.Modules.Ordering.Domain.Proofs;
 
 namespace OrderPro.Modules.Ordering.Application.Proofs.Commands.UploadProofOfDelivery;
 

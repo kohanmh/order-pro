@@ -1,9 +1,9 @@
+using OrderPro.Modules.Ordering.Domain.RouteSettlements;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
+using OrderPro.Modules.Ordering.Domain.Shipments;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Routing;
-using OrderPro.Modules.Ordering.Domain.Settlements;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Application.Settlements;
 

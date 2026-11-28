@@ -52,7 +52,8 @@ internal sealed class GetProduct : IEndpoint
                 VendorId: vendorId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
-                    : null);
+                    : null,
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId);
 
             Result<GetProductItemResponse> result = await sender.Send(query, cancellationToken);
 

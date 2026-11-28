@@ -1,5 +1,5 @@
+using OrderPro.Modules.Catalog.Domain.CatalogMutationReceipts;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Catalog.Domain.Receipts;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.CatalogMutationReceipts;

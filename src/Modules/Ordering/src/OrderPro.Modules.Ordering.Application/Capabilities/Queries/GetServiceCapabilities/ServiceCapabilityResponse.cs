@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapabilities;
 
 public sealed record ServiceCapabilityResponse(

@@ -2,7 +2,7 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.DataImport.Domain.ImportRecords;
 
-public sealed class ImportRecord : Entity
+public sealed class ImportRecord : Entity<long>
 {
     public const int MaxLastErrorLength = 2000;
 
@@ -10,7 +10,6 @@ public sealed class ImportRecord : Entity
     {
     }
 
-    public long Id { get; private set; }
     public Guid BatchId { get; private set; }
     public string SourceCode { get; private set; } = string.Empty;
     public string EntityType { get; private set; } = string.Empty;

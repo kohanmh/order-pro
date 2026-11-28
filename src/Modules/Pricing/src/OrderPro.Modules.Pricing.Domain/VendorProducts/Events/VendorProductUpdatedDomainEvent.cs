@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
 

@@ -1,3 +1,6 @@
+using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Sessions;
+using OrderPro.Modules.Identity.Domain.Users;
 using System.Security.Cryptography;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
@@ -7,10 +10,6 @@ using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Sessions;
 using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
-using OrderPro.Modules.Identity.Domain.Otps;
-using OrderPro.Modules.Identity.Domain.Sessions;
-using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.Repositories;
 
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
 

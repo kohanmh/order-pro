@@ -1,54 +1,10 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
+using OrderPro.Modules.Finance.Domain;
+using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
+using OrderPro.Modules.Finance.Domain.Invoices;
 namespace OrderPro.Modules.Finance.Domain.CreditNotes;
 
-public enum CreditNoteStatus
-{
-    Issued,
-    Void
-}
-
-public static class CreditNoteErrors
-{
-    public static readonly Error InvalidValues =
-        Error.Problem("CreditNotes.InvalidValues", "Credit note values are invalid");
-
-    public static readonly Error AlreadyVoid =
-        Error.Problem("CreditNotes.AlreadyVoid", "credit_note_already_void");
-
-    public static readonly Error VoidRequired =
-        Error.Problem("CreditNotes.VoidRequired", "Void actor and reason are required");
-
-    public static readonly Error InvalidLine =
-        Error.Problem("CreditNotes.InvalidLine", "Credit note line values are invalid");
-
-    public static readonly Error NotFound =
-        Error.NotFound("CreditNotes.NotFound", "Credit note was not found");
-
-    public static readonly Error IdempotencyConflict =
-        Error.Conflict("CreditNotes.IdempotencyConflict", "The idempotency key belongs to another credit-note operation");
-
-    public static readonly Error WriteConflict =
-        Error.Conflict("CreditNotes.WriteConflict", "A concurrent finance write was detected");
-
-    public static readonly Error ConcurrencyConflict =
-        Error.Problem("CreditNotes.ConcurrencyConflict", "Row version changed");
-
-    public static readonly Error InvalidRowVersion =
-        Error.Problem("CreditNotes.InvalidRowVersion", "Invalid row version");
-
-    public static readonly Error LineExceedsOriginal =
-        Error.Problem("CreditNotes.LineExceedsOriginal", "credit_line_exceeds_original_invoice");
-
-    public static readonly Error ExceedsInvoiceBalance =
-        Error.Problem("CreditNotes.ExceedsInvoiceBalance", "credit_exceeds_invoice_balance");
-
-    public static readonly Error InvalidLineCount =
-        Error.Problem("CreditNotes.InvalidLineCount", "Credit note requires 1 to 500 lines");
-}
-
-public sealed class CreditNote : Entity
+public sealed class CreditNote : AggregateRoot
 {
     private readonly List<CreditNoteLine> _lines = [];
 
@@ -56,7 +12,25 @@ public sealed class CreditNote : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private CreditNote(
+        Guid id,
+        Guid originalInvoiceId,
+        Guid? returnRequestId,
+        long totalMinorUnits,
+        string reason,
+        string idempotencyKey,
+        DateTime issuedAtUtc)
+        : base(id)
+    {
+        OriginalInvoiceId = originalInvoiceId;
+        ReturnRequestId = returnRequestId;
+        TotalMinorUnits = totalMinorUnits;
+        Reason = reason;
+        IdempotencyKey = idempotencyKey;
+        IssuedAtUtc = issuedAtUtc;
+        Status = CreditNoteStatus.Issued;
+    }
+
     public Guid OriginalInvoiceId { get; private set; }
     public Guid? ReturnRequestId { get; private set; }
     public long TotalMinorUnits { get; private set; }
@@ -97,17 +71,14 @@ public sealed class CreditNote : Entity
             return Result.Failure<CreditNote>(idempotencyKey.Error);
         }
 
-        return new CreditNote
-        {
-            Id = Guid.NewGuid(),
-            OriginalInvoiceId = invoiceId,
-            ReturnRequestId = returnRequestId,
-            TotalMinorUnits = total,
-            Reason = reasonText.Value,
-            IdempotencyKey = idempotencyKey.Value,
-            IssuedAtUtc = issuedAt,
-            Status = CreditNoteStatus.Issued
-        };
+        return new CreditNote(
+            Guid.NewGuid(),
+            invoiceId,
+            returnRequestId,
+            total,
+            reasonText.Value,
+            idempotencyKey.Value,
+            issuedAt);
     }
 
     public Result Void(Guid actor, string reason, DateTime now)
@@ -133,51 +104,5 @@ public sealed class CreditNote : Entity
         VoidedAtUtc = now;
         VoidReason = voidReason.Value;
         return Result.Success();
-    }
-}
-
-public sealed class CreditNoteLine : Entity
-{
-    private CreditNoteLine()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid CreditNoteId { get; private set; }
-    public Guid ProductId { get; private set; }
-    public int Quantity { get; private set; }
-    public long UnitPriceMinorUnits { get; private set; }
-    public long DiscountMinorUnits { get; private set; }
-    public decimal TaxPercent { get; private set; }
-    public long TaxMinorUnits { get; private set; }
-
-    public CreditNote CreditNote { get; private set; } = null!;
-    public long NetMinorUnits => (long)Quantity * UnitPriceMinorUnits - DiscountMinorUnits + TaxMinorUnits;
-
-    public static Result<CreditNoteLine> Create(
-        Guid creditNoteId,
-        Guid productId,
-        int quantity,
-        long unitPrice,
-        long discount,
-        decimal taxPercent,
-        long tax)
-    {
-        if (quantity <= 0 || unitPrice < 0 || discount < 0 || taxPercent < 0 || tax < 0)
-        {
-            return Result.Failure<CreditNoteLine>(CreditNoteErrors.InvalidLine);
-        }
-
-        return new CreditNoteLine
-        {
-            Id = Guid.NewGuid(),
-            CreditNoteId = creditNoteId,
-            ProductId = productId,
-            Quantity = quantity,
-            UnitPriceMinorUnits = unitPrice,
-            DiscountMinorUnits = discount,
-            TaxPercent = taxPercent,
-            TaxMinorUnits = tax
-        };
     }
 }

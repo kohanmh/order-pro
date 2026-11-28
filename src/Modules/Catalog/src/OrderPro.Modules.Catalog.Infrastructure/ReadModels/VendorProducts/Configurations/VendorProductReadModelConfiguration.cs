@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.ReadModels.VendorProducts;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts.Configurations;
 

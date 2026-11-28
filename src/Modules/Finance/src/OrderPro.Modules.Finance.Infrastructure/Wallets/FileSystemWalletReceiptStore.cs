@@ -1,8 +1,9 @@
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Wallets;
-using OrderPro.Modules.Finance.Domain.Wallets;
 
 namespace OrderPro.Modules.Finance.Infrastructure.Wallets;
 

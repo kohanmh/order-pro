@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Customers.Domain.Customers;
+using System.Reflection;
 using OrderPro.Modules.Customers.Infrastructure;
 
 namespace OrderPro.Modules.Customers.ArchitectureTests.Abstractions;

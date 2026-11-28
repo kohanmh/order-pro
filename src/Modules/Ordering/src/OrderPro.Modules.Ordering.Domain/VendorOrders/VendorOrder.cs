@@ -1,54 +1,38 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 
 namespace OrderPro.Modules.Ordering.Domain.VendorOrders;
 
-public enum VendorOrderStatus
-{
-    Pending,
-    Approved,
-    Processing,
-    Shipped,
-    Delivered,
-    Cancelled,
-    Rejected
-}
-
-public static class VendorOrderErrors
-{
-    public static readonly Error InvalidTotals =
-        Error.Problem("VendorOrders.InvalidTotals", "Vendor-order totals are invalid");
-
-    public static readonly Error InvalidTransition =
-        Error.Problem("VendorOrders.InvalidTransition", "invalid_vendor_order_transition");
-
-    public static readonly Error NegativeSubtotal =
-        Error.Problem("VendorOrders.NegativeSubtotal", "Subtotal cannot be negative");
-
-    public static Error NotFound(Guid id) =>
-        Error.NotFound("VendorOrders.NotFound", $"The vendor order with the identifier {id} was not found");
-
-    public static readonly Error OrderNotFound =
-        Error.NotFound("VendorOrders.OrderNotFound", "order_not_found");
-
-    public static readonly Error MethodNotFound =
-        Error.NotFound("VendorOrders.MethodNotFound", "order_method_not_found");
-
-    public static readonly Error ConcurrencyConflict =
-        Error.Conflict("VendorOrders.ConcurrencyConflict", "Vendor order changed since it was loaded");
-
-    public static readonly Error Conflict =
-        Error.Conflict("VendorOrders.Conflict", "Vendor order could not be saved");
-}
-
-public sealed class VendorOrder : Entity
+public sealed class VendorOrder : AggregateRoot
 {
     private VendorOrder()
     {
     }
 
-    public Guid Id { get; private set; }
+    private VendorOrder(
+        Guid id,
+        Guid orderId,
+        Guid vendorBranchId,
+        Guid paymentMethodId,
+        Guid deliveryMethodId,
+        long subtotal,
+        string notes,
+        DateTime now)
+        : base(id)
+    {
+        OrderId = orderId;
+        VendorBranchId = vendorBranchId;
+        PaymentMethodId = paymentMethodId;
+        DeliveryMethodId = deliveryMethodId;
+        SubtotalMinorUnits = subtotal;
+        TotalMinorUnits = subtotal;
+        Notes = notes.Trim();
+        Status = VendorOrderStatus.Pending;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public Guid OrderId { get; private set; }
     public Guid VendorBranchId { get; private set; }
     public VendorOrderStatus Status { get; private set; }
@@ -81,20 +65,15 @@ public sealed class VendorOrder : Entity
             return Result.Failure<VendorOrder>(VendorOrderErrors.NegativeSubtotal);
         }
 
-        return new VendorOrder
-        {
-            Id = Guid.NewGuid(),
-            OrderId = orderId,
-            VendorBranchId = vendorBranchId,
-            PaymentMethodId = paymentMethodId,
-            DeliveryMethodId = deliveryMethodId,
-            SubtotalMinorUnits = subtotal,
-            TotalMinorUnits = subtotal,
-            Notes = notes.Trim(),
-            Status = VendorOrderStatus.Pending,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        return new VendorOrder(
+            Guid.NewGuid(),
+            orderId,
+            vendorBranchId,
+            paymentMethodId,
+            deliveryMethodId,
+            subtotal,
+            notes,
+            now);
     }
 
     public Result SetFinancialSnapshot(long discount, long tax)

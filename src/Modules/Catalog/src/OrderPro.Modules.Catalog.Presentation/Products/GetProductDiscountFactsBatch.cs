@@ -1,9 +1,9 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Security.Claims;
 using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
-using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 

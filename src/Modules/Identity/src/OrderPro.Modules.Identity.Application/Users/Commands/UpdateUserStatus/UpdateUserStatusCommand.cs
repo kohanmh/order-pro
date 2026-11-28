@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Identity.Domain.Users;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
+using OrderPro.BuildingBlocks.Application.Messaging;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.UpdateUserStatus;
 

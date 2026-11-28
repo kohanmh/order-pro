@@ -1,4 +1,6 @@
 
+using OrderPro.Modules.Identity.Domain.Users.Events;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -6,7 +8,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUser;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using MediatR;
-using OrderPro.Modules.Identity.Domain.Users.Events;
 
 namespace OrderPro.Modules.Identity.Application.Users.Commands.RegisterUser;
 

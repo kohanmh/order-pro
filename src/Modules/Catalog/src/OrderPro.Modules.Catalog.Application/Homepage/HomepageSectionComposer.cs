@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Homepage;
 
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
 namespace OrderPro.Modules.Catalog.Application.Homepage;
 
 internal static class HomepageSectionComposer

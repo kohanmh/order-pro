@@ -2,13 +2,32 @@ using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Inventory.Domain.Stock;
 
-public sealed class StockMovement : Entity
+public sealed class StockMovement : AggregateRoot
 {
     private StockMovement()
     {
     }
 
-    public Guid Id { get; private set; }
+    private StockMovement(
+        Guid id,
+        Guid stockId,
+        decimal quantity,
+        string movementType,
+        string idempotencyKey,
+        Guid correlationId,
+        decimal balanceAfter,
+        DateTime createdAtUtc)
+        : base(id)
+    {
+        StockId = stockId;
+        Quantity = quantity;
+        MovementType = movementType;
+        IdempotencyKey = idempotencyKey;
+        CorrelationId = correlationId;
+        BalanceAfter = balanceAfter;
+        CreatedAtUtc = createdAtUtc;
+    }
+
     public Guid StockId { get; private set; }
     public decimal Quantity { get; private set; }
     public string MovementType { get; private set; } = string.Empty;
@@ -40,16 +59,14 @@ public sealed class StockMovement : Entity
             return Result.Failure<StockMovement>(idempotencyKey.Error);
         }
 
-        return new StockMovement
-        {
-            Id = Guid.NewGuid(),
-            StockId = stock.Id,
-            Quantity = amount.Value,
-            MovementType = type,
-            IdempotencyKey = idempotencyKey.Value,
-            CorrelationId = correlationId,
-            BalanceAfter = InventoryQuantity.Money(stock.OnHandQuantity),
-            CreatedAtUtc = now
-        };
+        return new StockMovement(
+            Guid.NewGuid(),
+            stock.Id,
+            amount.Value,
+            type,
+            idempotencyKey.Value,
+            correlationId,
+            InventoryQuantity.Money(stock.OnHandQuantity),
+            now);
     }
 }

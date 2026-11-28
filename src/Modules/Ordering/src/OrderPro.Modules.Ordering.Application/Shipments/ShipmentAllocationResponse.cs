@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Shipments;
 
 public sealed record ShipmentAllocationResponse(

@@ -1,6 +1,6 @@
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Methods.Configurations;
 

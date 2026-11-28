@@ -1,9 +1,16 @@
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.Modules.Finance.Domain.CreditLedgers;
+using OrderPro.Modules.Finance.Domain.CreditNotes;
+using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
+using OrderPro.Modules.Finance.Domain.CreditReservations;
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
+using OrderPro.Modules.Finance.Domain.WalletLedgers;
+using OrderPro.Modules.Finance.Domain.Wallets;
+using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
+using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
-using OrderPro.Modules.Finance.Domain.CreditNotes;
-using OrderPro.Modules.Finance.Domain.Credits;
-using OrderPro.Modules.Finance.Domain.Invoices;
-using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 
 namespace OrderPro.Modules.Finance.IntegrationTests;

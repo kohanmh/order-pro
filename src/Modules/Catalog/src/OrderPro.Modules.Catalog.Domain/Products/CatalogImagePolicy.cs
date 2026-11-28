@@ -1,5 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
 public static class CatalogImagePolicy

@@ -1,8 +1,8 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
-public sealed class Cart : Entity
+public sealed class Cart : AggregateRoot
 {
     private readonly List<CartItem> _items = [];
 
@@ -10,7 +10,17 @@ public sealed class Cart : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Cart(Guid id, Guid userId, Guid customerId, Guid? storeId, DateTime now)
+        : base(id)
+    {
+        UserId = userId;
+        CustomerId = customerId;
+        StoreId = storeId;
+        CouponCodes = string.Empty;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public Guid UserId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid? StoreId { get; private set; }
@@ -28,16 +38,7 @@ public sealed class Cart : Entity
             return Result.Failure<Cart>(CartErrors.IdentifiersRequired);
         }
 
-        return new Cart
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            CustomerId = customerId,
-            StoreId = storeId,
-            CouponCodes = string.Empty,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        return new Cart(Guid.NewGuid(), userId, customerId, storeId, now);
     }
 
     public void AddItem(CartItem item)

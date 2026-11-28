@@ -289,18 +289,16 @@ internal sealed class CreateStockTransferCommandHandler(
             return Result.Failure<StockTransferResponse>(create.Error);
         }
 
-        transfers.Insert(create.Value);
         foreach (StockTransferLineRequest line in request.Lines)
         {
-            Result<StockTransferLine> created = StockTransferLine.Create(
-                create.Value.Id, line.ProductId, line.LotId, line.Quantity);
-            if (created.IsFailure)
+            Result added = create.Value.AddLine(line.ProductId, line.LotId, line.Quantity);
+            if (added.IsFailure)
             {
-                return Result.Failure<StockTransferResponse>(created.Error);
+                return Result.Failure<StockTransferResponse>(added.Error);
             }
-
-            transfers.InsertLine(created.Value);
         }
+
+        transfers.Insert(create.Value);
 
         Result<InventoryOperation> claim = InventoryOperation.Create(
             "create_transfer", request.IdempotencyKey, fingerprint, create.Value.Id, now);

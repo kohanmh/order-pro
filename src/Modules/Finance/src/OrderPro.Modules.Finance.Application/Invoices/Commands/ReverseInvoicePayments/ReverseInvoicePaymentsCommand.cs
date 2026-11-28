@@ -1,3 +1,5 @@
+using OrderPro.Modules.Finance.Domain.Invoices;
+using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
 using System.Security.Cryptography;
 using System.Text;
 using FluentValidation;
@@ -6,7 +8,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Invoices.Commands.RecordPayment;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.ReverseInvoicePayments;
 

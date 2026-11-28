@@ -1,3 +1,6 @@
+using OrderPro.Modules.Engagement.Domain;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
@@ -5,8 +8,6 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Campaigns.Commands.CreatePushCampaign;
-using OrderPro.Modules.Engagement.Domain;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Application.Campaigns.Commands.UpdatePushCampaign;
 

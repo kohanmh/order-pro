@@ -1,6 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.Repositories;
+using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Identity.Infrastructure.Database;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Users.Repositories;

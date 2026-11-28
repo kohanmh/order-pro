@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.Vendors;
 
+using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
 
 internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)

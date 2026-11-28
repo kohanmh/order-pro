@@ -1,3 +1,5 @@
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Devices.DevicePushTokens;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using OrderPro.BuildingBlocks.Domain;
@@ -10,8 +12,6 @@ using OrderPro.Modules.Identity.Application.Devices.Commands.RegisterDevice;
 using OrderPro.Modules.Identity.Application.Devices.Commands.RevokeUserDevice;
 using OrderPro.Modules.Identity.Application.Devices.Commands.ValidateDevice;
 using OrderPro.Modules.Identity.Application.Devices.Queries.ListMobileDevices;
-using OrderPro.Modules.Identity.Domain;
-using OrderPro.Modules.Identity.Domain.Devices;
 using OrderPro.Modules.Identity.Presentation.Auth;
 using MediatR;
 

@@ -4,17 +4,18 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetWishlist;
 
 internal sealed class GetWishlistQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup,
-    IVendorListPriceClient vendorListPrices,
-    IProductPricePreview pricePreview,
+    ICustomerApi customerApi,
+    IStorefrontProductPricing storefrontPricing,
+    IInventoryApi inventoryApi,
     IStorageProvider storage)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -23,7 +24,8 @@ internal sealed class GetWishlistQueryHandler(
         CancellationToken cancellationToken)
     {
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
-            audienceLookup,
+            customerApi,
+            request.UserId,
             request.CustomerId,
             request.StoreId,
             cancellationToken);
@@ -48,9 +50,31 @@ internal sealed class GetWishlistQueryHandler(
 
         Guid[] ids = (await connection.QueryAsync<Guid>(wishSql, new { request.UserId })).AsList().ToArray();
         ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value);
+        if (request.VisitorProductIds is not null)
+        {
+            ids = [.. ids.Where(request.VisitorProductIds.Contains)];
+        }
+
         if (ids.Length == 0)
         {
             return Array.Empty<ProductCardResponse>();
+        }
+
+        StoreProductScope storeProducts = StoreProductScope.Empty;
+        if (storefront.Value is not null)
+        {
+            storeProducts = await storefrontPricing.ResolveScopeAsync(
+                storefront.Value.StoreId,
+                vendorId: null,
+                request.VisitorVendorBranchId,
+                ids,
+                request.VisitorProductIds,
+                cancellationToken);
+            ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
+            if (ids.Length == 0)
+            {
+                return Array.Empty<ProductCardResponse>();
+            }
         }
 
         IReadOnlyList<ProductCardRow> rows =
@@ -58,20 +82,30 @@ internal sealed class GetWishlistQueryHandler(
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
 
-        IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyAsync(
-            vendorListPrices,
+        IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,
-            vendorId: null,
+            storefront.Value,
+            storeProducts,
             request.CustomerId,
             request.StoreId,
-            cancellationToken);
-        priced = await ProductCardDiscounts.ApplyAsync(
-            pricePreview,
-            priced,
-            storefront.Value,
-            request.CustomerId,
             vendorId: null,
+            quantities: null,
             cancellationToken);
+
+        if (storefront.Value is not null)
+        {
+            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
+                request.StoreId,
+                StoreBranchProductResolver.AvailabilityScopes(storeProducts, priced.Select(card => card.Id)),
+                cancellationToken);
+            priced =
+            [
+                .. priced.Select(card => card with
+                {
+                    InStock = stock.TryGetValue(card.Id, out bool available) && available
+                })
+            ];
+        }
 
         var map = priced.ToDictionary(x => x.Id);
         return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();

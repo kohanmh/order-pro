@@ -1,9 +1,9 @@
+using OrderPro.Modules.Identity.Domain.Users;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Catalog;
-using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Catalog;
 

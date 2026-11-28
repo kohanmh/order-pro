@@ -1,5 +1,5 @@
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMutationReceipts;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Customers;

@@ -1,17 +1,25 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Domain.Vendors;
 
-public sealed class Vendor : Entity
+public sealed class Vendor : AggregateRoot
 {
     private readonly List<VendorBranch> _branches = [];
 
     private Vendor()
     {
     }
-
-    public Guid Id { get; private set; }
+    private Vendor(Guid id, string name, string code, DateTime now) : base(id)
+    {
+        Name = name.Trim();
+        Code = code.Trim().ToUpperInvariant();
+        Phone = string.Empty;
+        Address = string.Empty;
+        EconomicCode = string.Empty;
+        ImagePath = string.Empty;
+        IsActive = true;
+        CreatedAtUtc = now;
+    }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public string Phone { get; private set; } = null!;
@@ -26,20 +34,7 @@ public sealed class Vendor : Entity
 
     public static Vendor Create(string name, string code, DateTime now)
     {
-        var vendor = new Vendor
-        {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            Code = code.Trim().ToUpperInvariant(),
-            Phone = string.Empty,
-            Address = string.Empty,
-            EconomicCode = string.Empty,
-            ImagePath = string.Empty,
-            IsActive = true,
-            CreatedAtUtc = now
-        };
-
-        return vendor;
+        return new Vendor(Guid.NewGuid(), name, code, now);
     }
 
     public void Configure(

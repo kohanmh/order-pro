@@ -1,9 +1,10 @@
+using OrderPro.Modules.Finance.Domain.CreditAccounts;
+using OrderPro.Modules.Finance.Domain.CreditLedgers;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
-using OrderPro.Modules.Finance.Domain.Credits;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Commands.AdjustCustomerCredit;
 

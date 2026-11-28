@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
 public interface IProductRepository

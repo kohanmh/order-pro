@@ -1,5 +1,5 @@
+using OrderPro.Modules.Catalog.Domain.WishlistItems;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Catalog.Domain.Wishlist;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Wishlist;

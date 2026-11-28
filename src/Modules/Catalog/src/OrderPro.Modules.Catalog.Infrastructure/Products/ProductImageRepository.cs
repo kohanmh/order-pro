@@ -1,5 +1,5 @@
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Products;

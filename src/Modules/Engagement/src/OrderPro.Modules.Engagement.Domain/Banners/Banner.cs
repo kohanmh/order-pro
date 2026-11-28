@@ -1,29 +1,9 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomerCategories;
+using OrderPro.Modules.Engagement.Domain.Banners.BannerCustomers;
 namespace OrderPro.Modules.Engagement.Domain.Banners;
 
-public static class BannerErrors
-{
-    public static Error NotFound(Guid bannerId) =>
-        Error.NotFound("Banners.NotFound", $"The banner with the identifier {bannerId} was not found");
-
-    public static readonly Error InvalidBanner =
-        Error.Problem("Banners.InvalidBanner", "Banner is invalid");
-
-    public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Banners.ConcurrencyConflict", "Banner changed since it was loaded");
-
-    public static readonly Error AudienceConflict =
-        Error.Conflict("Banners.AudienceConflict", "Banner audience could not be updated");
-
-    public static readonly Error InvalidImagePath =
-        Error.Problem("Banners.InvalidImagePath", "The image path is invalid");
-
-    public static readonly Error ImageNotFound =
-        Error.NotFound("Banners.ImageNotFound", "The uploaded image was not found");
-}
-
-public sealed class Banner : Entity
+public sealed class Banner : AggregateRoot
 {
     private readonly List<BannerCustomer> _customers = [];
     private readonly List<BannerCustomerCategory> _customerCategories = [];
@@ -32,7 +12,28 @@ public sealed class Banner : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Banner(
+        Guid id,
+        string title,
+        string objectKey,
+        string targetPath,
+        int sort,
+        DateTime? start,
+        DateTime? end,
+        DateTime now)
+        : base(id)
+    {
+        Title = (title ?? string.Empty).Trim();
+        MediaObjectKey = objectKey.Trim();
+        TargetPath = (targetPath ?? string.Empty).Trim();
+        SortOrder = sort;
+        IsActive = true;
+        StartsAtUtc = start;
+        EndsAtUtc = end;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public string Title { get; private set; } = null!;
     public string MediaObjectKey { get; private set; } = null!;
     public string? TargetPath { get; private set; }
@@ -63,19 +64,15 @@ public sealed class Banner : Entity
             return Result.Failure<Banner>(BannerErrors.InvalidBanner);
         }
 
-        var banner = new Banner
-        {
-            Id = Guid.NewGuid(),
-            Title = (title ?? string.Empty).Trim(),
-            MediaObjectKey = objectKey.Trim(),
-            TargetPath = (targetPath ?? string.Empty).Trim(),
-            SortOrder = sort,
-            IsActive = true,
-            StartsAtUtc = start,
-            EndsAtUtc = end,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        var banner = new Banner(
+            Guid.NewGuid(),
+            title,
+            objectKey,
+            targetPath,
+            sort,
+            start,
+            end,
+            now);
 
         Result audienceResult = banner.ReplaceAudience(customerIds, customerCategoryIds);
         return audienceResult.IsFailure

@@ -1,14 +1,18 @@
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Domain.Wallets;
 
-public sealed class Wallet : Entity
+public sealed class Wallet : AggregateRoot
 {
     private Wallet()
     {
     }
+    private Wallet(Guid id, Guid customerId, long openingBalance) : base(id)
+    {
+        CustomerId = customerId;
+        BalanceMinorUnits = openingBalance;
+        IsActive = true;
+    }
 
-    public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public long BalanceMinorUnits { get; private set; }
     public bool IsActive { get; private set; } = true;
@@ -26,13 +30,7 @@ public sealed class Wallet : Entity
             return Result.Failure<Wallet>(WalletErrors.InvalidBalance);
         }
 
-        return new Wallet
-        {
-            Id = Guid.NewGuid(),
-            CustomerId = customerId,
-            BalanceMinorUnits = openingBalance,
-            IsActive = true
-        };
+        return new Wallet(Guid.NewGuid(), customerId, openingBalance);
     }
 
     public Result Debit(long amount)

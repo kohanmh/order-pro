@@ -1,6 +1,8 @@
+using OrderPro.Modules.Ordering.Domain.ReturnItems;
+using OrderPro.Modules.Ordering.Domain.ReturnReceipts;
+using OrderPro.Modules.Ordering.Domain.ReturnReceipts.ReturnReceiptLines;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Ordering.Domain.Returns;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Ordering.Configurations;
 

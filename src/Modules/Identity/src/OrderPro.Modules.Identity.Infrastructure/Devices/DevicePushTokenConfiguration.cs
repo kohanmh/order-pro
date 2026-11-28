@@ -1,6 +1,6 @@
+using OrderPro.Modules.Identity.Domain.Devices.DevicePushTokens;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.Devices;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Devices;
 

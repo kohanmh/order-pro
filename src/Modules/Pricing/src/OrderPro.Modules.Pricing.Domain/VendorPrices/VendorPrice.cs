@@ -1,17 +1,29 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Pricing.Domain.VendorProducts;
 
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
 namespace OrderPro.Modules.Pricing.Domain.VendorPrices;
 
-public sealed class VendorPrice : Entity
+public sealed class VendorPrice : AggregateRoot
 {
     public const decimal MaximumMoney = 9_999_999_999_999.99m;
 
     private VendorPrice()
     {
     }
-
-    public Guid Id { get; private set; }
+    private VendorPrice(
+            Guid id,
+            Guid vendorProductId,
+            Guid? customerId,
+            Guid? storeId,
+            DateTime now,
+            Guid? createdByUserId) : base(id)
+    {
+        VendorProductId = vendorProductId;
+        CustomerId = customerId;
+        StoreId = storeId;
+        IsActive = true;
+        CreatedByUserId = createdByUserId is Guid userId && userId != Guid.Empty ? userId : null;
+        CreatedAtUtc = now;
+    }
     public Guid VendorProductId { get; private set; }
     public Guid? CustomerId { get; private set; }
     public Guid? StoreId { get; private set; }
@@ -69,16 +81,13 @@ public sealed class VendorPrice : Entity
             return Result.Failure<VendorPrice>(VendorPriceErrors.VendorProductRequired);
         }
 
-        var vendorPrice = new VendorPrice
-        {
-            Id = id,
-            VendorProductId = vendorProductId,
-            CustomerId = customerId,
-            StoreId = storeId,
-            IsActive = true,
-            CreatedByUserId = createdByUserId is Guid userId && userId != Guid.Empty ? userId : null,
-            CreatedAtUtc = now
-        };
+        var vendorPrice = new VendorPrice(
+            id,
+            vendorProductId,
+            customerId,
+            storeId,
+            now,
+            createdByUserId);
 
         Result configured = vendorPrice.Configure(
             vendorProductId,

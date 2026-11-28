@@ -16,8 +16,6 @@ internal sealed class CycleCountRepository(InventoryDbContext context) : ICycleC
 
     public void Insert(CycleCount cycleCount) => context.CycleCounts.Add(cycleCount);
 
-    public void InsertLine(CycleCountLine line) => context.CycleCountLines.Add(line);
-
     public void SetOriginalRowVersion(CycleCount cycleCount, byte[] rowVersion) =>
         context.Entry(cycleCount).Property(x => x.RowVersion).OriginalValue = rowVersion;
 }

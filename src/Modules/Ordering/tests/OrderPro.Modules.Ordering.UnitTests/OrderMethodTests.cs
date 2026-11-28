@@ -1,5 +1,7 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Methods;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

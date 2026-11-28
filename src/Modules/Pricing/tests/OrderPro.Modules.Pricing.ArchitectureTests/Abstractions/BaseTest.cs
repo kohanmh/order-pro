@@ -1,5 +1,5 @@
-using System.Reflection;
 using OrderPro.Modules.Pricing.Domain.Vendors;
+using System.Reflection;
 using OrderPro.Modules.Pricing.Infrastructure;
 
 namespace OrderPro.Modules.Pricing.ArchitectureTests.Abstractions;

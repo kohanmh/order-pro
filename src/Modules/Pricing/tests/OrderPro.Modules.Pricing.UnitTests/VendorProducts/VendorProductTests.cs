@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.VendorProducts;
 
+using OrderPro.Modules.Pricing.Domain.VendorProducts;
 namespace OrderPro.Modules.Pricing.UnitTests.VendorProducts;
 
 public sealed class VendorProductTests

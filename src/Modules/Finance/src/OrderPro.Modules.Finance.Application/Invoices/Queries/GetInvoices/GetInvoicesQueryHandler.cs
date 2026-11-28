@@ -1,3 +1,4 @@
+using OrderPro.Modules.Finance.Domain.Invoices;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -5,7 +6,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
-using OrderPro.Modules.Finance.Domain.Invoices;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Queries.GetInvoices;
 

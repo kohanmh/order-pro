@@ -1,6 +1,6 @@
+using OrderPro.Modules.Catalog.Domain.Brands;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Brands;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Brands.Configurations;
 

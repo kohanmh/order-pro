@@ -39,7 +39,9 @@ internal sealed class GetActiveBranchProductsQueryHandler(IDbConnectionFactory d
             SELECT DISTINCT
                 v.[Id] AS VendorId,
                 vp.[VendorBranchId],
-                vp.[ProductId]
+                vp.[ProductId],
+                vp.[Id] AS VendorProductId,
+                NULLIF(vp.[MinimumQuantity], 0) AS MinimumQuantity
             FROM [pricing].[VendorProducts] AS vp
             INNER JOIN [pricing].[VendorBranches] AS vb ON vb.Id = vp.VendorBranchId
             INNER JOIN [pricing].[Vendors] AS v ON v.Id = vb.VendorId

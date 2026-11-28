@@ -1,18 +1,18 @@
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Customers;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetAdminProduct;
 
 internal sealed class GetAdminProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IAudienceCategoryLookupClient audienceLookup,
+    ICustomerApi customerApi,
     IStorageProvider storage)
     : IQueryHandler<GetAdminProductQuery, ProductAdminDetailResponse>
 {
@@ -113,9 +113,9 @@ internal sealed class GetAdminProductQueryHandler(
             .Distinct()];
 
         IReadOnlyDictionary<Guid, string> customerNames =
-            await audienceLookup.GetCustomerCategoryNamesAsync(customerCategoryIds, cancellationToken);
+            await customerApi.GetCustomerCategoryNamesAsync(customerCategoryIds, cancellationToken);
         IReadOnlyDictionary<Guid, string> storeNames =
-            await audienceLookup.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
+            await customerApi.GetStoreCategoryNamesAsync(storeCategoryIds, cancellationToken);
 
         Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
             connection,

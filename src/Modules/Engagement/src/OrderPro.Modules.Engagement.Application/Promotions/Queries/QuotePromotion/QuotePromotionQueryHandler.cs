@@ -1,7 +1,7 @@
+using OrderPro.Modules.Engagement.Domain.Promotions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Engagement.Domain.Promotions;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.QuotePromotion;
 

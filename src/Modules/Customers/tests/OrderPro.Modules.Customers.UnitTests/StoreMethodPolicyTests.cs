@@ -1,5 +1,10 @@
-using OrderPro.Modules.Customers.Domain.Customers;
 
+
+
+
+using OrderPro.Modules.Customers.Domain.StoreCategories;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Domain.Stores.StoreMethodRestrictions;
 namespace OrderPro.Modules.Customers.UnitTests;
 
 public sealed class StoreMethodPolicyTests

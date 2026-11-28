@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Presentation;
 
 internal static class Permissions

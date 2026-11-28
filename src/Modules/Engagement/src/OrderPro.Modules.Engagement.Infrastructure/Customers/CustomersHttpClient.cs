@@ -1,11 +1,11 @@
+using OrderPro.Modules.Engagement.Domain;
+using OrderPro.Modules.Engagement.Domain.PushCampaigns;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
-using OrderPro.Modules.Engagement.Domain;
-using OrderPro.Modules.Engagement.Domain.Campaigns;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Customers;
 

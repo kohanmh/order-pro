@@ -1,7 +1,7 @@
-using System.Reflection;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Permissions;
 using OrderPro.Modules.Identity.Domain.Roles;
+using System.Reflection;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.UnitTests.Roles;
 

@@ -1,10 +1,10 @@
+using OrderPro.Modules.Engagement.Domain;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.MarketingIntel;
-using OrderPro.Modules.Engagement.Domain;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.MarketingIntel;
 

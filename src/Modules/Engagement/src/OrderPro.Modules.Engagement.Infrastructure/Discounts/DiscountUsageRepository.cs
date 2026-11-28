@@ -1,5 +1,6 @@
+using OrderPro.Modules.Engagement.Domain.DiscountUsages;
+using OrderPro.Modules.Engagement.Domain.DiscountUsages.OrderItemDiscounts;
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Discounts;

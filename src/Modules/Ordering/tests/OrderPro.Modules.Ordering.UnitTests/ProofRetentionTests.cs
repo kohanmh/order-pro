@@ -1,5 +1,5 @@
+using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Proofs;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 

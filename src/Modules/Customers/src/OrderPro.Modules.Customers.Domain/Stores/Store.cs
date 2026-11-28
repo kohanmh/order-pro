@@ -1,10 +1,13 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Customers.Domain.Cities;
 using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.Stores.StoreAccessGrants;
+using OrderPro.Modules.Customers.Domain.Stores.StoreCategoryMemberships;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
-public sealed class Store : Entity
+public sealed class Store : AggregateRoot
 {
     private readonly List<StoreCategoryMembership> _categoryMemberships = [];
     private readonly List<StoreVendorBranch> _vendorBranches = [];
@@ -34,8 +37,8 @@ public sealed class Store : Entity
         bool isActive,
         DateTime createdAt,
         DateTime updatedAt)
+        : base(id)
     {
-        Id = id;
         CustomerId = customerId;
         Name = name;
         Code = code;
@@ -56,7 +59,6 @@ public sealed class Store : Entity
         UpdatedAt = updatedAt;
     }
 
-    public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;

@@ -1,8 +1,8 @@
+using OrderPro.Modules.Identity.Domain.Roles;
 using System.Text.Json.Serialization;
 using MediatR;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Roles.Commands.CreateRole;
-using OrderPro.Modules.Identity.Domain.Roles;
 
 namespace OrderPro.Modules.Identity.Presentation.Roles;
 

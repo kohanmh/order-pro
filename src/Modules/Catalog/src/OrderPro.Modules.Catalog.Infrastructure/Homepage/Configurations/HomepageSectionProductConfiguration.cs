@@ -1,6 +1,7 @@
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageSectionProducts;
+using OrderPro.Modules.Catalog.Domain.Products;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Catalog.Domain.Homepage;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.Homepage.Configurations;
 

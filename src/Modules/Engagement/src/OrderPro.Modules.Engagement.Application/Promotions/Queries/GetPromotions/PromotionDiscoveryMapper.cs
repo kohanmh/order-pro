@@ -1,5 +1,5 @@
-using OrderPro.Modules.Engagement.Domain.Discounts;
 
+using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 
 internal static class PromotionDiscoveryMapper

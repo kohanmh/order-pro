@@ -1,5 +1,5 @@
-using OrderPro.Modules.Identity.Domain;
 
+using OrderPro.Modules.Identity.Domain;
 namespace OrderPro.Modules.Identity.Application.AppClients;
 
 public static class AppClientMapping

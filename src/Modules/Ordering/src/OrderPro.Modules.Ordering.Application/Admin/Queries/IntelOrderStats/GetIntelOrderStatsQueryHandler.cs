@@ -1,10 +1,10 @@
+using OrderPro.Modules.Ordering.Domain.Orders;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.IntelOrderStats;
 

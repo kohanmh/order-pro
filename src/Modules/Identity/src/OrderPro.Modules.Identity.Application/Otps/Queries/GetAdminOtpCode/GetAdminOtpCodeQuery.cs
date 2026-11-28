@@ -1,9 +1,9 @@
+using OrderPro.Modules.Identity.Domain.Otps;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Identity.Domain.Otps;
 
 namespace OrderPro.Modules.Identity.Application.Otps.Queries.GetAdminOtpCode;
 

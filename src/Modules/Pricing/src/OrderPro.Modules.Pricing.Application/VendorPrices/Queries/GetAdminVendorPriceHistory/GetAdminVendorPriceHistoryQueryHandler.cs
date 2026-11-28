@@ -1,5 +1,5 @@
-using OrderPro.Modules.Pricing.Domain.VendorPrices;
 
+using OrderPro.Modules.Pricing.Domain.VendorPrices;
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPriceHistory;
 
 internal sealed class GetAdminVendorPriceHistoryQueryHandler(IDbConnectionFactory dbConnectionFactory)

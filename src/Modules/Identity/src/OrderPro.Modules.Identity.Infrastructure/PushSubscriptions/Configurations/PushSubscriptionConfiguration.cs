@@ -1,6 +1,7 @@
+using OrderPro.Modules.Identity.Domain.PushSubscriptions;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Identity.Domain.PushSubscriptions;
 
 namespace OrderPro.Modules.Identity.Infrastructure.PushSubscriptions.Configurations;
 

@@ -1,5 +1,5 @@
+using OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
 using System.Text.Json.Serialization;
-using OrderPro.Modules.Pricing.Domain.Quotes;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 

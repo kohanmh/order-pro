@@ -1,5 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
 
+using OrderPro.Modules.Identity.Domain;
+using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 namespace OrderPro.Modules.Identity.Domain.Devices;
 
 public sealed class Device

@@ -1,10 +1,12 @@
-using OrderPro.BuildingBlocks.Domain;
+
 using OrderPro.Modules.Catalog.Domain.Brands;
-using OrderPro.Modules.Catalog.Domain.Homepage;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageSectionProducts;
+using OrderPro.Modules.Catalog.Domain.Products.ProductAudienceRestrictions;
+using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
+using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
 using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
-using OrderPro.Modules.Catalog.Domain.Wishlist;
-
+using OrderPro.Modules.Catalog.Domain.WishlistItems;
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
 public sealed class Product : Entity
@@ -21,7 +23,37 @@ public sealed class Product : Entity
     {
     }
 
-    public Guid Id { get; private set; }
+    private Product(
+        Guid id,
+        string name,
+        string slug,
+        string sku,
+        ProductUnit unit,
+        int minimum,
+        int maximum,
+        int packSize,
+        int piecesPerCarton,
+        decimal basePrice,
+        DateTime now)
+        : base(id)
+    {
+        Name = name.Trim();
+        Slug = slug.Trim().ToLowerInvariant();
+        Sku = sku.Trim().ToUpperInvariant();
+        Barcode = string.Empty;
+        Description = string.Empty;
+        Unit = unit;
+        MinOrderQuantity = minimum;
+        MaxOrderQuantity = maximum;
+        PackSize = packSize;
+        PiecesPerCarton = piecesPerCarton;
+        BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven);
+        SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
+        IsActive = true;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
     public string Name { get; private set; } = null!;
     public string Slug { get; private set; } = null!;
     public string Sku { get; private set; } = null!;
@@ -74,25 +106,18 @@ public sealed class Product : Entity
             return Result.Failure<Product>(rules.Error);
         }
 
-        return new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            Slug = slug.Trim().ToLowerInvariant(),
-            Sku = sku.Trim().ToUpperInvariant(),
-            Barcode = string.Empty,
-            Description = string.Empty,
-            Unit = unit,
-            MinOrderQuantity = minimum,
-            MaxOrderQuantity = maximum,
-            PackSize = packSize,
-            PiecesPerCarton = piecesPerCarton,
-            BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven),
-            SearchName = PersianSearchNormalizer.NormalizeCollapsed(name),
-            IsActive = true,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
+        return new Product(
+            Guid.NewGuid(),
+            name,
+            slug,
+            sku,
+            unit,
+            minimum,
+            maximum,
+            packSize,
+            piecesPerCarton,
+            basePrice,
+            now);
     }
 
     public Result Configure(

@@ -1,26 +1,34 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Domain.Routing;
+using OrderPro.Modules.Ordering.Domain.RouteStops;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments;
 
-public enum ShipmentStatus
-{
-    Picking,
-    Packed,
-    Shipped,
-    Partial,
-    Delivered,
-    Cancelled
-}
-
-public sealed class Shipment : Entity
+public sealed class Shipment : AggregateRoot
 {
     private Shipment()
     {
     }
 
-    public Guid Id { get; private set; }
+    private Shipment(
+        Guid id,
+        string shipmentNumber,
+        Guid orderId,
+        Guid? routeStopId,
+        Guid? warehouseId,
+        string warehouseCode,
+        Guid createdBy,
+        DateTime createdAtUtc)
+        : base(id)
+    {
+        ShipmentNumber = shipmentNumber;
+        OrderId = orderId;
+        RouteStopId = routeStopId;
+        WarehouseId = warehouseId;
+        WarehouseCode = warehouseCode;
+        CreatedBy = createdBy;
+        CreatedAtUtc = createdAtUtc;
+    }
+
     public string ShipmentNumber { get; private set; } = null!;
     public Guid OrderId { get; private set; }
     public Guid? RouteStopId { get; private set; }
@@ -63,17 +71,15 @@ public sealed class Shipment : Entity
             return Result.Failure<Shipment>(code.Error);
         }
 
-        return new Shipment
-        {
-            Id = Guid.NewGuid(),
-            ShipmentNumber = shipmentNumber.Value.ToUpperInvariant(),
-            OrderId = orderId,
-            RouteStopId = routeStopId,
-            WarehouseId = warehouseId,
-            WarehouseCode = code.Value.ToUpperInvariant(),
-            CreatedBy = creatorId,
-            CreatedAtUtc = now
-        };
+        return new Shipment(
+            Guid.NewGuid(),
+            shipmentNumber.Value.ToUpperInvariant(),
+            orderId,
+            routeStopId,
+            warehouseId,
+            code.Value.ToUpperInvariant(),
+            creatorId,
+            now);
     }
 
     public Result Pack(DateTime now, bool hasItems, bool allAllocated)

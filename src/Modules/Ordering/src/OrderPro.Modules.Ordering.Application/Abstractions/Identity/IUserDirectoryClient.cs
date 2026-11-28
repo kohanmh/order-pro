@@ -1,3 +1,5 @@
+
+
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 
 public sealed record UserDirectoryItem(Guid Id, string FirstName, string LastName, string Mobile);

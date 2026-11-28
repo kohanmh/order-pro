@@ -1,3 +1,4 @@
+using OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 using System.Data.Common;
 using FluentValidation;
 using OrderPro.BuildingBlocks.Application.Clock;
@@ -5,7 +6,6 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
-using OrderPro.Modules.Finance.Domain.Reconciliation;
 
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Commands.StartReconciliationRun;
 

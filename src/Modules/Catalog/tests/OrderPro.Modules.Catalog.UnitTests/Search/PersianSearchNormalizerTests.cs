@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Search;
 
+using OrderPro.Modules.Catalog.Domain.Search;
 namespace OrderPro.Modules.Catalog.UnitTests.Search;
 
 public sealed class PersianSearchNormalizerTests
