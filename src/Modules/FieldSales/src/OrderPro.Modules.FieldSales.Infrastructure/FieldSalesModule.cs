@@ -23,6 +23,8 @@ using OrderPro.Modules.FieldSales.Infrastructure.SalesRoutes;
 using Microsoft.Extensions.Options;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Notifications;
 using OrderPro.Modules.FieldSales.Infrastructure.Notifications;
+using OrderPro.Modules.FieldSales.Infrastructure.PublicApi;
+using OrderPro.Modules.FieldSales.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Infrastructure;
 
@@ -65,6 +67,7 @@ public static class FieldSalesModule
         services.AddScoped<IVisitActivityRepository, VisitActivityRepository>();
         services.AddScoped<IAssistedOrderRepository, AssistedOrderRepository>();
         services.AddScoped<IRoutePlanningReadPort, RoutePlanningReadPort>();
+        services.AddScoped<IFieldSalesApi, FieldSalesApi>();
 
         services.Configure<VisitorGpsReminderOptions>(
             configuration.GetSection(VisitorGpsReminderOptions.SectionName));

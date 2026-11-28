@@ -310,6 +310,11 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
 
+        public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
+            Guid vendorBranchId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PricingBranchProductIdsLookup(true, []));
+
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
             IReadOnlyCollection<Guid> vendorBranchIds,
             CancellationToken cancellationToken = default) =>

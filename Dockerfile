@@ -37,6 +37,7 @@ COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/OrderP
 COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/"]
 COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/OrderPro.Modules.FieldSales.Infrastructure.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/"]
 COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/OrderPro.Modules.FieldSales.Presentation.csproj", "src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/"]
+COPY ["src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.PublicApi/OrderPro.Modules.FieldSales.PublicApi.csproj","src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.PublicApi/"]
 
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Application/OrderPro.Modules.Finance.Application.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Application/"]
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.Finance.Domain.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/"]

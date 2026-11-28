@@ -7,6 +7,10 @@ public sealed record PricingActiveBranchProduct(
     Guid VendorProductId = default,
     int? MinimumQuantity = null);
 
+public sealed record PricingBranchProductIdsLookup(
+    bool IsAvailable,
+    IReadOnlyList<Guid> ProductIds);
+
 public interface IPricingApi
 {
     Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
@@ -39,6 +43,10 @@ public interface IPricingApi
 
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
         Guid vendorId,
+        CancellationToken cancellationToken = default);
+
+    Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
+        Guid vendorBranchId,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(

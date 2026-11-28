@@ -1,4 +1,3 @@
-using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;

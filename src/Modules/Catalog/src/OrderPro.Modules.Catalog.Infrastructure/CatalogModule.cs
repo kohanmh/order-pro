@@ -30,7 +30,6 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Media;
 using OrderPro.Modules.Catalog.Infrastructure.Http;
 using OrderPro.Modules.Catalog.Infrastructure.Media;
 using Microsoft.Extensions.Options;
-using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrderPro.Modules.Catalog.Infrastructure.Inbox;
@@ -132,18 +131,6 @@ public static class CatalogModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
 
-        Uri fieldSalesBaseAddress = configuration.GetValue<Uri>("Catalog:FieldSales:BaseUrl")
-            ?? throw new InvalidOperationException("Catalog:FieldSales:BaseUrl is required.");
-        services.AddHttpClient<IVisitorSalesScopeClient, VisitorSalesScopeClient>(
-            "Catalog.FieldSales.VisitorScope",
-            client =>
-            {
-                client.BaseAddress = fieldSalesBaseAddress;
-                client.Timeout = TimeSpan.FromSeconds(5);
-            })
-            .AddHttpMessageHandler<AuthTokenHandler>()
-            .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
-
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Catalog:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Catalog:Ordering:BaseUrl is required.");
         if (!orderingBaseAddress.IsAbsoluteUri)
@@ -166,15 +153,6 @@ public static class CatalogModule
         {
             throw new InvalidOperationException("Catalog:Pricing:BaseUrl must be an absolute URI.");
         }
-
-        services.AddHttpClient<IVendorProductCatalogClient, VendorProductCatalogClient>(
-            "Catalog.Pricing.VendorProducts",
-            client =>
-            {
-                client.BaseAddress = pricingBaseAddress;
-                client.Timeout = TimeSpan.FromSeconds(10);
-            }).AddHttpMessageHandler<AuthTokenHandler>()
-              .AddHttpMessageHandler<OrderPro.BuildingBlocks.Infrastructure.Authentication.VisitorStoreSessionForwardingHandler>();
 
         services.AddHttpClient<IVendorListPriceClient, VendorListPriceClient>(
             "Catalog.Pricing.VendorListPrices",

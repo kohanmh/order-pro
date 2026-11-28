@@ -4,6 +4,8 @@
     <ProjectReference Include="..\OrderPro.Modules.Catalog.Application\OrderPro.Modules.Catalog.Application.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Presentation\OrderPro.BuildingBlocks.Presentation.csproj" />
     <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.IntegrationEvents\OrderPro.Modules.Pricing.IntegrationEvents.csproj" />
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>

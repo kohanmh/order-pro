@@ -2,8 +2,8 @@ using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductSubstitutes;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -19,8 +19,8 @@ internal sealed class GetProductSubstitutes : IEndpoint
             Guid? customerId,
             Guid? storeId,
             ClaimsPrincipal claims,
-            IVisitorSalesScopeClient visitorScopeClient,
-            IVendorProductCatalogClient vendorProducts,
+            IFieldSalesApi fieldSalesApi,
+            IPricingApi pricingApi,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -35,10 +35,10 @@ internal sealed class GetProductSubstitutes : IEndpoint
                 return Results.Forbid();
             }
 
-            Result<VisitorSalesScope?> visitorScope = await VisitorCatalogScope.ResolveAsync(
+            Result<FieldSalesVisitorScope?> visitorScope = await VisitorCatalogScope.ResolveAsync(
                 claims,
-                visitorScopeClient,
-                vendorProducts,
+                fieldSalesApi,
+                pricingApi,
                 cancellationToken);
             if (visitorScope.IsFailure)
             {

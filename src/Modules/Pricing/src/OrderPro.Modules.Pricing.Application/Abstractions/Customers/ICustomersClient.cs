@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 
 public interface ICustomersClient

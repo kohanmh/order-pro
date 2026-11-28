@@ -1,51 +1,58 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
 internal static class VisitorCatalogScope
 {
-    public static async Task<Result<VisitorSalesScope?>> ResolveAsync(
+    public static async Task<Result<FieldSalesVisitorScope?>> ResolveAsync(
         ClaimsPrincipal claims,
-        IVisitorSalesScopeClient client,
-        IVendorProductCatalogClient vendorProducts,
+        IFieldSalesApi fieldSalesApi,
+        IPricingApi pricingApi,
         CancellationToken cancellationToken)
     {
         if (!VisitorStoreSessionContract.TryRead(claims, out _))
         {
-            return Result.Success<VisitorSalesScope?>(null);
+            return Result.Success<FieldSalesVisitorScope?>(null);
         }
 
-        Result<VisitorSalesScope> result = await client.GetAsync(cancellationToken);
-        if (result.IsFailure)
+        if (!CurrentUser.TryGetId(claims, out Guid subjectId))
         {
-            return Result.Failure<VisitorSalesScope?>(result.Error);
+            return Result.Failure<FieldSalesVisitorScope?>(ProductErrors.VisitorSalesScopeUnavailable);
         }
 
-        VisitorSalesScope scope = result.Value;
+        FieldSalesVisitorScopeLookup lookup = await fieldSalesApi.GetVisitorSalesScopeAsync(
+            subjectId,
+            cancellationToken);
+        if (lookup.Status != FieldSalesVisitorScopeStatus.Available || lookup.Scope is null)
+        {
+            return Result.Failure<FieldSalesVisitorScope?>(ProductErrors.VisitorSalesScopeUnavailable);
+        }
+
+        FieldSalesVisitorScope scope = lookup.Scope;
         if (scope.VendorBranchId is not Guid branchId)
         {
-            return Result.Success<VisitorSalesScope?>(scope);
+            return Result.Success<FieldSalesVisitorScope?>(scope);
         }
 
-        Result<IReadOnlyList<Guid>> branchProducts = await vendorProducts.GetBranchProductIdsAsync(
+        PricingBranchProductIdsLookup branchProducts = await pricingApi.GetActiveProductIdsForBranchAsync(
             branchId,
             cancellationToken);
-        if (branchProducts.IsFailure)
+        if (!branchProducts.IsAvailable)
         {
-            return Result.Failure<VisitorSalesScope?>(ProductErrors.VendorCatalogUnavailable);
+            return Result.Failure<FieldSalesVisitorScope?>(ProductErrors.VendorCatalogUnavailable);
         }
 
-        var allowed = branchProducts.Value.ToHashSet();
+        var allowed = branchProducts.ProductIds.ToHashSet();
         if (scope.Restricted)
         {
             allowed.IntersectWith(scope.ProductIds);
         }
 
-        return Result.Success<VisitorSalesScope?>(scope with
+        return Result.Success<FieldSalesVisitorScope?>(scope with
         {
             Restricted = true,
             ProductIds = allowed
