@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.ListConversations;
 

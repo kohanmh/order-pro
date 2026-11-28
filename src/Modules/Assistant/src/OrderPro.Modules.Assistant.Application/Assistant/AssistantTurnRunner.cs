@@ -9,6 +9,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
@@ -273,7 +274,7 @@ internal sealed class AssistantTurnRunner(
             string? cartReadJson = null;
             string? financeJson = null;
             string? searchJson = null;
-        string? providerTrace = null;
+            string? providerTrace = null;
             DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
@@ -516,25 +517,25 @@ internal sealed class AssistantTurnRunner(
                 }
                 else
                 {
-                reply = CustomerReply(
-                    request.Message,
-                    reply.Length == 0 ? "نتوانستم نتیجه نهایی را با اطمینان آماده کنم." : reply,
-                    evidence,
-                    claimMode,
-                    cartReadJson,
-                    financeJson,
-                    searchJson);
-                if (addAttempted && !evidence.CartMutated)
-                {
-                    reply = string.IsNullOrWhiteSpace(addFailure)
-                        ? "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند."
-                        : addFailure;
-                }
+                    reply = CustomerReply(
+                        request.Message,
+                        reply.Length == 0 ? "نتوانستم نتیجه نهایی را با اطمینان آماده کنم." : reply,
+                        evidence,
+                        claimMode,
+                        cartReadJson,
+                        financeJson,
+                        searchJson);
+                    if (addAttempted && !evidence.CartMutated)
+                    {
+                        reply = string.IsNullOrWhiteSpace(addFailure)
+                            ? "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند."
+                            : addFailure;
+                    }
 
-                BusinessActionResult? action = cartAttempts.Count == 0
-                    ? null
-                    : CartBusinessAction.Resolve(cartAttempts);
-                turn.Complete(reply, clock.UtcNow, action);
+                    BusinessActionResult? action = cartAttempts.Count == 0
+                        ? null
+                        : CartBusinessAction.Resolve(cartAttempts);
+                    turn.Complete(reply, clock.UtcNow, action);
                 }
             }
 

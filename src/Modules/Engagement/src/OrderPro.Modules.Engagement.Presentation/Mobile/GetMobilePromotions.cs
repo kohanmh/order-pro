@@ -19,10 +19,11 @@ internal sealed class GetMobilePromotions : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            var query = new GetMobilePromotionsQuery(request.Page, request.PageSize ?? 10);
+
             Result<PaginatedResult<MobilePromotionResponse>> result =
-                await sender.Send(
-                    new GetMobilePromotionsQuery(request.Page, request.PageSize ?? 10),
-                    cancellationToken);
+                await sender.Send(query, cancellationToken);
+
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerPromotionsRead)

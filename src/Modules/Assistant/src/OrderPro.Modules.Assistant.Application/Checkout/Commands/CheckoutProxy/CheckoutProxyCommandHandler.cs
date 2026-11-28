@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
 
 namespace OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 

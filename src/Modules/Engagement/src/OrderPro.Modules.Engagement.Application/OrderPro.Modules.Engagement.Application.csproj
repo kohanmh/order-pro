@@ -3,4 +3,7 @@
     <ProjectReference Include="..\OrderPro.Modules.Engagement.Domain\OrderPro.Modules.Engagement.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrderPro.Modules.Engagement.UnitTests" />
+  </ItemGroup>
 </Project>

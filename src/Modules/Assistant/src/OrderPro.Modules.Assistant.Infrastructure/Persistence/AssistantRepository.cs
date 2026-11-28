@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
+using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Persistence;
