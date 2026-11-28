@@ -105,6 +105,36 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         return [.. result.Value.Where(id => id != Guid.Empty).Distinct()];
     }
 
+    public async Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorBranchId == Guid.Empty)
+        {
+            return new PricingBranchProductIdsLookup(true, []);
+        }
+
+        Result<IReadOnlyList<ActiveBranchProductResponse>> result = await sender.Send(
+            new GetActiveBranchProductsQuery([vendorBranchId], ProductIds: null),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi GetActiveProductIdsForBranchAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return new PricingBranchProductIdsLookup(false, []);
+        }
+
+        return new PricingBranchProductIdsLookup(
+            true,
+            [.. result.Value.Select(item => item.ProductId).Where(id => id != Guid.Empty).Distinct()]);
+    }
+
     public async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
         IReadOnlyList<PricingVendorListPriceItem> items,
         Guid? vendorId = null,

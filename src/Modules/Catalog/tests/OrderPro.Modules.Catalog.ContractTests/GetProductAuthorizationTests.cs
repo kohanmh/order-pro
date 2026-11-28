@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using OrderPro.Modules.Catalog.Application.Abstractions.FieldSales;
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Presentation;
 using OrderPro.Modules.Catalog.Presentation.Products;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.ContractTests;
 
@@ -20,8 +20,8 @@ public sealed class GetProductAuthorizationTests
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddApiVersioningConfiguration();
-        builder.Services.AddSingleton<IVisitorSalesScopeClient>(_ => null!);
-        builder.Services.AddSingleton<IVendorProductCatalogClient>(_ => null!);
+        builder.Services.AddSingleton<IFieldSalesApi>(_ => null!);
+        builder.Services.AddSingleton<IPricingApi>(_ => null!);
         builder.Services.AddSingleton<ISender>(_ => null!);
         WebApplication app = builder.Build();
         ApiVersionSet versionSet = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();

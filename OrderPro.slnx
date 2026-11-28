@@ -62,6 +62,7 @@
     <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Domain/OrderPro.Modules.FieldSales.Domain.csproj" />
     <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Infrastructure/OrderPro.Modules.FieldSales.Infrastructure.csproj" />
     <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Presentation/OrderPro.Modules.FieldSales.Presentation.csproj" />
+    <Project Path="src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.PublicApi/OrderPro.Modules.FieldSales.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/FieldSales/tests/">
     <Project Path="src/Modules/FieldSales/tests/OrderPro.Modules.FieldSales.ArchitectureTests/OrderPro.Modules.FieldSales.ArchitectureTests.csproj" />

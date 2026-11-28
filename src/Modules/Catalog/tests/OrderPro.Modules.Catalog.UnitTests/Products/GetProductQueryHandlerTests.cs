@@ -332,6 +332,11 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([ProductId]);
 
+        public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
+            Guid vendorBranchId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PricingBranchProductIdsLookup(true, [ProductId]));
+
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
             IReadOnlyCollection<Guid> vendorBranchIds,
             CancellationToken cancellationToken = default) =>

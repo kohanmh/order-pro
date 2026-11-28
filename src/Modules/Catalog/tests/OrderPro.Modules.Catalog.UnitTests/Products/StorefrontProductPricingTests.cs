@@ -215,6 +215,11 @@ public sealed class StorefrontProductPricingTests
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
+            Guid vendorBranchId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(ImportPricingVendorProductsRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
