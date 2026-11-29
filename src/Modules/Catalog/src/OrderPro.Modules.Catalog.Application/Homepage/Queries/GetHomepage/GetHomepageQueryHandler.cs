@@ -254,9 +254,10 @@ internal sealed class GetHomepageQueryHandler(
         HashSet<Guid> accessibleIds = [.. accessible.Select(card => card.Id)];
         Guid[] eligibleIds = [.. candidateIds.Where(accessibleIds.Contains)];
 
+        IReadOnlyDictionary<Guid, bool> stockByProduct = new Dictionary<Guid, bool>();
         if (request.StoreId != Guid.Empty && eligibleIds.Length > 0)
         {
-            IReadOnlyDictionary<Guid, bool> stockByProduct = await inventoryApi.GetPositiveStockMapAsync(
+            stockByProduct = await inventoryApi.GetPositiveStockMapAsync(
                 request.StoreId,
                 StoreBranchProductResolver.AvailabilityScopes(storeProducts, eligibleIds),
                 cancellationToken);
@@ -277,6 +278,7 @@ internal sealed class GetHomepageQueryHandler(
             .Where(section => sectionProducts.ContainsKey(section.Id))
             .ToDictionary(section => section.Id, section => section.MaxProducts);
         Dictionary<Guid, ProductCardResponse> cardMap = [];
+        HashSet<Guid> processedIds = [.. candidateIds.Except(eligibleIds)];
         foreach (Guid[] productBatch in eligibleIds.Chunk(100))
         {
             IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
@@ -295,13 +297,12 @@ internal sealed class GetHomepageQueryHandler(
                     continue;
                 }
 
-                if (request.StoreId != Guid.Empty
-                    && ambiguousProductIds.Contains(card.Id)
-                    && card.ListedVendorBranchId is Guid chosenBranch)
+                if (request.StoreId != Guid.Empty && ambiguousProductIds.Contains(card.Id))
                 {
-                    Result<decimal> available = await inventoryApi.GetAvailableQuantityAsync(
-                        card.Id, request.StoreId, chosenBranch, cancellationToken);
-                    if (available.IsFailure || available.Value <= 0)
+                    bool selectedStock = await StorefrontStock.ForSelectedOfferAsync(
+                        inventoryApi, request.StoreId, card, stockByProduct,
+                        ambiguousProductIds, cancellationToken);
+                    if (!selectedStock)
                     {
                         continue;
                     }
@@ -310,7 +311,8 @@ internal sealed class GetHomepageQueryHandler(
                 cardMap[card.Id] = card;
             }
 
-            if (HomepageCardSelection.AllSectionsFilled(sectionLimits, sectionProducts, cardMap))
+            processedIds.UnionWith(productBatch);
+            if (HomepageCardSelection.AllSectionsFilled(sectionLimits, sectionProducts, cardMap, processedIds))
             {
                 break;
             }

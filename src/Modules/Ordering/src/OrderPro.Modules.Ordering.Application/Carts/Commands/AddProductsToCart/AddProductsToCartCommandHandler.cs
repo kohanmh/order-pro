@@ -146,19 +146,12 @@ internal sealed class AddProductsToCartCommandHandler(
                 .GroupBy(plan => plan.ProductId)
                 .ToDictionary(group => group.Key, group => group.First().Facts)
                 ?? new Dictionary<Guid, CatalogDiscountFacts>();
-            Guid[] missingProductIds = [.. items.Select(item => item.ProductId)
-                .Where(id => id != Guid.Empty && !knownFacts.ContainsKey(id))
-                .Distinct()];
-            IReadOnlyDictionary<Guid, CartLookupItem> fetchedProducts =
-                missingProductIds.Length == 0
-                    ? new Dictionary<Guid, CartLookupItem>()
-                    : await productLookups.GetByIdsAsync(missingProductIds, request.BearerToken, cancellationToken);
-            var products = fetchedProducts.ToDictionary(pair => pair.Key, pair => pair.Value);
-            foreach ((Guid id, CatalogDiscountFacts facts) in knownFacts)
-            {
-                products[id] = new CartLookupItem(
-                    id, facts.ProductName, facts.ProductSku, facts.Unit, facts.Unit);
-            }
+            IReadOnlyDictionary<Guid, CartLookupItem> products = await LoadDisplayProductsAsync(
+                productLookups,
+                items.Select(item => item.ProductId).ToArray(),
+                knownFacts,
+                request.BearerToken,
+                cancellationToken);
 
             Guid[] branchIds = [.. items.Select(item => item.VendorBranchId ?? Guid.Empty)
                 .Where(id => id != Guid.Empty).Distinct()];
@@ -182,6 +175,30 @@ internal sealed class AddProductsToCartCommandHandler(
             // when an optional display dependency fails.
             return result;
         }
+    }
+
+    internal static async Task<IReadOnlyDictionary<Guid, CartLookupItem>> LoadDisplayProductsAsync(
+        ICatalogProductLookupClient productLookups,
+        IReadOnlyList<Guid> itemProductIds,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> knownFacts,
+        string bearerToken,
+        CancellationToken cancellationToken)
+    {
+        Guid[] productIds = [.. itemProductIds.Where(id => id != Guid.Empty).Distinct()];
+        IReadOnlyDictionary<Guid, CartLookupItem> fetchedProducts = productIds.Length == 0
+            ? new Dictionary<Guid, CartLookupItem>()
+            : await productLookups.GetByIdsAsync(productIds, bearerToken, cancellationToken);
+        var products = fetchedProducts.ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach ((Guid id, CatalogDiscountFacts facts) in knownFacts)
+        {
+            if (!products.ContainsKey(id))
+            {
+                products[id] = new CartLookupItem(
+                    id, facts.ProductName, facts.ProductSku, facts.Unit, facts.Unit);
+            }
+        }
+
+        return products;
     }
 
     private async Task<Result<PreparedBatch>> PrepareAsync(
@@ -219,8 +236,14 @@ internal sealed class AddProductsToCartCommandHandler(
             CatalogDiscountFacts facts = Map(catalogFacts.Value);
             VerifiedQuote discoveredOffer = Map(result.Offer);
 
+            int existingQty = peek?.Items.FirstOrDefault(item =>
+                    item.ProductId == result.ProductId
+                    && item.VendorBranchId == result.Offer.VendorBranchId)
+                ?.Quantity ?? 0;
+
             Result<int> rounded = CartPricing.RoundToPack(
-                Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer)),
+                Math.Max(result.RequestedQuantity,
+                    existingQty > 0 ? 1 : CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer)),
                 facts.PackSize);
 
             if (rounded.IsFailure)
@@ -228,11 +251,6 @@ internal sealed class AddProductsToCartCommandHandler(
                 skipped.Add(new SkippedReorderLineResponse(result.ProductId, rounded.Error.Description));
                 continue;
             }
-
-            int existingQty = peek?.Items.FirstOrDefault(item =>
-                    item.ProductId == result.ProductId
-                    && item.VendorBranchId == result.Offer.VendorBranchId)
-                ?.Quantity ?? 0;
 
             int combined;
             try

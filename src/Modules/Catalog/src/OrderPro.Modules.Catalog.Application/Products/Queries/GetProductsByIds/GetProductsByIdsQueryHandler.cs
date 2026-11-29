@@ -106,13 +106,19 @@ internal sealed class GetProductsByIdsQueryHandler(
                 ],
                 cancellationToken);
 
-            priced =
-            [
-                .. priced.Select(card => card with
-                {
-                    InStock = stock.TryGetValue(card.Id, out bool available) && available
-                })
-            ];
+            HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
+                .GroupBy(offer => offer.ProductId)
+                .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+                .Select(group => group.Key)];
+            var stocked = new List<ProductCardResponse>(priced.Count);
+            foreach (ProductCardResponse card in priced)
+            {
+                bool available = await StorefrontStock.ForSelectedOfferAsync(
+                    inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
+                stocked.Add(card with { InStock = available });
+            }
+
+            priced = stocked;
         }
 
         var map = priced.ToDictionary(x => x.Id);
