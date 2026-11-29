@@ -35,8 +35,9 @@ internal sealed class GetAdminAssignmentsQueryHandler(IDbConnectionFactory dbCon
             """;
 
         List<AdminAssignmentResponse> rows = (await connection.QueryAsync<AdminAssignmentResponse>(
-            sql,
-            new { request.DriverId })).AsList();
+            new CommandDefinition(sql,
+            new { request.DriverId }, cancellationToken: cancellationToken))).AsList();
+
         return rows
             .Select(row => row with { Status = OrderingStatusDisplay.Delivery(row.Status) })
             .ToArray();

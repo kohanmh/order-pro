@@ -7,7 +7,7 @@
       "launchBrowser": false,
       "applicationUrl": "http://localhost:5000",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Local-stage"
+        "ASPNETCORE_ENVIRONMENT": "Local"
       }
     },
     "https": {

@@ -1,10 +1,8 @@
 using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Returns;
 
@@ -38,7 +36,7 @@ internal sealed class GetAdminDriverLiabilitiesQueryHandler(IDbConnectionFactory
             ORDER BY l.CreatedAtUtc DESC, l.Id DESC;
             """;
 
-        List<Row> rows = (await connection.QueryAsync<Row>(sql)).AsList();
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         return rows.Select(row => new DriverLiabilityResponse(
             row.Id,
             row.DriverId,

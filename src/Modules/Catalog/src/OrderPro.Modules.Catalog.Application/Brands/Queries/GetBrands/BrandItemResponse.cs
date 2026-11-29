@@ -6,8 +6,4 @@ public sealed record BrandItemResponse(
     string Slug,
     string LatinName,
     string ImagePath,
-    int Priority,
-    bool IsActive,
-    bool IsFavourite,
-    DateTime CreatedAtUtc,
-    string RowVersion);
+    bool IsFavourite);

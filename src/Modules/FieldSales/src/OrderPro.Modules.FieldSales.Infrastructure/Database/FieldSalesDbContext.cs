@@ -106,6 +106,5 @@ public sealed class FieldSalesDbContext(DbContextOptions<FieldSalesDbContext> op
     {
         modelBuilder.HasDefaultSchema(Schemas.FieldSales);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FieldSalesDbContext).Assembly);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
     }
 }

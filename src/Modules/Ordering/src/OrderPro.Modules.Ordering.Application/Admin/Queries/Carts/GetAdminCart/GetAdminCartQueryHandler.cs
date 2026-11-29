@@ -3,7 +3,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -63,7 +62,7 @@ internal sealed class GetAdminCartQueryHandler(
             ORDER BY i.VendorId, i.Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         CartRow? cart = await grid.ReadSingleOrDefaultAsync<CartRow>();
         List<ItemRow> itemRows = (await grid.ReadAsync<ItemRow>()).AsList();
         if (cart is null)

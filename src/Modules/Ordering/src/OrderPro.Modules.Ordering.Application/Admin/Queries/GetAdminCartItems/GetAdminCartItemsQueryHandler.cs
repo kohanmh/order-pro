@@ -3,8 +3,6 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Admin;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCartItems;
 
@@ -16,7 +14,7 @@ internal sealed class GetAdminCartItemsQueryHandler(IDbConnectionFactory dbConne
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         Guid? cartId = request.CartId is Guid id && id != Guid.Empty ? id : null;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
@@ -49,10 +47,10 @@ internal sealed class GetAdminCartItemsQueryHandler(IDbConnectionFactory dbConne
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-
+        var parameters = new { CartId = cartId, Offset = (page - 1) * pageSize, PageSize = pageSize };
         List<AdminCartItemResponse> items = (await connection.QueryAsync<AdminCartItemResponse>(
-            dataSql,
-            new { CartId = cartId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new CommandDefinition(dataSql,
+            parameters, cancellationToken: cancellationToken))).AsList();
         return new PaginatedResult<AdminCartItemResponse>(items, page, pageSize, totalCount);
     }
 }

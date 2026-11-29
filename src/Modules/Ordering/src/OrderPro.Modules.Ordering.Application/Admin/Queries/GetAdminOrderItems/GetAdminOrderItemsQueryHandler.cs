@@ -38,8 +38,8 @@ internal sealed class GetAdminOrderItemsQueryHandler(IDbConnectionFactory dbConn
             """;
 
         List<AdminOrderItemResponse> rows = (await connection.QueryAsync<AdminOrderItemResponse>(
-            sql,
-            new { request.OrderId })).AsList();
+            new CommandDefinition(sql,
+            new { request.OrderId }, cancellationToken: cancellationToken))).AsList();
         return rows;
     }
 }

@@ -14,6 +14,10 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.Property(x => x.Content).HasColumnType("nvarchar(max)").IsRequired();
         builder.Property(x => x.OccurredOnUtc).IsRequired();
         builder.Property(x => x.Error).HasColumnType("nvarchar(max)");
+        builder.Property(x => x.AttemptCount).HasDefaultValue(0).IsRequired();
+        builder.Property(x => x.LastAttemptAtUtc).IsRequired(false);
+        builder.Property(x => x.NextAttemptAtUtc).IsRequired(false);
+        builder.Property(x => x.DeadLetteredAtUtc).IsRequired(false);
         builder.HasIndex(x => x.ProcessedOnUtc);
     }
 }
