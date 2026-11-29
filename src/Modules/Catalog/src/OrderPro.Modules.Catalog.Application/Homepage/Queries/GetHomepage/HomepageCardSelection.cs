@@ -7,8 +7,36 @@ internal static class HomepageCardSelection
     public static bool AllSectionsFilled(
         IReadOnlyDictionary<Guid, int> limits,
         IReadOnlyDictionary<Guid, Guid[]> candidates,
-        IReadOnlyDictionary<Guid, ProductCardResponse> cards) =>
-        limits.All(limit => candidates[limit.Key].Count(cards.ContainsKey) >= Math.Max(1, limit.Value));
+        IReadOnlyDictionary<Guid, ProductCardResponse> cards,
+        IReadOnlySet<Guid> processed) =>
+        limits.All(limit => SectionFilled(candidates[limit.Key], Math.Max(1, limit.Value), cards, processed));
+
+    private static bool SectionFilled(
+        IReadOnlyList<Guid> ids,
+        int limit,
+        IReadOnlyDictionary<Guid, ProductCardResponse> cards,
+        IReadOnlySet<Guid> processed)
+    {
+        int selected = 0;
+        bool pendingEarlier = false;
+        foreach (Guid id in ids)
+        {
+            if (cards.ContainsKey(id))
+            {
+                selected++;
+                if (selected >= limit)
+                {
+                    return !pendingEarlier;
+                }
+            }
+            else if (!processed.Contains(id))
+            {
+                pendingEarlier = true;
+            }
+        }
+
+        return false;
+    }
 
     public static IReadOnlyList<ProductCardResponse> Select(
         IReadOnlyList<Guid> ids,

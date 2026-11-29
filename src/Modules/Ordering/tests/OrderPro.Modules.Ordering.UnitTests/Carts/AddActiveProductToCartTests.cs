@@ -63,6 +63,35 @@ public sealed class AddActiveProductToCartTests
     }
 
     [Fact]
+    public async Task First_add_and_quantity_increase_reprice_the_selected_offer_at_the_combined_pack_quantity()
+    {
+        Cart cart = OwnedCart();
+        var pricing = new MemoryPricing(true) { Tiered = true };
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(cart), new MemoryOperations(), pricing,
+            new MemoryFacts(packSize: 6), new MemoryInventory(Result.Success(50m)),
+            new ImmediateUnitOfWork(), new FixedClock());
+
+        Result<ReorderResultResponse> first = await handler.Handle(
+            new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
+                [new ProductCartLine(ProductId, 10)], "first"), CancellationToken.None);
+        Assert.True(first.IsSuccess);
+        Assert.Equal(12, Assert.Single(cart.Items).Quantity);
+        Assert.Equal(900, Assert.Single(cart.Items).UnitPriceMinorUnits);
+
+        Result<ReorderResultResponse> increased = await handler.Handle(
+            new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
+                [new ProductCartLine(ProductId, 6)], "increase"), CancellationToken.None);
+        Assert.True(increased.IsSuccess);
+        Assert.Equal(18, Assert.Single(cart.Items).Quantity);
+        Assert.Equal(800, Assert.Single(cart.Items).UnitPriceMinorUnits);
+        Assert.Equal([12, 18], pricing.SelectedQuantities);
+        Assert.Equal(2, pricing.DiscoveryCalls);
+        Assert.Equal(2, pricing.SelectedOfferCalls);
+        Assert.Equal(0, pricing.StandaloneQuoteCalls);
+    }
+
+    [Fact]
     public async Task Add_item_without_stock_is_insufficient_stock()
     {
         Result<CartResponse> result = await AddItem(Result.Success(0m), offer: true);
@@ -236,7 +265,7 @@ public sealed class AddActiveProductToCartTests
             Task.FromResult(stock);
     }
 
-    private sealed class MemoryFacts : ICatalogRuleClient, ICatalogApi
+    private sealed class MemoryFacts(int packSize = 1) : ICatalogRuleClient, ICatalogApi
     {
         public Task<ImportCatalogProductsResponse> ImportProductsAsync(
             ImportCatalogProductsRequest request,
@@ -303,12 +332,14 @@ public sealed class AddActiveProductToCartTests
             CancellationToken cancellationToken) =>
             Task.FromResult(Result.Success(Facts()));
 
-        private static CatalogDiscountFacts Facts() =>
-            new(ProductId, "QA", "SKU", "piece", 1, 0, 1, 1, 0m, [], null, null);
+        private CatalogDiscountFacts Facts() =>
+            new(ProductId, "QA", "SKU", "piece", 1, 0, packSize, 1, 0m, [], null, null);
     }
 
     private sealed class MemoryPricing(bool offer) : IPricingQuoteClient, IPricingApi
     {
+        public bool Tiered { get; init; }
+        public List<int> SelectedQuantities { get; } = [];
         public int DiscoveryCalls { get; private set; }
         public int SelectedOfferCalls { get; private set; }
         public int StandaloneQuoteCalls { get; private set; }
@@ -374,9 +405,15 @@ public sealed class AddActiveProductToCartTests
             CancellationToken cancellationToken = default)
         {
             DiscoveryCalls++;
+            PricingVerifiedOffer? discoveredOffer = offer ? PublicQuote() : null;
+            if (discoveredOffer is not null && Tiered)
+            {
+                discoveredOffer = discoveredOffer with { OfferMinimumQuantity = 10, SellPrice = 1000m };
+            }
+
             IReadOnlyList<PricingResolvedProductOffer> resolved =
             [
-                new(ProductId, 1, offer ? PublicQuote() : null, offer ? null : "offer_unavailable")
+                new(ProductId, lines[0].Quantity, discoveredOffer, offer ? null : "offer_unavailable")
             ];
             return Task.FromResult(Result.Success(resolved));
         }
@@ -402,7 +439,12 @@ public sealed class AddActiveProductToCartTests
             CancellationToken cancellationToken = default)
         {
             SelectedOfferCalls++;
-            return Task.FromResult(Result.Success(selectedOffer));
+            SelectedQuantities.Add(quantity);
+            decimal tierPrice = quantity >= 18 ? 800m : 900m;
+            PricingVerifiedOffer verified = Tiered
+                ? selectedOffer with { SellPrice = tierPrice }
+                : selectedOffer;
+            return Task.FromResult(Result.Success(verified));
         }
 
         public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
@@ -501,7 +543,8 @@ public sealed class AddActiveProductToCartTests
             Guid productId,
             Guid? vendorBranchId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<CartItem?>(null);
+            Task.FromResult(cart.Items.FirstOrDefault(item => item.ProductId == productId
+                && item.VendorBranchId == vendorBranchId));
 
         public Task<CartItem?> GetItemByVendorProductAsync(
             Guid cartId,

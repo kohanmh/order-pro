@@ -113,7 +113,7 @@ public sealed class StorefrontProductPricingTests
     [Fact]
     public async Task Returns_selected_offer_minimum_and_aligned_first_order_quantity()
     {
-        var pricing = new RecordingPricingApi { OfferMinimumQuantity = 10 };
+        var pricing = new RecordingPricingApi { OfferMinimumQuantity = 10, Tiered = true };
         var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
         StoreProductScope scope = await service.ResolveScopeAsync(
             StoreId,
@@ -137,6 +137,8 @@ public sealed class StorefrontProductPricingTests
         Assert.Equal(10, product.MinOrderQuantity);
         Assert.Equal(12, product.FirstValidOrderQuantity);
         Assert.Equal(12, pricing.SeenQuantity);
+        Assert.Equal(900m, product.Price);
+        Assert.Equal(VendorProductId, product.VendorProductId);
     }
 
     [Fact]
@@ -251,6 +253,7 @@ public sealed class StorefrontProductPricingTests
     private sealed class RecordingPricingApi : IPricingApi
     {
         public bool ReturnVendorPrice { get; init; } = true;
+        public bool Tiered { get; init; }
         public int OfferMinimumQuantity { get; init; } = 1;
         public Guid[] SeenBranches { get; private set; } = [];
         public Guid[] SeenProductIds { get; private set; } = [];
@@ -277,7 +280,8 @@ public sealed class StorefrontProductPricingTests
 
             return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>(
                 [.. offers.Select(selected => new PricingVendorListPrice(
-                    selected.ProductId, 900m, selected.VendorId, selected.VendorBranchId,
+                    selected.ProductId, Tiered && selected.Quantity < 12 ? 1000m : 900m,
+                    selected.VendorId, selected.VendorBranchId,
                     selected.VendorProductId, PriceId, ValidFromUtc, ValidUntilUtc))]);
         }
 
