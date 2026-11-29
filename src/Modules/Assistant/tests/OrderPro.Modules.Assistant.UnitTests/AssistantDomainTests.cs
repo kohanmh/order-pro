@@ -1,4 +1,7 @@
+using System.Reflection;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
 
 namespace OrderPro.Modules.Assistant.UnitTests;
 
@@ -34,9 +37,11 @@ public sealed class AssistantDomainTests
         var customerId = Guid.NewGuid();
         var storeId = Guid.NewGuid();
         Conversation conversation = Conversation.Open(userId, customerId, storeId, now).Value;
-        typeof(Conversation).GetProperty(nameof(Conversation.StoreId))!
-            .GetSetMethod(nonPublic: true)!
-            .Invoke(conversation, [Conversation.UnassignedStoreId]);
+        PropertyInfo property = typeof(Conversation).GetProperty(nameof(Conversation.StoreId))
+            ?? throw new InvalidOperationException("Conversation.StoreId property was not found.");
+        MethodInfo setter = property.GetSetMethod(nonPublic: true)
+            ?? throw new InvalidOperationException("Conversation.StoreId setter was not found.");
+        setter.Invoke(conversation, [Conversation.UnassignedStoreId]);
 
         Assert.True(conversation.EnsureScope(userId, customerId, storeId).IsSuccess);
         conversation.AssignStoreIfMissing(storeId);
