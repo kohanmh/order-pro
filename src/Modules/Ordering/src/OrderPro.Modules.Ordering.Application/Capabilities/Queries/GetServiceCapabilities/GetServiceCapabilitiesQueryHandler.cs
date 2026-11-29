@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Capabilities.Queries.GetServiceCapabilities;
 

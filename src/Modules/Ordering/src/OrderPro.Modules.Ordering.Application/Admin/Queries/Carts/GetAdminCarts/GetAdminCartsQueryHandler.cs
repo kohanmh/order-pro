@@ -3,7 +3,6 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 
@@ -47,10 +46,9 @@ internal sealed class GetAdminCartsQueryHandler(
                         WHERE i.CartId = c.Id)
                   )
             """;
+        var parameters = new { CustomerId = customerId, OccupiedOnly = occupiedOnly ? 1 : 0, EmptyOnly = emptyOnly ? 1 : 0 };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) {baseSql};",
-            new { CustomerId = customerId, OccupiedOnly = occupiedOnly ? 1 : 0, EmptyOnly = emptyOnly ? 1 : 0 });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters));
 
         string dataSql =
             $"""
@@ -74,7 +72,7 @@ internal sealed class GetAdminCartsQueryHandler(
             """;
 
         List<CartListRow> rows = (await connection.QueryAsync<CartListRow>(
-            dataSql,
+            new CommandDefinition(dataSql,
             new
             {
                 CustomerId = customerId,
@@ -82,7 +80,7 @@ internal sealed class GetAdminCartsQueryHandler(
                 EmptyOnly = emptyOnly ? 1 : 0,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {

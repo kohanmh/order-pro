@@ -26,13 +26,16 @@ internal sealed class GetBrandsQueryHandler(
         const string baseSql =
             """
             FROM [catalog].Brands AS b
-            WHERE
-                @Search IS NULL
-                OR @Search = ''
-                OR b.Name LIKE '%' + @Search + '%'
-                OR b.Slug LIKE '%' + @Search + '%'
-                OR b.LatinName LIKE '%' + @Search + '%'
-                OR (@Normalized <> '' AND b.SearchName LIKE '%' + @Normalized + '%')
+            WHERE b.IsActive = 1
+                AND
+                (
+                    @Search IS NULL
+                    OR @Search = ''
+                    OR b.[Name] LIKE '%' + @Search + '%'
+                    OR b.[Slug] LIKE '%' + @Search + '%'
+                    OR b.[LatinName] LIKE '%' + @Search + '%'
+                    OR (@Normalized <> '' AND b.SearchName LIKE '%' + @Normalized + '%')
+                )
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
@@ -48,11 +51,7 @@ internal sealed class GetBrandsQueryHandler(
                 b.Slug,
                 b.LatinName,
                 b.ImagePath,
-                b.Priority,
-                b.IsActive,
-                b.IsFavourite,
-                b.CreatedAtUtc,
-                b.RowVersion
+                b.IsFavourite
             {baseSql}
             ORDER BY b.Priority ASC, b.Name ASC
             OFFSET @Offset ROWS
@@ -67,18 +66,14 @@ internal sealed class GetBrandsQueryHandler(
             PageSize = pageSize
         };
 
-        List<BrandRow> rows = (await connection.QueryAsync<BrandRow>(dataSql, parameters)).AsList();
+        List<BrandRow> rows = (await connection.QueryAsync<BrandRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(x => new BrandItemResponse(
             x.Id,
             x.Name,
             x.Slug,
             x.LatinName,
             storage.ToPublicPath(x.ImagePath),
-            x.Priority,
-            x.IsActive,
-            x.IsFavourite,
-            x.CreatedAtUtc,
-            Convert.ToBase64String(x.RowVersion))).ToList();
+            x.IsFavourite)).ToList();
 
         return new PaginatedResult<BrandItemResponse>(items, page, pageSize, totalCount);
     }
@@ -89,9 +84,5 @@ internal sealed class GetBrandsQueryHandler(
         string Slug,
         string LatinName,
         string ImagePath,
-        int Priority,
-        bool IsActive,
-        bool IsFavourite,
-        DateTime CreatedAtUtc,
-        byte[] RowVersion);
+        bool IsFavourite);
 }

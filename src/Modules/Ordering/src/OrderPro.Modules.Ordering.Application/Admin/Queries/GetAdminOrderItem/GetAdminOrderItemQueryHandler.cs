@@ -3,8 +3,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Admin;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrderItem;
 
@@ -38,8 +36,7 @@ internal sealed class GetAdminOrderItemQueryHandler(IDbConnectionFactory dbConne
             """;
 
         AdminOrderItemResponse? row = await connection.QuerySingleOrDefaultAsync<AdminOrderItemResponse>(
-            sql,
-            new { request.OrderItemId });
+            new CommandDefinition(sql, new { request.OrderItemId }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<AdminOrderItemResponse>(OrderErrors.ItemNotFound(request.OrderItemId))

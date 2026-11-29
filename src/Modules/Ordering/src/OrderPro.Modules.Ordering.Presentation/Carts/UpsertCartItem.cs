@@ -6,7 +6,6 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
@@ -33,18 +32,17 @@ internal sealed class UpsertCartItem : IEndpoint
             {
                 return Results.Unauthorized();
             }
+            var command = new UpsertCartItemCommand(
+                userId,
+                bearer,
+                id,
+                request.VendorProductId,
+                request.Quantity,
+                request.IdempotencyKey,
+                request.ExpectedCartRowVersion,
+                request.MutationSource);
 
-            Result<CartResponse> result = await sender.Send(
-                new UpsertCartItemCommand(
-                    userId,
-                    bearer,
-                    id,
-                    request.VendorProductId,
-                    request.Quantity,
-                    request.IdempotencyKey,
-                    request.ExpectedCartRowVersion,
-                    request.MutationSource),
-                cancellationToken);
+            Result<CartResponse> result = await sender.Send(command, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })

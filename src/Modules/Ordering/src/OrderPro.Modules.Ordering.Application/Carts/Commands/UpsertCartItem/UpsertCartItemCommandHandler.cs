@@ -1,26 +1,27 @@
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 
 internal sealed class UpsertCartItemCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingQuoteClient pricing,
-    ICatalogRuleClient catalogRules,
-    IInventoryAvailabilityClient inventory,
+    IPricingApi pricing,
+    ICatalogApi catalog,
+    IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ILogger<UpsertCartItemCommandHandler> logger) : ICommandHandler<UpsertCartItemCommand, CartResponse>
@@ -80,7 +81,7 @@ internal sealed class UpsertCartItemCommandHandler(
             }
         }
 
-        Result<VerifiedQuote> quote = await pricing.ResolveAsync(
+        Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveVerifiedOfferAsync(
             request.VendorProductId,
             request.Quantity,
             cart.CustomerId,
@@ -88,24 +89,31 @@ internal sealed class UpsertCartItemCommandHandler(
             request.BearerToken,
             cancellationToken);
 
-        if (quote.IsFailure)
+        if (resolvedQuote.IsFailure)
         {
-            return Result.Failure<CartResponse>(quote.Error);
+            return Result.Failure<CartResponse>(OrderingErrors.PricingQuoteFailed);
         }
 
-        Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
-            quote.Value.ProductId,
+        VerifiedQuote quote = Map(resolvedQuote.Value);
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<CartResponse>(CartErrors.OfferSnapshotIncomplete);
+        }
+
+        Result<CatalogProductDiscountFacts> catalogFacts = await catalog.GetProductDiscountFactsAsync(
+            quote.ProductId,
             cart.CustomerId,
-            cart.StoreId,
-            request.BearerToken,
+            storeId,
+            request.ActorUserId,
             cancellationToken);
 
-        if (facts.IsFailure)
+        if (catalogFacts.IsFailure)
         {
-            return Result.Failure<CartResponse>(facts.Error);
+            return Result.Failure<CartResponse>(OrderingErrors.CatalogFactsFailed);
         }
 
-        Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, request.Quantity);
+        CatalogDiscountFacts facts = Map(catalogFacts.Value);
+        Result quantityCheck = CartPricing.ValidateQuantity(facts, quote, request.Quantity);
         if (quantityCheck.IsFailure)
         {
             return Result.Failure<CartResponse>(quantityCheck.Error);
@@ -113,23 +121,17 @@ internal sealed class UpsertCartItemCommandHandler(
 
         CartItem? existing = await carts.GetItemByOfferAsync(
             request.CartId,
-            quote.Value.ProductId,
-            quote.Value.VendorBranchId,
+            quote.ProductId,
+            quote.VendorBranchId,
             cancellationToken);
 
         bool increasing = existing is null || request.Quantity > existing.Quantity;
         if (increasing)
         {
-            if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
-            {
-                return Result.Failure<CartResponse>(CartErrors.OfferSnapshotIncomplete);
-            }
-
-            Result<decimal> available = await inventory.GetAvailableAsync(
-                quote.Value.ProductId,
+            Result<decimal> available = await inventory.GetAvailableQuantityAsync(
+                quote.ProductId,
                 storeId,
-                quote.Value.VendorBranchId,
-                request.BearerToken,
+                quote.VendorBranchId,
                 cancellationToken);
             Result stock = CartInventory.EnsureAvailable(available, request.Quantity);
             if (stock.IsFailure)
@@ -142,8 +144,8 @@ internal sealed class UpsertCartItemCommandHandler(
             carts,
             cart,
             existing,
-            quote.Value,
-            facts.Value,
+            quote,
+            facts,
             request.Quantity);
 
         if (savedItem.IsFailure)
@@ -183,11 +185,46 @@ internal sealed class UpsertCartItemCommandHandler(
             logger.LogInformation(
                 "Applied discount suggestion for cart {CartId}, product {ProductId}, vendor product {VendorProductId}, target quantity {TargetQuantity}",
                 cart.Id,
-                quote.Value.ProductId,
-                quote.Value.VendorProductId,
+                quote.ProductId,
+                quote.VendorProductId,
                 request.Quantity);
         }
 
         return CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 }

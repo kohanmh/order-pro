@@ -1,12 +1,9 @@
 using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.OrderExceptions;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Admin;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminExceptions;
 
@@ -18,10 +15,10 @@ internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConn
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         int totalCount = await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM [ordering].OrderExceptions;");
+            new CommandDefinition("SELECT COUNT(*) FROM [ordering].OrderExceptions;", cancellationToken: cancellationToken));
         const string sql =
             """
             SELECT
@@ -38,8 +35,8 @@ internal sealed class GetAdminExceptionsQueryHandler(IDbConnectionFactory dbConn
             FETCH NEXT @PageSize ROWS ONLY;
             """;
         List<AdminExceptionResponse> rows = (await connection.QueryAsync<AdminExceptionResponse>(
-            sql,
-            new { Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new CommandDefinition(sql,
+            new { Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         List<AdminExceptionResponse> items =
         [
             .. rows.Select(row => row with { Status = OrderingStatusDisplay.OrderException(row.Status) })

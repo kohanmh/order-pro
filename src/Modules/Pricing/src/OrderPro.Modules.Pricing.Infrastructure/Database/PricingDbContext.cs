@@ -46,7 +46,8 @@ public sealed class PricingDbContext(DbContextOptions<PricingDbContext> options)
     {
         modelBuilder.HasDefaultSchema(Schemas.Pricing);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PricingDbContext).Assembly);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConfiguration).Assembly);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OutboxMessageConsumerConfiguration).Assembly);
+
+        modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new OutboxMessageConsumerConfiguration());
     }
 }
