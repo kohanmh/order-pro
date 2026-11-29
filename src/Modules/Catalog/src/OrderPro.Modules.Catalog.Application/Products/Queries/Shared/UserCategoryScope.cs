@@ -37,7 +37,8 @@ internal static class UserCategoryScope
         IIdentityApi identityApi,
         DbConnection connection,
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<CategoryTreeRow>? categoryTree = null)
     {
         if (userId == Guid.Empty)
         {
@@ -51,14 +52,16 @@ internal static class UserCategoryScope
             return Result.Success<HashSet<Guid>?>(null);
         }
 
-        return await ExpandRestrictedAsync(connection, grant.CategoryIds);
+        return categoryTree is null
+            ? await ExpandRestrictedAsync(connection, grant.CategoryIds)
+            : Result.Success<HashSet<Guid>?>(Expand(categoryTree, grant.CategoryIds));
     }
 
     private static async Task<Result<HashSet<Guid>?>> ExpandRestrictedAsync(
         DbConnection connection,
         IReadOnlyList<Guid> roots)
     {
-        const string sql = "SELECT Id, ParentId, Slug FROM [catalog].Categories";
+        const string sql = "SELECT Id, ParentId, Slug, IsActive FROM [catalog].Categories";
         List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(sql)).AsList();
         return Result.Success<HashSet<Guid>?>(Expand(tree, roots));
     }
@@ -81,7 +84,7 @@ internal static class UserCategoryScope
         return false;
     }
 
-    private static HashSet<Guid> Expand(IReadOnlyList<CategoryTreeRow> categories, IReadOnlyList<Guid> roots)
+    internal static HashSet<Guid> Expand(IReadOnlyList<CategoryTreeRow> categories, IReadOnlyList<Guid> roots)
     {
         var result = new HashSet<Guid>();
         foreach (Guid root in roots)
