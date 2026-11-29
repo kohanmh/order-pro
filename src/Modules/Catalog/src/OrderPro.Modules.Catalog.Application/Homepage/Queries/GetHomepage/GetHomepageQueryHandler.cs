@@ -238,21 +238,6 @@ internal sealed class GetHomepageQueryHandler(
                 await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage));
         }
 
-        CatalogStorefrontContext homepageStorefront = storefront ?? new CatalogStorefrontContext(
-            request.CustomerId,
-            request.StoreId,
-            customerCategories,
-            storeCategories);
-        IReadOnlyList<ProductCardResponse> composed = await storefrontPricing.ApplyAsync(
-            composedProducts,
-            homepageStorefront,
-            storeProducts,
-            request.CustomerId,
-            request.StoreId,
-            vendorId: null,
-            quantities: null,
-            cancellationToken);
-
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
             connection,
@@ -263,18 +248,73 @@ internal sealed class GetHomepageQueryHandler(
             return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(allowed.Error);
         }
 
-        IReadOnlyDictionary<Guid, bool> stockByProduct = new Dictionary<Guid, bool>();
-        if (request.StoreId != Guid.Empty)
+        ProductCardResponse[] accessible = [.. composedProducts.Where(card =>
+            UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
+            && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];
+        HashSet<Guid> accessibleIds = [.. accessible.Select(card => card.Id)];
+        Guid[] eligibleIds = [.. candidateIds.Where(accessibleIds.Contains)];
+
+        if (request.StoreId != Guid.Empty && eligibleIds.Length > 0)
         {
-            stockByProduct = await inventoryApi.GetPositiveStockMapAsync(
+            IReadOnlyDictionary<Guid, bool> stockByProduct = await inventoryApi.GetPositiveStockMapAsync(
                 request.StoreId,
-                StoreBranchProductResolver.AvailabilityScopes(storeProducts, candidateIds),
+                StoreBranchProductResolver.AvailabilityScopes(storeProducts, eligibleIds),
                 cancellationToken);
+            eligibleIds = [.. eligibleIds.Where(stockByProduct.GetValueOrDefault)];
         }
 
-        var cardMap = composed
-            .Where(card => UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id)))
-            .ToDictionary(card => card.Id);
+        Dictionary<Guid, ProductCardResponse> accessibleById = accessible.ToDictionary(card => card.Id);
+        CatalogStorefrontContext homepageStorefront = storefront ?? new CatalogStorefrontContext(
+            request.CustomerId,
+            request.StoreId,
+            customerCategories,
+            storeCategories);
+        HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
+            .GroupBy(offer => offer.ProductId)
+            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+            .Select(group => group.Key)];
+        var sectionLimits = sections
+            .Where(section => sectionProducts.ContainsKey(section.Id))
+            .ToDictionary(section => section.Id, section => section.MaxProducts);
+        Dictionary<Guid, ProductCardResponse> cardMap = [];
+        foreach (Guid[] productBatch in eligibleIds.Chunk(100))
+        {
+            IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
+                [.. productBatch.Select(id => accessibleById[id])],
+                homepageStorefront,
+                storeProducts,
+                request.CustomerId,
+                request.StoreId,
+                vendorId: null,
+                quantities: null,
+                cancellationToken);
+            foreach (ProductCardResponse card in priced)
+            {
+                if (request.StoreId != Guid.Empty && card.BasePrice <= 0 && card.FinalPrice <= 0)
+                {
+                    continue;
+                }
+
+                if (request.StoreId != Guid.Empty
+                    && ambiguousProductIds.Contains(card.Id)
+                    && card.ListedVendorBranchId is Guid chosenBranch)
+                {
+                    Result<decimal> available = await inventoryApi.GetAvailableQuantityAsync(
+                        card.Id, request.StoreId, chosenBranch, cancellationToken);
+                    if (available.IsFailure || available.Value <= 0)
+                    {
+                        continue;
+                    }
+                }
+
+                cardMap[card.Id] = card;
+            }
+
+            if (HomepageCardSelection.AllSectionsFilled(sectionLimits, sectionProducts, cardMap))
+            {
+                break;
+            }
+        }
         var result = new List<HomepageSectionResponse>();
         foreach (SectionRow section in sections)
         {
@@ -283,37 +323,8 @@ internal sealed class GetHomepageQueryHandler(
                 continue;
             }
 
-            var products = new List<ProductCardResponse>();
-            foreach (Guid productId in ids)
-            {
-                if (!cardMap.TryGetValue(productId, out ProductCardResponse? card))
-                {
-                    continue;
-                }
-
-                if (request.StoreId != Guid.Empty)
-                {
-                    if (card.Brand is { IsActive: false })
-                    {
-                        continue;
-                    }
-
-                    bool priced = card.BasePrice > 0 || card.FinalPrice > 0;
-                    if (!priced || !stockByProduct.GetValueOrDefault(productId))
-                    {
-                        continue;
-                    }
-                }
-
-                products.Add(card with
-                {
-                    InStock = request.StoreId == Guid.Empty ? card.InStock : true
-                });
-                if (products.Count >= section.MaxProducts)
-                {
-                    break;
-                }
-            }
+            IReadOnlyList<ProductCardResponse> products = HomepageCardSelection.Select(
+                ids, section.MaxProducts, cardMap, request.StoreId != Guid.Empty);
 
             if (products.Count == 0)
             {

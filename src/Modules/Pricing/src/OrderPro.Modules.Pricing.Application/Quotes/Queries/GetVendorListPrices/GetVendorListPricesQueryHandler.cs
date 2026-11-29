@@ -34,8 +34,18 @@ internal sealed class GetVendorListPricesQueryHandler(
             return Array.Empty<VendorListPriceResponse>();
         }
 
+        bool selectedScope = request.SelectedOffers is not null;
+        if (selectedScope && (request.CustomerId is not Guid selectedCustomerId || selectedCustomerId == Guid.Empty
+            || request.StoreId is not Guid selectedStoreId || selectedStoreId == Guid.Empty
+            || request.SelectedOffers!.Any(offer => offer.ProductId == Guid.Empty
+                || offer.VendorId == Guid.Empty || offer.VendorBranchId == Guid.Empty
+                || offer.VendorProductId == Guid.Empty || offer.Quantity <= 0)))
+        {
+            return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(PricingErrors.InvalidPricingScope);
+        }
+
         IReadOnlySet<Guid>? allowedBranchScope = request.AllowedVendorBranchIds;
-        if (request.StoreId is Guid scopedStoreId && scopedStoreId != Guid.Empty)
+        if (!selectedScope && request.StoreId is Guid scopedStoreId && scopedStoreId != Guid.Empty)
         {
             if (!string.IsNullOrWhiteSpace(request.AccessToken))
             {
@@ -88,7 +98,18 @@ internal sealed class GetVendorListPricesQueryHandler(
 
         DateTime atUtc = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        List<OfferRow> offers = (await connection.QueryAsync<OfferRow>(
+        List<OfferRow> offers = [];
+        if (selectedScope)
+        {
+            offers.AddRange(request.SelectedOffers!
+                .Where(offer => productIds.Contains(offer.ProductId))
+                .Distinct()
+                .Select(offer => new OfferRow(offer.VendorProductId, offer.ProductId,
+                    offer.MinimumQuantity, offer.VendorBranchId, offer.VendorId, offer.Quantity)));
+        }
+        else
+        {
+            offers.AddRange(await connection.QueryAsync<OfferRow>(
             """
             SELECT
                 vp.Id,
@@ -118,7 +139,8 @@ internal sealed class GetVendorListPricesQueryHandler(
                 AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0
                     ? [Guid.Empty]
                     : allowedVendorBranchIds
-            })).AsList();
+            }));
+        }
 
         Guid? effectiveCustomerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
         Guid? effectiveStoreId = request.StoreId is { } store && store != Guid.Empty ? store : null;
@@ -134,7 +156,7 @@ internal sealed class GetVendorListPricesQueryHandler(
 
                 lookups.Add(new EffectivePriceRequest(
                     offer.Id,
-                    Math.Max(item.Quantity, offer.MinimumQuantity ?? 1)));
+                    offer.EffectiveQuantity ?? Math.Max(item.Quantity, offer.MinimumQuantity ?? 1)));
             }
         }
 
@@ -165,7 +187,7 @@ internal sealed class GetVendorListPricesQueryHandler(
                     continue;
                 }
 
-                int quantity = Math.Max(item.Quantity, offer.MinimumQuantity ?? 1);
+                int quantity = offer.EffectiveQuantity ?? Math.Max(item.Quantity, offer.MinimumQuantity ?? 1);
                 if (!byOfferQuantity.TryGetValue((offer.Id, quantity), out EffectivePriceMatch? row))
                 {
                     continue;
@@ -211,5 +233,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         return prices.Values.ToArray();
     }
 
-    private sealed record OfferRow(Guid Id, Guid ProductId, int? MinimumQuantity, Guid VendorBranchId, Guid VendorId);
+    private sealed record OfferRow(
+        Guid Id, Guid ProductId, int? MinimumQuantity, Guid VendorBranchId, Guid VendorId,
+        int? EffectiveQuantity = null);
 }

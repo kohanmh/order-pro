@@ -1,11 +1,68 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Catalog.Domain.Products;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class ProductCardVendorPrices
 {
+    public static async Task<IReadOnlyList<ProductCardResponse>> ApplyScopedAsync(
+        IPricingApi pricingApi,
+        IReadOnlyList<ProductCardResponse> cards,
+        StoreProductScope scope,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var offersByProduct = scope.Offers
+            .GroupBy(offer => offer.ProductId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        Guid[] ambiguousIds = [.. offersByProduct
+            .Where(pair => pair.Value.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+            .Select(pair => pair.Key)];
+        HashSet<Guid> ambiguous = ambiguousIds.ToHashSet();
+        var selectedPrices = new List<PricingVendorListPrice>();
+        foreach (ProductCardResponse[] batch in cards.Where(card => !ambiguous.Contains(card.Id)).Chunk(100))
+        {
+            PricingSelectedVendorOffer[] selected = [.. batch
+                .Where(card => offersByProduct.ContainsKey(card.Id))
+                .SelectMany(card => offersByProduct[card.Id]
+                    .Select(offer => new PricingSelectedVendorOffer(
+                        card.Id,
+                        offer.VendorId,
+                        offer.VendorBranchId,
+                        offer.VendorProductId,
+                        Math.Max(card.FirstValidOrderQuantity,
+                            Product.FirstPackMultiple(
+                                Math.Max(card.MinOrderQuantity, offer.MinimumQuantity ?? 1),
+                                Math.Max(1, card.PackSize))),
+                        offer.MinimumQuantity)))];
+            if (selected.Length > 0)
+            {
+                selectedPrices.AddRange(await pricingApi.GetSelectedVendorListPricesAsync(
+                    selected, customerId, storeId, cancellationToken));
+            }
+        }
+
+        IReadOnlyList<ProductCardResponse> priced = ApplyListed(cards, selectedPrices);
+        if (ambiguous.Count == 0)
+        {
+            return priced;
+        }
+
+        IReadOnlyList<ProductCardResponse> legacy = await ApplyAsync(
+            pricingApi,
+            [.. priced.Where(card => ambiguous.Contains(card.Id))],
+            vendorId: null,
+            customerId,
+            storeId,
+            [.. scope.Branches.Select(branch => branch.VendorBranchId).Distinct()],
+            cancellationToken);
+        var legacyById = legacy.ToDictionary(card => card.Id);
+        return [.. priced.Select(card => legacyById.GetValueOrDefault(card.Id) ?? card)];
+    }
+
     public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
         IPricingApi pricingApi,
         IReadOnlyList<ProductCardResponse> cards,

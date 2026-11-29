@@ -66,6 +66,19 @@ public interface IPricingApi
         IReadOnlyCollection<Guid> allowedVendorBranchIds,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PricingVendorListPrice>> GetSelectedVendorListPricesAsync(
+        IReadOnlyList<PricingSelectedVendorOffer> offers,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        GetVendorListPricesAsync(
+            [.. offers.Select(offer => new PricingVendorListPriceItem(offer.ProductId, offer.Quantity)).Distinct()],
+            vendorId: null,
+            customerId,
+            storeId,
+            [.. offers.Select(offer => offer.VendorBranchId).Distinct()],
+            cancellationToken);
+
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid> productIds,

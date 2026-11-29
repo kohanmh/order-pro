@@ -246,6 +246,39 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             allowedVendorBranchIds,
             cancellationToken);
 
+    public async Task<IReadOnlyList<PricingVendorListPrice>> GetSelectedVendorListPricesAsync(
+        IReadOnlyList<PricingSelectedVendorOffer> offers,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (offers.Count == 0 || customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
+            new GetVendorListPricesQuery(
+                [.. offers.GroupBy(offer => offer.ProductId)
+                    .Select(group => new VendorListPriceItem(group.Key, group.First().Quantity))],
+                VendorId: null,
+                CustomerId: customerId,
+                StoreId: storeId,
+                SelectedOffers: [.. offers.Select(offer => new SelectedVendorListPriceOffer(
+                    offer.ProductId, offer.VendorId, offer.VendorBranchId,
+                    offer.VendorProductId, offer.Quantity, offer.MinimumQuantity))]),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            logger.LogError("PricingApi GetSelectedVendorListPricesAsync failed: {ErrorCode}", result.Error.Code);
+            return [];
+        }
+
+        return [.. result.Value.Select(item => new PricingVendorListPrice(
+            item.ProductId, item.Price, item.VendorId, item.VendorBranchId,
+            item.VendorProductId, item.PriceId, item.ValidFromUtc, item.ValidUntilUtc))];
+    }
+
     private async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesCoreAsync(
         IReadOnlyList<PricingVendorListPriceItem> items,
         Guid? vendorId,

@@ -2,6 +2,7 @@ using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
+using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -29,7 +30,8 @@ internal interface IStorefrontProductPricing
 internal sealed class StorefrontProductPricing(
     ICustomerApi customerApi,
     IPricingApi pricingApi,
-    IProductPricePreview pricePreview)
+    IProductPricePreview pricePreview,
+    ILogger<StorefrontProductPricing>? logger = null)
     : IStorefrontProductPricing
 {
     public Task<StoreProductScope> ResolveScopeAsync(
@@ -104,14 +106,7 @@ internal sealed class StorefrontProductPricing(
                 customerId,
                 storeId,
                 cancellationToken)
-            : await ProductCardVendorPrices.ApplyAsync(
-                pricingApi,
-                quantityAdjusted,
-                vendorId,
-                customerId,
-                storeId,
-                [.. scope.Branches.Select(branch => branch.VendorBranchId).Distinct()],
-                cancellationToken);
+            : await PriceScopedAsync(quantityAdjusted, scope, customerId, storeId, cancellationToken);
 
         priced = ApplyFallbackOfferIdentity(priced, scope);
         priced = ApplyOfferOrderingConstraints(priced, scope, keepHigherFirstValidQuantity: true);
@@ -137,6 +132,29 @@ internal sealed class StorefrontProductPricing(
         ];
 
         return ApplyOfferOrderingConstraints(restored, scope, keepHigherFirstValidQuantity: false);
+    }
+
+    private async Task<IReadOnlyList<ProductCardResponse>> PriceScopedAsync(
+        IReadOnlyList<ProductCardResponse> products,
+        StoreProductScope scope,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ambiguousIds = [.. scope.Offers.GroupBy(offer => offer.ProductId)
+            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+            .Select(group => group.Key)];
+        if (ambiguousIds.Length > 0)
+        {
+            logger?.LogWarning(
+                "Storefront has multiple orderable branches for {ProductCount} products in store {StoreId}: {ProductIds}",
+                ambiguousIds.Length,
+                storeId,
+                ambiguousIds);
+        }
+
+        return await ProductCardVendorPrices.ApplyScopedAsync(
+            pricingApi, products, scope, customerId, storeId, cancellationToken);
     }
 
     private static IReadOnlyList<ProductCardResponse> ApplyFallbackOfferIdentity(
