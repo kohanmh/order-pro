@@ -24,6 +24,7 @@ using OrderPro.Modules.Notification.Infrastructure;
 using OrderPro.Modules.MarketingIntel.Domain;
 using OrderPro.Modules.MarketingIntel.Infrastructure;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Assistant.Infrastructure;
 using OrderPro.Modules.SalesAi.Domain.Policies;
 using OrderPro.Modules.SalesAi.Infrastructure;
