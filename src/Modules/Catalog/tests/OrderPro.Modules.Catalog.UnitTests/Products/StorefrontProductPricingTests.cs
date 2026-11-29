@@ -49,6 +49,9 @@ public sealed class StorefrontProductPricingTests
         Assert.Equal([AllowedBranchId], pricing.SeenBranches);
         Assert.Equal([ProductId], pricing.SeenProductIds);
         Assert.Equal(7, pricing.SeenQuantity);
+        Assert.Equal(1, pricing.SelectedPriceCalls);
+        Assert.Equal(0, pricing.LegacyPriceCalls);
+        Assert.Equal(VendorProductId, Assert.Single(pricing.SelectedOffers).VendorProductId);
         Assert.Equal(7, preview.SeenQuantity);
         ProductCardResponse product = Assert.Single(result);
         Assert.Equal(1, product.FirstValidOrderQuantity);
@@ -133,6 +136,55 @@ public sealed class StorefrontProductPricingTests
         Assert.Equal(10, product.OfferMinimumQuantity);
         Assert.Equal(10, product.MinOrderQuantity);
         Assert.Equal(12, product.FirstValidOrderQuantity);
+        Assert.Equal(12, pricing.SeenQuantity);
+    }
+
+    [Fact]
+    public async Task Prices_each_product_from_its_own_server_scoped_branch()
+    {
+        var pricing = new RecordingPricingApi();
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        var secondOfferId = Guid.Parse("10000000-0000-0000-0000-000000000010");
+        StoreProductScope scope = new(
+            [ProductId, OtherProductId],
+            [new StoreBranchProducts(AllowedBranchId, [ProductId]),
+                new StoreBranchProducts(OtherBranchId, [OtherProductId])],
+            [new StoreProductOffer(VendorId, AllowedBranchId, ProductId, VendorProductId, 1),
+                new StoreProductOffer(VendorId, OtherBranchId, OtherProductId, secondOfferId, 2)]);
+
+        IReadOnlyList<ProductCardResponse> cards = await service.ApplyAsync(
+            [Card(), Card() with { Id = OtherProductId }],
+            new CatalogStorefrontContext(CustomerId, StoreId, [], []),
+            scope, CustomerId, StoreId, vendorId: null, quantities: null, CancellationToken.None);
+
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(1, pricing.SelectedPriceCalls);
+        Assert.Equal(0, pricing.LegacyPriceCalls);
+        Assert.Contains(pricing.SelectedOffers, offer => offer.ProductId == ProductId
+            && offer.VendorBranchId == AllowedBranchId && offer.VendorProductId == VendorProductId);
+        Assert.Contains(pricing.SelectedOffers, offer => offer.ProductId == OtherProductId
+            && offer.VendorBranchId == OtherBranchId && offer.VendorProductId == secondOfferId);
+    }
+
+    [Fact]
+    public async Task Multiple_branches_for_one_product_keep_the_legacy_selection_path()
+    {
+        var pricing = new RecordingPricingApi();
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+        StoreProductScope scope = new(
+            [ProductId],
+            [new StoreBranchProducts(AllowedBranchId, [ProductId]),
+                new StoreBranchProducts(OtherBranchId, [ProductId])],
+            [new StoreProductOffer(VendorId, AllowedBranchId, ProductId, VendorProductId, 1),
+                new StoreProductOffer(VendorId, OtherBranchId, ProductId, Guid.NewGuid(), 2)]);
+
+        IReadOnlyList<ProductCardResponse> cards = await service.ApplyAsync(
+            [Card()], new CatalogStorefrontContext(CustomerId, StoreId, [], []),
+            scope, CustomerId, StoreId, vendorId: null, quantities: null, CancellationToken.None);
+
+        Assert.Single(cards);
+        Assert.Equal(0, pricing.SelectedPriceCalls);
+        Assert.Equal(1, pricing.LegacyPriceCalls);
     }
 
     private static ProductCardResponse Card() =>
@@ -203,6 +255,31 @@ public sealed class StorefrontProductPricingTests
         public Guid[] SeenBranches { get; private set; } = [];
         public Guid[] SeenProductIds { get; private set; } = [];
         public int SeenQuantity { get; private set; }
+        public int SelectedPriceCalls { get; private set; }
+        public int LegacyPriceCalls { get; private set; }
+        public PricingSelectedVendorOffer[] SelectedOffers { get; private set; } = [];
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetSelectedVendorListPricesAsync(
+            IReadOnlyList<PricingSelectedVendorOffer> offers,
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default)
+        {
+            SelectedPriceCalls++;
+            SelectedOffers = [.. offers];
+            Assert.Equal(CustomerId, customerId);
+            Assert.Equal(StoreId, storeId);
+            SeenQuantity = offers[0].Quantity;
+            if (!ReturnVendorPrice)
+            {
+                return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
+            }
+
+            return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>(
+                [.. offers.Select(selected => new PricingVendorListPrice(
+                    selected.ProductId, 900m, selected.VendorId, selected.VendorBranchId,
+                    selected.VendorProductId, PriceId, ValidFromUtc, ValidUntilUtc))]);
+        }
 
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
             IReadOnlyCollection<Guid> vendorBranchIds,
@@ -228,8 +305,9 @@ public sealed class StorefrontProductPricingTests
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
             CancellationToken cancellationToken = default)
         {
+            LegacyPriceCalls++;
             SeenBranches = [.. allowedVendorBranchIds];
-            SeenQuantity = Assert.Single(items).Quantity;
+            SeenQuantity = items[0].Quantity;
             if (!ReturnVendorPrice)
             {
                 return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
@@ -283,7 +361,7 @@ public sealed class StorefrontProductPricingTests
             Guid? vendorId,
             CancellationToken cancellationToken)
         {
-            SeenQuantity = Assert.Single(items).Quantity;
+            SeenQuantity = items[0].Quantity;
             return Task.FromResult(Result.Success<IReadOnlyList<CatalogPricePreviewResult>>([]));
         }
     }
