@@ -9,6 +9,7 @@ using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPri
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
 using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Pricing.Domain;
 
 namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
@@ -54,7 +55,38 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 accessToken,
                 customerId,
                 storeId,
-                AtUtc: null),
+                AtUtc: null,
+                IncludeDisplayPrice: false),
+            cancellationToken);
+
+        return result.IsFailure
+            ? Result.Failure<PricingVerifiedOffer>(result.Error)
+            : Result.Success(Map(result.Value));
+    }
+
+    public async Task<Result<PricingVerifiedOffer>> ResolveSelectedOfferForCartAsync(
+        PricingVerifiedOffer selectedOffer,
+        int quantity,
+        Guid customerId,
+        Guid storeId,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (selectedOffer.VendorProductId == Guid.Empty || selectedOffer.VendorBranchId == Guid.Empty)
+        {
+            return Result.Failure<PricingVerifiedOffer>(PricingErrors.InvalidPricingScope);
+        }
+
+        Result<VerifiedOfferQuoteResponse> result = await sender.Send(
+            new ResolveVerifiedOfferQuoteQuery(
+                selectedOffer.VendorProductId,
+                quantity,
+                accessToken,
+                customerId,
+                storeId,
+                AtUtc: null,
+                ValidatedCartBranchId: selectedOffer.VendorBranchId,
+                IncludeDisplayPrice: false),
             cancellationToken);
 
         return result.IsFailure

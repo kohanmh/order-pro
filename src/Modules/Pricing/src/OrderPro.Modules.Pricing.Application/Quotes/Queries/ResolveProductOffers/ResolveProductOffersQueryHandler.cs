@@ -95,6 +95,27 @@ internal sealed class ResolveProductOffersQueryHandler(
                 g => ToProductLookup(g.First()));
         var basePrices = catalogById.ToDictionary(x => x.Key, x => x.Value.BasePrice);
 
+        EffectivePriceRequest[] priceRequests = [.. request.Lines
+            .Where(line => request.VisitorProductIds is null || request.VisitorProductIds.Contains(line.ProductId))
+            .SelectMany(line => offers
+                .Where(offer => offer.ProductId == line.ProductId)
+                .Select(offer => new EffectivePriceRequest(
+                    offer.Id,
+                    Math.Max(line.Quantity,
+                        offer.MinimumQuantity
+                        ?? catalogById.GetValueOrDefault(offer.ProductId)?.MinOrderQuantity
+                        ?? 1))))
+            .Distinct()];
+        IReadOnlyList<EffectivePriceMatch> matchedPrices = await EffectivePriceSql.ResolveManyAsync(
+            connection,
+            priceRequests,
+            request.CustomerId,
+            request.StoreId,
+            atUtc);
+        var priceByRequest = matchedPrices
+            .GroupBy(price => new EffectivePriceRequest(price.VendorProductId, price.Quantity))
+            .ToDictionary(group => group.Key, group => group.First());
+
         var output = new List<ResolvedProductOfferResponse>();
         foreach (ProductOfferLineRequest line in request.Lines)
         {
@@ -110,13 +131,9 @@ internal sealed class ResolveProductOffersQueryHandler(
                 int effectiveMinimum = offer.MinimumQuantity
                     ?? catalogById.GetValueOrDefault(offer.ProductId)?.MinOrderQuantity
                     ?? 1;
-                EffectivePriceRow? price = await EffectivePriceSql.ResolveAsync(
-                    connection,
-                    offer.Id,
-                    Math.Max(line.Quantity, effectiveMinimum),
-                    request.CustomerId,
-                    request.StoreId,
-                    atUtc);
+                priceByRequest.TryGetValue(
+                    new EffectivePriceRequest(offer.Id, Math.Max(line.Quantity, effectiveMinimum)),
+                    out EffectivePriceMatch? price);
 
                 if (price is not null)
                 {

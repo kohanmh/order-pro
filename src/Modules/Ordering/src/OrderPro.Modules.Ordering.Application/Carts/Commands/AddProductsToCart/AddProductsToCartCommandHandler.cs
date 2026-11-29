@@ -9,6 +9,10 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using CartLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -22,7 +26,12 @@ internal sealed class AddProductsToCartCommandHandler(
     ICatalogApi catalog,
     IInventoryApi inventory,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
+    IDateTimeProvider dateTimeProvider,
+    ICatalogProductLookupClient? productLookups = null,
+    IVendorBranchLookupClient? branchLookups = null,
+    ICatalogRuleClient? catalogRules = null,
+    ICustomerRuleClient? customerRules = null,
+    IEngagementDiscountClient? discounts = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
 {
     public async Task<Result<ReorderResultResponse>> Handle(
         AddProductsToCartCommand request,
@@ -64,7 +73,11 @@ internal sealed class AddProductsToCartCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            return new ReorderResultResponse(replay.Value.Value, [], [], true);
+            return await AttachCartAsync(
+                new ReorderResultResponse(replay.Value.Value, [], [], true),
+                request,
+                null,
+                cancellationToken);
         }
 
         Result<IReadOnlyList<PricingResolvedProductOffer>> discovered = await pricing.ResolveProductOffersAsync(
@@ -96,11 +109,79 @@ internal sealed class AddProductsToCartCommandHandler(
             return Result.Failure<ReorderResultResponse>(prepared.Error);
         }
 
-        return await unitOfWork.ExecuteSerializableAsync(
+        Result<ReorderResultResponse> committed = await unitOfWork.ExecuteSerializableAsync(
             ct => PersistAsync(request, fingerprint, prepared.Value, ct),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
             cancellationToken);
+        return committed.IsFailure || committed.Value.Added.Count == 0
+            ? committed
+            : await AttachCartAsync(committed.Value, request, prepared.Value, cancellationToken);
+    }
+
+    private async Task<ReorderResultResponse> AttachCartAsync(
+        ReorderResultResponse result,
+        AddProductsToCartCommand request,
+        PreparedBatch? prepared,
+        CancellationToken cancellationToken)
+    {
+        if (productLookups is null || branchLookups is null
+            || catalogRules is null || customerRules is null || discounts is null)
+        {
+            return result;
+        }
+
+        try
+        {
+            Cart? cart = await carts.GetOwnedAsync(request.ActorUserId, result.CartId, cancellationToken);
+            if (cart is null)
+            {
+                return result;
+            }
+
+            IReadOnlyList<CartItem> items = cart.Items.Count > 0
+                ? cart.Items.ToArray()
+                : await carts.ListItemsAsync(cart.Id, cancellationToken);
+            Dictionary<Guid, CatalogDiscountFacts> knownFacts = prepared?.Plans
+                .GroupBy(plan => plan.ProductId)
+                .ToDictionary(group => group.Key, group => group.First().Facts)
+                ?? new Dictionary<Guid, CatalogDiscountFacts>();
+            Guid[] missingProductIds = [.. items.Select(item => item.ProductId)
+                .Where(id => id != Guid.Empty && !knownFacts.ContainsKey(id))
+                .Distinct()];
+            IReadOnlyDictionary<Guid, CartLookupItem> fetchedProducts =
+                missingProductIds.Length == 0
+                    ? new Dictionary<Guid, CartLookupItem>()
+                    : await productLookups.GetByIdsAsync(missingProductIds, request.BearerToken, cancellationToken);
+            var products = fetchedProducts.ToDictionary(pair => pair.Key, pair => pair.Value);
+            foreach ((Guid id, CatalogDiscountFacts facts) in knownFacts)
+            {
+                products[id] = new CartLookupItem(
+                    id, facts.ProductName, facts.ProductSku, facts.Unit, facts.Unit);
+            }
+
+            Guid[] branchIds = [.. items.Select(item => item.VendorBranchId ?? Guid.Empty)
+                .Where(id => id != Guid.Empty).Distinct()];
+            IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = branchIds.Length == 0
+                ? new Dictionary<Guid, VendorBranchLookupItem>()
+                : await branchLookups.GetByIdsAsync(branchIds, request.BearerToken, cancellationToken);
+            CartResponse snapshot = CartResponseFactory.Create(cart, items, result.Replayed, products, branches);
+            CartResponse priced = await CartDisplayPriceApplier.ApplyCartAsync(
+                snapshot,
+                catalogRules,
+                customerRules,
+                discounts,
+                request.BearerToken,
+                cancellationToken,
+                knownFacts);
+            return result with { Cart = priced };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The cart has already committed. The client can reload the cart
+            // when an optional display dependency fails.
+            return result;
+        }
     }
 
     private async Task<Result<PreparedBatch>> PrepareAsync(
@@ -164,8 +245,8 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
-            Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveVerifiedOfferAsync(
-                result.Offer.VendorProductId,
+            Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveSelectedOfferForCartAsync(
+                result.Offer,
                 combined,
                 request.CustomerId,
                 request.StoreId,
