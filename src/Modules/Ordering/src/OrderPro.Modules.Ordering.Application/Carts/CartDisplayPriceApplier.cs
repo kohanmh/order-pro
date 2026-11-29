@@ -42,7 +42,8 @@ internal static class CartDisplayPriceApplier
         ICustomerRuleClient customerRules,
         IEngagementDiscountClient discounts,
         string bearer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts = null)
     {
         if (cart.VendorBranches.Count == 0)
         {
@@ -60,8 +61,35 @@ internal static class CartDisplayPriceApplier
             .Where(id => id != Guid.Empty)
             .Distinct()];
 
-        Dictionary<Guid, CatalogDiscountFacts> facts = [];
-        foreach (Guid productId in productIds)
+        Dictionary<Guid, CatalogDiscountFacts> facts = knownFacts is null
+            ? []
+            : knownFacts.Where(pair => productIds.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (Guid[] group in productIds.Where(id => !facts.ContainsKey(id)).Chunk(100))
+        {
+            Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> batch = await catalogRules.GetManyAsync(
+                group,
+                cart.CustomerId,
+                cart.StoreId,
+                bearer,
+                cancellationToken);
+            if (batch.IsFailure)
+            {
+                continue;
+            }
+
+            foreach ((Guid productId, CatalogDiscountFacts fact) in batch.Value)
+            {
+                if (group.Contains(productId))
+                {
+                    facts[productId] = fact;
+                }
+            }
+        }
+
+        // Older Catalog deployments can omit rows from a batch response.
+        // Retain the previous per-product fallback only for missing facts.
+        foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
         {
             Result<CatalogDiscountFacts> fact = await catalogRules.GetAsync(
                 productId,

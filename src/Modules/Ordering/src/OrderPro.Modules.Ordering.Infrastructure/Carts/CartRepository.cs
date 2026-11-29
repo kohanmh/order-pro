@@ -18,7 +18,7 @@ internal sealed class CartRepository(OrderingDbContext context) : ICartRepositor
         Guid customerId,
         Guid? storeId,
         CancellationToken cancellationToken = default) =>
-        context.Carts.FirstOrDefaultAsync(
+        context.Carts.Include(x => x.Items).FirstOrDefaultAsync(
             x => x.UserId == userId && x.CustomerId == customerId && x.StoreId == storeId,
             cancellationToken);
 

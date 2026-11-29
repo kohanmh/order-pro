@@ -44,6 +44,25 @@ public sealed class AddActiveProductToCartTests
     }
 
     [Fact]
+    public async Task Add_products_reuses_the_selected_offer_for_the_final_quantity()
+    {
+        var pricing = new MemoryPricing(true);
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(OwnedCart()), new MemoryOperations(), pricing,
+            new MemoryFacts(), new MemoryInventory(Result.Success(5m)),
+            new ImmediateUnitOfWork(), new FixedClock());
+
+        Result<ReorderResultResponse> result = await handler.Handle(
+            new AddProductsToCartCommand(UserId, "token", CustomerId, StoreId,
+                [new ProductCartLine(ProductId, 1)], "add"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, pricing.DiscoveryCalls);
+        Assert.Equal(1, pricing.SelectedOfferCalls);
+        Assert.Equal(0, pricing.StandaloneQuoteCalls);
+    }
+
+    [Fact]
     public async Task Add_item_without_stock_is_insufficient_stock()
     {
         Result<CartResponse> result = await AddItem(Result.Success(0m), offer: true);
@@ -290,6 +309,9 @@ public sealed class AddActiveProductToCartTests
 
     private sealed class MemoryPricing(bool offer) : IPricingQuoteClient, IPricingApi
     {
+        public int DiscoveryCalls { get; private set; }
+        public int SelectedOfferCalls { get; private set; }
+        public int StandaloneQuoteCalls { get; private set; }
         public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
             ImportPricingVendorProductsRequest request,
             CancellationToken cancellationToken = default) =>
@@ -351,6 +373,7 @@ public sealed class AddActiveProductToCartTests
             string accessToken,
             CancellationToken cancellationToken = default)
         {
+            DiscoveryCalls++;
             IReadOnlyList<PricingResolvedProductOffer> resolved =
             [
                 new(ProductId, 1, offer ? PublicQuote() : null, offer ? null : "offer_unavailable")
@@ -364,8 +387,23 @@ public sealed class AddActiveProductToCartTests
             Guid customerId,
             Guid? storeId,
             string accessToken,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success(PublicQuote()));
+            CancellationToken cancellationToken = default)
+        {
+            StandaloneQuoteCalls++;
+            return Task.FromResult(Result.Success(PublicQuote()));
+        }
+
+        public Task<Result<PricingVerifiedOffer>> ResolveSelectedOfferForCartAsync(
+            PricingVerifiedOffer selectedOffer,
+            int quantity,
+            Guid customerId,
+            Guid storeId,
+            string accessToken,
+            CancellationToken cancellationToken = default)
+        {
+            SelectedOfferCalls++;
+            return Task.FromResult(Result.Success(selectedOffer));
+        }
 
         public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
             Guid customerId,

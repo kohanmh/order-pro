@@ -32,6 +32,17 @@ public interface IPricingApi
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    // The branch was selected from the server-validated orderable scope by
+    // ResolveProductOffersAsync in the same cart operation.
+    Task<Result<PricingVerifiedOffer>> ResolveSelectedOfferForCartAsync(
+        PricingVerifiedOffer selectedOffer,
+        int quantity,
+        Guid customerId,
+        Guid storeId,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
         ImportPricingVendorProductsRequest request,
         CancellationToken cancellationToken = default);

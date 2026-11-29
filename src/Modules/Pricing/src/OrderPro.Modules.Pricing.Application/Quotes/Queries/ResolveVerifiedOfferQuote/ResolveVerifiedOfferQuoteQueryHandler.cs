@@ -19,7 +19,18 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         CancellationToken cancellationToken)
     {
         HashSet<Guid>? assignedBranches = null;
-        if (request.StoreId is Guid storeId && storeId != Guid.Empty)
+        if (request.ValidatedCartBranchId is Guid validatedCartBranchId)
+        {
+            if (validatedCartBranchId == Guid.Empty
+                || request.CustomerId is not Guid customerId || customerId == Guid.Empty
+                || request.StoreId is not Guid storeId || storeId == Guid.Empty)
+            {
+                return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.InvalidPricingScope);
+            }
+
+            assignedBranches = [validatedCartBranchId];
+        }
+        else if (request.StoreId is Guid storeId && storeId != Guid.Empty)
         {
             if (request.CustomerId is not Guid customerId || customerId == Guid.Empty)
             {
@@ -162,12 +173,16 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
         Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));
 
-        IReadOnlyList<ProductLookupDto> catalogProducts = await catalogClient.GetProductsAsync(
-            [offer.ProductId],
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-        ProductLookupDto? catalogProduct = catalogProducts.FirstOrDefault(x => x.Id == offer.ProductId);
+        ProductLookupDto? catalogProduct = null;
+        if (request.IncludeDisplayPrice)
+        {
+            IReadOnlyList<ProductLookupDto> catalogProducts = await catalogClient.GetProductsAsync(
+                [offer.ProductId],
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken);
+            catalogProduct = catalogProducts.FirstOrDefault(x => x.Id == offer.ProductId);
+        }
         OfferPriceResponse displayPrice = OfferPriceBreakdown.FromListed(sellPrice, catalogProduct);
 
         return new VerifiedOfferQuoteResponse(
