@@ -63,6 +63,34 @@ public sealed class AddActiveProductToCartTests
     }
 
     [Fact]
+    public async Task Repeating_add_products_with_the_same_idempotency_key_does_not_add_or_increment_again()
+    {
+        Cart cart = OwnedCart();
+        var operations = new MemoryOperations();
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(cart), operations, new MemoryPricing(true),
+            new MemoryFacts(), new MemoryInventory(Result.Success(5m)),
+            new ImmediateUnitOfWork(), new FixedClock());
+        AddProductsToCartCommand command = new(
+            UserId,
+            "token",
+            CustomerId,
+            StoreId,
+            [new ProductCartLine(ProductId, 1)],
+            "same-request");
+
+        Result<ReorderResultResponse> first = await handler.Handle(command, CancellationToken.None);
+        Result<ReorderResultResponse> replay = await handler.Handle(command, CancellationToken.None);
+
+        Assert.True(first.IsSuccess);
+        Assert.False(first.Value.Replayed);
+        Assert.True(replay.IsSuccess);
+        Assert.True(replay.Value.Replayed);
+        CartItem item = Assert.Single(cart.Items);
+        Assert.Equal(1, item.Quantity);
+    }
+
+    [Fact]
     public async Task First_add_and_quantity_increase_reprice_the_selected_offer_at_the_combined_pack_quantity()
     {
         Cart cart = OwnedCart();
@@ -230,14 +258,21 @@ public sealed class AddActiveProductToCartTests
 
     private sealed class MemoryOperations : IRoutingOperationRepository
     {
+        private RoutingOperation? stored;
+
         public Task<RoutingOperation?> GetAsync(
             string operation,
             string idempotencyKey,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<RoutingOperation?>(null);
+            Task.FromResult(stored is not null
+                && stored.Operation == operation
+                && stored.IdempotencyKey == idempotencyKey
+                    ? stored
+                    : null);
 
         public void Insert(RoutingOperation operation)
         {
+            stored = operation;
         }
     }
 

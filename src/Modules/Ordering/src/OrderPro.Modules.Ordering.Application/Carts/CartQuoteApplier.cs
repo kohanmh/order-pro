@@ -47,8 +47,8 @@ internal static class CartQuoteApplier
                 return created;
             }
 
-            carts.InsertItem(created.Value);
             cart.AddItem(created.Value);
+            carts.InsertItem(created.Value);
             return created.Value;
         }
 
