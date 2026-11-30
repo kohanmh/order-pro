@@ -71,6 +71,9 @@ public static class ProductErrors
     public static readonly Error VendorRequired =
         Error.Problem("Products.VendorRequired", "Product vendor is required");
 
+    public static readonly Error VendorUnavailable =
+        Error.Problem("Products.VendorUnavailable", "Product vendor does not exist or is inactive");
+
     public static readonly Error InvalidUnit =
         Error.Problem("Products.InvalidUnit", "Invalid product unit");
 

@@ -8,6 +8,8 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Upload;
+using OrderPro.Modules.Catalog.Application.Products.Commands;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.UpdateProduct;
 
@@ -15,6 +17,7 @@ internal sealed class UpdateProductCommandHandler(
     IProductRepository productRepository,
     ICatalogMutationReceiptRepository receiptRepository,
     IStorageProvider storage,
+    IPricingApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateProductCommand>
 {
@@ -85,6 +88,15 @@ internal sealed class UpdateProductCommandHandler(
         }
 
         bool keepActive = product.IsActive;
+        if (keepActive)
+        {
+            Result owner = await ProductVendorValidation.EnsureActiveOwnerAsync(
+                product, pricingApi, cancellationToken);
+            if (owner.IsFailure)
+            {
+                return owner;
+            }
+        }
         Result categoryRule = ProductCategoryGuard.RequireCategoryWhenActive(
             keepActive,
             categoryIds.Length);

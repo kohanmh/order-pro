@@ -21,7 +21,8 @@ public sealed record CartListItemResponse(
     decimal Price = 0,
     decimal BasePrice = 0,
     decimal DiscountPrice = 0,
-    decimal FinalPrice = 0)
+    decimal FinalPrice = 0,
+    bool PricingComplete = false)
 {
     public static CartListItemResponse From(CartResponse cart) =>
         new(
@@ -42,5 +43,6 @@ public sealed record CartListItemResponse(
             cart.Price,
             cart.BasePrice,
             cart.DiscountPrice,
-            cart.FinalPrice);
+            cart.FinalPrice,
+            cart.PricingComplete);
 }

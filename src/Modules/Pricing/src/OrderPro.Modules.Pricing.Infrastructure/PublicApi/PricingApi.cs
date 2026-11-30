@@ -10,6 +10,7 @@ using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPri
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetActiveVendorOwners;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
+using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetActiveVendorIds;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Pricing.Domain;
 
@@ -17,6 +18,20 @@ namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
 {
+    public async Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
+        IReadOnlyCollection<Guid> vendorIds,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new GetActiveVendorIdsQuery(vendorIds), cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
+
+        return result.Value;
+    }
+
     public async Task<IReadOnlyList<PricingProductVendorOwner>> GetActiveVendorOwnersAsync(
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default)

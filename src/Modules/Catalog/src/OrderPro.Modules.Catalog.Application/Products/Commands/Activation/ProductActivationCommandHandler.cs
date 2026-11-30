@@ -6,12 +6,15 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Catalog.Application.Products.Commands;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.Activation;
 
 internal sealed class ProductActivationCommandHandler(
     IProductRepository productRepository,
     ICatalogMutationReceiptRepository receiptRepository,
+    IPricingApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ProductActivationCommand>
 {
@@ -42,6 +45,16 @@ internal sealed class ProductActivationCommandHandler(
         if (product is null)
         {
             return Result.Failure(ProductErrors.NotFound(request.Id));
+        }
+
+        if (request.IsActive)
+        {
+            Result ownerAssignment = await ProductVendorValidation.EnsureActiveOwnerAsync(
+                product, pricingApi, cancellationToken);
+            if (ownerAssignment.IsFailure)
+            {
+                return ownerAssignment;
+            }
         }
 
         Result activation = product.SetActive(request.IsActive, dateTimeProvider.UtcNow);

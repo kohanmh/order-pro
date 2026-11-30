@@ -258,6 +258,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         ComboCandidateTarget[] comboTargets = repricedComboTargets
             .OfType<ComboCandidateTarget>()
             .ToArray();
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            int currentFallbacks = currentItems.Count(item =>
+                !currentQuotes.ContainsKey(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)));
+            logger.LogInformation(
+                "Discount suggestion quote fallbacks: CurrentLines={CurrentLines}, TargetQuantities={TargetQuantities}, CartId={CartId}",
+                currentFallbacks, targetQuotes.LoadCount, request.CartId);
+        }
         if (targets.Length == 0 && comboTargets.Length == 0)
         {
             return NoSuggestionsForDependencyFailure(
@@ -1042,9 +1050,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 internal sealed class SuggestionRequestLookup<TKey, TValue> where TKey : notnull
 {
     private readonly ConcurrentDictionary<TKey, Lazy<Task<Result<TValue>>>> entries = new();
+    private int loadCount;
+
+    public int LoadCount => Volatile.Read(ref loadCount);
 
     public Task<Result<TValue>> GetAsync(TKey key, Func<Task<Result<TValue>>> load) =>
-        entries.GetOrAdd(key, _ => new Lazy<Task<Result<TValue>>>(load)).Value;
+        entries.GetOrAdd(key, _ => new Lazy<Task<Result<TValue>>>(async () =>
+        {
+            Interlocked.Increment(ref loadCount);
+            return await load();
+        })).Value;
 
     public void Seed(TKey key, TValue value) =>
         entries.TryAdd(key, new Lazy<Task<Result<TValue>>>(() => Task.FromResult(Result.Success(value))));

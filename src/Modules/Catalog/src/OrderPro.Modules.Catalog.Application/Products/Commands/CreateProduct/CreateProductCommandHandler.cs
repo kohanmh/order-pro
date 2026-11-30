@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Upload;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.CreateProduct;
 
@@ -15,6 +16,7 @@ internal sealed class CreateProductCommandHandler(
     IProductRepository productRepository,
     ICatalogMutationReceiptRepository receiptRepository,
     IStorageProvider storage,
+    IPricingApi pricingApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateProductCommand, Guid>
 {
@@ -70,6 +72,13 @@ internal sealed class CreateProductCommandHandler(
             return Result.Failure<Guid>(request.VendorId is null
                 ? ProductErrors.VendorRequired
                 : ProductErrors.InvalidVendorId);
+        }
+
+        IReadOnlyList<Guid> activeVendors = await pricingApi.GetActiveVendorIdsAsync(
+            [request.VendorId.Value], cancellationToken);
+        if (!activeVendors.Contains(request.VendorId.Value))
+        {
+            return Result.Failure<Guid>(ProductErrors.VendorUnavailable);
         }
 
         if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
