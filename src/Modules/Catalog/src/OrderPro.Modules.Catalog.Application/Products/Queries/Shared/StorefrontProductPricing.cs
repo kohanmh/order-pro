@@ -8,6 +8,14 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal interface IStorefrontProductPricing
 {
+    Task<Guid[]> EligibleProductIdsAsync(
+        Guid storeId,
+        Guid? vendorId,
+        Guid? visitorVendorBranchId,
+        IReadOnlyCollection<Guid>? productIds,
+        IReadOnlySet<Guid>? visitorProductIds,
+        CancellationToken cancellationToken);
+
     Task<StoreProductScope> ResolveScopeAsync(
         Guid storeId,
         Guid? vendorId,
@@ -34,6 +42,17 @@ internal sealed class StorefrontProductPricing(
     ILogger<StorefrontProductPricing>? logger = null)
     : IStorefrontProductPricing
 {
+    public Task<Guid[]> EligibleProductIdsAsync(
+        Guid storeId,
+        Guid? vendorId,
+        Guid? visitorVendorBranchId,
+        IReadOnlyCollection<Guid>? productIds,
+        IReadOnlySet<Guid>? visitorProductIds,
+        CancellationToken cancellationToken) =>
+        StoreBranchProductResolver.EligibleProductIdsAsync(
+            customerApi, pricingApi, storeId, vendorId, visitorVendorBranchId,
+            productIds, visitorProductIds, cancellationToken);
+
     public Task<StoreProductScope> ResolveScopeAsync(
         Guid storeId,
         Guid? vendorId,

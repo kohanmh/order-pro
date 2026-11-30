@@ -6,6 +6,8 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
+using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
@@ -21,6 +23,11 @@ internal sealed class UpsertCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingApi pricing,
     ICatalogApi catalog,
+    ICatalogProductLookupClient productLookups,
+    IVendorBranchLookupClient branchLookups,
+    ICatalogRuleClient catalogRules,
+    ICustomerRuleClient customerRules,
+    IEngagementDiscountClient discounts,
     IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -56,12 +63,10 @@ internal sealed class UpsertCartItemCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            return await CartResponseFactory.LoadOwnedAsync(
-                carts,
-                request.ActorUserId,
-                request.CartId,
-                true,
-                cancellationToken);
+            Cart? replayCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
+            return replayCart is null
+                ? Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId))
+                : await BuildResponseAsync(replayCart, request.BearerToken, true, cancellationToken);
         }
 
         Cart? cart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
@@ -190,7 +195,41 @@ internal sealed class UpsertCartItemCommandHandler(
                 request.Quantity);
         }
 
-        return CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+        return await BuildResponseAsync(cart, request.BearerToken, false, cancellationToken);
+    }
+
+    private async Task<CartResponse> BuildResponseAsync(
+        Cart cart,
+        string bearer,
+        bool replayed,
+        CancellationToken cancellationToken)
+    {
+        CartItem[] items = [.. cart.Items];
+        CartResponse fallback = CartResponseFactory.Create(cart, items, replayed);
+        try
+        {
+            (IReadOnlyDictionary<Guid, OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem> products,
+                IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
+                productLookups,
+                branchLookups,
+                items.Select(item => item.ProductId),
+                items.Select(item => item.VendorBranchId ?? Guid.Empty),
+                bearer,
+                cancellationToken);
+            CartResponse snapshot = CartResponseFactory.Create(cart, items, replayed, products, branches);
+            return await CartDisplayPriceApplier.ApplyCartAsync(
+                snapshot,
+                catalogRules,
+                customerRules,
+                discounts,
+                bearer,
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Cart {CartId} was saved but display pricing is incomplete", cart.Id);
+            return fallback;
+        }
     }
 
     private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>

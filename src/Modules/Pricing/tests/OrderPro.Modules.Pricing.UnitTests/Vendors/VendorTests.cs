@@ -30,14 +30,16 @@ public sealed class VendorTests
     }
 
     [Fact]
-    public void ReassignVendor_updates_vendor_id_or_rejects_empty()
+    public void Branch_vendor_is_immutable_after_creation()
     {
         VendorBranch branch = VendorBranch.Create(Guid.NewGuid(), "Main", "main").Value;
+        Guid original = branch.VendorId;
         var destination = Guid.NewGuid();
 
         Assert.True(branch.ReassignVendor(Guid.Empty).IsFailure);
-        Assert.True(branch.ReassignVendor(destination).IsSuccess);
-        Assert.Equal(destination, branch.VendorId);
+        Assert.True(branch.ReassignVendor(original).IsSuccess);
+        Assert.Equal(VendorBranchErrors.VendorChangeNotAllowed, branch.ReassignVendor(destination).Error);
+        Assert.Equal(original, branch.VendorId);
     }
 
     [Fact]

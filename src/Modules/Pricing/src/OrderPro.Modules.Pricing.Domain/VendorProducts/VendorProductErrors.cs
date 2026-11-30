@@ -12,6 +12,9 @@ public static class VendorProductErrors
             "VendorProducts.CatalogProductNotFound",
             $"The catalog product with the identifier {productId} was not found");
 
+    public static readonly Error ProductVendorMismatch =
+        Error.Problem("VendorProducts.ProductVendorMismatch", "Product vendor does not match vendor branch");
+
     public static readonly Error IdentifiersRequired =
         Error.Problem("VendorProducts.IdentifiersRequired", "Vendor branch and product identifiers are required");
 

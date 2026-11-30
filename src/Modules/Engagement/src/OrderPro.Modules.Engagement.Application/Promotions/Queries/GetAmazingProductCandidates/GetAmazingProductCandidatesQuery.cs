@@ -6,5 +6,6 @@ public sealed record GetAmazingProductCandidatesQuery(
     Guid CustomerId,
     IReadOnlyList<Guid> CustomerCategoryIds,
     IReadOnlyList<Guid> StoreCategoryIds,
-    IReadOnlyList<string>? CouponCodes = null) : IQuery<AmazingProductCandidatesResponse>;
+    IReadOnlyList<string>? CouponCodes = null,
+    Guid? StoreId = null) : IQuery<AmazingProductCandidatesResponse>;
 

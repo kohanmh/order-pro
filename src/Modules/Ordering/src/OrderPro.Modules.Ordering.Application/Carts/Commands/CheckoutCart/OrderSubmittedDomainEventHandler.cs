@@ -6,12 +6,14 @@ using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.IntegrationEvents;
+using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class OrderSubmittedDomainEventHandler(
     IOrderRepository orders,
     IPaymentMethodRepository payments,
+    IEngagementApi engagement,
     IEventBus bus,
     ILogger<OrderSubmittedDomainEventHandler> logger) : DomainEventHandler<OrderSubmittedDomainEvent>
 {
@@ -19,12 +21,25 @@ internal sealed class OrderSubmittedDomainEventHandler(
         OrderSubmittedDomainEvent domainEvent,
         CancellationToken cancellationToken = default)
     {
-        logger.LogInformation("OrderSubmittedDomainEventHandler - sending integration event...");
         Order? order = await orders.GetAsync(domainEvent.OrderId, cancellationToken);
         if (order is null)
         {
             throw new OrderProException(nameof(OrderSubmittedDomainEvent), OrderErrors.NotFound(domainEvent.OrderId));
         }
+
+        if (order.DiscountReservationId is Guid reservationId)
+        {
+            EngagementReservationCommitResult commit = await engagement.CommitReservationAsync(
+                reservationId,
+                order.Id,
+                cancellationToken);
+            if (!commit.Succeeded)
+            {
+                throw new DiscountCommitException(commit.ErrorCode ?? "unknown", commit.IsTerminal);
+            }
+        }
+
+        logger.LogInformation("OrderSubmittedDomainEventHandler - sending integration event...");
 
         Guid? paymentMethodId = order.VendorOrders.Select(x => x.PaymentMethodId).FirstOrDefault();
         PaymentMethod? payment = paymentMethodId is Guid methodId && methodId != Guid.Empty

@@ -136,12 +136,27 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return NoSuggestionsForDependencyFailure(request.CartId, "catalog-facts", factResult.Error);
         }
 
+        VerifiedQuoteRequest[] currentQuoteRequests =
+        [
+            .. currentItems.Select(item => new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)).Distinct()
+        ];
+        Result<IReadOnlyList<VerifiedQuote>> currentQuoteResult = await pricing.ResolveManyAsync(
+            scope.CustomerId, scope.StoreId, currentQuoteRequests, request.BearerToken, cancellationToken);
+        Dictionary<VerifiedQuoteRequest, VerifiedQuote> currentQuotes =
+            currentQuoteResult.IsSuccess
+            && currentQuoteResult.Value.Count == currentQuoteRequests.Length
+            && !currentQuoteResult.Value.Where((quote, index) =>
+                quote.VendorProductId != currentQuoteRequests[index].VendorProductId).Any()
+                ? currentQuoteRequests.Zip(currentQuoteResult.Value)
+                    .ToDictionary(pair => pair.First, pair => pair.Second)
+                : [];
         Candidate?[] existingLoaded = await Task.WhenAll(currentItems.Select(item =>
             LoadExistingCandidateAsync(
                 item,
                 scope,
                 request.BearerToken,
                 factResult.Value,
+                currentQuotes.GetValueOrDefault(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)),
                 cancellationToken)));
         if (existingLoaded.Any(candidate => candidate is null))
         {
@@ -187,9 +202,39 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 currentPreviews.GetValueOrDefault(candidate.ItemId)))
             .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
             .ToArray();
-        if (targetPlans.Length == 0)
+        ComboTargetPlan[] comboPlans = BuildComboTargetPlans(
+            candidateResult.Value.ComboCandidates,
+            candidates);
+        if (targetPlans.Length == 0 && comboPlans.Length == 0)
         {
             return Array.Empty<CartDiscountSuggestionResponse>();
+        }
+
+        VerifiedQuoteRequest[] quoteRequests =
+        [
+            .. targetPlans.Concat(comboPlans.SelectMany(plan => plan.Targets))
+                .Select(plan => new VerifiedQuoteRequest(
+                    plan.Candidate.Offer.VendorProductId,
+                    plan.TargetQuantity))
+                .Distinct()
+        ];
+        foreach (VerifiedQuoteRequest[] batch in quoteRequests.Chunk(500))
+        {
+            Result<IReadOnlyList<VerifiedQuote>> batchResult = await pricing.ResolveManyAsync(
+                scope.CustomerId, scope.StoreId, batch, request.BearerToken, cancellationToken);
+            if (batchResult.IsFailure || batchResult.Value.Count != batch.Length
+                || batchResult.Value.Where((quote, index) =>
+                    quote.VendorProductId != batch[index].VendorProductId).Any())
+            {
+                break;
+            }
+
+            for (int index = 0; index < batch.Length; index++)
+            {
+                targetQuotes.Seed(
+                    (batch[index].VendorProductId, batch[index].Quantity),
+                    batchResult.Value[index]);
+            }
         }
 
         CandidateTarget?[] repricedTargets = await Task.WhenAll(targetPlans.Select(target =>
@@ -202,9 +247,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         CandidateTarget[] targets = repricedTargets.OfType<CandidateTarget>().ToArray();
-        ComboTargetPlan[] comboPlans = BuildComboTargetPlans(
-            candidateResult.Value.ComboCandidates,
-            candidates);
         ComboCandidateTarget?[] repricedComboTargets = await Task.WhenAll(comboPlans.Select(plan =>
             RepriceComboTargetAsync(
                 plan,
@@ -224,13 +266,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 OrderingErrors.PricingQuoteFailed);
         }
 
-        Result<IReadOnlyList<CartPricePreviewResult>> targetPreviewResult = await PreviewTargetsAsync(
-            targets,
-            audience.Value,
-            scope,
-            request.BearerToken,
-            coupons,
-            cancellationToken);
+        Result<IReadOnlyList<CartPricePreviewResult>> targetPreviewResult = targets.Length == 0
+            ? Result.Success<IReadOnlyList<CartPricePreviewResult>>([])
+            : await PreviewTargetsAsync(
+                targets,
+                audience.Value,
+                scope,
+                request.BearerToken,
+                coupons,
+                cancellationToken);
         if (targetPreviewResult.IsFailure)
         {
             return NoSuggestionsForDependencyFailure(request.CartId, "target-price-preview", targetPreviewResult.Error);
@@ -489,9 +533,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CartScope scope,
         string bearer,
         IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts,
+        VerifiedQuote? batchQuote,
         CancellationToken cancellationToken)
     {
-        Result<VerifiedQuote> resolved = await pricing.ResolveAsync(
+        Result<VerifiedQuote> resolved = batchQuote is not null
+            ? Result.Success(batchQuote)
+            : await pricing.ResolveAsync(
             item.VendorProductId,
             item.Quantity,
             scope.CustomerId,
@@ -998,6 +1045,9 @@ internal sealed class SuggestionRequestLookup<TKey, TValue> where TKey : notnull
 
     public Task<Result<TValue>> GetAsync(TKey key, Func<Task<Result<TValue>>> load) =>
         entries.GetOrAdd(key, _ => new Lazy<Task<Result<TValue>>>(load)).Value;
+
+    public void Seed(TKey key, TValue value) =>
+        entries.TryAdd(key, new Lazy<Task<Result<TValue>>>(() => Task.FromResult(Result.Success(value))));
 }
 
 internal static class DiscountSuggestionQuoteDeduplication

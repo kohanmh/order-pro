@@ -124,6 +124,7 @@ public static class OrderingModule
 
         services.Configure<OutboxOptions>(configuration.GetSection("Ordering:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();
+        services.ConfigureOptions<ConfigureReconcileDiscountReservationsJob>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Ordering:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();

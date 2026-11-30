@@ -23,7 +23,8 @@ public sealed record CreateProductCommand(
     IReadOnlyList<Guid>? CategoryIds = null,
     IReadOnlyList<Guid>? CustomerCategoryIds = null,
     IReadOnlyList<Guid>? StoreCategoryIds = null,
-    IReadOnlyList<CreateProductImageItem>? Images = null) : ICommand<Guid>;
+    IReadOnlyList<CreateProductImageItem>? Images = null,
+    Guid? VendorId = null) : ICommand<Guid>;
 
 public sealed record CreateProductImageItem(
     string ImagePath,

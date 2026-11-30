@@ -1,23 +1,30 @@
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands;
 
 internal static class VendorProductCatalogRules
 {
     public static async Task<Result> EnsureOrderQuantityAsync(
-        ICatalogClient catalogClient,
+        ICatalogApi catalogClient,
         Guid productId,
+        Guid vendorId,
         int? minimumQuantity,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ProductLookupDto> products =
-            await catalogClient.GetProductsAsync([productId], cancellationToken: cancellationToken);
+        IReadOnlyList<CatalogProductLookupItem> products =
+            await catalogClient.LookupProductsAsync([productId], cancellationToken);
 
-        ProductLookupDto? product = products.FirstOrDefault(x => x.Id == productId);
+        CatalogProductLookupItem? product = products.FirstOrDefault(x => x.Id == productId);
         if (product is null)
         {
             return Result.Failure(VendorProductErrors.CatalogProductNotFound(productId));
+        }
+
+        Result owner = VendorProductOwnership.Ensure(product.VendorId, vendorId);
+        if (owner.IsFailure)
+        {
+            return owner;
         }
 
         Result<VendorProduct> probe = VendorProduct.Create(

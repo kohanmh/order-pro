@@ -28,6 +28,21 @@ public sealed class CartDiscountSuggestionTests
     }
 
     [Fact]
+    public async Task Batch_quotes_are_reused_without_merging_different_target_quantities()
+    {
+        var lookup = new SuggestionRequestLookup<(Guid OfferId, int Quantity), int>();
+        var offerId = Guid.NewGuid();
+        lookup.Seed((offerId, 4), 400);
+        lookup.Seed((offerId, 12), 1200);
+        int calls = 0;
+        Task<Result<int>> Load() => Task.FromResult(Result.Success(++calls));
+
+        Assert.Equal(400, (await lookup.GetAsync((offerId, 4), Load)).Value);
+        Assert.Equal(1200, (await lookup.GetAsync((offerId, 12), Load)).Value);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public void OnlyExactlyEquivalentQuoteInputsShareOneAlternative()
     {
         var itemId = Guid.NewGuid();

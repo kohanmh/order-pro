@@ -99,6 +99,19 @@ internal sealed class PreviewCheckoutCommandHandler(
             return Result.Failure<CheckoutPreviewResponse>(methods.Error);
         }
 
+        if (request.MethodsOnly)
+        {
+            return new CheckoutPreviewResponse(
+                cart.Id,
+                RowVersionParser.ToBase64(cart.RowVersion),
+                0, 0, 0, 0, 0,
+                scoped.Value[0].Currency,
+                [], [], [],
+                paymentMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray(),
+                deliveryMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray(),
+                QuoteCalculated: false);
+        }
+
         Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
             cart.CustomerId,
             context.Value.Audience.CustomerCategoryIds,

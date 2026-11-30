@@ -34,7 +34,8 @@ public sealed class Product : Entity
         int packSize,
         int piecesPerCarton,
         decimal basePrice,
-        DateTime now)
+        DateTime now,
+        Guid? vendorId)
         : base(id)
     {
         Name = name.Trim();
@@ -48,6 +49,7 @@ public sealed class Product : Entity
         PackSize = packSize;
         PiecesPerCarton = piecesPerCarton;
         BasePrice = decimal.Round(basePrice, 2, MidpointRounding.ToEven);
+        VendorID = vendorId;
         SearchName = PersianSearchNormalizer.NormalizeCollapsed(name);
         IsActive = true;
         CreatedAtUtc = now;
@@ -72,7 +74,7 @@ public sealed class Product : Entity
     public int SortOrder { get; private set; }
     public string SearchName { get; private set; } = null!;
     public string? OutsourceId { get; private set; }
-    public Guid? VendorID { get; set; }
+    public Guid? VendorID { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -98,8 +100,14 @@ public sealed class Product : Entity
         int packSize,
         int piecesPerCarton,
         decimal basePrice,
-        DateTime now)
+        DateTime now,
+        Guid? vendorId = null)
     {
+        if (vendorId == Guid.Empty)
+        {
+            return Result.Failure<Product>(ProductErrors.InvalidVendorId);
+        }
+
         Result rules = ValidateOrderRules(minimum, maximum, packSize, piecesPerCarton, basePrice);
         if (rules.IsFailure)
         {
@@ -117,7 +125,26 @@ public sealed class Product : Entity
             packSize,
             piecesPerCarton,
             basePrice,
-            now);
+            now,
+            vendorId);
+    }
+
+    public Result AssignVendorIfMissing(Guid vendorId)
+    {
+        if (vendorId == Guid.Empty)
+        {
+            return Result.Failure(ProductErrors.InvalidVendorId);
+        }
+
+        if (VendorID is Guid currentVendor)
+        {
+            return currentVendor == vendorId
+                ? Result.Success()
+                : Result.Failure(ProductErrors.VendorChangeNotAllowed);
+        }
+
+        VendorID = vendorId;
+        return Result.Success();
     }
 
     public Result Configure(

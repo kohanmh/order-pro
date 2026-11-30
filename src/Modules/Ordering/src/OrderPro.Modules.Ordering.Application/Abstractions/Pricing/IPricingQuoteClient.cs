@@ -3,6 +3,7 @@ using OrderPro.BuildingBlocks.Domain;
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 
 public sealed record ProductOfferLine(Guid ProductId, int Quantity);
+public sealed record VerifiedQuoteRequest(Guid VendorProductId, int Quantity);
 
 public sealed record VerifiedQuote(
     Guid VendorProductId,
@@ -36,6 +37,29 @@ public sealed record VendorBranchMethodRestrictions(
 
 public interface IPricingQuoteClient
 {
+    async Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveManyAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<VerifiedQuoteRequest> items,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        var quotes = new List<VerifiedQuote>(items.Count);
+        foreach (VerifiedQuoteRequest item in items)
+        {
+            Result<VerifiedQuote> quote = await ResolveAsync(
+                item.VendorProductId, item.Quantity, customerId, storeId, bearer, cancellationToken);
+            if (quote.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<VerifiedQuote>>(quote.Error);
+            }
+
+            quotes.Add(quote.Value);
+        }
+
+        return quotes;
+    }
+
     Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
         Guid customerId,
         Guid storeId,

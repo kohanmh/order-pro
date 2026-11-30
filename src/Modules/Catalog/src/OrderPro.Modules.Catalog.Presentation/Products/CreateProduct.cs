@@ -34,7 +34,8 @@ internal sealed class CreateProduct : IEndpoint
                 CategoryIds: request.CategoryIds,
                 CustomerCategoryIds: request.CustomerCategoryIds,
                 StoreCategoryIds: request.StoreCategoryIds,
-                Images: request.Images);
+                Images: request.Images,
+                VendorId: request.VendorId);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
@@ -65,6 +66,7 @@ internal sealed class CreateProduct : IEndpoint
         public bool IsFeatured { get; init; }
         public int SortOrder { get; init; }
         public string? OutsourceId { get; init; }
+        public Guid? VendorId { get; init; }
         public IReadOnlyList<Guid>? CategoryIds { get; init; }
         public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
         public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }

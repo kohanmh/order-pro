@@ -20,7 +20,8 @@ public sealed record ImportCatalogProductItem(
     bool IsActive = false,
     bool IsFeatured = false,
     int SortOrder = 0,
-    string? OutsourceId = null);
+    string? OutsourceId = null,
+    Guid? VendorId = null);
 
 public static class CatalogProductImportActions
 {

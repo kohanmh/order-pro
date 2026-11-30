@@ -83,15 +83,18 @@ internal sealed class ProcessOutboxJob(
         $"""
             SELECT TOP (@BatchSize)
                 Id AS {nameof(OutboxMessageResponse.Id)},
-                Content AS {nameof(OutboxMessageResponse.Content)}
+                Content AS {nameof(OutboxMessageResponse.Content)},
+                AttemptCount AS {nameof(OutboxMessageResponse.AttemptCount)}
             FROM [ordering].OutboxMessages WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE ProcessedOnUtc IS NULL
+                AND DeadLetteredAtUtc IS NULL
+                AND (NextAttemptAtUtc IS NULL OR NextAttemptAtUtc <= @NowUtc)
             ORDER BY OccurredOnUtc
         """;
 
         IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(
             sql,
-            new { outboxOptions.Value.BatchSize },
+            new { outboxOptions.Value.BatchSize, NowUtc = dateTimeProvider.UtcNow },
             transaction: transaction);
 
         return [.. outboxMessages];
@@ -103,19 +106,37 @@ internal sealed class ProcessOutboxJob(
         OutboxMessageResponse outboxMessage,
         Exception? exception)
     {
+        DateTime now = dateTimeProvider.UtcNow;
+        int attempt = outboxMessage.AttemptCount + 1;
+        (DateTime? processed, DateTime? nextAttempt, DateTime? deadLettered) =
+            OutboxRetryPolicy.Decide(exception, attempt, outboxOptions.Value.MaxAttempts, now);
+
         const string sql =
         """
             UPDATE [ordering].[OutboxMessages]
             SET ProcessedOnUtc = @ProcessedOnUtc,
-                Error = @Error
+                Error = @Error,
+                AttemptCount = @AttemptCount,
+                LastAttemptAtUtc = @LastAttemptAtUtc,
+                NextAttemptAtUtc = @NextAttemptAtUtc,
+                DeadLetteredAtUtc = @DeadLetteredAtUtc
             WHERE Id = @Id
         """;
 
         await connection.ExecuteAsync(
             sql,
-            new { outboxMessage.Id, ProcessedOnUtc = dateTimeProvider.UtcNow, Error = exception?.ToString() },
+            new
+            {
+                outboxMessage.Id,
+                ProcessedOnUtc = processed,
+                Error = exception?.ToString(),
+                AttemptCount = attempt,
+                LastAttemptAtUtc = now,
+                NextAttemptAtUtc = nextAttempt,
+                DeadLetteredAtUtc = deadLettered
+            },
             transaction: transaction);
     }
 
-    internal sealed record OutboxMessageResponse(Guid Id, string Content);
+    internal sealed record OutboxMessageResponse(Guid Id, string Content, int AttemptCount);
 }

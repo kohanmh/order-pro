@@ -35,4 +35,5 @@ public sealed record CartResponse(
     decimal Price = 0,
     decimal BasePrice = 0,
     decimal DiscountPrice = 0,
-    decimal FinalPrice = 0);
+    decimal FinalPrice = 0,
+    bool PricingComplete = false);

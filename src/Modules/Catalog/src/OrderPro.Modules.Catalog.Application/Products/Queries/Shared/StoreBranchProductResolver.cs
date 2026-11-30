@@ -25,6 +25,45 @@ internal sealed record StoreProductScope(
 
 internal static class StoreBranchProductResolver
 {
+    public static async Task<Guid[]> EligibleProductIdsAsync(
+        ICustomerApi customerApi,
+        IPricingApi pricingApi,
+        Guid storeId,
+        Guid? vendorId,
+        Guid? allowedVendorBranchId,
+        IReadOnlyCollection<Guid>? candidateProductIds,
+        IReadOnlySet<Guid>? visitorProductIds,
+        CancellationToken cancellationToken)
+    {
+        Guid[] branchIds = [.. (await customerApi.GetStoreVendorBranchIdsAsync(
+                storeId, cancellationToken)).Where(id => id != Guid.Empty).Distinct()];
+        if (allowedVendorBranchId is Guid branchId)
+        {
+            branchIds = [.. branchIds.Where(id => id == branchId)];
+        }
+
+        if (branchIds.Length == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyCollection<Guid>? selectedIds = candidateProductIds;
+        if (visitorProductIds is not null)
+        {
+            selectedIds = selectedIds is null
+                ? [.. visitorProductIds]
+                : [.. selectedIds.Where(visitorProductIds.Contains)];
+        }
+
+        if (selectedIds is { Count: 0 })
+        {
+            return [];
+        }
+
+        return [.. await pricingApi.GetActiveProductIdsForBranchesAsync(
+            branchIds, vendorId, selectedIds, cancellationToken)];
+    }
+
     public static async Task<StoreProductScope> ResolveAsync(
         ICustomerApi customerApi,
         IPricingApi pricingApi,

@@ -42,6 +42,7 @@ internal sealed class GetAdminProductQueryHandler(
                 p.IsFeatured,
                 p.SortOrder,
                 p.OutsourceId,
+                p.VendorID AS VendorId,
                 p.CreatedAtUtc,
                 p.UpdatedAtUtc,
                 p.RowVersion,
@@ -164,7 +165,8 @@ internal sealed class GetAdminProductQueryHandler(
             MapNamed(customerCategoryIds, customerNames),
             MapNamed(storeCategoryIds, storeNames),
             effectiveTaxes.GetValueOrDefault(row.Id),
-            images);
+            images,
+            row.VendorId);
     }
 
     private static List<ProductAdminNamedRef> ExpandCategoryPath(IReadOnlyList<CategoryChainRow> chains)
@@ -227,6 +229,7 @@ internal sealed class GetAdminProductQueryHandler(
         bool IsFeatured,
         int SortOrder,
         string? OutsourceId,
+        Guid? VendorId,
         DateTime CreatedAtUtc,
         DateTime UpdatedAtUtc,
         byte[] RowVersion,

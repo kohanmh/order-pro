@@ -9,6 +9,42 @@ public sealed class ProductTests
     private static readonly DateTime Now = new(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void New_product_keeps_its_vendor_owner()
+    {
+        var vendorId = Guid.NewGuid();
+        Product product = Product.Create(
+            "Milk", "milk", "sku-1", ProductUnit.Piece,
+            1, 0, 1, 0, 100m, Now, vendorId).Value;
+
+        Assert.Equal(vendorId, product.VendorID);
+    }
+
+    [Fact]
+    public void Create_rejects_empty_vendor_identifier()
+    {
+        Result<Product> result = Product.Create(
+            "Milk", "milk", "sku-1", ProductUnit.Piece,
+            1, 0, 1, 0, 100m, Now, Guid.Empty);
+
+        Assert.Equal(ProductErrors.InvalidVendorId, result.Error);
+    }
+
+    [Fact]
+    public void Vendor_can_be_backfilled_once_but_cannot_be_reassigned()
+    {
+        Product product = Product.Create(
+            "Milk", "milk", "sku-1", ProductUnit.Piece,
+            1, 0, 1, 0, 100m, Now).Value;
+        var vendorId = Guid.NewGuid();
+
+        Assert.True(product.AssignVendorIfMissing(vendorId).IsSuccess);
+        Assert.True(product.AssignVendorIfMissing(vendorId).IsSuccess);
+        Assert.Equal(vendorId, product.VendorID);
+        Assert.Equal(ProductErrors.VendorChangeNotAllowed,
+            product.AssignVendorIfMissing(Guid.NewGuid()).Error);
+    }
+
+    [Fact]
     public void Create_rejects_invalid_order_rules()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);

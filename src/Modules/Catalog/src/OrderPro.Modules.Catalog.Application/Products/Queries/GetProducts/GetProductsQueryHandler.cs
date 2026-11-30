@@ -266,7 +266,6 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("CustomerCategoryIds", ToJsonIds(storefront.Value?.CustomerCategoryIds));
         parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
 
-        StoreProductScope? storeBranchProducts = null;
         if (storefront.Value is not null)
         {
             Guid[]? candidateProductIds = null;
@@ -282,20 +281,20 @@ internal sealed class GetProductsQueryHandler(
                 }
             }
 
-            storeBranchProducts = await storefrontPricing.ResolveScopeAsync(
+            Guid[] eligibleProductIds = await storefrontPricing.EligibleProductIdsAsync(
                 storefront.Value.StoreId,
                 vendorId,
                 request.VisitorVendorBranchId,
                 candidateProductIds,
                 request.VisitorProductIds,
                 cancellationToken);
-            if (storeBranchProducts.ProductIds.Length == 0)
+            if (eligibleProductIds.Length == 0)
             {
                 return EmptyPage(page, pageSize);
             }
 
             parameters.Add("HasStoreBranchProducts", 1);
-            parameters.Add("StoreBranchProductIds", ToJsonIds(storeBranchProducts.ProductIds));
+            parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
         }
 
         bool rankByStock = !sortByPrice && storefront.Value is not null;
@@ -307,7 +306,8 @@ internal sealed class GetProductsQueryHandler(
                 storefront.Value!,
                 request.CustomerId,
                 request.VendorId,
-                storeBranchProducts!,
+                request.VisitorVendorBranchId,
+                request.VisitorProductIds,
                 parameters,
                 page,
                 pageSize,
@@ -332,6 +332,11 @@ internal sealed class GetProductsQueryHandler(
             """;
 
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(dataSql, parameters)).AsList();
+        StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
+            ? null
+            : await storefrontPricing.ResolveScopeAsync(
+                storefront.Value.StoreId, vendorId, request.VisitorVendorBranchId,
+                [.. rows.Select(row => row.Id)], request.VisitorProductIds, cancellationToken);
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage);
         cards = await storefrontPricing.ApplyAsync(
@@ -375,7 +380,8 @@ internal sealed class GetProductsQueryHandler(
         CatalogStorefrontContext storefront,
         Guid customerId,
         Guid? vendorId,
-        StoreProductScope storeBranchProducts,
+        Guid? visitorVendorBranchId,
+        IReadOnlySet<Guid>? visitorProductIds,
         DynamicParameters parameters,
         int page,
         int pageSize,
@@ -404,6 +410,10 @@ internal sealed class GetProductsQueryHandler(
         {
             return EmptyPage(page, pageSize, totalCount);
         }
+
+        StoreProductScope storeBranchProducts = await storefrontPricing.ResolveScopeAsync(
+            storefront.StoreId, vendorId, visitorVendorBranchId,
+            [.. candidates.Select(row => row.Id)], visitorProductIds, cancellationToken);
 
         IReadOnlyDictionary<Guid, bool> map = await LoadStockMapAsync(
             storefront.StoreId,

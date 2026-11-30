@@ -79,7 +79,8 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 item.BasePrice,
                 item.TaxPercent,
                 DiscountPercent: 0m,
-                MaxMarginPercent: 0m))
+                MaxMarginPercent: 0m,
+                VendorId: item.VendorId))
         ];
     }
 
@@ -111,7 +112,8 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                     IsActive: item.IsActive,
                     IsFeatured: item.IsFeatured,
                     SortOrder: item.SortOrder,
-                    OutsourceId: item.OutsourceId))]);
+                    OutsourceId: item.OutsourceId,
+                    VendorId: item.VendorId))]);
 
         Result<ImportProductsResult> result = await sender.Send(command, cancellationToken);
 
