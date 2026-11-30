@@ -25,7 +25,8 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
                 m.AttemptCount,
                 m.LastAttemptAtUtc,
                 m.NextAttemptAtUtc,
-                m.DeadLetteredAtUtc
+                m.DeadLetteredAtUtc,
+                m.Error AS ErrorText
             FROM [ordering].OutboxMessages AS m
             INNER JOIN [ordering].Orders AS o
                 ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
@@ -42,12 +43,26 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
         var issues = new List<DiscountCommitIssueResponse>(rows.Count);
         foreach (CommitIssueRow row in rows)
         {
-            bool committed = await engagement.IsReservationCommittedAsync(
+            EngagementReservationRecoveryStatus reservation = await engagement.GetReservationRecoveryStatusAsync(
                 row.ReservationId, row.OrderId, cancellationToken);
-            string state = committed ? "DeliveryRetrying" : "CommitRetrying";
-            if (row.DeadLetteredAtUtc is not null)
+            bool committed = reservation.State == EngagementReservationRecoveryState.Committed;
+            bool valid = committed || reservation.State == EngagementReservationRecoveryState.Reserved;
+            string state;
+            string nextAction;
+            if (!valid)
             {
                 state = "NeedsManualReview";
+                nextAction = "ManualReview";
+            }
+            else if (row.DeadLetteredAtUtc is null)
+            {
+                state = committed ? "DeliveryRetrying" : "CommitRetrying";
+                nextAction = "WaitForOutbox";
+            }
+            else
+            {
+                state = "NeedsManualReview";
+                nextAction = committed ? "RetryDelivery" : "RetryCommit";
             }
 
             issues.Add(new DiscountCommitIssueResponse(
@@ -59,7 +74,10 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
                 row.NextAttemptAtUtc,
                 row.DeadLetteredAtUtc,
                 committed,
-                state));
+                state,
+                reservation.State.ToString(),
+                FailureReason(row.ErrorText),
+                nextAction));
         }
 
         return issues;
@@ -72,5 +90,38 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
         int AttemptCount,
         DateTime? LastAttemptAtUtc,
         DateTime? NextAttemptAtUtc,
-        DateTime? DeadLetteredAtUtc);
+        DateTime? DeadLetteredAtUtc,
+        string? ErrorText)
+    {
+        public CommitIssueRow() : this(Guid.Empty, Guid.Empty, Guid.Empty, 0, null, null, null, null)
+        {
+        }
+    }
+
+    private static string FailureReason(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return "None";
+        }
+
+        const string marker = "Discount reservation commit failed: ";
+        int start = error.IndexOf(marker, StringComparison.Ordinal);
+        if (start >= 0)
+        {
+            ReadOnlySpan<char> code = error.AsSpan(start + marker.Length);
+            int length = 0;
+            while (length < code.Length && length < 100
+                   && (char.IsAsciiLetterOrDigit(code[length]) || code[length] is '.' or '_' or '-'))
+            {
+                length++;
+            }
+
+            return length > 0 ? $"DiscountCommit:{code[..length].ToString()}" : "DiscountCommitFailed";
+        }
+
+        return error.Contains("TimeoutException", StringComparison.Ordinal)
+            ? "TimeoutOrUnknownOutcome"
+            : "DeliveryOrCommitFailed";
+    }
 }

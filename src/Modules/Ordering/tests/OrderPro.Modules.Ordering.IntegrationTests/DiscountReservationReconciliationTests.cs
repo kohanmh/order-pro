@@ -93,6 +93,10 @@ public sealed class DiscountReservationReconciliationTests
             Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(
+            Guid reservationId, Guid orderId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<EngagementPricePreviewResult>> PreviewProductPricesAsync(
             IReadOnlyList<EngagementPricePreviewItem> items,
             Guid? customerId,

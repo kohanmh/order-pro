@@ -14,4 +14,7 @@ public sealed record DiscountCommitIssueResponse(
     DateTime? NextAttemptAtUtc,
     DateTime? DeadLetteredAtUtc,
     bool ReservationCommitted,
-    string State);
+    string State,
+    string ReservationState,
+    string FailureReason,
+    string NextAction);

@@ -24,6 +24,11 @@ public interface IEngagementApi
         Guid orderId,
         CancellationToken cancellationToken = default);
 
+    Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(
+        Guid reservationId,
+        Guid orderId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<EngagementPricePreviewResult>> PreviewProductPricesAsync(
         IReadOnlyList<EngagementPricePreviewItem> items,
         Guid? customerId,
@@ -35,3 +40,17 @@ public interface IEngagementApi
 
 public sealed record EngagementReservationCommitResult(bool Succeeded, bool IsTerminal, string? ErrorCode);
 public sealed record EngagementStaleReservation(Guid ReservationId, Guid OrderId, DateTime ExpiresAtUtc);
+public enum EngagementReservationRecoveryState
+{
+    Missing,
+    OrderMismatch,
+    Reserved,
+    Expired,
+    Committed,
+    Released,
+    IdempotencyConflict
+}
+
+public sealed record EngagementReservationRecoveryStatus(
+    EngagementReservationRecoveryState State,
+    DateTime? ExpiresAtUtc = null);

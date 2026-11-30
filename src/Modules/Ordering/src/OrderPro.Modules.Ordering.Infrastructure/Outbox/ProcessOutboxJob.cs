@@ -2,24 +2,25 @@ using System.Data;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Quartz;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Ordering.Domain.Orders.Events;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
 [DisallowConcurrentExecution]
 internal sealed class ProcessOutboxJob(
-    IDbConnectionFactory dbConnectionFactory,
+    OrderingDbContext orderingContext,
     IServiceScopeFactory serviceScopeFactory,
     IDateTimeProvider dateTimeProvider,
     IOptions<OutboxOptions> outboxOptions,
@@ -31,7 +32,8 @@ internal sealed class ProcessOutboxJob(
     {
         logger.LogInformation("Ordering - Beginning to process outbox messages");
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await orderingContext.Database.OpenConnectionAsync(context.CancellationToken);
+        DbConnection connection = orderingContext.Database.GetDbConnection();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
 
         IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction);

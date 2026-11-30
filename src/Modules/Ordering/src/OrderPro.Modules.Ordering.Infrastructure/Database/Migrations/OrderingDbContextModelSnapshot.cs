@@ -656,6 +656,42 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.Property<Guid?>("DiscountReservationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long?>("DistributorOTP")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("DistributorOTPVerfiy")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal?>("P_DistID")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("P_DistName")
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("P_DriverID")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("P_DriverName")
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("P_SaleDocCode")
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("P_SaleDocDesc")
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("P_SaleDocState")
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("P_SaledocID")
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("P_whDisCode")
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("P_whDisDate")
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("RecipientNameSnapshot")
                         .IsRequired()
                         .HasMaxLength(200)

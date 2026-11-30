@@ -75,6 +75,18 @@ public sealed class Order : AggregateRoot
     public Guid? DiscountReservationId { get; private set; }
     public string Currency { get; private set; } = null!;
     public string? TrackingCode { get; private set; }
+    public string? P_SaleDocState { get; private set; }
+    public string? P_SaleDocDesc { get; private set; }
+    public string? P_whDisDate { get; private set; }
+    public string? P_DistName { get; private set; }
+    public string? P_whDisCode { get; private set; }
+    public string? P_DriverName { get; private set; }
+    public decimal? P_DistID { get; private set; }
+    public decimal? P_DriverID { get; private set; }
+    public string? P_SaledocID { get; private set; }
+    public string? P_SaleDocCode { get; private set; }
+    public long? DistributorOTP { get; private set; }
+    public DateTime? DistributorOTPVerfiy { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 

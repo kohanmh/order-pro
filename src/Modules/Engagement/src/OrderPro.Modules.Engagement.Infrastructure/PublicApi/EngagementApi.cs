@@ -130,6 +130,41 @@ internal sealed class EngagementApi(
                 && item.TransitionIdempotencyKey == commitKey, cancellationToken);
     }
 
+    public async Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(
+        Guid reservationId,
+        Guid orderId,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await context.DiscountReservations.AsNoTracking()
+            .Where(item => item.Id == reservationId)
+            .Select(item => new { item.OrderId, item.State, item.ExpiresAtUtc, item.TransitionIdempotencyKey })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (snapshot is null)
+        {
+            return new EngagementReservationRecoveryStatus(EngagementReservationRecoveryState.Missing);
+        }
+
+        if (snapshot.OrderId != orderId)
+        {
+            return new EngagementReservationRecoveryStatus(EngagementReservationRecoveryState.OrderMismatch);
+        }
+
+        string commitKey = $"order:{orderId:N}:discount-commit";
+        EngagementReservationRecoveryState state = snapshot.State switch
+        {
+            DiscountReservationState.Committed =>
+                string.Equals(snapshot.TransitionIdempotencyKey, commitKey, StringComparison.Ordinal)
+                    ? EngagementReservationRecoveryState.Committed
+                    : EngagementReservationRecoveryState.IdempotencyConflict,
+            DiscountReservationState.Released => EngagementReservationRecoveryState.Released,
+            DiscountReservationState.Reserved when snapshot.ExpiresAtUtc <= clock.UtcNow =>
+                EngagementReservationRecoveryState.Expired,
+            DiscountReservationState.Reserved => EngagementReservationRecoveryState.Reserved,
+            _ => EngagementReservationRecoveryState.IdempotencyConflict
+        };
+        return new EngagementReservationRecoveryStatus(state, snapshot.ExpiresAtUtc);
+    }
+
     public async Task<IReadOnlyList<EngagementPricePreviewResult>> PreviewProductPricesAsync(
         IReadOnlyList<EngagementPricePreviewItem> items,
         Guid? customerId,
