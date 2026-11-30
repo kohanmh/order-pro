@@ -6,12 +6,14 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.MapStoreVendorBranch;
 
 internal sealed class MapStoreVendorBranchCommandHandler(
     IStoreRepository storeRepository,
     ICustomerMutationReceiptRepository receiptRepository,
+    IPricingClient pricingClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<MapStoreVendorBranchCommand, Guid>
 {
@@ -44,6 +46,13 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             return Result.Failure<Guid>(StoreErrors.NotFound(request.StoreId));
         }
 
+        VendorBranchLookup? actualBranch = (await pricingClient.GetVendorBranchesAsync(
+            [request.VendorBranchId], cancellationToken)).SingleOrDefault();
+        if (actualBranch is null || actualBranch.VendorId != request.VendorId)
+        {
+            return Result.Failure<Guid>(StoreErrors.VendorBranchMismatch);
+        }
+
         IReadOnlyList<StoreVendorBranch> mapped =
             await storeRepository.ListVendorBranchesAsync(request.StoreId, cancellationToken);
         if (mapped.Any(item =>
@@ -61,7 +70,7 @@ internal sealed class MapStoreVendorBranchCommandHandler(
             request.StoreId,
             request.VendorId,
             request.VendorBranchId,
-            request.ActualBranchVendorId);
+            actualBranch.VendorId);
 
         if (createResult.IsFailure)
         {
@@ -77,7 +86,7 @@ internal sealed class MapStoreVendorBranchCommandHandler(
 
         Result saveResult = await unitOfWork.SaveAsync(
             StoreErrors.ConcurrencyConflict,
-            StoreErrors.VendorBranchMismatch,
+            StoreErrors.VendorAlreadyHasBranch,
             cancellationToken);
 
         return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : createResult.Value.Id;

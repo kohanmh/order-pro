@@ -13,6 +13,8 @@ internal sealed class StoreVendorBranchConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.VendorId).IsRequired();
         builder.Property(x => x.VendorBranchId).IsRequired();
+        builder.HasIndex(x => x.StoreId);
+        builder.HasIndex(x => new { x.StoreId, x.VendorId }).IsUnique();
 
         builder.HasOne(x => x.Store)
             .WithMany(x => x.VendorBranches)

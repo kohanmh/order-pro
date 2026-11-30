@@ -740,6 +740,9 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("StoreId");
 
+                    b.HasIndex("StoreId", "VendorId")
+                        .IsUnique();
+
                     b.ToTable("StoreVendorBranches", "customers");
                 });
 
