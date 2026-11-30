@@ -367,7 +367,12 @@ internal sealed record CategoryCardRow(
     Guid? TaxRateId,
     bool IsActive);
 
-internal sealed record CategoryTreeRow(Guid Id, Guid? ParentId, string Slug, bool IsActive = true);
+internal sealed record CategoryTreeRow(Guid Id, Guid? ParentId, string Slug, bool IsActive = true)
+{
+    public CategoryTreeRow() : this(Guid.Empty, null, string.Empty)
+    {
+    }
+}
 
 internal sealed record ProductCategoryRow(Guid ProductId, Guid CategoryId);
 
