@@ -23,6 +23,7 @@ public sealed class CartDiscountSuggestionTests
         Result<int>[] results = await Task.WhenAll(repeated);
 
         Assert.Equal(2, calls);
+        Assert.Equal(2, lookup.LoadCount);
         Assert.Equal(results[0].Value, results[1].Value);
         Assert.NotEqual(results[0].Value, results[2].Value);
     }
@@ -40,6 +41,7 @@ public sealed class CartDiscountSuggestionTests
         Assert.Equal(400, (await lookup.GetAsync((offerId, 4), Load)).Value);
         Assert.Equal(1200, (await lookup.GetAsync((offerId, 12), Load)).Value);
         Assert.Equal(0, calls);
+        Assert.Equal(0, lookup.LoadCount);
     }
 
     [Fact]

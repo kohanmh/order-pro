@@ -17,6 +17,11 @@ public sealed record PricingProductVendorOwner(Guid ProductId, Guid VendorId);
 
 public interface IPricingApi
 {
+    Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
+        IReadOnlyCollection<Guid> vendorIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<IReadOnlyList<PricingProductVendorOwner>> GetActiveVendorOwnersAsync(
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default) =>

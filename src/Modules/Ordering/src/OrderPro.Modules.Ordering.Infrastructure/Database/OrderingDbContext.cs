@@ -32,6 +32,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Database;
 
@@ -180,5 +181,8 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
 
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new OutboxMessageConsumerConfiguration());
+
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new InboxMessageConsumerConfiguration());
     }
 }

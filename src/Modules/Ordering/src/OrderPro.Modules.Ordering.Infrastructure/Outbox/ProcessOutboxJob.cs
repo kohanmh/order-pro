@@ -12,6 +12,8 @@ using Newtonsoft.Json;
 using Quartz;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Ordering.Domain.Orders.Events;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
@@ -37,9 +39,10 @@ internal sealed class ProcessOutboxJob(
         foreach (OutboxMessageResponse outboxMessage in outboxMessages)
         {
             Exception? exception = null;
+            IDomainEvent? domainEvent = null;
             try
             {
-                IDomainEvent domainEvent = JsonConvert.DeserializeObject<IDomainEvent>(
+                domainEvent = JsonConvert.DeserializeObject<IDomainEvent>(
                     outboxMessage.Content,
                     SerializerSettings.Instance)!;
 
@@ -67,7 +70,7 @@ internal sealed class ProcessOutboxJob(
                 exception = caughtException;
             }
 
-            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, exception);
+            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, domainEvent, exception);
         }
 
         await transaction.CommitAsync(context.CancellationToken);
@@ -104,12 +107,28 @@ internal sealed class ProcessOutboxJob(
         IDbConnection connection,
         IDbTransaction transaction,
         OutboxMessageResponse outboxMessage,
+        IDomainEvent? domainEvent,
         Exception? exception)
     {
         DateTime now = dateTimeProvider.UtcNow;
         int attempt = outboxMessage.AttemptCount + 1;
         (DateTime? processed, DateTime? nextAttempt, DateTime? deadLettered) =
             OutboxRetryPolicy.Decide(exception, attempt, outboxOptions.Value.MaxAttempts, now);
+
+        if (deadLettered is not null && domainEvent is OrderSubmittedDomainEvent submitted)
+        {
+            const string reservationSql =
+                "SELECT DiscountReservationId FROM [ordering].Orders WHERE Id = @OrderId";
+            Guid? reservationId = await connection.QuerySingleOrDefaultAsync<Guid?>(
+                reservationSql, new { submitted.OrderId }, transaction);
+            if (logger.IsEnabled(LogLevel.Critical))
+            {
+                logger.LogCritical(exception,
+                    "Order submission outbox requires manual recovery: OrderId={OrderId}, ReservationId={ReservationId}, OutboxMessageId={OutboxMessageId}, AttemptCount={AttemptCount}, Reason={Reason}",
+                    submitted.OrderId, reservationId, outboxMessage.Id, attempt,
+                    exception is DiscountCommitException commit ? commit.ErrorCode : "delivery_retry_exhausted");
+            }
+        }
 
         const string sql =
         """

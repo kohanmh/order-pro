@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Catalog.Application.Products.Commands;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 
@@ -78,19 +79,31 @@ internal sealed class ImportProductsCommandHandler(
             .GroupBy(x => x.Sku, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-        Guid[] backfillProductIds =
+        Guid[] existingProductIds =
         [
-            .. chunk.Where(item => item.Action != ImportProductActions.Archive
-                    && item.VendorId is not null)
+            .. chunk.Where(item => item.Action != ImportProductActions.Archive)
                 .Select(item => productsBySku.GetValueOrDefault(item.Sku.Trim().ToUpperInvariant()))
-                .Where(product => product is not null && product.VendorID is null)
+                .Where(product => product is not null)
                 .Select(product => product!.Id)
                 .Distinct()
         ];
         var activeOwners = (await pricingApi.GetActiveVendorOwnersAsync(
-                backfillProductIds, cancellationToken))
+                existingProductIds, cancellationToken))
             .GroupBy(owner => owner.ProductId)
             .ToDictionary(group => group.Key, group => group.Select(owner => owner.VendorId).ToHashSet());
+
+        Guid[] requestedVendorIds =
+        [
+            .. chunk.Where(item => item.Action != ImportProductActions.Archive)
+                .Select(item => item.VendorId ??
+                    productsBySku.GetValueOrDefault(item.Sku.Trim().ToUpperInvariant())?.VendorID)
+                .Concat(activeOwners.Values.SelectMany(owners => owners).Select(id => (Guid?)id))
+                .OfType<Guid>()
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        var activeVendorIds = (await pricingApi.GetActiveVendorIdsAsync(
+            requestedVendorIds, cancellationToken)).ToHashSet();
 
         var slugOwners = new Dictionary<string, Guid>(
             await productRepository.GetSlugOwnersAsync(
@@ -121,7 +134,7 @@ internal sealed class ImportProductsCommandHandler(
 
             Result<bool> apply = item.Action == ImportProductActions.Archive
                 ? ApplyArchive(item, productsBySku, now)
-                : ApplyUpsert(item, productsBySku, activeOwners, slugOwners, skuOwners, claimedSlugs, claimedSkus, now);
+                : ApplyUpsert(item, productsBySku, activeOwners, activeVendorIds, slugOwners, skuOwners, claimedSlugs, claimedSkus, now);
 
             if (apply.IsFailure)
             {
@@ -212,6 +225,7 @@ internal sealed class ImportProductsCommandHandler(
         ImportProductItem item,
         Dictionary<string, Product> productsBySku,
         Dictionary<Guid, HashSet<Guid>> activeOwners,
+        HashSet<Guid> activeVendorIds,
         Dictionary<string, Guid> slugOwners,
         Dictionary<string, Guid> skuOwners,
         HashSet<string> claimedSlugs,
@@ -232,19 +246,15 @@ internal sealed class ImportProductsCommandHandler(
 
         if (productsBySku.TryGetValue(sku, out Product? existing))
         {
-            if (existing.VendorID is null
-                && item.VendorId is Guid importedVendorId
-                && activeOwners.TryGetValue(existing.Id, out HashSet<Guid>? offerVendors)
-                && offerVendors.Any(vendorId => vendorId != importedVendorId))
+            activeOwners.TryGetValue(existing.Id, out HashSet<Guid>? offerVendors);
+            Result<Guid> vendorId = ProductVendorValidation.Resolve(
+                existing.VendorID,
+                item.VendorId,
+                offerVendors ?? [],
+                activeVendorIds);
+            if (vendorId.IsFailure)
             {
-                return Result.Failure<bool>(ProductErrors.VendorChangeNotAllowed);
-            }
-
-            if (item.VendorId is Guid requestedVendor
-                && existing.VendorID is Guid currentVendor
-                && currentVendor != requestedVendor)
-            {
-                return Result.Failure<bool>(ProductErrors.VendorChangeNotAllowed);
+                return Result.Failure<bool>(vendorId.Error);
             }
 
             bool isActive = item.IsActive && existing.CategoryMemberships.Count > 0;
@@ -283,13 +293,10 @@ internal sealed class ImportProductsCommandHandler(
                 return Result.Failure<bool>(ProductErrors.SkuAlreadyExists);
             }
 
-            if (item.VendorId is Guid importedVendor)
+            Result assigned = existing.AssignVendorIfMissing(vendorId.Value);
+            if (assigned.IsFailure)
             {
-                Result assigned = existing.AssignVendorIfMissing(importedVendor);
-                if (assigned.IsFailure)
-                {
-                    return Result.Failure<bool>(assigned.Error);
-                }
+                return Result.Failure<bool>(assigned.Error);
             }
 
             productRepository.SetOriginalRowVersion(existing, existing.RowVersion);
@@ -302,6 +309,11 @@ internal sealed class ImportProductsCommandHandler(
             return Result.Failure<bool>(item.VendorId is null
                 ? ProductErrors.VendorRequired
                 : ProductErrors.InvalidVendorId);
+        }
+
+        if (!activeVendorIds.Contains(item.VendorId.Value))
+        {
+            return Result.Failure<bool>(ProductErrors.VendorUnavailable);
         }
 
         Result<Product> createResult = Product.Create(

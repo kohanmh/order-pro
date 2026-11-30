@@ -1,6 +1,8 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Text.Json;
 using Dapper;
+using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -21,7 +23,8 @@ internal sealed class GetProductsQueryHandler(
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IStorageProvider storage)
+    IStorageProvider storage,
+    ILogger<GetProductsQueryHandler> logger)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
 {
     private const string BaseSql =
@@ -268,6 +271,7 @@ internal sealed class GetProductsQueryHandler(
 
         if (storefront.Value is not null)
         {
+            var eligibilityTimer = Stopwatch.StartNew();
             Guid[]? candidateProductIds = null;
             if (categoryIds is not null || hasSearch || brandSlug is not null
                 || vendorId is not null || request.VisitorProductIds is not null)
@@ -277,6 +281,12 @@ internal sealed class GetProductsQueryHandler(
                     candidateSql, parameters, cancellationToken: cancellationToken))).ToArray();
                 if (candidateProductIds.Length == 0)
                 {
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        logger.LogInformation(
+                            "Catalog product eligibility: Candidates={Candidates}, Eligible=0, ElapsedMs={ElapsedMs}",
+                            0, eligibilityTimer.ElapsedMilliseconds);
+                    }
                     return EmptyPage(page, pageSize);
                 }
             }
@@ -288,6 +298,12 @@ internal sealed class GetProductsQueryHandler(
                 candidateProductIds,
                 request.VisitorProductIds,
                 cancellationToken);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "Catalog product eligibility: Candidates={Candidates}, Eligible={Eligible}, ElapsedMs={ElapsedMs}",
+                    candidateProductIds?.Length, eligibleProductIds.Length, eligibilityTimer.ElapsedMilliseconds);
+            }
             if (eligibleProductIds.Length == 0)
             {
                 return EmptyPage(page, pageSize);
@@ -332,6 +348,7 @@ internal sealed class GetProductsQueryHandler(
             """;
 
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(dataSql, parameters)).AsList();
+        var detailTimer = Stopwatch.StartNew();
         StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
             ? null
             : await storefrontPricing.ResolveScopeAsync(
@@ -369,6 +386,13 @@ internal sealed class GetProductsQueryHandler(
             }
 
             cards = stocked;
+        }
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Catalog product page details: Rows={Rows}, ElapsedMs={ElapsedMs}",
+                rows.Count, detailTimer.ElapsedMilliseconds);
         }
 
         return ToPage(cards, page, pageSize, totalCount);
@@ -411,6 +435,7 @@ internal sealed class GetProductsQueryHandler(
             return EmptyPage(page, pageSize, totalCount);
         }
 
+        var detailTimer = Stopwatch.StartNew();
         StoreProductScope storeBranchProducts = await storefrontPricing.ResolveScopeAsync(
             storefront.StoreId, vendorId, visitorVendorBranchId,
             [.. candidates.Select(row => row.Id)], visitorProductIds, cancellationToken);
@@ -444,6 +469,12 @@ internal sealed class GetProductsQueryHandler(
             cards.Add(card with { InStock = inStock });
         }
 
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Catalog product page details: Rows={Rows}, ElapsedMs={ElapsedMs}",
+                candidates.Count, detailTimer.ElapsedMilliseconds);
+        }
         return ToPage(StorefrontPageOrder.Rank(cards), page, pageSize, totalCount);
     }
 
