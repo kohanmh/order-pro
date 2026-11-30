@@ -1,10 +1,59 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
+using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.UnitTests;
 
 public sealed class CartDiscountSuggestionTests
 {
+    [Fact]
+    public async Task RepeatedOfferAndTargetQuantityLoadsOnceButDifferentTierLoadsSeparately()
+    {
+        var lookup = new SuggestionRequestLookup<(Guid OfferId, int Quantity), int>();
+        var offerId = Guid.NewGuid();
+        int calls = 0;
+        Task<Result<int>> Load() => Task.FromResult(Result.Success(Interlocked.Increment(ref calls)));
+
+        Task<Result<int>>[] repeated =
+        [
+            lookup.GetAsync((offerId, 4), Load),
+            lookup.GetAsync((offerId, 4), Load),
+            lookup.GetAsync((offerId, 12), Load)
+        ];
+        Result<int>[] results = await Task.WhenAll(repeated);
+
+        Assert.Equal(2, calls);
+        Assert.Equal(results[0].Value, results[1].Value);
+        Assert.NotEqual(results[0].Value, results[2].Value);
+    }
+
+    [Fact]
+    public void OnlyExactlyEquivalentQuoteInputsShareOneAlternative()
+    {
+        var itemId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var vendorId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        DiscountQuoteLine line = new(itemId, productId, vendorId, 4, 1_000, 1, [], branchId);
+        DiscountQuoteAlternative[] alternatives =
+        [
+            new(Guid.NewGuid(), [line]),
+            new(Guid.NewGuid(), [line]),
+            new(Guid.NewGuid(), [line with { ItemId = Guid.NewGuid() }]),
+            new(Guid.NewGuid(), [line with { VendorBranchId = Guid.NewGuid() }]),
+            new(Guid.NewGuid(), [line with { Quantity = 5 }])
+        ];
+
+        (DiscountQuoteAlternative[] distinct, IReadOnlyDictionary<Guid, Guid> keys) =
+            DiscountSuggestionQuoteDeduplication.Deduplicate(alternatives);
+
+        Assert.Equal(4, distinct.Length);
+        Assert.Equal(alternatives[0].Key, keys[alternatives[1].Key]);
+        Assert.Equal(alternatives[2].Key, keys[alternatives[2].Key]);
+        Assert.Equal(alternatives[3].Key, keys[alternatives[3].Key]);
+        Assert.Equal(alternatives[4].Key, keys[alternatives[4].Key]);
+    }
+
     [Fact]
     public void CustomerBenefitUsesFinalCartDiscountAndPayableDifference()
     {

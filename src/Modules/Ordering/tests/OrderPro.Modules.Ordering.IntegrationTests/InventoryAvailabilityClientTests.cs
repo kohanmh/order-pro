@@ -1,6 +1,7 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Infrastructure.Http;
 
@@ -8,6 +9,35 @@ namespace OrderPro.Modules.Ordering.IntegrationTests;
 
 public sealed class InventoryAvailabilityClientTests
 {
+    [Fact]
+    public async Task BatchAvailabilityUsesOneRequestPerBranchAndIgnoresMissingRows()
+    {
+        var storeId = Guid.NewGuid();
+        var firstBranch = Guid.NewGuid();
+        var secondBranch = Guid.NewGuid();
+        var firstProduct = Guid.NewGuid();
+        var missingProduct = Guid.NewGuid();
+        using var handler = new BatchHandler(firstBranch, firstProduct);
+        using var http = new HttpClient(handler, disposeHandler: false)
+        {
+            BaseAddress = new Uri("https://inventory.test/")
+        };
+        var client = new InventoryAvailabilityClient(http);
+
+        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> available =
+            await client.GetAvailableManyAsync(
+                storeId,
+                [(firstProduct, firstBranch), (firstProduct, firstBranch),
+                    (missingProduct, firstBranch), (firstProduct, secondBranch)],
+                "token",
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, handler.RequestCount);
+        Assert.Equal(4m, available[(firstProduct, firstBranch)]);
+        Assert.False(available.ContainsKey((missingProduct, firstBranch)));
+        Assert.False(available.ContainsKey((firstProduct, secondBranch)));
+    }
+
     [Fact]
     public async Task Positive_stock_is_returned()
     {
@@ -72,6 +102,31 @@ public sealed class InventoryAvailabilityClientTests
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
             return Task.FromResult(response);
+        }
+    }
+
+    private sealed class BatchHandler(Guid validBranch, Guid validProduct) : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/v1/inventory/products/availability", request.RequestUri?.AbsolutePath);
+            HttpContent content = Assert.IsAssignableFrom<HttpContent>(request.Content);
+            using var body = JsonDocument.Parse(
+                await content.ReadAsStringAsync(cancellationToken));
+            Guid branch = body.RootElement.GetProperty("vendorBranchId").GetGuid();
+            string json = branch == validBranch
+                ? $"[{{\"productId\":\"{validProduct:D}\",\"available\":4}}]"
+                : "[]";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
         }
     }
 }

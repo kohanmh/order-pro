@@ -1,6 +1,7 @@
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Data.Common;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using Dapper;
@@ -107,6 +108,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         using var remoteGate = new SemaphoreSlim(8);
+        var targetQuotes = new SuggestionRequestLookup<(Guid VendorProductId, int Quantity), VerifiedQuote>();
         var existingProductIds = currentItems.Select(item => item.ProductId).ToHashSet();
         int newCandidateLimit = Math.Max(0, Math.Min(
             MaximumNewCandidates,
@@ -191,7 +193,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         CandidateTarget?[] repricedTargets = await Task.WhenAll(targetPlans.Select(target =>
-            RepriceTargetAsync(target, scope, request.BearerToken, remoteGate, cancellationToken)));
+            RepriceTargetAsync(target, scope, request.BearerToken, remoteGate, targetQuotes, cancellationToken)));
         if (repricedTargets.Any(target => target is null))
         {
             logger.LogWarning(
@@ -209,6 +211,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 scope,
                 request.BearerToken,
                 remoteGate,
+                targetQuotes,
                 cancellationToken)));
         ComboCandidateTarget[] comboTargets = repricedComboTargets
             .OfType<ComboCandidateTarget>()
@@ -265,13 +268,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 item.Key,
                 BuildAlternativeLines(currentCandidates, item.Targets)))
         ];
+        (DiscountQuoteAlternative[] distinctAlternatives, IReadOnlyDictionary<Guid, Guid> quoteKeys) =
+            DiscountSuggestionQuoteDeduplication.Deduplicate(alternatives);
         Result<IReadOnlyList<DiscountQuoteAlternativeResult>> quoteResult =
             await discounts.QuoteAlternativesAsync(
                 scope.CustomerId,
                 audience.Value.CustomerCategoryIds,
                 audience.Value.StoreCategoryIds,
                 coupons,
-                alternatives,
+                distinctAlternatives,
                 request.BearerToken,
                 cancellationToken,
                 request.PaymentMethodId);
@@ -280,9 +285,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return NoSuggestionsForDependencyFailure(request.CartId, "discount-alternatives", quoteResult.Error);
         }
 
-        var quotes = quoteResult.Value
+        var distinctQuotes = quoteResult.Value
             .GroupBy(item => item.Key)
             .ToDictionary(group => group.Key, group => group.First().Quote);
+        var quotes = quoteKeys
+            .Where(pair => distinctQuotes.ContainsKey(pair.Value))
+            .ToDictionary(pair => pair.Key, pair => distinctQuotes[pair.Value]);
         if (!quotes.TryGetValue(baselineKey, out CheckoutDiscountQuote? baselineQuote))
         {
             return NoSuggestionsForDependencyFailure(
@@ -309,6 +317,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ToArray();
 
         var available = new List<CandidateSaving>();
+        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> availableStock =
+            await inventory.GetAvailableManyAsync(
+                scope.StoreId,
+                ranked.SelectMany(item => item.Targets)
+                    .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
+                    .Select(target => (target.Offer.ProductId, target.Offer.VendorBranchId))
+                    .Distinct().ToArray(),
+                request.BearerToken,
+                cancellationToken);
         var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
         foreach (CandidateSaving item in ranked)
         {
@@ -323,13 +340,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             foreach (CandidateTarget target in item.Targets
                 .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity))
             {
-                Result<decimal> stock = await inventory.GetAvailableAsync(
-                    target.Offer.ProductId,
-                    scope.StoreId,
-                    target.Offer.VendorBranchId,
-                    request.BearerToken,
-                    cancellationToken);
-                if (stock.IsFailure || stock.Value < target.TargetQuantity)
+                if (!availableStock.TryGetValue(
+                        (target.Offer.ProductId, target.Offer.VendorBranchId), out decimal stock)
+                    || stock < target.TargetQuantity)
                 {
                     hasStock = false;
                     break;
@@ -566,18 +579,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CartScope scope,
         string bearer,
         SemaphoreSlim remoteGate,
+        SuggestionRequestLookup<(Guid VendorProductId, int Quantity), VerifiedQuote> targetQuotes,
         CancellationToken cancellationToken)
     {
         await remoteGate.WaitAsync(cancellationToken);
         try
         {
-            Result<VerifiedQuote> quote = await pricing.ResolveAsync(
-                plan.Candidate.Offer.VendorProductId,
-                plan.TargetQuantity,
-                scope.CustomerId,
-                scope.StoreId,
-                bearer,
-                cancellationToken);
+            Result<VerifiedQuote> quote = await targetQuotes.GetAsync(
+                (plan.Candidate.Offer.VendorProductId, plan.TargetQuantity),
+                () => pricing.ResolveAsync(
+                    plan.Candidate.Offer.VendorProductId,
+                    plan.TargetQuantity,
+                    scope.CustomerId,
+                    scope.StoreId,
+                    bearer,
+                    cancellationToken));
             if (quote.IsFailure)
             {
                 return null;
@@ -609,10 +625,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CartScope scope,
         string bearer,
         SemaphoreSlim remoteGate,
+        SuggestionRequestLookup<(Guid VendorProductId, int Quantity), VerifiedQuote> targetQuotes,
         CancellationToken cancellationToken)
     {
         CandidateTarget?[] repriced = await Task.WhenAll(plan.Targets.Select(target =>
-            RepriceTargetAsync(target, scope, bearer, remoteGate, cancellationToken)));
+            RepriceTargetAsync(target, scope, bearer, remoteGate, targetQuotes, cancellationToken)));
         return repriced.Any(target => target is null)
             ? null
             : new ComboCandidateTarget(
@@ -973,6 +990,39 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         decimal DiscountPercent,
         long DiscountAmountMinorUnits,
         IReadOnlyList<string> DiscountNames);
+}
+
+internal sealed class SuggestionRequestLookup<TKey, TValue> where TKey : notnull
+{
+    private readonly ConcurrentDictionary<TKey, Lazy<Task<Result<TValue>>>> entries = new();
+
+    public Task<Result<TValue>> GetAsync(TKey key, Func<Task<Result<TValue>>> load) =>
+        entries.GetOrAdd(key, _ => new Lazy<Task<Result<TValue>>>(load)).Value;
+}
+
+internal static class DiscountSuggestionQuoteDeduplication
+{
+    internal static (DiscountQuoteAlternative[] Distinct, IReadOnlyDictionary<Guid, Guid> Keys) Deduplicate(
+        IReadOnlyList<DiscountQuoteAlternative> alternatives)
+    {
+        var byLines = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var keys = new Dictionary<Guid, Guid>();
+        var distinct = new List<DiscountQuoteAlternative>();
+        foreach (DiscountQuoteAlternative alternative in alternatives)
+        {
+            string signature = JsonSerializer.Serialize(alternative.Lines);
+            if (!byLines.TryGetValue(signature, out Guid canonicalKey))
+            {
+                canonicalKey = alternative.Key;
+                byLines.Add(signature, canonicalKey);
+                distinct.Add(alternative);
+            }
+
+            keys.Add(alternative.Key, canonicalKey);
+        }
+
+        return ([.. distinct], keys);
+    }
 }
 
 internal static class DiscountSuggestionTargetPolicy
