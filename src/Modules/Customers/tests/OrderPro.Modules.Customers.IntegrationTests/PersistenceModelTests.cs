@@ -64,6 +64,19 @@ public sealed class PersistenceModelTests
             .Options;
         return new CustomersDbContext(options);
     }
+
+    [Fact]
+    public void StoreVendorBranchHasUniqueStoreVendorIndex()
+    {
+        using CustomersDbContext context = CreateContext();
+        IEntityType mapping = context.Model.FindEntityType(typeof(StoreVendorBranch))!;
+        Assert.Contains(mapping.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(StoreVendorBranch.StoreId), nameof(StoreVendorBranch.VendorId)]));
+        Assert.Contains(mapping.GetIndexes(), index => !index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(StoreVendorBranch.StoreId)]));
+    }
 }
 
 public sealed class StrictCustomerCreditPersistenceTests
