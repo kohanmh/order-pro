@@ -5,8 +5,10 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
+using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetActiveVendorOwners;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Pricing.Domain;
@@ -15,6 +17,20 @@ namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
 {
+    public async Task<IReadOnlyList<PricingProductVendorOwner>> GetActiveVendorOwnersAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<ActiveVendorOwnerResponse>> result = await sender.Send(
+            new GetActiveVendorOwnersQuery(productIds), cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
+
+        return [.. result.Value.Select(owner => new PricingProductVendorOwner(owner.ProductId, owner.VendorId))];
+    }
+
     public async Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
         Guid customerId,
         Guid storeId,
@@ -157,6 +173,38 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         IReadOnlyList<PricingActiveBranchProduct> products =
             await LoadActiveBranchProductsAsync(vendorBranchIds, productIds, cancellationToken);
         return [.. products.Select(item => item.ProductId).Distinct()];
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        Guid? vendorId,
+        IReadOnlyCollection<Guid>? productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorBranchIds.Count == 0 || productIds is { Count: 0 })
+        {
+            return [];
+        }
+
+        IEnumerable<Guid[]?> batches = productIds is null
+            ? [null]
+            : productIds.Where(id => id != Guid.Empty).Distinct().Chunk(500)
+                .Select(batch => (Guid[]?)batch);
+        var ids = new HashSet<Guid>();
+        foreach (Guid[]? batch in batches)
+        {
+            Result<IReadOnlyList<Guid>> result = await sender.Send(
+                new GetActiveBranchProductIdsQuery(vendorBranchIds, vendorId, batch),
+                cancellationToken);
+            if (result.IsFailure)
+            {
+                throw new InvalidOperationException(result.Error.Code);
+            }
+
+            ids.UnionWith(result.Value);
+        }
+
+        return [.. ids];
     }
 
     public async Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(

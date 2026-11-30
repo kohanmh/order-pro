@@ -11,6 +11,63 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public async Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveManyAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<VerifiedQuoteRequest> items,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return Array.Empty<VerifiedQuote>();
+        }
+
+        try
+        {
+            using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/pricing/verified-offer-quotes", bearer);
+            request.Content = JsonContent.Create(new
+            {
+                CustomerId = customerId,
+                StoreId = storeId,
+                Items = items
+            }, options: Json);
+            using HttpResponseMessage response = await http.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            VerifiedQuotesEnvelope? envelope = await ReadAsync<VerifiedQuotesEnvelope>(response, cancellationToken);
+            if (!response.IsSuccessStatusCode || envelope?.Items is null)
+            {
+                return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+            }
+
+            var byPair = new Dictionary<VerifiedQuoteRequest, VerifiedQuote>();
+            foreach (VerifiedQuoteItemEnvelope item in envelope.Items)
+            {
+                var key = new VerifiedQuoteRequest(item.Quote.VendorProductId, item.Quantity);
+                if (!byPair.TryAdd(key, Map(item.Quote)))
+                {
+                    return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+                }
+            }
+
+            if (byPair.Count != items.Distinct().Count()
+                || items.Any(item => !byPair.ContainsKey(item)))
+            {
+                return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+            }
+
+            return items.Select(item => byPair[item]).ToArray();
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyList<VerifiedQuote>>(OrderingErrors.PricingQuoteFailed);
+        }
+    }
+
     public async Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
         Guid customerId,
         Guid storeId,
@@ -176,6 +233,10 @@ internal sealed class PricingQuoteClient(HttpClient http) : IPricingQuoteClient
             quote.SupportedDeliveryMethodIds);
 
     private sealed record ProductOffersEnvelope(IReadOnlyList<ResolvedOfferEnvelope> Items);
+
+    private sealed record VerifiedQuotesEnvelope(IReadOnlyList<VerifiedQuoteItemEnvelope> Items);
+
+    private sealed record VerifiedQuoteItemEnvelope(int Quantity, QuoteEnvelope Quote);
 
     private sealed record ResolvedOfferEnvelope(
         Guid ProductId,

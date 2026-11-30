@@ -1,6 +1,5 @@
 using OrderPro.Modules.Customers.Domain.Countries;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Customers.Domain.Provinces;
 

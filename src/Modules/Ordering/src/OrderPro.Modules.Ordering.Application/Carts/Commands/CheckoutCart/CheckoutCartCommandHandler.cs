@@ -16,6 +16,8 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Engagement.PublicApi;
+using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
@@ -31,8 +33,10 @@ internal sealed class CheckoutCartCommandHandler(
     IPricingQuoteClient pricing,
     IVendorBranchLookupClient vendorBranches,
     IEngagementDiscountClient discounts,
+    IEngagementApi engagement,
     IUnitOfWork unitOfWork,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
+    IDateTimeProvider dateTimeProvider,
+    ILogger<CheckoutCartCommandHandler> logger) : ICommandHandler<CheckoutCartCommand, CheckoutResponse>
 {
     public async Task<Result<CheckoutResponse>> Handle(
         CheckoutCartCommand request,
@@ -71,6 +75,31 @@ internal sealed class CheckoutCartCommandHandler(
 
         if (replay.Value.HasValue)
         {
+            Order? existingOrder = await orders.GetAsync(replay.Value.Value, cancellationToken);
+            if (existingOrder is null)
+            {
+                return Result.Failure<CheckoutResponse>(OrderErrors.NotFound(replay.Value.Value));
+            }
+            if (existingOrder.DiscountReservationId is Guid reservationId)
+            {
+                try
+                {
+                    bool committed = await engagement.IsReservationCommittedAsync(
+                        reservationId,
+                        existingOrder.Id,
+                        cancellationToken);
+                    if (!committed)
+                    {
+                        return CheckoutResponse.PendingDiscountCommit(existingOrder.Id);
+                    }
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || exception is TaskCanceledException)
+                {
+                    logger.LogWarning(exception, "Could not verify discount reservation for order {OrderId}", existingOrder.Id);
+                    return CheckoutResponse.PendingDiscountCommit(existingOrder.Id);
+                }
+            }
+
             return CheckoutResponse.Submitted(replay.Value.Value);
         }
 
@@ -215,21 +244,63 @@ internal sealed class CheckoutCartCommandHandler(
 
         if (persisted.IsFailure)
         {
-            await discounts.ReleaseAsync(
+            try
+            {
+                if (await orders.ExistsAsync(order.Id, CancellationToken.None))
+                {
+                    logger.LogWarning("Order {OrderId} exists after checkout persistence reported failure; discount commit remains pending", order.Id);
+                    return CheckoutResponse.PendingDiscountCommit(order.Id);
+                }
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception,
+                    "Could not verify whether order {OrderId} persisted; reservation {ReservationId} will be reconciled",
+                    order.Id, reservation.Value.ReservationId);
+                return persisted;
+            }
+
+            try
+            {
+                Result released = await discounts.ReleaseAsync(
+                    reservation.Value.ReservationId,
+                    order.Id,
+                    request.BearerToken,
+                    CancellationToken.None);
+                if (released.IsFailure)
+                {
+                    logger.LogError("Discount reservation {ReservationId} could not be released after order {OrderId} failed to save: {ErrorCode}",
+                        reservation.Value.ReservationId, order.Id, released.Error.Code);
+                }
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Discount reservation {ReservationId} could not be released after order {OrderId} failed to save",
+                    reservation.Value.ReservationId, order.Id);
+            }
+            return persisted;
+        }
+
+        try
+        {
+            Result committed = await discounts.CommitAsync(
                 reservation.Value.ReservationId,
                 order.Id,
                 request.BearerToken,
                 CancellationToken.None);
-            return persisted;
+            if (committed.IsSuccess)
+            {
+                return persisted;
+            }
+
+            logger.LogWarning("Discount commit for order {OrderId} is pending: {ErrorCode}", order.Id, committed.Error.Code);
+            return CheckoutResponse.PendingDiscountCommit(order.Id);
         }
-
-        await discounts.CommitAsync(
-            reservation.Value.ReservationId,
-            order.Id,
-            request.BearerToken,
-            cancellationToken);
-
-        return persisted;
+        catch (Exception exception) when (exception is not OperationCanceledException || exception is TaskCanceledException)
+        {
+            logger.LogWarning(exception, "Discount commit for order {OrderId} is pending", order.Id);
+            return CheckoutResponse.PendingDiscountCommit(order.Id);
+        }
     }
 
     private async Task<Result<CheckoutResponse>> PersistAsync(

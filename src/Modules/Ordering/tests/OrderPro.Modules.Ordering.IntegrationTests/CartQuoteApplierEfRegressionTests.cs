@@ -7,6 +7,10 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
+using OrderPro.Modules.Ordering.Domain.PaymentMethods;
+using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
+using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Infrastructure.Carts;
@@ -26,6 +30,73 @@ public sealed class CartQuoteApplierEfRegressionTests
     private static readonly Guid VendorBranchId = Guid.Parse("10000000-0000-0000-0000-000000000005");
     private static readonly Guid TargetProductId = Guid.Parse("20000000-0000-0000-0000-000000000001");
     private static readonly Guid OtherProductId = Guid.Parse("20000000-0000-0000-0000-000000000002");
+
+    [Fact]
+    public async Task Methods_only_preview_does_not_calculate_discount_quote()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        Result<CartItem> added = CartQuoteApplier.Apply(
+            repository, cart, existing: null,
+            Quote(TargetProductId, TargetUnitPrice),
+            Facts(TargetProductId, TargetBarcode), quantity: 1);
+        Assert.True(added.IsSuccess);
+
+        PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
+        DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
+        var discounts = new FourPercentThresholdDiscountClient();
+        var handler = new PreviewCheckoutCommandHandler(
+            new PreviewCartRepository(cart),
+            new PreviewPaymentMethods(payment),
+            new PreviewDeliveryMethods(delivery),
+            new CustomerClient(),
+            new FactsClient(),
+            new CheckoutPricingClient(),
+            new PreviewBranches(),
+            discounts,
+            new PreviewClock());
+
+        Result<CheckoutPreviewResponse> methods = await handler.Handle(
+            new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, null, null, true),
+            CancellationToken.None);
+        Assert.True(methods.IsSuccess);
+        Assert.False(methods.Value.QuoteCalculated);
+        Assert.Equal(payment.Id, Assert.Single(methods.Value.PaymentMethods).Id);
+        Assert.Equal(delivery.Id, Assert.Single(methods.Value.DeliveryMethods).Id);
+        Assert.Equal(0, discounts.QuoteCalls);
+
+        Result<CheckoutPreviewResponse> priced = await handler.Handle(
+            new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, payment.Id, delivery.Id),
+            CancellationToken.None);
+        Assert.True(priced.IsSuccess);
+        Assert.True(priced.Value.QuoteCalculated);
+        Assert.Equal(1, discounts.QuoteCalls);
+    }
+
+    [Fact]
+    public async Task Checkout_preflight_reads_distinct_catalog_facts_in_one_request()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, CartRepository repository) = CreateTrackedCart(context, includeOtherProduct: true);
+        Result<CartItem> added = CartQuoteApplier.Apply(
+            repository, cart, existing: null,
+            Quote(TargetProductId, TargetUnitPrice),
+            Facts(TargetProductId, TargetBarcode), quantity: 1);
+        Assert.True(added.IsSuccess);
+
+        var catalog = new FactsClient();
+        var pricing = new CheckoutPricingClient();
+        Result<CheckoutContext> result = await CheckoutWorkflow.PrepareAsync(
+            cart, cart.Items.ToArray(), new CustomerClient(), catalog,
+            pricing, "token", At, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, catalog.BulkCalls);
+        Assert.Equal(0, catalog.SingleCalls);
+        Assert.Equal(2, result.Value.Facts.Count);
+        Assert.Equal(1, pricing.BatchCalls);
+        Assert.Equal(2, pricing.LastBatchSize);
+    }
 
     [Fact]
     public void New_item_is_present_once_in_tracked_cart_and_once_as_added_entity()
@@ -67,6 +138,7 @@ public sealed class CartQuoteApplierEfRegressionTests
 
         Assert.True(applied.IsSuccess);
         CartResponse immediate = await PriceAsync(cart, cart.Items.ToArray());
+        Assert.True(immediate.PricingComplete);
         CartItem[] persistedShape = context.ChangeTracker.Entries<CartItem>()
             .Select(entry => entry.Entity)
             .OrderBy(item => item.Id)
@@ -96,6 +168,24 @@ public sealed class CartQuoteApplierEfRegressionTests
         Assert.Equal(reloadedTarget.Price.CurrentMarginPercent, target.Price.CurrentMarginPercent);
         Assert.Equal(reloadedTarget.AppliedDiscounts, target.AppliedDiscounts);
         Assert.Equal(reloaded.VendorBranches.SelectMany(branch => branch.Items).Count(), immediateItems.Length);
+    }
+
+    [Fact]
+    public async Task Display_response_without_audience_token_is_marked_incomplete()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, _) = CreateTrackedCart(context, includeOtherProduct: true);
+        CartResponse snapshot = CartResponseFactory.Create(cart, cart.Items.ToArray(), replayed: false);
+
+        CartResponse response = await CartDisplayPriceApplier.ApplyCartAsync(
+            snapshot,
+            new FactsClient(),
+            new CustomerClient(),
+            new FourPercentThresholdDiscountClient(),
+            string.Empty,
+            CancellationToken.None);
+
+        Assert.False(response.PricingComplete);
     }
 
     [Fact]
@@ -203,26 +293,78 @@ public sealed class CartQuoteApplierEfRegressionTests
 
     private sealed class FactsClient : ICatalogRuleClient
     {
+        public int BulkCalls { get; private set; }
+        public int SingleCalls { get; private set; }
+
         public Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
             IReadOnlyList<Guid> productIds,
             Guid customerId,
             Guid? storeId,
             string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+            CancellationToken cancellationToken)
+        {
+            BulkCalls++;
+            return Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
                 productIds.Distinct().ToDictionary(
                     id => id,
                     id => Facts(id, id == TargetProductId ? TargetBarcode : "OTHER"))));
+        }
 
         public Task<Result<CatalogDiscountFacts>> GetAsync(
             Guid productId,
             Guid customerId,
             Guid? storeId,
             string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(Facts(
+            CancellationToken cancellationToken)
+        {
+            SingleCalls++;
+            return Task.FromResult(Result.Success(Facts(
                 productId,
                 productId == TargetProductId ? TargetBarcode : "OTHER")));
+        }
+    }
+
+    private sealed class CheckoutPricingClient : IPricingQuoteClient
+    {
+        public int BatchCalls { get; private set; }
+        public int LastBatchSize { get; private set; }
+
+        public Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveManyAsync(
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyList<VerifiedQuoteRequest> items,
+            string bearer,
+            CancellationToken cancellationToken)
+        {
+            BatchCalls++;
+            LastBatchSize = items.Count;
+            IReadOnlyList<VerifiedQuote> quotes = items.Select(item =>
+                item.VendorProductId == Quote(TargetProductId, TargetUnitPrice).VendorProductId
+                    ? Quote(TargetProductId, TargetUnitPrice)
+                    : Quote(OtherProductId, 1_000_000)).ToArray();
+            return Task.FromResult(Result.Success(quotes));
+        }
+
+        public Task<Result<VerifiedQuote>> ResolveAsync(
+            Guid vendorProductId,
+            int quantity,
+            Guid customerId,
+            Guid? storeId,
+            string bearer,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyList<ProductOfferLine> lines,
+            string bearer,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
+            Guid vendorBranchId,
+            string bearer,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class CustomerClient : ICustomerRuleClient
@@ -254,6 +396,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     private sealed class FourPercentThresholdDiscountClient : IEngagementDiscountClient
     {
         private static readonly Guid DiscountId = Guid.Parse("50000000-0000-0000-0000-000000000001");
+        public int QuoteCalls { get; private set; }
 
         public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
             Guid? customerId,
@@ -280,6 +423,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             CancellationToken cancellationToken,
             Guid? paymentMethodId = null)
         {
+            QuoteCalls++;
             long subtotal = lines.Sum(line => checked(line.UnitPriceMinorUnits * line.Quantity));
             if (lines.Sum(line => line.Quantity) < 4)
             {
@@ -354,5 +498,70 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid orderId,
             string bearer,
             CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class PreviewCartRepository(Cart cart) : ICartRepository
+    {
+        public Task<Cart?> GetOwnedAsync(Guid userId, Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Cart?>(userId == cart.UserId && id == cart.Id ? cart : null);
+
+        public Task<Cart?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<Cart?> GetByOwnerScopeAsync(Guid userId, Guid customerId, Guid? storeId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Cart>> ListOwnedAsync(Guid userId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CartItem?> GetItemAsync(Guid cartId, Guid itemId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CartItem?> GetItemByOfferAsync(Guid cartId, Guid productId, Guid? vendorBranchId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CartItem?> GetItemByVendorProductAsync(Guid cartId, Guid vendorProductId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CartItem>> ListItemsAsync(Guid cartId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Insert(Cart cart) => throw new NotSupportedException();
+        public void InsertItem(CartItem item) => throw new NotSupportedException();
+        public void RemoveItem(CartItem item) => throw new NotSupportedException();
+        public void RemoveItems(IEnumerable<CartItem> items) => throw new NotSupportedException();
+    }
+
+    private sealed class PreviewPaymentMethods(PaymentMethod payment) : IPaymentMethodRepository
+    {
+        public Task<IReadOnlyList<PaymentMethod>> ListAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PaymentMethod>>([payment]);
+        public Task<PaymentMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<PaymentMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public void Insert(PaymentMethod method) => throw new NotSupportedException();
+    }
+
+    private sealed class PreviewDeliveryMethods(DeliveryMethod delivery) : IDeliveryMethodRepository
+    {
+        public Task<IReadOnlyList<DeliveryMethod>> ListAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<DeliveryMethod>>([delivery]);
+        public Task<DeliveryMethod?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<DeliveryMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public void Insert(DeliveryMethod method) => throw new NotSupportedException();
+    }
+
+    private sealed class PreviewBranches : IVendorBranchLookupClient
+    {
+        public Task<IReadOnlyDictionary<Guid, VendorBranchLookupItem>> GetByIdsAsync(
+            IReadOnlyList<Guid> vendorBranchIds,
+            string accessToken,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, VendorBranchLookupItem>>(
+                vendorBranchIds.ToDictionary(
+                    id => id,
+                    id => new VendorBranchLookupItem(id, "Branch", VendorId, "Vendor", true)));
+    }
+
+    private sealed class PreviewClock : IDateTimeProvider
+    {
+        public DateTime UtcNow => At;
+        public DateTime Now => At;
     }
 }

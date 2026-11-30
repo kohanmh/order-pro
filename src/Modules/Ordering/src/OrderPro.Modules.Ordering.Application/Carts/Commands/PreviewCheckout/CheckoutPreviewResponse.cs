@@ -15,4 +15,5 @@ public sealed record CheckoutPreviewResponse(
     IReadOnlyList<CheckoutPreviewVendorGroupResponse> VendorGroups,
     IReadOnlyList<CheckoutPreviewLineResponse> Lines,
     IReadOnlyList<CheckoutMethodRef> PaymentMethods,
-    IReadOnlyList<CheckoutMethodRef> DeliveryMethods);
+    IReadOnlyList<CheckoutMethodRef> DeliveryMethods,
+    bool QuoteCalculated = true);

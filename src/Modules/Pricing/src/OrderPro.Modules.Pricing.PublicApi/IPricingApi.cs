@@ -13,8 +13,14 @@ public sealed record PricingBranchProductIdsLookup(
     bool IsAvailable,
     IReadOnlyList<Guid> ProductIds);
 
+public sealed record PricingProductVendorOwner(Guid ProductId, Guid VendorId);
+
 public interface IPricingApi
 {
+    Task<IReadOnlyList<PricingProductVendorOwner>> GetActiveVendorOwnersAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
         Guid customerId,
         Guid storeId,
@@ -83,6 +89,16 @@ public interface IPricingApi
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
+
+    async Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        Guid? vendorId,
+        IReadOnlyCollection<Guid>? productIds,
+        CancellationToken cancellationToken = default) =>
+        [.. (await GetActiveBranchProductsAsync(vendorBranchIds, cancellationToken))
+            .Where(item => (vendorId is null || item.VendorId == vendorId)
+                && (productIds is null || productIds.Contains(item.ProductId)))
+            .Select(item => item.ProductId).Distinct()];
 
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
         Guid vendorId,

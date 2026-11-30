@@ -22,6 +22,26 @@ public sealed class StorefrontProductPricingTests
     private static readonly DateTime ValidUntilUtc = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task Membership_keeps_store_visitor_and_vendor_scope_before_paging()
+    {
+        var pricing = new RecordingPricingApi();
+        var service = new StorefrontProductPricing(new FakeCustomerApi(), pricing, new RecordingPreview());
+
+        Guid[] eligible = await service.EligibleProductIdsAsync(
+            StoreId, VendorId, AllowedBranchId,
+            [ProductId, OtherProductId], new HashSet<Guid> { ProductId }, CancellationToken.None);
+
+        Assert.Equal([ProductId], eligible);
+        Assert.Equal([AllowedBranchId], pricing.SeenBranches);
+        Assert.Equal([ProductId], pricing.SeenProductIds);
+
+        Guid[] forbidden = await service.EligibleProductIdsAsync(
+            StoreId, VendorId, Guid.NewGuid(),
+            [ProductId], new HashSet<Guid> { ProductId }, CancellationToken.None);
+        Assert.Empty(forbidden);
+    }
+
+    [Fact]
     public async Task Uses_intersected_branch_scope_quantity_and_selected_price_identity()
     {
         var pricing = new RecordingPricingApi();
@@ -337,6 +357,22 @@ public sealed class StorefrontProductPricingTests
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(IReadOnlyCollection<Guid> vendorBranchIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            Guid? vendorId,
+            IReadOnlyCollection<Guid>? productIds,
+            CancellationToken cancellationToken = default)
+        {
+            SeenBranches = [.. vendorBranchIds];
+            SeenProductIds = [.. productIds ?? []];
+            IReadOnlyList<Guid> ids = vendorBranchIds.Contains(AllowedBranchId)
+                && (vendorId is null || vendorId == VendorId)
+                && (productIds is null || productIds.Contains(ProductId))
+                ? [ProductId]
+                : [];
+            return Task.FromResult(ids);
+        }
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

@@ -60,58 +60,88 @@ internal sealed class ReorderOrderCommandHandler(
             return new ReorderResultResponse(replay.Value.Value, [], [], true);
         }
 
-        return await unitOfWork.ExecuteSerializableAsync(
-            ct => ExecuteAsync(request, fingerprint, ct),
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
-    }
-
-    private async Task<Result<ReorderResultResponse>> ExecuteAsync(
-        ReorderOrderCommand request,
-        object fingerprint,
-        CancellationToken cancellationToken)
-    {
         Order? order = await orders.GetOwnedAsync(request.ActorUserId, request.OrderId, cancellationToken);
         if (order is null)
         {
             return Result.Failure<ReorderResultResponse>(OrderErrors.NotFound(request.OrderId));
         }
 
-        Cart? cart = await carts.GetByOwnerScopeAsync(
-            request.ActorUserId,
-            order.CustomerId,
-            request.StoreId,
+        Cart? snapshot = await carts.GetByOwnerScopeAsync(
+            request.ActorUserId, order.CustomerId, request.StoreId, cancellationToken);
+        Result<PreparedReorder> prepared = await PrepareAsync(request, order, snapshot, cancellationToken);
+        if (prepared.IsFailure)
+        {
+            return Result.Failure<ReorderResultResponse>(prepared.Error);
+        }
+
+        return await unitOfWork.ExecuteSerializableAsync(
+            ct => ExecuteAsync(request, fingerprint, order.CustomerId, prepared.Value, ct),
+            CartErrors.ConcurrencyConflict,
+            CartErrors.Conflict,
             cancellationToken);
+    }
 
-        DateTime now = dateTimeProvider.UtcNow;
-        if (cart is null)
-        {
-            Result<Cart> created = Cart.Create(request.ActorUserId, order.CustomerId, request.StoreId, now);
-            if (created.IsFailure)
-            {
-                return Result.Failure<ReorderResultResponse>(created.Error);
-            }
-
-            cart = created.Value;
-            carts.Insert(cart);
-        }
-        else
-        {
-            Cart? tracked = await carts.GetOwnedAsync(request.ActorUserId, cart.Id, cancellationToken);
-            cart = tracked ?? cart;
-        }
-
-        var currentItems = new ReorderCartIndex(cart.Items);
-        var added = new List<ReorderLineResponse>();
+    private async Task<Result<PreparedReorder>> PrepareAsync(
+        ReorderOrderCommand request,
+        Order order,
+        Cart? snapshot,
+        CancellationToken cancellationToken)
+    {
+        var currentItems = new ReorderCartIndex(snapshot?.Items ?? []);
+        var plans = new List<PreparedLine>();
         var skipped = new List<SkippedReorderLineResponse>();
 
-        IEnumerable<IGrouping<Guid, OrderLine>> groups = order.Lines.GroupBy(x => x.VendorProductId);
+        IGrouping<Guid, OrderLine>[] groups = [.. order.Lines.GroupBy(x => x.VendorProductId)];
+        var initialRequests = new List<VerifiedQuoteRequest>(groups.Length);
+        foreach (IGrouping<Guid, OrderLine> source in groups)
+        {
+            try
+            {
+                initialRequests.Add(new VerifiedQuoteRequest(source.Key,
+                    checked((currentItems.FindHistoricalOffer(source.Key)?.Quantity ?? 0)
+                        + source.Sum(line => line.Quantity))));
+            }
+            catch (OverflowException)
+            {
+                skipped.Add(new SkippedReorderLineResponse(
+                    source.First().ProductId, CartErrors.InvalidQuantity.Description));
+            }
+        }
+
+        var initialQuotes = new Dictionary<VerifiedQuoteRequest, VerifiedQuote>();
+        foreach (VerifiedQuoteRequest[] batch in initialRequests.Chunk(500))
+        {
+            Result<IReadOnlyList<VerifiedQuote>> resolved = await pricing.ResolveManyAsync(
+                order.CustomerId, request.StoreId, batch, request.BearerToken, cancellationToken);
+            if (resolved.IsFailure || resolved.Value.Count != batch.Length
+                || resolved.Value.Where((quote, index) =>
+                    quote.VendorProductId != batch[index].VendorProductId).Any())
+            {
+                continue;
+            }
+
+            for (int index = 0; index < batch.Length; index++)
+            {
+                initialQuotes[batch[index]] = resolved.Value[index];
+            }
+        }
+
+        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> allFacts =
+            await catalogRules.GetManyAsync(order.Lines.Select(line => line.ProductId).Distinct().ToArray(),
+                order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
         foreach (IGrouping<Guid, OrderLine> source in groups)
         {
             Guid vendorProductId = source.Key;
             Guid productId = source.First().ProductId;
-            int sourceQuantity = source.Sum(v => v.Quantity);
+            int sourceQuantity;
+            try
+            {
+                sourceQuantity = source.Sum(v => v.Quantity);
+            }
+            catch (OverflowException)
+            {
+                continue;
+            }
             CartItem? existing = currentItems.FindHistoricalOffer(vendorProductId);
             int quantity;
             try
@@ -124,13 +154,11 @@ internal sealed class ReorderOrderCommandHandler(
                 continue;
             }
 
-            Result<VerifiedQuote> quote = await pricing.ResolveAsync(
-                vendorProductId,
-                quantity,
-                order.CustomerId,
-                request.StoreId,
-                request.BearerToken,
-                cancellationToken);
+            Result<VerifiedQuote> quote = initialQuotes.TryGetValue(
+                new VerifiedQuoteRequest(vendorProductId, quantity), out VerifiedQuote? initialQuote)
+                ? Result.Success(initialQuote)
+                : await pricing.ResolveAsync(vendorProductId, quantity,
+                    order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
 
             if (quote.IsFailure)
             {
@@ -140,15 +168,27 @@ internal sealed class ReorderOrderCommandHandler(
                     continue;
                 }
 
-                return Result.Failure<ReorderResultResponse>(quote.Error);
+                return Result.Failure<PreparedReorder>(quote.Error);
             }
 
-            Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
-                quote.Value.ProductId,
-                order.CustomerId,
-                request.StoreId,
-                request.BearerToken,
-                cancellationToken);
+            if (quote.Value.VendorProductId != vendorProductId || quote.Value.ProductId != productId)
+            {
+                skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OfferUnavailable.Description));
+                continue;
+            }
+
+            if (existing is not null && (existing.VendorBranchId != quote.Value.VendorBranchId
+                || existing.VendorId != quote.Value.VendorId))
+            {
+                skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OfferUnavailable.Description));
+                continue;
+            }
+
+            Result<CatalogDiscountFacts> facts = allFacts.IsSuccess
+                && allFacts.Value.TryGetValue(quote.Value.ProductId, out CatalogDiscountFacts? fact)
+                ? Result.Success(fact)
+                : await catalogRules.GetAsync(quote.Value.ProductId,
+                    order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
 
             if (facts.IsFailure)
             {
@@ -158,7 +198,7 @@ internal sealed class ReorderOrderCommandHandler(
                     continue;
                 }
 
-                return Result.Failure<ReorderResultResponse>(facts.Error);
+                return Result.Failure<PreparedReorder>(facts.Error);
             }
 
             Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, quantity);
@@ -197,7 +237,20 @@ internal sealed class ReorderOrderCommandHandler(
                         continue;
                     }
 
-                    return Result.Failure<ReorderResultResponse>(quote.Error);
+                    return Result.Failure<PreparedReorder>(quote.Error);
+                }
+
+                if (quote.Value.VendorProductId != vendorProductId || quote.Value.ProductId != productId)
+                {
+                    skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OfferUnavailable.Description));
+                    continue;
+                }
+
+                if (existing.VendorBranchId != quote.Value.VendorBranchId
+                    || existing.VendorId != quote.Value.VendorId)
+                {
+                    skipped.Add(new SkippedReorderLineResponse(productId, CartErrors.OfferUnavailable.Description));
+                    continue;
                 }
 
                 quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, quantity);
@@ -208,32 +261,87 @@ internal sealed class ReorderOrderCommandHandler(
                 }
             }
 
-            Result<decimal> available = await inventory.GetAvailableAsync(
-                quote.Value.ProductId,
+            plans.Add(new PreparedLine(productId, sourceQuantity, quantity,
+                existing?.Id, existing?.Quantity ?? 0, quote.Value, facts.Value));
+        }
+
+        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> stockByOffer =
+            await inventory.GetAvailableManyAsync(
                 request.StoreId,
-                quote.Value.VendorBranchId,
+                plans.Select(plan => (plan.Quote.ProductId, plan.Quote.VendorBranchId)).Distinct().ToArray(),
                 request.BearerToken,
                 cancellationToken);
-            Result stock = CartInventory.EnsureAvailable(available, quantity);
-            if (stock.IsFailure)
+        var availablePlans = new List<PreparedLine>(plans.Count);
+        foreach (PreparedLine plan in plans)
+        {
+            Result<decimal> available = stockByOffer.TryGetValue(
+                (plan.Quote.ProductId, plan.Quote.VendorBranchId), out decimal stocked)
+                ? Result.Success(stocked)
+                : await inventory.GetAvailableAsync(plan.Quote.ProductId, request.StoreId,
+                    plan.Quote.VendorBranchId, request.BearerToken, cancellationToken);
+            Result stock = CartInventory.EnsureAvailable(available, plan.Quantity);
+            if (stock.IsSuccess)
             {
-                skipped.Add(new SkippedReorderLineResponse(productId, stock.Error.Description));
+                availablePlans.Add(plan);
                 continue;
             }
 
-            Result<CartItem> saved = CartQuoteApplier.Apply(
-                carts,
-                cart,
-                existing,
-                quote.Value,
-                facts.Value,
-                quantity);
+            skipped.Add(new SkippedReorderLineResponse(plan.ProductId, stock.Error.Description));
+        }
 
+        return new PreparedReorder(snapshot?.Id,
+            snapshot is null ? null : SnapshotItems(snapshot.Items), availablePlans, skipped);
+    }
+
+    private async Task<Result<ReorderResultResponse>> ExecuteAsync(
+        ReorderOrderCommand request,
+        object fingerprint,
+        Guid customerId,
+        PreparedReorder prepared,
+        CancellationToken cancellationToken)
+    {
+        Cart? cart = await carts.GetByOwnerScopeAsync(
+            request.ActorUserId, customerId, request.StoreId, cancellationToken);
+        if (cart?.Id != prepared.CartId ||
+            cart is not null && SnapshotItems(await carts.ListItemsAsync(cart.Id, cancellationToken))
+                != prepared.ItemsFingerprint)
+        {
+            return Result.Failure<ReorderResultResponse>(CartErrors.ConcurrencyConflict);
+        }
+
+        DateTime now = dateTimeProvider.UtcNow;
+        if (cart is null)
+        {
+            Result<Cart> created = Cart.Create(request.ActorUserId, customerId, request.StoreId, now);
+            if (created.IsFailure)
+            {
+                return Result.Failure<ReorderResultResponse>(created.Error);
+            }
+
+            cart = created.Value;
+            carts.Insert(cart);
+        }
+
+        var added = new List<ReorderLineResponse>();
+        var skipped = new List<SkippedReorderLineResponse>(prepared.Skipped);
+        var currentItems = new ReorderCartIndex(cart.Items);
+        foreach (PreparedLine plan in prepared.Plans)
+        {
+            CartItem? existing = plan.ExistingItemId is Guid itemId
+                ? cart.Items.FirstOrDefault(item => item.Id == itemId)
+                : currentItems.FindCurrentOffer(plan.Quote.ProductId, plan.Quote.VendorBranchId);
+            if (existing?.Id != plan.ExistingItemId || (existing?.Quantity ?? 0) != plan.ExpectedQuantity)
+            {
+                return Result.Failure<ReorderResultResponse>(CartErrors.ConcurrencyConflict);
+            }
+
+            Result<CartItem> saved = CartQuoteApplier.Apply(
+                carts, cart, existing, plan.Quote, plan.Facts, plan.Quantity);
             if (saved.IsFailure)
             {
                 if (CartPricing.IsSkippableOfferError(saved.Error))
                 {
-                    skipped.Add(new SkippedReorderLineResponse(productId, saved.Error.Description));
+                    skipped.Add(new SkippedReorderLineResponse(plan.ProductId, saved.Error.Description));
                     continue;
                 }
 
@@ -241,7 +349,7 @@ internal sealed class ReorderOrderCommandHandler(
             }
 
             currentItems.Track(saved.Value);
-            added.Add(new ReorderLineResponse(quote.Value.ProductId, sourceQuantity));
+            added.Add(new ReorderLineResponse(plan.Quote.ProductId, plan.AddedQuantity));
         }
 
         cart.Touch(now);
@@ -258,4 +366,14 @@ internal sealed class ReorderOrderCommandHandler(
             ? Result.Failure<ReorderResultResponse>(claimed.Error)
             : new ReorderResultResponse(cart.Id, added, skipped, false);
     }
+
+    private static string SnapshotItems(IEnumerable<CartItem> items) => string.Join('|', items
+        .OrderBy(item => item.Id)
+        .Select(item => $"{item.Id:N}:{item.VendorProductId:N}:{item.VendorBranchId:N}:{item.Quantity}:{item.PriceId:N}:{item.UnitPriceMinorUnits}"));
+
+    private sealed record PreparedLine(Guid ProductId, int AddedQuantity, int Quantity,
+        Guid? ExistingItemId, int ExpectedQuantity, VerifiedQuote Quote, CatalogDiscountFacts Facts);
+
+    private sealed record PreparedReorder(Guid? CartId, string? ItemsFingerprint,
+        IReadOnlyList<PreparedLine> Plans, IReadOnlyList<SkippedReorderLineResponse> Skipped);
 }

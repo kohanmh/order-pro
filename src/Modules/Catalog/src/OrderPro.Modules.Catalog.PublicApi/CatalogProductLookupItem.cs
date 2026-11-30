@@ -10,4 +10,5 @@ public sealed record CatalogProductLookupItem(
     decimal BasePrice,
     decimal TaxPercent = 0m,
     decimal DiscountPercent = 0m,
-    decimal MaxMarginPercent = 0m);
+    decimal MaxMarginPercent = 0m,
+    Guid? VendorId = null);

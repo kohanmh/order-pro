@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
@@ -102,22 +103,22 @@ internal static class CheckoutWorkflow
             return Result.Failure<CheckoutContext>(audience.Error);
         }
 
-        Result<CatalogDiscountFacts>[] factResults = await Task.WhenAll(
-            items.Select(x => catalogRules.GetAsync(
-                x.ProductId,
+        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> factResults =
+            await catalogRules.GetManyAsync(
+                [.. items.Select(x => x.ProductId).Distinct()],
                 cart.CustomerId,
                 cart.StoreId,
                 bearer,
-                cancellationToken)));
+                cancellationToken);
 
-        if (factResults.FirstOrDefault(x => x.IsFailure) is { IsFailure: true } failedFact)
+        if (factResults.IsFailure)
         {
-            return Result.Failure<CheckoutContext>(failedFact.Error);
+            return Result.Failure<CheckoutContext>(factResults.Error);
         }
 
         Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> facts = CheckoutPreflightPolicy.IndexComplete(
             items.Select(x => x.ProductId),
-            factResults.Select(x => x.Value),
+            factResults.Value.Values,
             x => x.ProductId);
 
         if (facts.IsFailure)
@@ -125,21 +126,41 @@ internal static class CheckoutWorkflow
             return Result.Failure<CheckoutContext>(facts.Error);
         }
 
-        Result<VerifiedQuote>[] quoteResults = await Task.WhenAll(
-            items.Select(x => pricing.ResolveAsync(
-                x.VendorProductId,
-                x.Quantity,
-                cart.CustomerId,
-                cart.StoreId,
-                bearer,
-                cancellationToken)));
-
-        if (quoteResults.FirstOrDefault(x => x.IsFailure) is { IsFailure: true } failedQuote)
+        VerifiedQuoteRequest[] quoteRequests =
+        [
+            .. items.Select(item => new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)).Distinct()
+        ];
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
         {
-            return Result.Failure<CheckoutContext>(failedQuote.Error);
+            return Result.Failure<CheckoutContext>(OrderingErrors.CatalogStoreRequired);
         }
 
-        VerifiedQuote[] liveQuotes = quoteResults.Select(x => x.Value).ToArray();
+        Result<IReadOnlyList<VerifiedQuote>> quoteResults = await pricing.ResolveManyAsync(
+            cart.CustomerId,
+            storeId,
+            quoteRequests,
+            bearer,
+            cancellationToken);
+
+        if (quoteResults.IsFailure)
+        {
+            return Result.Failure<CheckoutContext>(quoteResults.Error);
+        }
+
+        if (quoteResults.Value.Count != quoteRequests.Length
+            || quoteResults.Value.Where((quote, index) =>
+                    quote.VendorProductId != quoteRequests[index].VendorProductId).Any())
+        {
+            return Result.Failure<CheckoutContext>(OrderingErrors.PricingQuoteFailed);
+        }
+
+        var quotesByPair = quoteResults.Value
+            .Zip(quoteRequests)
+            .ToDictionary(pair => pair.Second, pair => pair.First);
+        VerifiedQuote[] liveQuotes =
+        [
+            .. items.Select(item => quotesByPair[new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)])
+        ];
         for (int i = 0; i < items.Count; i++)
         {
             Result live = CartPricing.ValidateLiveQuote(items[i], liveQuotes[i]);

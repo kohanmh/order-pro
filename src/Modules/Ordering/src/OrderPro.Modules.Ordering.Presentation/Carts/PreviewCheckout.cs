@@ -40,7 +40,8 @@ internal sealed class PreviewCheckout : IEndpoint
                     request.VendorId,
                     request.VendorBranchId,
                     request.PaymentMethodId,
-                    request.DeliveryMethodId),
+                    request.DeliveryMethodId,
+                    request.MethodsOnly),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -56,5 +57,6 @@ internal sealed class PreviewCheckout : IEndpoint
         public Guid? VendorBranchId { get; init; }
         public Guid? PaymentMethodId { get; init; }
         public Guid? DeliveryMethodId { get; init; }
+        public bool MethodsOnly { get; init; }
     }
 }

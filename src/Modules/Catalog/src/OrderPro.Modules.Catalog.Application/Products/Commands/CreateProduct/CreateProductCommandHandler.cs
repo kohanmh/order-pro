@@ -42,6 +42,7 @@ internal sealed class CreateProductCommandHandler(
             request.IsFeatured,
             request.SortOrder,
             request.OutsourceId,
+            request.VendorId,
             string.Join(',', categoryIds),
             string.Join(',', customerCategoryIds),
             string.Join(',', storeCategoryIds),
@@ -64,6 +65,13 @@ internal sealed class CreateProductCommandHandler(
             return replay.ResourceId;
         }
 
+        if (request.VendorId is null || request.VendorId == Guid.Empty)
+        {
+            return Result.Failure<Guid>(request.VendorId is null
+                ? ProductErrors.VendorRequired
+                : ProductErrors.InvalidVendorId);
+        }
+
         if (!ProductUnitParser.TryParse(request.Unit, out ProductUnit unit))
         {
             return Result.Failure<Guid>(ProductErrors.InvalidUnit);
@@ -79,7 +87,8 @@ internal sealed class CreateProductCommandHandler(
             request.PackSize,
             request.PiecesPerCarton,
             request.Price,
-            dateTimeProvider.UtcNow);
+            dateTimeProvider.UtcNow,
+            request.VendorId);
 
         if (createResult.IsFailure)
         {

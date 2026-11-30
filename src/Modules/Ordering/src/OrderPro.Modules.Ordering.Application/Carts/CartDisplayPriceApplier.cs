@@ -47,7 +47,7 @@ internal static class CartDisplayPriceApplier
     {
         if (cart.VendorBranches.Count == 0)
         {
-            return WithTotals(cart, [], new Dictionary<Guid, CartDisplayPrices>());
+            return WithTotals(cart, [], new Dictionary<Guid, CartDisplayPrices>()) with { PricingComplete = true };
         }
 
         if (string.IsNullOrWhiteSpace(bearer))
@@ -61,6 +61,7 @@ internal static class CartDisplayPriceApplier
             .Where(id => id != Guid.Empty)
             .Distinct()];
 
+        bool pricingComplete = true;
         Dictionary<Guid, CatalogDiscountFacts> facts = knownFacts is null
             ? []
             : knownFacts.Where(pair => productIds.Contains(pair.Key))
@@ -102,6 +103,10 @@ internal static class CartDisplayPriceApplier
                 facts[productId] = fact.Value;
             }
         }
+        if (productIds.Any(id => !facts.ContainsKey(id)))
+        {
+            pricingComplete = false;
+        }
 
         IReadOnlyList<Guid> customerCategories = [];
         IReadOnlyList<Guid> storeCategories = [];
@@ -116,6 +121,10 @@ internal static class CartDisplayPriceApplier
             {
                 customerCategories = audience.Value.CustomerCategoryIds;
                 storeCategories = audience.Value.StoreCategoryIds;
+            }
+            else
+            {
+                pricingComplete = false;
             }
         }
 
@@ -170,11 +179,19 @@ internal static class CartDisplayPriceApplier
             if (preview.IsSuccess)
             {
                 IReadOnlyList<CartPricePreviewResult> results = preview.Value;
+                if (results.Count < previewItemIds.Count)
+                {
+                    pricingComplete = false;
+                }
                 int count = Math.Min(results.Count, previewItemIds.Count);
                 for (int i = 0; i < count; i++)
                 {
                     previewsByItem[previewItemIds[i]] = results[i];
                 }
+            }
+            else
+            {
+                pricingComplete = false;
             }
         }
 
@@ -213,6 +230,10 @@ internal static class CartDisplayPriceApplier
                     .ToDictionary(
                         group => group.Key,
                         group => group.ToArray());
+            }
+            else
+            {
+                pricingComplete = false;
             }
         }
 
@@ -289,7 +310,7 @@ internal static class CartDisplayPriceApplier
             return branch with { Items = items };
         })];
 
-        return WithTotals(cart, branches, linePrices);
+        return WithTotals(cart, branches, linePrices) with { PricingComplete = pricingComplete };
     }
 
     private static decimal ResolveLineDiscount(

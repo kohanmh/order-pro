@@ -8,4 +8,5 @@ public sealed record ProductLookupItemResponse(
     int MaxOrderQuantity,
     int PackSize,
     decimal BasePrice,
-    decimal TaxPercent);
+    decimal TaxPercent,
+    Guid? VendorId = null);

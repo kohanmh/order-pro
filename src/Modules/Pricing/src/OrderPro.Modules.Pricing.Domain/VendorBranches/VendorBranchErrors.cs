@@ -10,6 +10,9 @@ public static class VendorBranchErrors
     public static readonly Error VendorRequired =
         Error.Problem("VendorBranches.VendorRequired", "Vendor identifier is required");
 
+    public static readonly Error VendorChangeNotAllowed =
+        Error.Conflict("VendorBranches.VendorChangeNotAllowed", "Vendor branch owner cannot be changed");
+
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("VendorBranches.CodeAlreadyExists", "Branch code already exists for this vendor");
 

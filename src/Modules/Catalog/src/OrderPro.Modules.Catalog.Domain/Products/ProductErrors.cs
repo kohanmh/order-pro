@@ -62,6 +62,15 @@ public static class ProductErrors
     public static readonly Error InvalidRowVersion =
         Error.Problem("Products.InvalidRowVersion", "Invalid row version");
 
+    public static readonly Error VendorChangeNotAllowed =
+        Error.Conflict("Products.VendorChangeNotAllowed", "Product vendor cannot be changed");
+
+    public static readonly Error InvalidVendorId =
+        Error.Problem("Products.InvalidVendorId", "Product vendor id cannot be empty");
+
+    public static readonly Error VendorRequired =
+        Error.Problem("Products.VendorRequired", "Product vendor is required");
+
     public static readonly Error InvalidUnit =
         Error.Problem("Products.InvalidUnit", "Invalid product unit");
 

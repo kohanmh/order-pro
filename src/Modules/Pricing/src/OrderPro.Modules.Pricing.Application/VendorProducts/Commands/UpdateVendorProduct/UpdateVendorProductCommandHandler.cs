@@ -2,7 +2,7 @@ using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
@@ -12,7 +12,7 @@ internal sealed class UpdateVendorProductCommandHandler(
     IVendorBranchRepository vendorBranchRepository,
     IVendorProductRepository vendorProductRepository,
     IPricingMutationReceiptRepository receiptRepository,
-    ICatalogClient catalogClient,
+    ICatalogApi catalogClient,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<UpdateVendorProductCommand>
 {
@@ -58,6 +58,7 @@ internal sealed class UpdateVendorProductCommandHandler(
         Result catalogCheck = await VendorProductCatalogRules.EnsureOrderQuantityAsync(
             catalogClient,
             request.ProductId,
+            branch.VendorId,
             request.MinimumQuantity,
             cancellationToken);
 

@@ -1,12 +1,14 @@
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 
 internal sealed class ImportVendorProductsCommandHandler(
     IVendorProductRepository vendorProductRepository,
     IVendorBranchRepository vendorBranchRepository,
+    ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<ImportVendorProductsCommand, ImportVendorProductsResult>
 {
@@ -49,6 +51,22 @@ internal sealed class ImportVendorProductsCommandHandler(
             (await vendorBranchRepository.GetByIdsAsync(branchIds, cancellationToken))
             .ToDictionary(branch => branch.Id, branch => branch.VendorId);
 
+        var productOwners = new Dictionary<Guid, Guid?>();
+        foreach (Guid[] batch in items
+            .Where(item => item.Action != ImportVendorProductActions.Archive)
+            .Select(item => item.ProductId)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Chunk(500))
+        {
+            IReadOnlyList<CatalogProductLookupItem> products =
+                await catalogApi.LookupProductsAsync(batch, cancellationToken);
+            foreach (CatalogProductLookupItem product in products)
+            {
+                productOwners[product.Id] = product.VendorId;
+            }
+        }
+
         var claimedPairs = new HashSet<(Guid VendorBranchId, Guid ProductId)>();
         var writtenIndexes = new List<int>();
 
@@ -64,6 +82,7 @@ internal sealed class ImportVendorProductsCommandHandler(
                     pairOwners,
                     claimedPairs,
                     vendorIdByBranchId,
+                    productOwners,
                     now);
 
             if (apply.IsFailure)
@@ -133,11 +152,23 @@ internal sealed class ImportVendorProductsCommandHandler(
         Dictionary<(Guid VendorBranchId, Guid ProductId), Guid> pairOwners,
         HashSet<(Guid VendorBranchId, Guid ProductId)> claimedPairs,
         Dictionary<Guid, Guid> vendorIdByBranchId,
+        Dictionary<Guid, Guid?> productOwners,
         DateTime now)
     {
         if (!vendorIdByBranchId.TryGetValue(item.VendorBranchId, out Guid vendorId))
         {
             return Result.Failure<bool>(VendorBranchErrors.NotFound(item.VendorBranchId));
+        }
+
+        if (!productOwners.TryGetValue(item.ProductId, out Guid? productVendorId))
+        {
+            return Result.Failure<bool>(VendorProductErrors.CatalogProductNotFound(item.ProductId));
+        }
+
+        Result ownership = VendorProductOwnership.Ensure(productVendorId, vendorId);
+        if (ownership.IsFailure)
+        {
+            return Result.Failure<bool>(ownership.Error);
         }
 
         int? minimumQuantity = item.MinimumQuantity is > 0 ? item.MinimumQuantity : null;

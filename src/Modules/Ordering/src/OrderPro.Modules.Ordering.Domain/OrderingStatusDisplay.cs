@@ -161,6 +161,7 @@ public static class OrderingStatusDisplay
         {
             "Submitted" => "ثبت شده",
             "PendingReservation" => "در انتظار رزرو",
+            "PendingDiscountCommit" => "در انتظار ثبت نهایی تخفیف",
             _ => status?.Trim() ?? string.Empty
         };
 

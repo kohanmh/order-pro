@@ -36,6 +36,7 @@ internal sealed class GetProductLookupsQueryHandler(IDbConnectionFactory dbConne
                 p.[MaxOrderQuantity] AS MaxOrderQuantity,
                 p.[PackSize] AS PackSize,
                 p.[BasePrice] AS BasePrice,
+                p.[VendorID] AS VendorId,
                 ISNULL(t.[Percent], 0) AS TaxPercent
             FROM [catalog].[Products] AS p
             LEFT JOIN [catalog].[TaxRates] AS t

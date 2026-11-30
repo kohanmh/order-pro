@@ -5,6 +5,18 @@ namespace OrderPro.Modules.Pricing.UnitTests.VendorProducts;
 public sealed class VendorProductTests
 {
     [Fact]
+    public void Offer_requires_the_catalog_product_owner_to_match_the_branch_vendor()
+    {
+        var vendorId = Guid.NewGuid();
+
+        Assert.True(VendorProductOwnership.Ensure(vendorId, vendorId).IsSuccess);
+        Assert.Equal(VendorProductErrors.ProductVendorMismatch,
+            VendorProductOwnership.Ensure(Guid.NewGuid(), vendorId).Error);
+        Assert.Equal(VendorProductErrors.ProductVendorMismatch,
+            VendorProductOwnership.Ensure(null, vendorId).Error);
+    }
+
+    [Fact]
     public void Create_requires_identifiers_and_positive_minimum()
     {
         var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);

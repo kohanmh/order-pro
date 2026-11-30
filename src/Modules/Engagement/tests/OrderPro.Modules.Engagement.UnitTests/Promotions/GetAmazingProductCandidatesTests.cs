@@ -57,6 +57,27 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal(100, response.ProductIds.Count);
     }
 
+    [Fact]
+    public void BuildResponse_filters_store_offers_before_limiting_candidates()
+    {
+        var eligibleProductId = Guid.NewGuid();
+        AmazingDiscountCandidate[] candidates = Enumerable.Range(1, 100).Select(index => Candidate(
+                Guid.NewGuid(),
+                DiscountCategory.Product,
+                1000 - index,
+                [],
+                new Dictionary<Guid, int> { [Guid.NewGuid()] = 0 }))
+            .Append(Candidate(Guid.NewGuid(), DiscountCategory.Product, 1, [],
+                new Dictionary<Guid, int> { [eligibleProductId] = 0 }))
+            .ToArray();
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates, new HashSet<Guid> { eligibleProductId });
+
+        Assert.Equal([eligibleProductId], response.ProductIds);
+    }
+
     private static AmazingDiscountCandidate Candidate(
         Guid discountId,
         DiscountCategory category,

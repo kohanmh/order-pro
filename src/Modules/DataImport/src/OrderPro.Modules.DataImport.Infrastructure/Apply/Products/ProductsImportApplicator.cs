@@ -69,7 +69,8 @@ internal sealed partial class ProductsImportApplicator(
                 IsActive: product.IsActive,
                 IsFeatured: product.IsFeatured,
                 SortOrder: product.SortOrder,
-                OutsourceId: product.OutsourceId)));
+                OutsourceId: product.OutsourceId,
+                VendorId: product.VendorID)));
         }
 
         if (prepared.Count == 0)

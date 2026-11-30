@@ -60,8 +60,9 @@ public sealed class VendorBranch : AggregateRoot
             return Result.Failure(VendorBranchErrors.VendorRequired);
         }
 
-        VendorId = vendorId;
-        return Result.Success();
+        return vendorId == VendorId
+            ? Result.Success()
+            : Result.Failure(VendorBranchErrors.VendorChangeNotAllowed);
     }
 
     public void ReplaceMethodRestrictions(

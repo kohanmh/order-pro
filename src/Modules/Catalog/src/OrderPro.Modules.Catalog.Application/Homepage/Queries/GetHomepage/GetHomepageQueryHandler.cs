@@ -27,8 +27,6 @@ internal sealed class GetHomepageQueryHandler(
     IStorageProvider storage)
     : IQueryHandler<GetHomepageQuery, IReadOnlyList<HomepageSectionResponse>>
 {
-    private const int BatchSize = 500;
-
     public async Task<Result<IReadOnlyList<HomepageSectionResponse>>> Handle(
         GetHomepageQuery request,
         CancellationToken cancellationToken)
@@ -194,22 +192,21 @@ internal sealed class GetHomepageQueryHandler(
                 .SelectMany(section => sectionProducts[section.Id])
                 .ToArray());
 
-        StoreProductScope storeProducts = StoreProductScope.Empty;
         if (request.StoreId != Guid.Empty)
         {
-            storeProducts = await storefrontPricing.ResolveScopeAsync(
+            Guid[] activeProducts = await storefrontPricing.EligibleProductIdsAsync(
                 request.StoreId,
                 vendorId: null,
                 request.VisitorVendorBranchId,
                 candidateIds,
                 request.VisitorProductIds,
                 cancellationToken);
-            if (storeProducts.ProductIds.Length == 0)
+            if (activeProducts.Length == 0)
             {
                 return Array.Empty<HomepageSectionResponse>();
             }
 
-            HashSet<Guid> activeProductIds = storeProducts.ProductIds.ToHashSet();
+            HashSet<Guid> activeProductIds = activeProducts.ToHashSet();
             foreach (Guid sectionId in sectionProducts.Keys.ToArray())
             {
                 Guid[] scopedIds = [.. sectionProducts[sectionId].Where(activeProductIds.Contains)];
@@ -229,15 +226,6 @@ internal sealed class GetHomepageQueryHandler(
             }
         }
 
-        List<ProductCardResponse> composedProducts = new(candidateIds.Length);
-        foreach (Guid[] productBatch in candidateIds.Chunk(BatchSize))
-        {
-            IReadOnlyList<ProductCardRow> rows =
-                await CatalogProductComposer.LoadActiveByIdsAsync(connection, productBatch);
-            composedProducts.AddRange(
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage));
-        }
-
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
             connection,
@@ -248,41 +236,50 @@ internal sealed class GetHomepageQueryHandler(
             return Result.Failure<IReadOnlyList<HomepageSectionResponse>>(allowed.Error);
         }
 
-        ProductCardResponse[] accessible = [.. composedProducts.Where(card =>
-            UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
-            && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];
-        HashSet<Guid> accessibleIds = [.. accessible.Select(card => card.Id)];
-        Guid[] eligibleIds = [.. candidateIds.Where(accessibleIds.Contains)];
-
-        IReadOnlyDictionary<Guid, bool> stockByProduct = new Dictionary<Guid, bool>();
-        if (request.StoreId != Guid.Empty && eligibleIds.Length > 0)
-        {
-            stockByProduct = await inventoryApi.GetPositiveStockMapAsync(
-                request.StoreId,
-                StoreBranchProductResolver.AvailabilityScopes(storeProducts, eligibleIds),
-                cancellationToken);
-            eligibleIds = [.. eligibleIds.Where(stockByProduct.GetValueOrDefault)];
-        }
-
-        Dictionary<Guid, ProductCardResponse> accessibleById = accessible.ToDictionary(card => card.Id);
         CatalogStorefrontContext homepageStorefront = storefront ?? new CatalogStorefrontContext(
             request.CustomerId,
             request.StoreId,
             customerCategories,
             storeCategories);
-        HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
-            .GroupBy(offer => offer.ProductId)
-            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-            .Select(group => group.Key)];
         var sectionLimits = sections
             .Where(section => sectionProducts.ContainsKey(section.Id))
             .ToDictionary(section => section.Id, section => section.MaxProducts);
         Dictionary<Guid, ProductCardResponse> cardMap = [];
-        HashSet<Guid> processedIds = [.. candidateIds.Except(eligibleIds)];
-        foreach (Guid[] productBatch in eligibleIds.Chunk(100))
+        HashSet<Guid> processedIds = [];
+        foreach (Guid[] productBatch in candidateIds.Chunk(100))
         {
+            IReadOnlyList<ProductCardRow> rows =
+                await CatalogProductComposer.LoadActiveByIdsAsync(connection, productBatch);
+            IReadOnlyList<ProductCardResponse> composed =
+                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            ProductCardResponse[] accessible = [.. composed.Where(card =>
+                UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
+                && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];
+            StoreProductScope storeProducts = request.StoreId == Guid.Empty || accessible.Length == 0
+                ? StoreProductScope.Empty
+                : await storefrontPricing.ResolveScopeAsync(
+                    request.StoreId, vendorId: null, request.VisitorVendorBranchId,
+                    [.. accessible.Select(card => card.Id)], request.VisitorProductIds,
+                    cancellationToken);
+            IReadOnlyDictionary<Guid, bool> stockByProduct = request.StoreId == Guid.Empty
+                || accessible.Length == 0
+                ? new Dictionary<Guid, bool>()
+                : await inventoryApi.GetPositiveStockMapAsync(
+                    request.StoreId,
+                    StoreBranchProductResolver.AvailabilityScopes(
+                        storeProducts, accessible.Select(card => card.Id)),
+                    cancellationToken);
+            ProductCardResponse[] eligible = request.StoreId == Guid.Empty
+                ? accessible
+                : [.. accessible.Where(card => stockByProduct.GetValueOrDefault(card.Id))];
+            if (eligible.Length == 0)
+            {
+                processedIds.UnionWith(productBatch);
+                continue;
+            }
+
             IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
-                [.. productBatch.Select(id => accessibleById[id])],
+                eligible,
                 homepageStorefront,
                 storeProducts,
                 request.CustomerId,
@@ -290,6 +287,10 @@ internal sealed class GetHomepageQueryHandler(
                 vendorId: null,
                 quantities: null,
                 cancellationToken);
+            HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
+                .GroupBy(offer => offer.ProductId)
+                .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+                .Select(group => group.Key)];
             foreach (ProductCardResponse card in priced)
             {
                 if (request.StoreId != Guid.Empty && card.BasePrice <= 0 && card.FinalPrice <= 0)
