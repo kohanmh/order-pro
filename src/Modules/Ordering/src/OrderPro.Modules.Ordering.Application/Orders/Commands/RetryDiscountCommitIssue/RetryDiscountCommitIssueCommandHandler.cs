@@ -1,14 +1,12 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Ordering.Application.Abstractions.DiscountRecovery;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.RetryDiscountCommitIssue;
 
 internal sealed class RetryDiscountCommitIssueCommandHandler(
-    IDbConnectionFactory dbConnectionFactory,
+    IDiscountCommitRecoveryStore recovery,
     IEngagementApi engagement) : ICommandHandler<RetryDiscountCommitIssueCommand>
 {
     public async Task<Result> Handle(
@@ -22,61 +20,53 @@ internal sealed class RetryDiscountCommitIssueCommandHandler(
                 "Ordering.DiscountRecoveryInvalidIds", "Recovery identifiers are required"));
         }
 
-        const string lookupSql =
-            """
-            SELECT o.Id AS OrderId, o.DiscountReservationId AS ReservationId
-            FROM [ordering].OutboxMessages AS m
-            INNER JOIN [ordering].Orders AS o
-                ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
-            WHERE m.Id = @OutboxMessageId
-              AND m.ProcessedOnUtc IS NULL
-              AND m.DeadLetteredAtUtc IS NOT NULL
-              AND m.Type = 'OrderSubmittedDomainEvent';
-            """;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        RecoveryRow? row = await connection.QuerySingleOrDefaultAsync<RecoveryRow>(
-            new CommandDefinition(lookupSql, new { request.OutboxMessageId },
-                cancellationToken: cancellationToken));
-        if (row is null || row.OrderId != request.OrderId
-            || row.ReservationId != request.ReservationId)
+        DiscountCommitRecoveryMessage? message = await recovery.FindDeadLetterAsync(
+            request.OutboxMessageId, cancellationToken);
+        if (message is null || message.OrderId != request.OrderId
+            || message.ReservationId != request.ReservationId)
         {
             return Result.Failure(Error.Conflict(
                 "Ordering.DiscountRecoveryScopeChanged", "Order or reservation no longer matches the outbox message"));
         }
 
-        if (!await engagement.IsReservationCommittedAsync(
-                request.ReservationId, request.OrderId, cancellationToken))
+        EngagementReservationRecoveryStatus status = await engagement.GetReservationRecoveryStatusAsync(
+            request.ReservationId, request.OrderId, cancellationToken);
+        if (status.State == EngagementReservationRecoveryState.Reserved)
         {
-            return Result.Failure(Error.Conflict(
-                "Ordering.DiscountRecoveryRequiresReview", "Reservation must be committed before retrying order delivery"));
+            EngagementReservationCommitResult? commit = null;
+            try
+            {
+                commit = await engagement.CommitReservationAsync(
+                    request.ReservationId, request.OrderId, cancellationToken);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // A lost response can follow a successful commit. Check its durable state.
+            }
+
+            status = await engagement.GetReservationRecoveryStatusAsync(
+                request.ReservationId, request.OrderId, cancellationToken);
+            if (status.State != EngagementReservationRecoveryState.Committed)
+            {
+                return commit?.IsTerminal == true
+                    ? Result.Failure(Error.Conflict(
+                        "Ordering.DiscountRecoveryRequiresReview", "Reservation cannot be committed; manual review is required"))
+                    : Result.Failure(Error.Conflict(
+                        "Ordering.DiscountRecoveryCommitPending", "Reservation commit is not confirmed; retry the same reservation later"));
+            }
         }
 
-        const string retrySql =
-            """
-            UPDATE m
-            SET DeadLetteredAtUtc = NULL,
-                NextAttemptAtUtc = NULL,
-                AttemptCount = 0,
-                Error = NULL
-            FROM [ordering].OutboxMessages AS m
-            INNER JOIN [ordering].Orders AS o
-                ON o.Id = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Content, '$.OrderId'))
-            WHERE m.Id = @OutboxMessageId
-              AND o.Id = @OrderId
-              AND o.DiscountReservationId = @ReservationId
-              AND m.ProcessedOnUtc IS NULL
-              AND m.DeadLetteredAtUtc IS NOT NULL
-              AND m.Type = 'OrderSubmittedDomainEvent';
-            """;
-        int updated = await connection.ExecuteAsync(new CommandDefinition(
-            retrySql, new { request.OutboxMessageId, request.OrderId, request.ReservationId },
-            cancellationToken: cancellationToken));
-        return updated == 1
+        if (status.State != EngagementReservationRecoveryState.Committed)
+        {
+            return Result.Failure(Error.Conflict(
+                "Ordering.DiscountRecoveryRequiresReview", $"Reservation state {status.State} requires manual review"));
+        }
+
+        bool requeued = await recovery.TryRequeueAsync(
+            request.OutboxMessageId, request.OrderId, request.ReservationId, cancellationToken);
+        return requeued
             ? Result.Success()
             : Result.Failure(Error.Conflict(
                 "Ordering.DiscountRecoveryAlreadyHandled", "Outbox message was already handled"));
     }
-
-    private sealed record RecoveryRow(Guid OrderId, Guid? ReservationId);
 }

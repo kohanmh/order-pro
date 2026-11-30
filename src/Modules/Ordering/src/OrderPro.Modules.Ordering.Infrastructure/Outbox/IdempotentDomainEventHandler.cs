@@ -1,32 +1,40 @@
 using System.Data.Common;
 using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using Microsoft.EntityFrameworkCore;
+using OrderPro.Modules.Ordering.Infrastructure.Database;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
 internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
     IDomainEventHandler<TDomainEvent> decorated,
-    IDbConnectionFactory dbConnectionFactory)
+    OrderingDbContext orderingContext)
     : DomainEventHandler<TDomainEvent>
     where TDomainEvent : IDomainEvent
 {
     public override async Task Handle(TDomainEvent domainEvent, CancellationToken cancellationToken = default)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-
-        var outboxMessageConsumer = new OutboxMessageConsumer(domainEvent.Id, decorated.GetType().Name);
-
-        if (await OutboxConsumerExistsAsync(connection, outboxMessageConsumer))
+        await orderingContext.Database.OpenConnectionAsync(cancellationToken);
+        try
         {
-            return;
+            DbConnection connection = orderingContext.Database.GetDbConnection();
+            var outboxMessageConsumer = new OutboxMessageConsumer(domainEvent.Id, decorated.GetType().Name);
+
+            if (await OutboxConsumerExistsAsync(connection, outboxMessageConsumer))
+            {
+                return;
+            }
+
+            await decorated.Handle(domainEvent, cancellationToken);
+
+            await InsertOutboxConsumerAsync(connection, outboxMessageConsumer);
         }
-
-        await decorated.Handle(domainEvent, cancellationToken);
-
-        await InsertOutboxConsumerAsync(connection, outboxMessageConsumer);
+        finally
+        {
+            await orderingContext.Database.CloseConnectionAsync();
+        }
     }
 
     private static async Task<bool> OutboxConsumerExistsAsync(

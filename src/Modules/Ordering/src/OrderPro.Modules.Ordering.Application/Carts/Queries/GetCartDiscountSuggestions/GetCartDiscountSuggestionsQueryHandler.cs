@@ -45,23 +45,23 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
         catch (HttpRequestException exception)
         {
-            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+            return RecoverFromOptionalDependencyFailure(exception);
         }
         catch (JsonException exception)
         {
-            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+            return RecoverFromOptionalDependencyFailure(exception);
         }
         catch (TaskCanceledException exception)
         {
-            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+            return RecoverFromOptionalDependencyFailure(exception);
         }
         catch (IOException exception)
         {
-            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+            return RecoverFromOptionalDependencyFailure(exception);
         }
         catch (OverflowException exception)
         {
-            return RecoverFromOptionalDependencyFailure(request.CartId, exception);
+            return RecoverFromOptionalDependencyFailure(exception);
         }
     }
 
@@ -76,7 +76,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 CartErrors.NotFound(request.CartId));
         }
 
+        var cartTimer = Stopwatch.StartNew();
         (CartScope? scope, CurrentCartItem[] currentItems) = await LoadCartAsync(request, cancellationToken);
+        long cartMs = cartTimer.ElapsedMilliseconds;
         if (scope is null)
         {
             return Result.Failure<IReadOnlyList<CartDiscountSuggestionResponse>>(
@@ -92,9 +94,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             cancellationToken);
         if (audience.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "customer-audience", audience.Error);
+            return NoSuggestionsForDependencyFailure("customer-audience", audience.Error);
         }
 
+        var candidateTimer = Stopwatch.StartNew();
         Result<DiscountProductCandidates> candidateResult = await discounts.GetProductCandidatesAsync(
             scope.CustomerId,
             audience.Value.CustomerCategoryIds,
@@ -102,9 +105,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             request.BearerToken,
             cancellationToken,
             coupons);
+        long candidateMs = candidateTimer.ElapsedMilliseconds;
         if (candidateResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "discount-candidates", candidateResult.Error);
+            return NoSuggestionsForDependencyFailure("discount-candidates", candidateResult.Error);
         }
 
         using var remoteGate = new SemaphoreSlim(8);
@@ -133,15 +137,17 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 cancellationToken);
         if (factResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "catalog-facts", factResult.Error);
+            return NoSuggestionsForDependencyFailure("catalog-facts", factResult.Error);
         }
 
         VerifiedQuoteRequest[] currentQuoteRequests =
         [
             .. currentItems.Select(item => new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)).Distinct()
         ];
+        var currentQuoteTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<VerifiedQuote>> currentQuoteResult = await pricing.ResolveManyAsync(
             scope.CustomerId, scope.StoreId, currentQuoteRequests, request.BearerToken, cancellationToken);
+        long currentQuoteMs = currentQuoteTimer.ElapsedMilliseconds;
         Dictionary<VerifiedQuoteRequest, VerifiedQuote> currentQuotes =
             currentQuoteResult.IsSuccess
             && currentQuoteResult.Value.Count == currentQuoteRequests.Length
@@ -150,6 +156,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 ? currentQuoteRequests.Zip(currentQuoteResult.Value)
                     .ToDictionary(pair => pair.First, pair => pair.Second)
                 : [];
+        var currentFallbackTimer = Stopwatch.StartNew();
         Candidate?[] existingLoaded = await Task.WhenAll(currentItems.Select(item =>
             LoadExistingCandidateAsync(
                 item,
@@ -158,23 +165,24 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 factResult.Value,
                 currentQuotes.GetValueOrDefault(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)),
                 cancellationToken)));
+        long currentFallbackMs = currentFallbackTimer.ElapsedMilliseconds;
         if (existingLoaded.Any(candidate => candidate is null))
         {
             logger.LogWarning(
-                "Discount suggestions failed to load one or more existing cart lines for cart {CartId}",
-                request.CartId);
+                "Discount suggestions failed to load one or more existing cart lines");
             return NoSuggestionsForDependencyFailure(
-                request.CartId,
                 "existing-cart-lines",
                 OrderingErrors.ExternalCallFailed);
         }
 
+        var newCandidateTimer = Stopwatch.StartNew();
         Candidate?[] newLoaded = await LoadNewCandidatesAsync(
             newProductIds,
             scope,
             request.BearerToken,
             factResult.Value,
             cancellationToken);
+        long newCandidateMs = newCandidateTimer.ElapsedMilliseconds;
 
         Candidate[] candidates = existingLoaded.Concat(newLoaded).OfType<Candidate>().ToArray();
         if (candidates.Length == 0)
@@ -182,6 +190,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return Array.Empty<CartDiscountSuggestionResponse>();
         }
 
+        var currentPreviewTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<CartPricePreviewResult>> currentPreviewResult =
             await PreviewAsync(
                 candidates,
@@ -190,9 +199,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 request.BearerToken,
                 coupons,
                 cancellationToken);
+        long currentPreviewMs = currentPreviewTimer.ElapsedMilliseconds;
         if (currentPreviewResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "current-price-preview", currentPreviewResult.Error);
+            return NoSuggestionsForDependencyFailure("current-price-preview", currentPreviewResult.Error);
         }
 
         IReadOnlyDictionary<Guid, CartPricePreviewResult> currentPreviews = IndexPreviews(currentPreviewResult.Value);
@@ -218,8 +228,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     plan.TargetQuantity))
                 .Distinct()
         ];
+        int targetBatchCount = 0;
+        var targetQuoteTimer = Stopwatch.StartNew();
         foreach (VerifiedQuoteRequest[] batch in quoteRequests.Chunk(500))
         {
+            targetBatchCount++;
             Result<IReadOnlyList<VerifiedQuote>> batchResult = await pricing.ResolveManyAsync(
                 scope.CustomerId, scope.StoreId, batch, request.BearerToken, cancellationToken);
             if (batchResult.IsFailure || batchResult.Value.Count != batch.Length
@@ -236,14 +249,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     batchResult.Value[index]);
             }
         }
+        long targetBatchMs = targetQuoteTimer.ElapsedMilliseconds;
 
+        var targetRepricingTimer = Stopwatch.StartNew();
         CandidateTarget?[] repricedTargets = await Task.WhenAll(targetPlans.Select(target =>
             RepriceTargetAsync(target, scope, request.BearerToken, remoteGate, targetQuotes, cancellationToken)));
         if (repricedTargets.Any(target => target is null))
         {
             logger.LogWarning(
-                "Discount suggestions failed to reprice one or more target quantities for cart {CartId}",
-                request.CartId);
+                "Discount suggestions failed to reprice one or more target quantities");
         }
 
         CandidateTarget[] targets = repricedTargets.OfType<CandidateTarget>().ToArray();
@@ -258,22 +272,23 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         ComboCandidateTarget[] comboTargets = repricedComboTargets
             .OfType<ComboCandidateTarget>()
             .ToArray();
+        long targetRepricingMs = targetRepricingTimer.ElapsedMilliseconds;
         if (logger.IsEnabled(LogLevel.Information))
         {
             int currentFallbacks = currentItems.Count(item =>
                 !currentQuotes.ContainsKey(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)));
             logger.LogInformation(
-                "Discount suggestion quote fallbacks: CurrentLines={CurrentLines}, TargetQuantities={TargetQuantities}, CartId={CartId}",
-                currentFallbacks, targetQuotes.LoadCount, request.CartId);
+                "Discount suggestion quote fallbacks: CurrentLines={CurrentLines}, TargetQuantities={TargetQuantities}",
+                currentFallbacks, targetQuotes.LoadCount);
         }
         if (targets.Length == 0 && comboTargets.Length == 0)
         {
             return NoSuggestionsForDependencyFailure(
-                request.CartId,
                 "candidate-repricing",
                 OrderingErrors.PricingQuoteFailed);
         }
 
+        var targetPreviewTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<CartPricePreviewResult>> targetPreviewResult = targets.Length == 0
             ? Result.Success<IReadOnlyList<CartPricePreviewResult>>([])
             : await PreviewTargetsAsync(
@@ -283,9 +298,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 request.BearerToken,
                 coupons,
                 cancellationToken);
+        long targetPreviewMs = targetPreviewTimer.ElapsedMilliseconds;
         if (targetPreviewResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "target-price-preview", targetPreviewResult.Error);
+            return NoSuggestionsForDependencyFailure("target-price-preview", targetPreviewResult.Error);
         }
 
         IReadOnlyDictionary<Guid, CartPricePreviewResult> targetPreviews = IndexPreviews(targetPreviewResult.Value);
@@ -322,6 +338,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         ];
         (DiscountQuoteAlternative[] distinctAlternatives, IReadOnlyDictionary<Guid, Guid> quoteKeys) =
             DiscountSuggestionQuoteDeduplication.Deduplicate(alternatives);
+        var alternativeQuoteTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<DiscountQuoteAlternativeResult>> quoteResult =
             await discounts.QuoteAlternativesAsync(
                 scope.CustomerId,
@@ -332,9 +349,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 request.BearerToken,
                 cancellationToken,
                 request.PaymentMethodId);
+        long alternativeQuoteMs = alternativeQuoteTimer.ElapsedMilliseconds;
         if (quoteResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure(request.CartId, "discount-alternatives", quoteResult.Error);
+            return NoSuggestionsForDependencyFailure("discount-alternatives", quoteResult.Error);
         }
 
         var distinctQuotes = quoteResult.Value
@@ -346,7 +364,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         if (!quotes.TryGetValue(baselineKey, out CheckoutDiscountQuote? baselineQuote))
         {
             return NoSuggestionsForDependencyFailure(
-                request.CartId,
                 "discount-baseline",
                 OrderingErrors.DiscountQuoteFailed);
         }
@@ -369,6 +386,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ToArray();
 
         var available = new List<CandidateSaving>();
+        var stockTimer = Stopwatch.StartNew();
         IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> availableStock =
             await inventory.GetAvailableManyAsync(
                 scope.StoreId,
@@ -378,6 +396,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     .Distinct().ToArray(),
                 request.BearerToken,
                 cancellationToken);
+        long stockMs = stockTimer.ElapsedMilliseconds;
         var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
         foreach (CandidateSaving item in ranked)
         {
@@ -452,31 +471,40 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         target.TargetQuantity - target.Candidate.CurrentQuantity))
                     .ToArray());
         }).ToArray();
-        LogResult(response, request.CartId, candidates.Length, stopwatch.ElapsedMilliseconds);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            int currentFallbacks = currentItems.Count(item =>
+                !currentQuotes.ContainsKey(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)));
+            logger.LogInformation(
+                "Discount suggestion stages: TotalMs={TotalMs}, CartMs={CartMs}, CandidateMs={CandidateMs}, CandidateCount={CandidateCount}, NewProductCount={NewProductCount}, CurrentQuoteBatches={CurrentQuoteBatches}, CurrentQuoteMs={CurrentQuoteMs}, CurrentQuoteFallbacks={CurrentQuoteFallbacks}, CurrentFallbackMs={CurrentFallbackMs}, NewCandidateBatchMs={NewCandidateBatchMs}, TargetQuoteBatches={TargetQuoteBatches}, TargetBatchMs={TargetBatchMs}, TargetQuoteFallbacks={TargetQuoteFallbacks}, TargetRepricingMs={TargetRepricingMs}, CurrentPreviewCalls={CurrentPreviewCalls}, CurrentPreviewMs={CurrentPreviewMs}, TargetPreviewCalls={TargetPreviewCalls}, TargetPreviewMs={TargetPreviewMs}, AlternativeQuoteCalls={AlternativeQuoteCalls}, AlternativeCount={AlternativeCount}, AlternativeQuoteMs={AlternativeQuoteMs}, StockMs={StockMs}, Suggestions={Suggestions}",
+                stopwatch.ElapsedMilliseconds, cartMs, candidateMs, candidates.Length,
+                newProductIds.Length, 1, currentQuoteMs, currentFallbacks,
+                currentFallbackMs, newCandidateMs, targetBatchCount, targetBatchMs, targetQuotes.LoadCount,
+                targetRepricingMs,
+                1, currentPreviewMs, targets.Length == 0 ? 0 : 1,
+                targetPreviewMs,
+                1, distinctAlternatives.Length, alternativeQuoteMs, stockMs, response.Length);
+        }
         return response;
     }
 
     private Result<IReadOnlyList<CartDiscountSuggestionResponse>> NoSuggestionsForDependencyFailure(
-        Guid cartId,
         string stage,
         Error error)
     {
         logger.LogWarning(
-            "Discount suggestions returned no results because stage {Stage} failed for cart {CartId}. Error: {ErrorCode}",
+            "Discount suggestions returned no results because stage {Stage} failed. Error: {ErrorCode}",
             stage,
-            cartId,
             error.Code);
         return Array.Empty<CartDiscountSuggestionResponse>();
     }
 
     private Result<IReadOnlyList<CartDiscountSuggestionResponse>> RecoverFromOptionalDependencyFailure(
-        Guid cartId,
         Exception exception)
     {
         logger.LogWarning(
-            exception,
-            "Discount suggestions recovered from an optional dependency failure for cart {CartId}",
-            cartId);
+            "Discount suggestions recovered from an optional dependency failure: {ExceptionType}",
+            exception.GetType().Name);
         return Array.Empty<CartDiscountSuggestionResponse>();
     }
 
@@ -691,23 +719,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 plan.Key,
                 plan.Name,
                 repriced.OfType<CandidateTarget>().ToArray());
-    }
-
-    private void LogResult(
-        CartDiscountSuggestionResponse[] response,
-        Guid cartId,
-        int candidateCount,
-        long elapsedMilliseconds)
-    {
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation(
-                "Generated {SuggestionCount} customer-benefit suggestions from {CandidateCount} candidates for cart {CartId} in {ElapsedMilliseconds} ms",
-                response.Length,
-                candidateCount,
-                cartId,
-                elapsedMilliseconds);
-        }
     }
 
     private static Dictionary<Guid, CartPricePreviewResult> IndexPreviews(

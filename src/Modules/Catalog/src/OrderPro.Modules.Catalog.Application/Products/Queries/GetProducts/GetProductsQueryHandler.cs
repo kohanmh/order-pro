@@ -269,23 +269,26 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("CustomerCategoryIds", ToJsonIds(storefront.Value?.CustomerCategoryIds));
         parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
 
+        int? candidateTotalCount = null;
         if (storefront.Value is not null)
         {
             var eligibilityTimer = Stopwatch.StartNew();
             Guid[]? candidateProductIds = null;
+            long candidateElapsedMs = 0;
             if (categoryIds is not null || hasSearch || brandSlug is not null
                 || vendorId is not null || request.VisitorProductIds is not null)
             {
                 string candidateSql = "SELECT p.Id " + BaseSql + ";";
                 candidateProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
                     candidateSql, parameters, cancellationToken: cancellationToken))).ToArray();
+                candidateElapsedMs = eligibilityTimer.ElapsedMilliseconds;
                 if (candidateProductIds.Length == 0)
                 {
                     if (logger.IsEnabled(LogLevel.Information))
                     {
                         logger.LogInformation(
-                            "Catalog product eligibility: Candidates={Candidates}, Eligible=0, ElapsedMs={ElapsedMs}",
-                            0, eligibilityTimer.ElapsedMilliseconds);
+                            "Catalog product eligibility: Candidates={Candidates}, Eligible=0, CandidateMs={CandidateMs}, EligibilityMs=0",
+                            0, candidateElapsedMs);
                     }
                     return EmptyPage(page, pageSize);
                 }
@@ -298,11 +301,20 @@ internal sealed class GetProductsQueryHandler(
                 candidateProductIds,
                 request.VisitorProductIds,
                 cancellationToken);
+            // The candidate query already applied every Catalog filter. Pricing only narrows
+            // that set to active offers in the allowed branches, so no second SQL count is needed.
+            if (candidateProductIds is not null)
+            {
+                eligibleProductIds = CatalogCandidateIntersection.Apply(
+                    candidateProductIds, eligibleProductIds);
+                candidateTotalCount = eligibleProductIds.Length;
+            }
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation(
-                    "Catalog product eligibility: Candidates={Candidates}, Eligible={Eligible}, ElapsedMs={ElapsedMs}",
-                    candidateProductIds?.Length, eligibleProductIds.Length, eligibilityTimer.ElapsedMilliseconds);
+                    "Catalog product eligibility: Candidates={Candidates}, Eligible={Eligible}, CandidateMs={CandidateMs}, EligibilityMs={EligibilityMs}",
+                    candidateProductIds?.Length, eligibleProductIds.Length, candidateElapsedMs,
+                    eligibilityTimer.ElapsedMilliseconds - candidateElapsedMs);
             }
             if (eligibleProductIds.Length == 0)
             {
@@ -325,13 +337,17 @@ internal sealed class GetProductsQueryHandler(
                 request.VisitorVendorBranchId,
                 request.VisitorProductIds,
                 parameters,
+                candidateTotalCount,
                 page,
                 pageSize,
                 cancellationToken);
         }
 
+        var countTimer = Stopwatch.StartNew();
         const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
+        int totalCount = candidateTotalCount ?? await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
+        long countElapsedMs = countTimer.ElapsedMilliseconds;
 
         string dataSql =
             $"""
@@ -347,15 +363,20 @@ internal sealed class GetProductsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(dataSql, parameters)).AsList();
+        var pageTimer = Stopwatch.StartNew();
+        List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        long pageElapsedMs = pageTimer.ElapsedMilliseconds;
         var detailTimer = Stopwatch.StartNew();
         StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
             ? null
             : await storefrontPricing.ResolveScopeAsync(
                 storefront.Value.StoreId, vendorId, request.VisitorVendorBranchId,
                 [.. rows.Select(row => row.Id)], request.VisitorProductIds, cancellationToken);
+        long scopeMs = detailTimer.ElapsedMilliseconds;
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage);
+        long composeMs = detailTimer.ElapsedMilliseconds - scopeMs;
         cards = await storefrontPricing.ApplyAsync(
             cards,
             storefront.Value,
@@ -365,6 +386,7 @@ internal sealed class GetProductsQueryHandler(
             request.VendorId,
             quantities: null,
             cancellationToken);
+        long pricingMs = detailTimer.ElapsedMilliseconds - scopeMs - composeMs;
 
         if (storefront.Value is not null && storeBranchProducts is not null)
         {
@@ -391,8 +413,10 @@ internal sealed class GetProductsQueryHandler(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Catalog product page details: Rows={Rows}, ElapsedMs={ElapsedMs}",
-                rows.Count, detailTimer.ElapsedMilliseconds);
+                "Catalog product page: Rows={Rows}, CountSource={CountSource}, CountMs={CountMs}, PageMs={PageMs}, ScopeMs={ScopeMs}, ComposeMs={ComposeMs}, PricingMs={PricingMs}, InventoryMs={InventoryMs}",
+                rows.Count, candidateTotalCount.HasValue ? "Candidates" : "Sql",
+                countElapsedMs, pageElapsedMs, scopeMs, composeMs, pricingMs,
+                detailTimer.ElapsedMilliseconds - scopeMs - composeMs - pricingMs);
         }
 
         return ToPage(cards, page, pageSize, totalCount);
@@ -407,12 +431,16 @@ internal sealed class GetProductsQueryHandler(
         Guid? visitorVendorBranchId,
         IReadOnlySet<Guid>? visitorProductIds,
         DynamicParameters parameters,
+        int? candidateTotalCount,
         int page,
         int pageSize,
         CancellationToken cancellationToken)
     {
+        var countTimer = Stopwatch.StartNew();
         const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
+        int totalCount = candidateTotalCount ?? await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
+        long countElapsedMs = countTimer.ElapsedMilliseconds;
         if (totalCount == 0)
         {
             return EmptyPage(page, pageSize);
@@ -428,8 +456,10 @@ internal sealed class GetProductsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
+        var pageTimer = Stopwatch.StartNew();
         List<GetProductsRow> candidates =
             (await connection.QueryAsync<GetProductsRow>(new CommandDefinition(candidateSql, parameters, cancellationToken: cancellationToken))).AsList();
+        long pageElapsedMs = pageTimer.ElapsedMilliseconds;
         if (candidates.Count == 0)
         {
             return EmptyPage(page, pageSize, totalCount);
@@ -439,15 +469,18 @@ internal sealed class GetProductsQueryHandler(
         StoreProductScope storeBranchProducts = await storefrontPricing.ResolveScopeAsync(
             storefront.StoreId, vendorId, visitorVendorBranchId,
             [.. candidates.Select(row => row.Id)], visitorProductIds, cancellationToken);
+        long scopeMs = detailTimer.ElapsedMilliseconds;
 
         IReadOnlyDictionary<Guid, bool> map = await LoadStockMapAsync(
             storefront.StoreId,
             storeBranchProducts,
             candidates.Select(row => row.Id),
             cancellationToken);
+        long stockMapMs = detailTimer.ElapsedMilliseconds - scopeMs;
 
         IReadOnlyList<ProductCardResponse> composed =
             await GetProductsComposer.ComposeAsync(connection, userId, candidates, storage);
+        long composeMs = detailTimer.ElapsedMilliseconds - scopeMs - stockMapMs;
         composed = await storefrontPricing.ApplyAsync(
             composed,
             storefront,
@@ -457,6 +490,7 @@ internal sealed class GetProductsQueryHandler(
             vendorId,
             quantities: null,
             cancellationToken);
+        long pricingMs = detailTimer.ElapsedMilliseconds - scopeMs - stockMapMs - composeMs;
 
         HashSet<Guid> ambiguousProductIds = AmbiguousProductIds(storeBranchProducts);
         var cards = new List<ProductCardResponse>(composed.Count);
@@ -472,8 +506,10 @@ internal sealed class GetProductsQueryHandler(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Catalog product page details: Rows={Rows}, ElapsedMs={ElapsedMs}",
-                candidates.Count, detailTimer.ElapsedMilliseconds);
+                "Catalog product page: Rows={Rows}, CountSource={CountSource}, CountMs={CountMs}, PageMs={PageMs}, ScopeMs={ScopeMs}, ComposeMs={ComposeMs}, PricingMs={PricingMs}, InventoryMs={InventoryMs}",
+                candidates.Count, candidateTotalCount.HasValue ? "Candidates" : "Sql",
+                countElapsedMs, pageElapsedMs, scopeMs, composeMs, pricingMs,
+                detailTimer.ElapsedMilliseconds - scopeMs - composeMs - pricingMs + stockMapMs);
         }
         return ToPage(StorefrontPageOrder.Rank(cards), page, pageSize, totalCount);
     }
@@ -517,5 +553,15 @@ internal sealed class GetProductsQueryHandler(
 
     private static string ToJsonIds(IEnumerable<Guid>? ids) =>
         JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());
+}
+
+internal static class CatalogCandidateIntersection
+{
+    internal static Guid[] Apply(IReadOnlyCollection<Guid> catalogCandidates,
+        IEnumerable<Guid> branchEligibleProducts)
+    {
+        HashSet<Guid> candidateIds = [.. catalogCandidates];
+        return [.. branchEligibleProducts.Where(candidateIds.Contains).Distinct()];
+    }
 }
 

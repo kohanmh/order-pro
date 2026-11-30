@@ -27,6 +27,18 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.CustomerPostalCodeSnapshot).IsRequired();
         builder.Property(x => x.StoreAddressSnapshot).IsRequired();
         builder.Property(x => x.TrackingCode).HasMaxLength(50).IsRequired(false);
+        builder.Property(x => x.P_SaleDocState).HasColumnType("nvarchar(50)");
+        builder.Property(x => x.P_SaleDocDesc).HasColumnType("nvarchar(500)");
+        builder.Property(x => x.P_whDisDate).HasColumnType("nvarchar(50)");
+        builder.Property(x => x.P_DistName).HasColumnType("nvarchar(500)");
+        builder.Property(x => x.P_whDisCode).HasColumnType("nvarchar(250)");
+        builder.Property(x => x.P_DriverName).HasColumnType("nvarchar(500)");
+        builder.Property(x => x.P_DistID).HasColumnType("decimal(18,3)");
+        builder.Property(x => x.P_DriverID).HasColumnType("decimal(18,3)");
+        builder.Property(x => x.P_SaledocID).HasColumnType("nvarchar(250)");
+        builder.Property(x => x.P_SaleDocCode).HasColumnType("nvarchar(250)");
+        builder.Property(x => x.DistributorOTP).HasColumnType("bigint");
+        builder.Property(x => x.DistributorOTPVerfiy).HasColumnType("datetime");
         builder.Property(x => x.RowVersion).IsRowVersion();
 
         builder.Navigation(x => x.Lines).HasField("_lines");

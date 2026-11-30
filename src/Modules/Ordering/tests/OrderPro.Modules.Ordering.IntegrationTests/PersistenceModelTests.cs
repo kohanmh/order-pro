@@ -33,6 +33,37 @@ namespace OrderPro.Modules.Ordering.IntegrationTests;
 public sealed class PersistenceModelTests
 {
     [Fact]
+    public void Order_external_fields_match_the_existing_sql_columns()
+    {
+        using OrderingDbContext context = CreateContext();
+        IEntityType order = context.Model.FindEntityType(typeof(Order))!;
+        var table = StoreObjectIdentifier.Table("Orders", "ordering");
+        (string Name, string SqlType)[] columns =
+        [
+            (nameof(Order.P_SaleDocState), "nvarchar(50)"),
+            (nameof(Order.P_SaleDocDesc), "nvarchar(500)"),
+            (nameof(Order.P_whDisDate), "nvarchar(50)"),
+            (nameof(Order.P_DistName), "nvarchar(500)"),
+            (nameof(Order.P_whDisCode), "nvarchar(250)"),
+            (nameof(Order.P_DriverName), "nvarchar(500)"),
+            (nameof(Order.P_DistID), "decimal(18,3)"),
+            (nameof(Order.P_DriverID), "decimal(18,3)"),
+            (nameof(Order.P_SaledocID), "nvarchar(250)"),
+            (nameof(Order.P_SaleDocCode), "nvarchar(250)"),
+            (nameof(Order.DistributorOTP), "bigint"),
+            (nameof(Order.DistributorOTPVerfiy), "datetime")
+        ];
+
+        foreach ((string name, string sqlType) in columns)
+        {
+            IProperty property = order.FindProperty(name)!;
+            Assert.Equal(name, property.GetColumnName(table));
+            Assert.Equal(sqlType, property.GetColumnType());
+            Assert.True(property.IsNullable);
+        }
+    }
+
+    [Fact]
     public async Task ProofStoreDeletesOnlyWithinConfiguredPrivateRoot()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
