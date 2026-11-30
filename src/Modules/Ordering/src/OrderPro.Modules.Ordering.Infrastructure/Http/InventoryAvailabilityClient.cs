@@ -12,6 +12,69 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public async Task<IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal>> GetAvailableManyAsync(
+        Guid storeId,
+        IReadOnlyCollection<(Guid ProductId, Guid VendorBranchId)> products,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        var available = new Dictionary<(Guid ProductId, Guid VendorBranchId), decimal>();
+        foreach (IGrouping<Guid, (Guid ProductId, Guid VendorBranchId)> branch in products
+            .Distinct().GroupBy(product => product.VendorBranchId))
+        {
+            foreach ((Guid ProductId, Guid VendorBranchId)[] batch in branch.Chunk(500))
+            {
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "v1/inventory/products/availability")
+                    {
+                        Content = JsonContent.Create(new
+                        {
+                            StoreId = storeId,
+                            ProductIds = batch.Select(product => product.ProductId).ToArray(),
+                            VendorBranchId = branch.Key
+                        }, options: Json)
+                    };
+                    if (!string.IsNullOrWhiteSpace(bearer))
+                    {
+                        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                    }
+
+                    using HttpResponseMessage response = await http.SendAsync(
+                        request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        continue;
+                    }
+
+                    StoreProductAvailabilityRow[]? rows = await response.Content.ReadFromJsonAsync<StoreProductAvailabilityRow[]>(
+                        Json, cancellationToken);
+                    foreach (StoreProductAvailabilityRow row in rows ?? [])
+                    {
+                        if (batch.Any(product => product.ProductId == row.ProductId))
+                        {
+                            available[(row.ProductId, branch.Key)] = row.Available;
+                        }
+                    }
+                }
+                catch (HttpRequestException)
+                {
+                    // An unavailable branch cannot supply a suggestion.
+                }
+                catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // An unavailable branch cannot supply a suggestion.
+                }
+                catch (JsonException)
+                {
+                    // An incomplete response cannot prove stock for this batch.
+                }
+            }
+        }
+
+        return available;
+    }
+
     public async Task<Result<decimal>> GetAvailableAsync(
         Guid productId,
         Guid storeId,
@@ -74,4 +137,5 @@ internal sealed class InventoryAvailabilityClient(HttpClient http) : IInventoryA
     }
 
     private sealed record StoreProductAvailabilityDto(decimal Available);
+    private sealed record StoreProductAvailabilityRow(Guid ProductId, decimal Available);
 }
