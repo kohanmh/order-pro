@@ -105,6 +105,24 @@ public sealed class DiscountReservationReconciliationTests
             Guid? vendorId = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<EngagementCartPricingResult> PriceCartAsync(
+            Guid? customerId, IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<string> couponCodes, IReadOnlyList<EngagementCartPriceLine> previewLines,
+            IReadOnlyList<EngagementCartPriceLine> quoteLines, Guid? paymentMethodId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<EngagementCartPricingResult> PreviewCartPricesAsync(
+            Guid? customerId, IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<EngagementCartPriceLine> lines, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<EngagementCartPricingResult> QuoteCartAsync(
+            Guid customerId, IReadOnlyList<Guid> customerCategoryIds, IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<string> couponCodes, IReadOnlyList<EngagementCartPriceLine> lines,
+            Guid? paymentMethodId = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeOrders(bool exists) : IOrderRepository

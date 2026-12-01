@@ -6,6 +6,9 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.TransitionDiscountReservation;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.ReserveDiscounts;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.PriceCart;
+using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -220,4 +223,179 @@ internal sealed class EngagementApi(
                 item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
         ];
     }
+
+    public async Task<EngagementCartPricingResult> PriceCartAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementCartPriceLine> previewLines,
+        IReadOnlyList<EngagementCartPriceLine> quoteLines,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementCartPriceLine> previews = previewLines ?? [];
+        if (previews.Count == 0)
+        {
+            return new EngagementCartPricingResult(true, [], null);
+        }
+
+        bool quoteRequested = customerId is not null
+            && customerId != Guid.Empty
+            && quoteLines is { Count: > 0 };
+        Result<PriceCartResponse> result = await sender.Send(
+            new PriceCartQuery(
+                [.. previews.Select(ToPreviewItem)],
+                quoteRequested
+                    ? new QuoteDiscountsInput(
+                        customerId,
+                        customerCategoryIds ?? [],
+                        storeCategoryIds ?? [],
+                        paymentMethodId,
+                        couponCodes ?? [],
+                        [.. quoteLines.Select(ToQuoteLine)])
+                    : null,
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                couponCodes ?? []),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogPricingFailure("PriceCart", result.Error.Code);
+            return new EngagementCartPricingResult(false, [], null);
+        }
+
+        return new EngagementCartPricingResult(
+            true,
+            MapPreviews(result.Value.Previews),
+            MapQuote(result.Value.Quote));
+    }
+
+    public async Task<EngagementCartPricingResult> PreviewCartPricesAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<EngagementCartPriceLine> lines,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementCartPriceLine> previews = lines ?? [];
+        if (previews.Count == 0)
+        {
+            return new EngagementCartPricingResult(true, [], null);
+        }
+
+        Result<IReadOnlyList<ProductPricePreviewItemResponse>> result = await sender.Send(
+            new PreviewProductPricesQuery(
+                [.. previews.Select(ToPreviewItem)],
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                null),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogPricingFailure("PreviewCart", result.Error.Code);
+            return new EngagementCartPricingResult(false, [], null);
+        }
+
+        return new EngagementCartPricingResult(true, MapPreviews(result.Value), null);
+    }
+
+    public async Task<EngagementCartPricingResult> QuoteCartAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementCartPriceLine> lines,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementCartPriceLine> quoteLines = lines ?? [];
+        if (customerId == Guid.Empty || quoteLines.Count == 0)
+        {
+            return new EngagementCartPricingResult(true, [], null);
+        }
+
+        Result<DiscountQuoteResponse> result = await sender.Send(
+            new QuoteDiscountsQuery(new QuoteDiscountsInput(
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                paymentMethodId,
+                couponCodes ?? [],
+                [.. quoteLines.Select(ToQuoteLine)])),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogPricingFailure("QuoteCart", result.Error.Code);
+            return new EngagementCartPricingResult(false, [], null);
+        }
+
+        return new EngagementCartPricingResult(true, [], MapQuote(result.Value));
+    }
+
+    private void LogPricingFailure(string operation, string errorCode)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError("EngagementApi {Operation} failed: {ErrorCode}", operation, errorCode);
+        }
+    }
+
+    private static PreviewProductPriceItem ToPreviewItem(EngagementCartPriceLine line) =>
+        new(
+            line.ProductId,
+            line.UnitPriceMinorUnits,
+            line.Quantity,
+            line.PiecesPerCarton,
+            line.CategoryIds ?? [],
+            line.VendorId,
+            line.ItemId);
+
+    private static QuoteDiscountLine ToQuoteLine(EngagementCartPriceLine line) =>
+        new(
+            line.ItemId,
+            line.ProductId,
+            line.VendorId,
+            line.Quantity,
+            line.UnitPriceMinorUnits,
+            line.PiecesPerCarton,
+            line.CategoryIds ?? [],
+            line.VendorBranchId);
+
+    private static EngagementCartPricePreview[] MapPreviews(
+        IReadOnlyList<ProductPricePreviewItemResponse> previews) =>
+        [
+            .. previews.Select(item => new EngagementCartPricePreview(
+                item.ProductId,
+                item.DiscountPercent,
+                item.SuggestedQuantity,
+                item.ItemId,
+                item.LineDiscountAmountMinorUnits,
+                item.FinalPriceMinorUnits,
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+        ];
+
+    private static EngagementCartQuote? MapQuote(DiscountQuoteResponse? quote) =>
+        quote is null
+            ? null
+            : new EngagementCartQuote(
+                quote.SubtotalMinorUnits,
+                quote.DiscountMinorUnits,
+                quote.TotalMinorUnits,
+                [
+                    .. quote.Applied.Select(applied => new EngagementAppliedCartDiscount(
+                        applied.DiscountId,
+                        applied.Name,
+                        applied.Code,
+                        applied.AmountMinorUnits,
+                        applied.ReservedQuantity,
+                        [
+                            .. applied.Allocations.Select(allocation =>
+                                new EngagementCartDiscountAllocation(
+                                    allocation.ItemId,
+                                    allocation.AmountMinorUnits))
+                        ]))
+                ]);
 }

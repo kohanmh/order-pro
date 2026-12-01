@@ -172,16 +172,78 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                 }
         }, options: Json);
 
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        PriceCartBody? body = await response.Content.ReadFromJsonAsync<PriceCartBody>(Json, cancellationToken);
-        if (!response.IsSuccessStatusCode || body is null)
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+        }
+        catch (HttpRequestException)
         {
             return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
         }
 
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            string payload;
+            try
+            {
+                payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+            catch (HttpRequestException)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            if (string.IsNullOrWhiteSpace(payload))
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            PriceCartBody? body;
+            try
+            {
+                body = JsonSerializer.Deserialize<PriceCartBody>(payload, Json);
+            }
+            catch (JsonException)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            if (body is null)
+            {
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            return MapPriceCart(body);
+        }
+    }
+
+    private static Result<CartPricingBundle> MapPriceCart(PriceCartBody body)
+    {
         CartPricePreviewResult[] previews = (body.Previews ?? [])
             .Select(item => new CartPricePreviewResult(
                 item.ProductId,

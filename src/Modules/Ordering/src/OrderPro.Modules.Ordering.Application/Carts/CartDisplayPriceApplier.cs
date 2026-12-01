@@ -212,6 +212,7 @@ internal static class CartDisplayPriceApplier
         stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, pricedTogether ? "shared" : "fallback");
         stageWatch.Restart();
 
+        string previewStatus = pricedTogether || previewLines.Count == 0 ? "skipped" : "separate";
         if (!pricedTogether && previewLines.Count > 0)
         {
             Result<IReadOnlyList<CartPricePreviewResult>> preview = await discounts.PreviewPricesAsync(
@@ -223,23 +224,15 @@ internal static class CartDisplayPriceApplier
                 cancellationToken);
             if (preview.IsSuccess)
             {
-                IReadOnlyList<CartPricePreviewResult> results = preview.Value;
-                if (results.Count < previewItemIds.Count)
-                {
-                    pricingComplete = false;
-                }
-                int count = Math.Min(results.Count, previewItemIds.Count);
-                for (int i = 0; i < count; i++)
-                {
-                    previewsByItem[previewItemIds[i]] = results[i];
-                }
+                ApplyPreview(preview.Value, previewItemIds, previewsByItem, ref pricingComplete);
             }
             else
             {
+                previewStatus = "failed";
                 pricingComplete = false;
             }
         }
-        stage?.Invoke("preview", stageWatch.ElapsedMilliseconds, pricedTogether ? "skipped" : "separate");
+        stage?.Invoke("preview", stageWatch.ElapsedMilliseconds, previewStatus);
         stageWatch.Restart();
 
         if (!pricedTogether && quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
@@ -280,7 +273,16 @@ internal static class CartDisplayPriceApplier
                 pricingComplete = false;
             }
         }
-        stage?.Invoke("quote", stageWatch.ElapsedMilliseconds, pricedTogether ? "skipped" : "separate");
+        string quoteStatus = "separate";
+        if (pricedTogether || quoteLines.Count == 0 || cart.CustomerId == Guid.Empty)
+        {
+            quoteStatus = "skipped";
+        }
+        else if (!hasCartQuote)
+        {
+            quoteStatus = "failed";
+        }
+        stage?.Invoke("quote", stageWatch.ElapsedMilliseconds, quoteStatus);
 
         var linePrices = new Dictionary<Guid, CartDisplayPrices>();
         CartVendorBranchResponse[] branches = [.. cart.VendorBranches.Select(branch =>
@@ -439,15 +441,22 @@ internal static class CartDisplayPriceApplier
         Dictionary<Guid, CartPricePreviewResult> previewsByItem,
         ref bool pricingComplete)
     {
-        if (results.Count < previewItemIds.Count)
+        var expected = previewItemIds.ToHashSet();
+        var seen = new HashSet<Guid>();
+        foreach (CartPricePreviewResult result in results)
         {
-            pricingComplete = false;
+            if (result.ItemId == Guid.Empty || !expected.Contains(result.ItemId) || !seen.Add(result.ItemId))
+            {
+                pricingComplete = false;
+                continue;
+            }
+
+            previewsByItem[result.ItemId] = result;
         }
 
-        int count = Math.Min(results.Count, previewItemIds.Count);
-        for (int i = 0; i < count; i++)
+        if (seen.Count != expected.Count)
         {
-            previewsByItem[previewItemIds[i]] = results[i];
+            pricingComplete = false;
         }
     }
 

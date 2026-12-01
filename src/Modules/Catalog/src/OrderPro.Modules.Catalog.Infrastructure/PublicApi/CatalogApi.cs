@@ -7,6 +7,7 @@ using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
+using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 using OrderPro.Modules.Catalog.PublicApi;
 
@@ -99,6 +100,40 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 DiscountPercent: 0m,
                 MaxMarginPercent: 0m,
                 VendorId: item.VendorId))
+        ];
+    }
+
+    public async Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (productIds is null || productIds.Count == 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<ProductLookupResponse>> result =
+            await sender.Send(new LookupProductsQuery(productIds), cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi LookupProductDisplaysAsync failed: {ErrorCode}",
+                    result.Error.Code);
+            }
+
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new CatalogProductDisplayLookup(
+                item.Id,
+                item.Name ?? string.Empty,
+                item.Sku ?? string.Empty,
+                item.Unit ?? string.Empty,
+                item.DisplayUnit ?? string.Empty))
         ];
     }
 

@@ -66,4 +66,9 @@ public interface ICatalogApi
     Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
         IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CatalogProductDisplayLookup>>([]);
 }

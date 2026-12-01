@@ -1,4 +1,6 @@
 using System.Data;
+using System.Diagnostics.CodeAnalysis;
+using OrderPro.Modules.Catalog.Domain.Products;
 using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -83,6 +85,83 @@ public sealed class ProductDiscountFactsBatchSqlTests
                 [Guid.Parse("30000000-0000-0000-0000-000000000001")],
                 fromBatch.AllowedPaymentMethodIds);
             Assert.Null(fromBatch.AllowedDeliveryMethodIds);
+
+            Guid inactiveId = ProductId(201);
+            await setup.ExecuteAsync(
+                """
+                INSERT INTO [catalog].Products
+                    (Id, Name, Sku, Unit, MinOrderQuantity, MaxOrderQuantity, PackSize, PiecesPerCarton, TaxRateId, IsActive)
+                VALUES (@Id, N'Inactive', N'SKU-201', N'piece', 1, 1000, 1, 1, NULL, 0);
+                """,
+                new { Id = inactiveId });
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> inactive = await ProductDiscountFactsReader.ReadManyAsync(
+                new CountingFactory(testBuilder.ConnectionString),
+                access,
+                [inactiveId],
+                Guid.Empty,
+                TestContext.Current.CancellationToken);
+            Assert.True(inactive.IsFailure);
+            Assert.Equal(ProductErrors.NotFound(inactiveId).Code, inactive.Error.Code);
+
+            Guid missingId = ProductId(202);
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> missing = await ProductDiscountFactsReader.ReadManyAsync(
+                new CountingFactory(testBuilder.ConnectionString),
+                access,
+                [missingId],
+                Guid.Empty,
+                TestContext.Current.CancellationToken);
+            Assert.True(missing.IsFailure);
+            Assert.Equal(ProductErrors.NotFound(missingId).Code, missing.Error.Code);
+
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> denied = await ProductDiscountFactsReader.ReadManyAsync(
+                new CountingFactory(testBuilder.ConnectionString),
+                new ClosedAccess(),
+                [ProductId(2)],
+                Guid.Parse("40000000-0000-0000-0000-000000000001"),
+                TestContext.Current.CancellationToken);
+            Assert.True(denied.IsFailure);
+            Assert.Equal(ProductErrors.CategoryNotPermitted.Code, denied.Error.Code);
+
+            var left = Guid.Parse("10000000-0000-0000-0000-000000000004");
+            var right = Guid.Parse("10000000-0000-0000-0000-000000000005");
+            var leftPay = Guid.Parse("30000000-0000-0000-0000-000000000002");
+            var rightPay = Guid.Parse("30000000-0000-0000-0000-000000000003");
+            Guid emptyIntersection = ProductId(203);
+            Guid unrestricted = ProductId(204);
+            await setup.ExecuteAsync(
+                """
+                INSERT INTO [catalog].Categories (Id, Name, ParentId, TaxRateId, IsActive)
+                VALUES (@Left, N'Left', NULL, NULL, 1), (@Right, N'Right', NULL, NULL, 1);
+                INSERT INTO [catalog].CategoryMethodRestrictions (CategoryId, Kind, MethodId)
+                VALUES (@Left, N'Payment', @LeftPay), (@Right, N'Payment', @RightPay);
+                INSERT INTO [catalog].Products
+                    (Id, Name, Sku, Unit, MinOrderQuantity, MaxOrderQuantity, PackSize, PiecesPerCarton, TaxRateId, IsActive)
+                VALUES
+                    (@EmptyId, N'Empty', N'SKU-203', N'piece', 1, 1000, 1, 1, NULL, 1),
+                    (@OpenId, N'Open', N'SKU-204', N'piece', 1, 1000, 1, 1, NULL, 1);
+                INSERT INTO [catalog].ProductCategories (ProductId, CategoryId)
+                VALUES (@EmptyId, @Left), (@EmptyId, @Right), (@OpenId, @Other);
+                """,
+                new
+                {
+                    left,
+                    right,
+                    leftPay,
+                    rightPay,
+                    EmptyId = emptyIntersection,
+                    OpenId = unrestricted,
+                    other = Guid.Parse("10000000-0000-0000-0000-000000000003")
+                });
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> limits = await ProductDiscountFactsReader.ReadManyAsync(
+                new CountingFactory(testBuilder.ConnectionString),
+                access,
+                [emptyIntersection, unrestricted],
+                Guid.Empty,
+                TestContext.Current.CancellationToken);
+            Assert.True(limits.IsSuccess);
+            Assert.Empty(limits.Value.Single(item => item.ProductId == emptyIntersection).AllowedPaymentMethodIds!);
+            Assert.Null(limits.Value.Single(item => item.ProductId == unrestricted).AllowedPaymentMethodIds);
+            Assert.Null(limits.Value.Single(item => item.ProductId == unrestricted).AllowedDeliveryMethodIds);
         }
         finally
         {
@@ -95,9 +174,9 @@ public sealed class ProductDiscountFactsBatchSqlTests
 
     private static async Task SeedAsync(SqlConnection connection)
     {
+        await connection.ExecuteAsync("CREATE SCHEMA [catalog]");
         await connection.ExecuteAsync(
             """
-            CREATE SCHEMA [catalog];
             CREATE TABLE [catalog].Products (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 Name nvarchar(100) NOT NULL,
@@ -130,13 +209,13 @@ public sealed class ProductDiscountFactsBatchSqlTests
                 Kind nvarchar(20) NOT NULL,
                 MethodId uniqueidentifier NOT NULL);
             """);
-        Guid parent = Guid.Parse("10000000-0000-0000-0000-000000000001");
-        Guid child = Guid.Parse("10000000-0000-0000-0000-000000000002");
-        Guid other = Guid.Parse("10000000-0000-0000-0000-000000000003");
-        Guid productTax = Guid.Parse("20000000-0000-0000-0000-000000000001");
-        Guid parentTax = Guid.Parse("20000000-0000-0000-0000-000000000002");
-        Guid defaultTax = Guid.Parse("20000000-0000-0000-0000-000000000003");
-        Guid payment = Guid.Parse("30000000-0000-0000-0000-000000000001");
+        var parent = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        var child = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        var other = Guid.Parse("10000000-0000-0000-0000-000000000003");
+        var productTax = Guid.Parse("20000000-0000-0000-0000-000000000001");
+        var parentTax = Guid.Parse("20000000-0000-0000-0000-000000000002");
+        var defaultTax = Guid.Parse("20000000-0000-0000-0000-000000000003");
+        var payment = Guid.Parse("30000000-0000-0000-0000-000000000001");
         await connection.ExecuteAsync(
             """
             INSERT INTO [catalog].TaxRates (Id, Name, [Percent], IsDefault, IsActive, CreatedAtUtc)
@@ -186,17 +265,40 @@ public sealed class ProductDiscountFactsBatchSqlTests
     {
         public int Commands { get; private set; }
 
+        [SuppressMessage(
+            "Reliability",
+            "CA2000:Dispose objects before losing scope",
+            Justification = "CountingConnection takes ownership and disposes the inner SqlConnection.")]
         public async ValueTask<DbConnection> OpenConnectionAsync()
         {
             var connection = new SqlConnection(connectionString);
-            await connection.OpenAsync();
-            return new CountingConnection(connection, () => Commands++);
+            try
+            {
+                await connection.OpenAsync();
+                return new CountingConnection(connection, () => Commands++);
+            }
+            catch
+            {
+                await connection.DisposeAsync();
+                throw;
+            }
         }
+    }
+
+    private sealed class ClosedAccess : IUserProductAccess
+    {
+        public Task<Result<ProductCategoryGrant>> GetAsync(Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new ProductCategoryGrant(true, [Guid.Parse("90000000-0000-0000-0000-000000000001")])));
     }
 
     private sealed class CountingConnection(SqlConnection inner, Action count) : DbConnection
     {
-        public override string ConnectionString { get => inner.ConnectionString; set => inner.ConnectionString = value; }
+        [AllowNull]
+        public override string ConnectionString
+        {
+            get => inner.ConnectionString;
+            set => inner.ConnectionString = value ?? string.Empty;
+        }
         public override string Database => inner.Database;
         public override string DataSource => inner.DataSource;
         public override string ServerVersion => inner.ServerVersion;

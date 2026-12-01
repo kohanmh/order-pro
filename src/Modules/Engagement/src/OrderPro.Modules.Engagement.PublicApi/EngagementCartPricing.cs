@@ -1,0 +1,41 @@
+namespace OrderPro.Modules.Engagement.PublicApi;
+
+public sealed record EngagementCartPriceLine(
+    Guid ItemId,
+    Guid ProductId,
+    Guid? VendorId,
+    int Quantity,
+    long UnitPriceMinorUnits,
+    int PiecesPerCarton,
+    IReadOnlyList<Guid> CategoryIds,
+    Guid? VendorBranchId = null);
+
+public sealed record EngagementCartPricePreview(
+    Guid ProductId,
+    decimal DiscountPercent,
+    int SuggestedQuantity,
+    Guid ItemId,
+    long LineDiscountAmountMinorUnits,
+    long FinalPriceMinorUnits,
+    decimal MaxMarginPercent);
+
+public sealed record EngagementCartDiscountAllocation(Guid ItemId, long AmountMinorUnits);
+
+public sealed record EngagementAppliedCartDiscount(
+    Guid DiscountId,
+    string Name,
+    string Code,
+    long AmountMinorUnits,
+    int ReservedQuantity,
+    IReadOnlyList<EngagementCartDiscountAllocation> Allocations);
+
+public sealed record EngagementCartQuote(
+    long SubtotalMinorUnits,
+    long DiscountMinorUnits,
+    long TotalMinorUnits,
+    IReadOnlyList<EngagementAppliedCartDiscount> Applied);
+
+public sealed record EngagementCartPricingResult(
+    bool Succeeded,
+    IReadOnlyList<EngagementCartPricePreview> Previews,
+    EngagementCartQuote? Quote);
