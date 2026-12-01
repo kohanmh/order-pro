@@ -137,6 +137,19 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
             .ToList();
     }
 
+    public Task<IReadOnlyList<ProductLookupDto>> LookupProductsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0 || httpClient.BaseAddress is null)
+        {
+            return Task.FromResult<IReadOnlyList<ProductLookupDto>>([]);
+        }
+
+        return GetLookupFallbackAsync(ids, cancellationToken);
+    }
+
     private async Task<IReadOnlyList<ProductLookupDto>> GetLookupFallbackAsync(
         Guid[] ids,
         CancellationToken cancellationToken)
