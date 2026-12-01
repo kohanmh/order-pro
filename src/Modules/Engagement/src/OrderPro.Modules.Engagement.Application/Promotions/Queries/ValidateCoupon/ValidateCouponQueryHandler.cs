@@ -25,9 +25,13 @@ internal sealed class ValidateCouponQueryHandler(
             SELECT {DiscountSchemeLoader.DiscountColumns}
             FROM [engagement].Discounts AS d;
             """;
-        List<DiscountDataRow> rows = (await connection.QueryAsync<DiscountDataRow>(sql)).AsList();
+        List<DiscountDataRow> rows = (await connection.QueryAsync<DiscountDataRow>(
+            new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.AttachCandidatesAsync(connection, rows);
+            await DiscountSchemeLoader.AttachCandidatesAsync(
+                connection,
+                rows,
+                cancellationToken: cancellationToken);
         CouponValidation value = CouponValidationPolicy.Validate(
             request.Code,
             candidates.Select(x => x.Scheme),

@@ -34,11 +34,18 @@ internal sealed class PriceCartQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        var load = Stopwatch.StartNew();
+        var connect = Stopwatch.StartNew();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        connect.Stop();
+        var load = Stopwatch.StartNew();
         IReadOnlyList<DiscountCandidate> loaded =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: false,
+                cancellationToken);
         load.Stop();
+        cancellationToken.ThrowIfCancellationRequested();
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         DiscountCandidate[] previewCandidates = loaded
             .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
@@ -50,10 +57,11 @@ internal sealed class PriceCartQueryHandler(
             null,
             couponCodes.ToArray());
 
-        var evaluate = Stopwatch.StartNew();
+        var previewWatch = Stopwatch.StartNew();
         var previews = new List<ProductPricePreviewItemResponse>(items.Count);
         foreach (PreviewProductPriceItem item in items)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Result<ProductPricePreview> preview = ProductPricePreviewPolicy.Preview(
                 item.ProductId,
                 item.UnitPriceMinorUnits,
@@ -87,9 +95,12 @@ internal sealed class PriceCartQueryHandler(
                 value.MaxMarginPercent));
         }
 
+        previewWatch.Stop();
+        var quoteWatch = Stopwatch.StartNew();
         DiscountQuoteResponse? quote = null;
         if (request.Quote is not null && (request.Quote.Lines?.Count ?? 0) > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Result<DiscountEvaluation> evaluation = DiscountQuoteEvaluator.Evaluate(now, request.Quote, loaded);
             if (evaluation.IsFailure)
             {
@@ -99,15 +110,18 @@ internal sealed class PriceCartQueryHandler(
             quote = DiscountQuoteMapper.ToResponse(evaluation.Value);
         }
 
-        evaluate.Stop();
+        quoteWatch.Stop();
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "price-cart schemeLoads=1 previewLines={PreviewLines} quoteLines={QuoteLines} loadMs={LoadMs} evaluateMs={EvaluateMs} status=success",
+                "price-cart schemeLoads=1 schemes={Schemes} previewLines={PreviewLines} quoteLines={QuoteLines} connectMs={ConnectMs} loadMs={LoadMs} previewMs={PreviewMs} quoteMs={QuoteMs} status=success",
+                loaded.Count,
                 items.Count,
                 request.Quote?.Lines?.Count ?? 0,
+                connect.ElapsedMilliseconds,
                 load.ElapsedMilliseconds,
-                evaluate.ElapsedMilliseconds);
+                previewWatch.ElapsedMilliseconds,
+                quoteWatch.ElapsedMilliseconds);
         }
 
         return new PriceCartResponse(previews, quote);

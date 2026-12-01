@@ -183,6 +183,7 @@ internal static class CartDisplayPriceApplier
         Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem = [];
         bool hasCartQuote = false;
         bool pricedTogether = false;
+        string combinedStatus = previewLines.Count == 0 ? "skipped" : "fallback";
         if (previewLines.Count > 0)
         {
             Result<CartPricingBundle> bundle = await discounts.PriceCartAsync(
@@ -197,6 +198,7 @@ internal static class CartDisplayPriceApplier
             if (bundle.IsSuccess)
             {
                 pricedTogether = true;
+                combinedStatus = "shared";
                 ApplyPreview(bundle.Value.Previews, previewItemIds, previewsByItem, ref pricingComplete);
                 if (bundle.Value.Quote is not null)
                 {
@@ -208,8 +210,18 @@ internal static class CartDisplayPriceApplier
                     pricingComplete = false;
                 }
             }
+            else
+            {
+                combinedStatus = bundle.Error.Code switch
+                {
+                    "Ordering.DiscountQuoteTimedOut" => "fallback-timeout",
+                    "Ordering.DiscountQuoteHttpFailed" => "fallback-http",
+                    "Ordering.DiscountQuoteIncomplete" => "fallback-incomplete",
+                    _ => "fallback"
+                };
+            }
         }
-        stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, pricedTogether ? "shared" : "fallback");
+        stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, combinedStatus);
         stageWatch.Restart();
 
         string previewStatus = pricedTogether || previewLines.Count == 0 ? "skipped" : "separate";

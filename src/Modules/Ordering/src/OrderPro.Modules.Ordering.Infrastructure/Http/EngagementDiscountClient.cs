@@ -186,18 +186,18 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         }
         catch (OperationCanceledException)
         {
-            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteTimedOut);
         }
         catch (HttpRequestException)
         {
-            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteHttpFailed);
         }
 
         using (response)
         {
             if (!response.IsSuccessStatusCode)
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteHttpFailed);
             }
 
             string payload;
@@ -211,16 +211,16 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             }
             catch (OperationCanceledException)
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteTimedOut);
             }
             catch (HttpRequestException)
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteHttpFailed);
             }
 
             if (string.IsNullOrWhiteSpace(payload))
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteIncomplete);
             }
 
             PriceCartBody? body;
@@ -230,12 +230,12 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             }
             catch (JsonException)
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteIncomplete);
             }
 
             if (body is null)
             {
-                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+                return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteIncomplete);
             }
 
             return MapPriceCart(body);

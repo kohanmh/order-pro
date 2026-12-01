@@ -45,6 +45,26 @@ public sealed class PriceCartRecoveryTests
     {
         Result<CartPricingBundle> result = await Send(HttpStatusCode.OK, "{}", timeout: true);
         Assert.True(result.IsFailure);
+        Assert.Equal(OrderingErrors.DiscountQuoteTimedOut.Code, result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Timed_out_price_cart_logs_fallback_timeout_stage()
+    {
+        var discounts = new TimedOutBundleDiscounts();
+        var stages = new List<string>();
+        CartResponse priced = await CartDisplayPriceApplier.ApplyCartAsync(
+            SampleCart(),
+            new NoCatalogCalls(),
+            new Audience(),
+            discounts,
+            "token",
+            CancellationToken.None,
+            Facts(),
+            (_, _, status) => stages.Add(status));
+
+        Assert.Contains("fallback-timeout", stages);
+        Assert.Equal(12, priced.VendorBranches[0].Items[0].Quantity);
     }
 
     [Fact]
@@ -389,5 +409,15 @@ public sealed class PriceCartRecoveryTests
                 [row, row],
                 new CheckoutDiscountQuote(1000, 0, 1000, []))));
         }
+    }
+
+    private sealed class TimedOutBundleDiscounts : OnceFallbackDiscounts
+    {
+        public override Task<Result<CartPricingBundle>> PriceCartAsync(
+            Guid? customerId, IReadOnlyList<Guid> customerCategories, IReadOnlyList<Guid> storeCategories,
+            IReadOnlyList<string> coupons, IReadOnlyList<CartPricePreviewLine> previewLines,
+            IReadOnlyList<DiscountQuoteLine> quoteLines, string bearer, CancellationToken cancellationToken,
+            Guid? paymentMethodId = null) =>
+            Task.FromResult(Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteTimedOut));
     }
 }

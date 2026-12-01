@@ -109,6 +109,8 @@ internal sealed class GetVendorListPricesQueryHandler(
         }
         else
         {
+            // EffectiveQuantity is only set for preselected offers. The SQL branch
+            // returns NULL so Dapper can bind the same OfferRow constructor.
             offers.AddRange(await connection.QueryAsync<OfferRow>(
             """
             SELECT
@@ -116,7 +118,8 @@ internal sealed class GetVendorListPricesQueryHandler(
                 vp.ProductId,
                 vp.MinimumQuantity,
                 vp.VendorBranchId,
-                v.Id AS VendorId
+                v.Id AS VendorId,
+                CAST(NULL AS int) AS EffectiveQuantity
             FROM [pricing].VendorProducts AS vp
             INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
             INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId

@@ -21,7 +21,8 @@ internal sealed class QuoteDiscountsQueryHandler(
         Result<DiscountEvaluation> evaluation = await DiscountQuoteEvaluator.EvaluateAsync(
             dbConnectionFactory,
             dateTimeProvider.UtcNow,
-            request.Quote);
+            request.Quote,
+            cancellationToken);
         if (evaluation.IsFailure)
         {
             return Result.Failure<DiscountQuoteResponse>(evaluation.Error);
@@ -52,7 +53,7 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false, cancellationToken);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
         {
@@ -79,7 +80,8 @@ internal static class DiscountQuoteEvaluator
     public static async Task<Result<DiscountEvaluation>> EvaluateAsync(
         IDbConnectionFactory dbConnectionFactory,
         DateTime now,
-        QuoteDiscountsInput quote)
+        QuoteDiscountsInput quote,
+        CancellationToken cancellationToken = default)
     {
         IReadOnlyList<QuoteDiscountLine> lines = quote.Lines ?? [];
         IReadOnlyList<string> coupons = quote.CouponCodes ?? [];
@@ -90,7 +92,11 @@ internal static class DiscountQuoteEvaluator
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: false,
+                cancellationToken);
 
         return Evaluate(now, quote, candidates);
     }
