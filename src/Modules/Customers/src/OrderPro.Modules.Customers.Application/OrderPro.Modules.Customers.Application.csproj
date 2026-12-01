@@ -1,5 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Customers.Domain\OrderPro.Modules.Customers.Domain.csproj" />
     <ProjectReference Include="..\orderpro.modules.customers.Integrationevents\OrderPro.Modules.Customers.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />

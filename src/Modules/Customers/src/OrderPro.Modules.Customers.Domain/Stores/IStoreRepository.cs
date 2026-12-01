@@ -34,6 +34,8 @@ public interface IStoreRepository
         IReadOnlyCollection<(Guid StoreId, Guid VendorBranchId)> pairs,
         CancellationToken cancellationToken = default);
 
+    Task<bool> ExistsStoreVendorBranchAsync(Guid storeId, Guid vendorId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlySet<Guid>> GetExistingIdsAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default);

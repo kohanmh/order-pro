@@ -12,20 +12,12 @@ public sealed class VendorBranchAccessRequest : AggregateRoot
         Guid customerId,
         Guid storeId,
         Guid vendorId,
-        Guid vendorBranchId,
-        Guid? requestedFromProductId,
-        Guid? requestedFromVendorProductId,
-        string? tag,
         DateTime now) : base(id)
     {
         RequestedByUserId = requestedByUserId;
         CustomerId = customerId;
         StoreId = storeId;
         VendorId = vendorId;
-        VendorBranchId = vendorBranchId;
-        RequestedFromProductId = requestedFromProductId;
-        RequestedFromVendorProductId = requestedFromVendorProductId;
-        Tag = tag;
         Status = VendorBranchAccessRequestStatus.Pending;
         RequestedAtUtc = now;
         CreatedAtUtc = now;
@@ -36,13 +28,8 @@ public sealed class VendorBranchAccessRequest : AggregateRoot
     public Guid StoreId { get; private set; }
 
     public Guid VendorId { get; private set; }
-    public Guid VendorBranchId { get; private set; }
-
-    public Guid? RequestedFromProductId { get; private set; }
-    public Guid? RequestedFromVendorProductId { get; private set; }
 
     public VendorBranchAccessRequestStatus Status { get; private set; }
-    public string? Tag { get; private set; }
 
     public DateTime RequestedAtUtc { get; private set; }
 
@@ -61,17 +48,12 @@ public sealed class VendorBranchAccessRequest : AggregateRoot
         Guid customerId,
         Guid storeId,
         Guid vendorId,
-        Guid vendorBranchId,
-        Guid? requestedFromProductId,
-        Guid? requestedFromVendorProductId,
-        string? tag,
         DateTime now)
     {
         if (requestedByUserId == Guid.Empty ||
             customerId == Guid.Empty ||
             storeId == Guid.Empty ||
-            vendorId == Guid.Empty ||
-            vendorBranchId == Guid.Empty)
+            vendorId == Guid.Empty)
         {
             return Result.Failure<VendorBranchAccessRequest>(VendorBranchAccessRequestErrors.IdentifiersRequired);
         }
@@ -82,10 +64,6 @@ public sealed class VendorBranchAccessRequest : AggregateRoot
             customerId,
             storeId,
             vendorId,
-            vendorBranchId,
-            requestedFromProductId,
-            requestedFromVendorProductId,
-            tag?.Trim(),
             now);
 
         return request;

@@ -15,12 +15,8 @@ internal sealed class VendorBranchAccessRequestConfiguration : IEntityTypeConfig
         builder.Property(x => x.CustomerId).IsRequired();
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.VendorId).IsRequired();
-        builder.Property(x => x.VendorBranchId).IsRequired();
-        builder.Property(x => x.RequestedFromProductId);
-        builder.Property(x => x.RequestedFromVendorProductId);
 
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
-        builder.Property(x => x.Tag).HasMaxLength(1000);
         builder.Property(x => x.RequestedAtUtc).IsRequired();
         builder.Property(x => x.ReviewedByUserId);
         builder.Property(x => x.ReviewedAtUtc);
@@ -30,7 +26,7 @@ internal sealed class VendorBranchAccessRequestConfiguration : IEntityTypeConfig
         builder.Property(x => x.UpdatedAtUtc);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.StoreId, x.VendorBranchId }).IsUnique().HasFilter("[Status] = 0");
+        builder.HasIndex(x => new { x.StoreId, x.VendorId, x.Status });
         builder.HasIndex(x => new { x.RequestedByUserId, x.RequestedAtUtc });
     }
 }
