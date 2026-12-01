@@ -43,7 +43,8 @@ internal static class CartDisplayPriceApplier
         IEngagementDiscountClient discounts,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts = null)
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts = null,
+        Action<string, long, string>? stage = null)
     {
         if (cart.VendorBranches.Count == 0)
         {
@@ -62,12 +63,16 @@ internal static class CartDisplayPriceApplier
             .Distinct()];
 
         bool pricingComplete = true;
+        var stageWatch = System.Diagnostics.Stopwatch.StartNew();
+        int factBatches = 0;
+        int factFallbacks = 0;
         Dictionary<Guid, CatalogDiscountFacts> facts = knownFacts is null
             ? []
             : knownFacts.Where(pair => productIds.Contains(pair.Key))
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
         foreach (Guid[] group in productIds.Where(id => !facts.ContainsKey(id)).Chunk(100))
         {
+            factBatches++;
             Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> batch = await catalogRules.GetManyAsync(
                 group,
                 cart.CustomerId,
@@ -90,8 +95,11 @@ internal static class CartDisplayPriceApplier
 
         // Older Catalog deployments can omit rows from a batch response.
         // Retain the previous per-product fallback only for missing facts.
+        stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, factBatches == 0 ? "reused" : "success");
+        stageWatch.Restart();
         foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
         {
+            factFallbacks++;
             Result<CatalogDiscountFacts> fact = await catalogRules.GetAsync(
                 productId,
                 cart.CustomerId,
@@ -103,11 +111,13 @@ internal static class CartDisplayPriceApplier
                 facts[productId] = fact.Value;
             }
         }
+        stage?.Invoke("catalog-fact-fallback", stageWatch.ElapsedMilliseconds, $"count={factFallbacks}");
         if (productIds.Any(id => !facts.ContainsKey(id)))
         {
             pricingComplete = false;
         }
 
+        stageWatch.Restart();
         IReadOnlyList<Guid> customerCategories = [];
         IReadOnlyList<Guid> storeCategories = [];
         if (cart.CustomerId != Guid.Empty)
@@ -127,6 +137,8 @@ internal static class CartDisplayPriceApplier
                 pricingComplete = false;
             }
         }
+        stage?.Invoke("discount-audience", stageWatch.ElapsedMilliseconds, cart.CustomerId == Guid.Empty ? "skipped" : "done");
+        stageWatch.Restart();
 
         var previewLines = new List<CartPricePreviewLine>();
         var quoteLines = new List<DiscountQuoteLine>();
@@ -167,7 +179,40 @@ internal static class CartDisplayPriceApplier
         }
 
         Dictionary<Guid, CartPricePreviewResult> previewsByItem = [];
+        Dictionary<Guid, long> quotedDiscountsByItem = [];
+        Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem = [];
+        bool hasCartQuote = false;
+        bool pricedTogether = false;
         if (previewLines.Count > 0)
+        {
+            Result<CartPricingBundle> bundle = await discounts.PriceCartAsync(
+                cart.CustomerId == Guid.Empty ? null : cart.CustomerId,
+                customerCategories,
+                storeCategories,
+                cart.CouponCodes,
+                previewLines,
+                quoteLines,
+                bearer,
+                cancellationToken);
+            if (bundle.IsSuccess)
+            {
+                pricedTogether = true;
+                ApplyPreview(bundle.Value.Previews, previewItemIds, previewsByItem, ref pricingComplete);
+                if (bundle.Value.Quote is not null)
+                {
+                    hasCartQuote = true;
+                    ApplyQuote(bundle.Value.Quote, quotedDiscountsByItem, quotedDiscountDetailsByItem);
+                }
+                else if (quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
+                {
+                    pricingComplete = false;
+                }
+            }
+        }
+        stage?.Invoke("preview-quote", stageWatch.ElapsedMilliseconds, pricedTogether ? "shared" : "fallback");
+        stageWatch.Restart();
+
+        if (!pricedTogether && previewLines.Count > 0)
         {
             Result<IReadOnlyList<CartPricePreviewResult>> preview = await discounts.PreviewPricesAsync(
                 cart.CustomerId == Guid.Empty ? null : cart.CustomerId,
@@ -194,11 +239,10 @@ internal static class CartDisplayPriceApplier
                 pricingComplete = false;
             }
         }
+        stage?.Invoke("preview", stageWatch.ElapsedMilliseconds, pricedTogether ? "skipped" : "separate");
+        stageWatch.Restart();
 
-        Dictionary<Guid, long> quotedDiscountsByItem = [];
-        Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem = [];
-        bool hasCartQuote = false;
-        if (quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
+        if (!pricedTogether && quoteLines.Count > 0 && cart.CustomerId != Guid.Empty)
         {
             Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
                 cart.CustomerId,
@@ -236,6 +280,7 @@ internal static class CartDisplayPriceApplier
                 pricingComplete = false;
             }
         }
+        stage?.Invoke("quote", stageWatch.ElapsedMilliseconds, pricedTogether ? "skipped" : "separate");
 
         var linePrices = new Dictionary<Guid, CartDisplayPrices>();
         CartVendorBranchResponse[] branches = [.. cart.VendorBranches.Select(branch =>
@@ -386,6 +431,51 @@ internal static class CartDisplayPriceApplier
             DiscountPrice = cartTotals.DiscountPrice,
             FinalPrice = cartTotals.FinalPrice
         };
+    }
+
+    private static void ApplyPreview(
+        IReadOnlyList<CartPricePreviewResult> results,
+        List<Guid> previewItemIds,
+        Dictionary<Guid, CartPricePreviewResult> previewsByItem,
+        ref bool pricingComplete)
+    {
+        if (results.Count < previewItemIds.Count)
+        {
+            pricingComplete = false;
+        }
+
+        int count = Math.Min(results.Count, previewItemIds.Count);
+        for (int i = 0; i < count; i++)
+        {
+            previewsByItem[previewItemIds[i]] = results[i];
+        }
+    }
+
+    private static void ApplyQuote(
+        CheckoutDiscountQuote quote,
+        Dictionary<Guid, long> quotedDiscountsByItem,
+        Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem)
+    {
+        foreach (IGrouping<Guid, DiscountAllocation> group in quote.Applied
+            .SelectMany(discount => discount.Allocations)
+            .GroupBy(allocation => allocation.ItemId))
+        {
+            quotedDiscountsByItem[group.Key] = group.Sum(allocation => allocation.AmountMinorUnits);
+        }
+
+        foreach (IGrouping<Guid, CartLineDiscountAllocation> group in quote.Applied
+            .SelectMany(discount => discount.Allocations
+                .Where(allocation => allocation.AmountMinorUnits > 0)
+                .Select(allocation => new CartLineDiscountAllocation(
+                    allocation.ItemId,
+                    discount.DiscountId,
+                    discount.Name,
+                    discount.Code,
+                    allocation.AmountMinorUnits)))
+            .GroupBy(allocation => allocation.ItemId))
+        {
+            quotedDiscountDetailsByItem[group.Key] = group.ToArray();
+        }
     }
 
     private static SettlementMinorUnits ToSettlement(CartDisplayPrices totals)

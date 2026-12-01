@@ -1,0 +1,224 @@
+using System.Data;
+using System.Data.Common;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
+
+namespace OrderPro.Modules.Catalog.IntegrationTests;
+
+public sealed class ProductDiscountFactsBatchSqlTests
+{
+    [Fact]
+    public async Task Shared_catalog_reads_stay_flat_for_one_twelve_and_one_hundred_products()
+    {
+        string? configured = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            Assert.Skip("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER is not set. This check needs a local SQL Server.");
+        }
+
+        var masterBuilder = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master" };
+        string databaseName = $"OrderPro_Facts_{Guid.NewGuid():N}";
+        var testBuilder = new SqlConnectionStringBuilder(masterBuilder.ConnectionString)
+        {
+            InitialCatalog = databaseName
+        };
+        await using var master = new SqlConnection(masterBuilder.ConnectionString);
+        await master.OpenAsync(TestContext.Current.CancellationToken);
+        await master.ExecuteAsync($"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            await using var setup = new SqlConnection(testBuilder.ConnectionString);
+            await setup.OpenAsync(TestContext.Current.CancellationToken);
+            await SeedAsync(setup);
+            var access = new OpenAccess();
+            int[] counts = new int[3];
+            int index = 0;
+            foreach (int size in new[] { 1, 12, 100 })
+            {
+                var factory = new CountingFactory(testBuilder.ConnectionString);
+                Guid[] ids = Enumerable.Range(1, size).Select(ProductId).ToArray();
+                Result<IReadOnlyList<ProductDiscountFactsResponse>> result =
+                    await ProductDiscountFactsReader.ReadManyAsync(
+                        factory,
+                        access,
+                        ids,
+                        Guid.Empty,
+                        TestContext.Current.CancellationToken);
+                Assert.True(result.IsSuccess);
+                Assert.Equal(size, result.Value.Count);
+                counts[index++] = factory.Commands;
+            }
+
+            Assert.Equal(counts[0], counts[1]);
+            Assert.Equal(counts[1], counts[2]);
+            Assert.InRange(counts[0], 4, 6);
+
+            var singleFactory = new CountingFactory(testBuilder.ConnectionString);
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> single = await ProductDiscountFactsReader.ReadManyAsync(
+                singleFactory,
+                access,
+                [ProductId(2)],
+                Guid.Empty,
+                TestContext.Current.CancellationToken);
+            var batchFactory = new CountingFactory(testBuilder.ConnectionString);
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> batch = await ProductDiscountFactsReader.ReadManyAsync(
+                batchFactory,
+                access,
+                Enumerable.Range(1, 12).Select(ProductId).ToArray(),
+                Guid.Empty,
+                TestContext.Current.CancellationToken);
+            ProductDiscountFactsResponse fromSingle = single.Value[0];
+            ProductDiscountFactsResponse fromBatch = batch.Value.Single(item => item.ProductId == ProductId(2));
+            Assert.Equal(fromSingle.TaxPercent, fromBatch.TaxPercent);
+            Assert.Equal(fromSingle.CategoryIds, fromBatch.CategoryIds);
+            Assert.Equal(fromSingle.AllowedPaymentMethodIds, fromBatch.AllowedPaymentMethodIds);
+            Assert.Equal(fromSingle.AllowedDeliveryMethodIds, fromBatch.AllowedDeliveryMethodIds);
+            Assert.Equal(10m, batch.Value.Single(item => item.ProductId == ProductId(1)).TaxPercent);
+            Assert.Equal(8m, fromBatch.TaxPercent);
+            Assert.Equal(
+                [Guid.Parse("30000000-0000-0000-0000-000000000001")],
+                fromBatch.AllowedPaymentMethodIds);
+            Assert.Null(fromBatch.AllowedDeliveryMethodIds);
+        }
+        finally
+        {
+            await master.ExecuteAsync($"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    private static Guid ProductId(int number) =>
+        Guid.Parse($"00000000-0000-0000-0000-{number:D12}");
+
+    private static async Task SeedAsync(SqlConnection connection)
+    {
+        await connection.ExecuteAsync(
+            """
+            CREATE SCHEMA [catalog];
+            CREATE TABLE [catalog].Products (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                Name nvarchar(100) NOT NULL,
+                Sku nvarchar(40) NOT NULL,
+                Unit nvarchar(20) NOT NULL,
+                MinOrderQuantity int NOT NULL,
+                MaxOrderQuantity int NOT NULL,
+                PackSize int NOT NULL,
+                PiecesPerCarton int NOT NULL,
+                TaxRateId uniqueidentifier NULL,
+                IsActive bit NOT NULL);
+            CREATE TABLE [catalog].ProductCategories (
+                ProductId uniqueidentifier NOT NULL,
+                CategoryId uniqueidentifier NOT NULL);
+            CREATE TABLE [catalog].Categories (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                Name nvarchar(100) NOT NULL,
+                ParentId uniqueidentifier NULL,
+                TaxRateId uniqueidentifier NULL,
+                IsActive bit NOT NULL);
+            CREATE TABLE [catalog].TaxRates (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                Name nvarchar(100) NOT NULL,
+                [Percent] decimal(9, 4) NOT NULL,
+                IsDefault bit NOT NULL,
+                IsActive bit NOT NULL,
+                CreatedAtUtc datetime2 NOT NULL);
+            CREATE TABLE [catalog].CategoryMethodRestrictions (
+                CategoryId uniqueidentifier NOT NULL,
+                Kind nvarchar(20) NOT NULL,
+                MethodId uniqueidentifier NOT NULL);
+            """);
+        Guid parent = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        Guid child = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        Guid other = Guid.Parse("10000000-0000-0000-0000-000000000003");
+        Guid productTax = Guid.Parse("20000000-0000-0000-0000-000000000001");
+        Guid parentTax = Guid.Parse("20000000-0000-0000-0000-000000000002");
+        Guid defaultTax = Guid.Parse("20000000-0000-0000-0000-000000000003");
+        Guid payment = Guid.Parse("30000000-0000-0000-0000-000000000001");
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO [catalog].TaxRates (Id, Name, [Percent], IsDefault, IsActive, CreatedAtUtc)
+            VALUES (@ProductTax, N'Product', 10, 0, 1, '2026-01-01'),
+                   (@ParentTax, N'Parent', 8, 0, 1, '2026-01-02'),
+                   (@DefaultTax, N'Default', 5, 1, 1, '2026-01-03');
+            INSERT INTO [catalog].Categories (Id, Name, ParentId, TaxRateId, IsActive)
+            VALUES (@Parent, N'Parent', NULL, @ParentTax, 1),
+                   (@Child, N'Child', @Parent, NULL, 1),
+                   (@Other, N'Other', NULL, NULL, 1);
+            INSERT INTO [catalog].CategoryMethodRestrictions (CategoryId, Kind, MethodId)
+            VALUES (@Child, N'Payment', @Payment);
+            """,
+            new { parent, child, other, productTax, parentTax, defaultTax, payment });
+        for (int number = 1; number <= 100; number++)
+        {
+            Guid productId = ProductId(number);
+            Guid? taxRateId = number == 1 ? productTax : null;
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO [catalog].Products
+                    (Id, Name, Sku, Unit, MinOrderQuantity, MaxOrderQuantity, PackSize, PiecesPerCarton, TaxRateId, IsActive)
+                VALUES
+                    (@Id, @Name, @Sku, N'piece', 1, 1000, 1, 1, @TaxRateId, 1);
+                INSERT INTO [catalog].ProductCategories (ProductId, CategoryId)
+                VALUES (@Id, @Child), (@Id, @Other);
+                """,
+                new
+                {
+                    Id = productId,
+                    Name = $"Product {number}",
+                    Sku = $"SKU-{number}",
+                    TaxRateId = taxRateId,
+                    child,
+                    other
+                });
+        }
+    }
+
+    private sealed class OpenAccess : IUserProductAccess
+    {
+        public Task<Result<ProductCategoryGrant>> GetAsync(Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Success(new ProductCategoryGrant(false, [])));
+    }
+
+    private sealed class CountingFactory(string connectionString) : IDbConnectionFactory
+    {
+        public int Commands { get; private set; }
+
+        public async ValueTask<DbConnection> OpenConnectionAsync()
+        {
+            var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync();
+            return new CountingConnection(connection, () => Commands++);
+        }
+    }
+
+    private sealed class CountingConnection(SqlConnection inner, Action count) : DbConnection
+    {
+        public override string ConnectionString { get => inner.ConnectionString; set => inner.ConnectionString = value; }
+        public override string Database => inner.Database;
+        public override string DataSource => inner.DataSource;
+        public override string ServerVersion => inner.ServerVersion;
+        public override ConnectionState State => inner.State;
+        public override void ChangeDatabase(string databaseName) => inner.ChangeDatabase(databaseName);
+        public override void Close() => inner.Close();
+        public override void Open() => inner.Open();
+        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) =>
+            inner.BeginTransaction(isolationLevel);
+        protected override DbCommand CreateDbCommand()
+        {
+            count();
+            return inner.CreateCommand();
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+}

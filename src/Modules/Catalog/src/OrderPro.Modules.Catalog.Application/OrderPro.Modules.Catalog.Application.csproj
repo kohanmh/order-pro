@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Catalog.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Catalog.IntegrationTests" />
     <InternalsVisibleTo Include="OrderPro.Modules.Catalog.Infrastructure" />
   </ItemGroup>
 </Project>

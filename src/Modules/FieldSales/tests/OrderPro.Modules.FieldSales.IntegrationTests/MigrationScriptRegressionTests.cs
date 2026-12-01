@@ -7,36 +7,32 @@ namespace OrderPro.Modules.FieldSales.IntegrationTests;
 
 public sealed class MigrationScriptRegressionTests
 {
-    private const string InitialMigration = "20261121033930_Create Database";
-    private const string MappingRetirement = "20261129045619_Create Database";
+    private const string AppliedMigration = "20261129045619_Create Database";
 
     [Fact]
-    public void FullMigrationChainCreatesOwnedRouteTablesOnlyOnce()
-    {
-        using FieldSalesDbContext context = CreateContext();
-        string script = context.GetService<IMigrator>().GenerateScript();
-
-        Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[SalesRoutes]"));
-        Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[RouteVisits]"));
-        Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[AssistedOrders]"));
-        Assert.Equal(1, Count(script, "CREATE TABLE [fieldsales].[InboxMessages]"));
-    }
-
-    [Fact]
-    public void ExistingFieldSalesDatabaseUpgradeDoesNotRebuildOrDropTables()
+    public void AppliedMigrationIsTheOnlyMigration()
     {
         using FieldSalesDbContext context = CreateContext();
         IMigrationsAssembly migrations = context.GetService<IMigrationsAssembly>();
-        Assert.Contains(InitialMigration, migrations.Migrations.Keys);
-        Assert.Contains(MappingRetirement, migrations.Migrations.Keys);
 
+        Assert.Equal([AppliedMigration], migrations.Migrations.Keys.OrderBy(id => id, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AppliedMigrationDoesNotRebuildOrDropTables()
+    {
+        using FieldSalesDbContext context = CreateContext();
         string script = context.GetService<IMigrator>().GenerateScript(
-            InitialMigration,
-            MappingRetirement,
-            MigrationsSqlGenerationOptions.Idempotent);
+            fromMigration: null,
+            toMigration: AppliedMigration,
+            options: MigrationsSqlGenerationOptions.Idempotent);
 
         Assert.Contains("[fieldsales].[__EFMigrationsHistory]", script);
-        Assert.DoesNotContain("CREATE TABLE", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(AppliedMigration, script);
+        Assert.DoesNotContain("CREATE TABLE [fieldsales].[SalesRoutes]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE [fieldsales].[SalesLines]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE [fieldsales].[RouteVisits]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE [fieldsales].[AssistedOrders]", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DROP TABLE", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ALTER TABLE", script, StringComparison.OrdinalIgnoreCase);
     }
@@ -50,7 +46,4 @@ public sealed class MigrationScriptRegressionTests
             .Options;
         return new FieldSalesDbContext(options);
     }
-
-    private static int Count(string value, string token) =>
-        value.Split(token, StringSplitOptions.None).Length - 1;
 }

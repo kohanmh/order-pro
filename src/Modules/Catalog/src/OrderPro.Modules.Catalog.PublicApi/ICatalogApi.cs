@@ -11,6 +11,42 @@ public interface ICatalogApi
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        GetProductDiscountFactsManyDefaultAsync(this, productIds, customerId, storeId, userId, cancellationToken);
+
+    private static async Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyDefaultAsync(
+        ICatalogApi catalog,
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var facts = new List<CatalogProductDiscountFacts>(productIds.Count);
+        foreach (Guid productId in productIds.Distinct())
+        {
+            Result<CatalogProductDiscountFacts> one = await catalog.GetProductDiscountFactsAsync(
+                productId,
+                customerId,
+                storeId,
+                userId,
+                cancellationToken);
+            if (one.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<CatalogProductDiscountFacts>>(one.Error);
+            }
+
+            facts.Add(one.Value);
+        }
+
+        return facts;
+    }
+
     Task<ImportCatalogProductsResponse> ImportProductsAsync(
         ImportCatalogProductsRequest request,
         CancellationToken cancellationToken = default);

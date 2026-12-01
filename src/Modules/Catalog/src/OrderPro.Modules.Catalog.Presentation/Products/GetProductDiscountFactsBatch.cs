@@ -32,30 +32,14 @@ internal sealed class GetProductDiscountFactsBatch : IEndpoint
                 return ApiResults.Problem(Result.Failure(ProductErrors.InvalidProductIds));
             }
 
-            using var gate = new SemaphoreSlim(8);
-            Result<ProductDiscountFactsResponse>[] results = await Task.WhenAll(
-                productIds.Select(async productId =>
-                {
-                    await gate.WaitAsync(cancellationToken);
-                    try
-                    {
-                        return await sender.Send(
-                            new GetProductDiscountFactsQuery(
-                                productId,
-                                request.CustomerId,
-                                request.StoreId,
-                                userId),
-                            cancellationToken);
-                    }
-                    finally
-                    {
-                        gate.Release();
-                    }
-                }));
-            Result<ProductDiscountFactsResponse>? failure = results.FirstOrDefault(result => result.IsFailure);
-            return failure is not null
-                ? ApiResults.Problem(failure)
-                : Results.Ok(results.Select(result => result.Value).ToArray());
+            Result<IReadOnlyList<ProductDiscountFactsResponse>> result = await sender.Send(
+                new GetProductDiscountFactsBatchQuery(
+                    productIds,
+                    request.CustomerId,
+                    request.StoreId,
+                    userId),
+                cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerCatalogRead)
         .HasApiVersion(ApiVersions.V1)

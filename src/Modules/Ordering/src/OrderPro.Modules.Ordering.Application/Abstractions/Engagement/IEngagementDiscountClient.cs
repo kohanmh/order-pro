@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 
 public sealed record DiscountQuoteLine(
@@ -53,6 +51,10 @@ public sealed record CartPricePreviewLine(
     Guid? VendorId,
     Guid ItemId = default);
 
+public sealed record CartPricingBundle(
+    IReadOnlyList<CartPricePreviewResult> Previews,
+    CheckoutDiscountQuote? Quote);
+
 public sealed record CartPricePreviewResult(
     Guid ProductId,
     decimal DiscountPercent,
@@ -82,6 +84,19 @@ public interface IEngagementDiscountClient
         string bearer,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? couponCodes = null);
+
+    Task<Result<CartPricingBundle>> PriceCartAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<CartPricePreviewLine> previewLines,
+        IReadOnlyList<DiscountQuoteLine> quoteLines,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid? paymentMethodId = null) =>
+        Task.FromResult(Result.Failure<CartPricingBundle>(
+            Error.Problem("Ordering.CartPricingUnavailable", "Combined cart pricing is not available.")));
 
     Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
