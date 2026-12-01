@@ -6,7 +6,7 @@ namespace OrderPro.Modules.FieldSales.IntegrationTests;
 
 public sealed class FieldSalesLocalDbMigrationTests
 {
-    private const string AppliedMigration = "20261129045619_Create Database";
+    private const string AppliedMigration = "20261201081453_Create Database";
     private const string Server = @"(localdb)\MSSQLLocalDB";
 
     [Fact]
