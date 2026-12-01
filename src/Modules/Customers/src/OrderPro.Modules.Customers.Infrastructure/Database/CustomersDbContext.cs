@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
+using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 
 namespace OrderPro.Modules.Customers.Infrastructure.Database;
 
@@ -38,6 +39,7 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     internal DbSet<StoreCategoryMembership> StoreCategoryMemberships { get; set; }
     internal DbSet<StoreMethodRestriction> StoreMethodRestrictions { get; set; }
     internal DbSet<StoreAccessGrant> StoreAccessGrants { get; set; }
+    internal DbSet<VendorBranchAccessRequest> VendorBranchAccessRequest { get; set; }
 
     public async Task<Result> SaveAsync(
         Error concurrencyError,

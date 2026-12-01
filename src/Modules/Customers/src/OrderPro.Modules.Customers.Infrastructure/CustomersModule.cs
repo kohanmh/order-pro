@@ -151,3 +151,4 @@ public static class CustomersModule
 // => Migration & Update Database
 //dotnet ef migrations add "Create Database" --context CustomersDbContext -o Database/Migrations  --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
 //dotnet ef database update --context CustomersDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj
+//dotnet ef migrations script "20261130053713_EnforceUniqueStoreVendorBranchPerVendor" "20261201030939_CreateVendorBranchAccessRequest" --context CustomersDbContext --startup-project ../../../../API/OrderPro.Api/OrderPro.Api.csproj -o Database/Migrations/Customers_AddVendorBranchAccessRequest.sql
