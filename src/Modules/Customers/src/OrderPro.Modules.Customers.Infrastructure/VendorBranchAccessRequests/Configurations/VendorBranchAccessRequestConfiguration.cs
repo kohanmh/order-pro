@@ -26,7 +26,6 @@ internal sealed class VendorBranchAccessRequestConfiguration : IEntityTypeConfig
         builder.Property(x => x.UpdatedAtUtc);
         builder.Property(x => x.RowVersion).IsRowVersion();
 
-        builder.HasIndex(x => new { x.StoreId, x.VendorId, x.Status });
         builder.HasIndex(x => new { x.RequestedByUserId, x.RequestedAtUtc });
     }
 }

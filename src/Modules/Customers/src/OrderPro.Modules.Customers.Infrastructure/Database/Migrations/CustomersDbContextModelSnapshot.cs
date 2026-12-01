@@ -799,8 +799,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
 
                     b.HasIndex("RequestedByUserId", "RequestedAtUtc");
 
-                    b.HasIndex("StoreId", "VendorId", "Status");
-
                     b.ToTable("VendorBranchAccessRequests", "customers");
                 });
 
