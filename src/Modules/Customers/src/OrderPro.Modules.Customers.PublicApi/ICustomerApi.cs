@@ -18,6 +18,11 @@ public interface ICustomerApi
         Guid storeId,
         CancellationToken cancellationToken = default);
 
+    Task<bool> IsVendorAssignedToStoreAsync(
+        Guid storeId,
+        Guid vendorId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> IsStoreAccessibleAsync(
         Guid userId,
         Guid customerId,

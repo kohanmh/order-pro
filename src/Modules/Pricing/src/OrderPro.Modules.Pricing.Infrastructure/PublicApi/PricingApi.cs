@@ -10,6 +10,7 @@ using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPri
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetActiveVendorOwners;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
+using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetActiveVendorOffers;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.GetActiveVendorIds;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Pricing.Domain;
@@ -248,6 +249,35 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         }
 
         return [.. result.Value.Where(id => id != Guid.Empty).Distinct()];
+    }
+
+    public async Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+        Guid vendorId,
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (vendorId == Guid.Empty || ids.Length == 0)
+        {
+            return [];
+        }
+
+        var offers = new List<PricingActiveBranchProduct>();
+        foreach (Guid[] batch in ids.Chunk(500))
+        {
+            Result<IReadOnlyList<ActiveBranchProductResponse>> result = await sender.Send(
+                new GetActiveVendorOffersQuery(vendorId, batch), cancellationToken);
+            if (result.IsFailure)
+            {
+                throw new InvalidOperationException(result.Error.Code);
+            }
+
+            offers.AddRange(result.Value.Select(item => new PricingActiveBranchProduct(
+                item.VendorId, item.VendorBranchId, item.ProductId,
+                item.VendorProductId, item.MinimumQuantity)));
+        }
+
+        return offers;
     }
 
     public async Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(

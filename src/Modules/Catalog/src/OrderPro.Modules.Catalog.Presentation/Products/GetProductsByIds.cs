@@ -5,7 +5,6 @@ using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.FieldSales.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
-using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Presentation.Products;
 
@@ -54,13 +53,13 @@ internal sealed class GetProductsByIds : IEndpoint
                     ? restricted.ProductIds
                     : null);
 
-            Result<IReadOnlyList<ProductCardResponse>> result =
+            Result<IReadOnlyList<GetProductsByIdsResponse>> result =
                 await sender.Send(query, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization()
-        .Produces<Result<IReadOnlyList<ProductCardResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<IReadOnlyList<GetProductsByIdsResponse>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Products);
     }

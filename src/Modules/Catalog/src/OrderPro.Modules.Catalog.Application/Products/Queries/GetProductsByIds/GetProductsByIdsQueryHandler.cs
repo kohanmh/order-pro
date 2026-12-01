@@ -17,16 +17,16 @@ internal sealed class GetProductsByIdsQueryHandler(
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IStorageProvider storage)
-    : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<ProductCardResponse>>
+    : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<GetProductsByIdsResponse>>
 {
-    public async Task<Result<IReadOnlyList<ProductCardResponse>>> Handle(
+    public async Task<Result<IReadOnlyList<GetProductsByIdsResponse>>> Handle(
         GetProductsByIdsQuery request,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<Guid> requested = request.ProductIds ?? [];
         if (requested.Count > 500 || requested.Any(x => x == Guid.Empty))
         {
-            return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.InvalidProductIds);
+            return Result.Failure<IReadOnlyList<GetProductsByIdsResponse>>(ProductErrors.InvalidProductIds);
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
@@ -37,12 +37,12 @@ internal sealed class GetProductsByIdsQueryHandler(
             cancellationToken);
         if (storefront.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<ProductCardResponse>>(storefront.Error);
+            return Result.Failure<IReadOnlyList<GetProductsByIdsResponse>>(storefront.Error);
         }
 
         if (request.StoreId != Guid.Empty && storefront.Value is null)
         {
-            return Array.Empty<ProductCardResponse>();
+            return Array.Empty<GetProductsByIdsResponse>();
         }
 
         Guid[] ids = IdentifierNormalizer.DistinctPreserve(requested);
@@ -51,7 +51,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             ids = [.. ids.Where(request.VisitorProductIds.Contains)];
             if (ids.Length == 0)
             {
-                return Array.Empty<ProductCardResponse>();
+                return Array.Empty<GetProductsByIdsResponse>();
             }
         }
 
@@ -68,7 +68,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
             if (ids.Length == 0)
             {
-                return Array.Empty<ProductCardResponse>();
+                return Array.Empty<GetProductsByIdsResponse>();
             }
         }
 
@@ -76,13 +76,13 @@ internal sealed class GetProductsByIdsQueryHandler(
         ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value);
         if (ids.Length == 0)
         {
-            return Array.Empty<ProductCardResponse>();
+            return Array.Empty<GetProductsByIdsResponse>();
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
+            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, compactForByIds: true);
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true);
 
         IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,
@@ -122,7 +122,7 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         var map = priced.ToDictionary(x => x.Id);
-        return ids.Where(map.ContainsKey).Select(x => map[x]).ToArray();
+        return ids.Where(map.ContainsKey).Select(x => GetProductsByIdsResponse.FromCard(map[x])).ToArray();
     }
 
 }
