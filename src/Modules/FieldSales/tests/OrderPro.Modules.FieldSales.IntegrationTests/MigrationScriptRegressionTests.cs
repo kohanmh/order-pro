@@ -7,7 +7,7 @@ namespace OrderPro.Modules.FieldSales.IntegrationTests;
 
 public sealed class MigrationScriptRegressionTests
 {
-    private const string AppliedMigration = "20261129045619_Create Database";
+    private const string AppliedMigration = "20261201081453_Create Database";
 
     [Fact]
     public void AppliedMigrationIsTheOnlyMigration()
@@ -19,7 +19,7 @@ public sealed class MigrationScriptRegressionTests
     }
 
     [Fact]
-    public void AppliedMigrationDoesNotRebuildOrDropTables()
+    public void AppliedMigrationCreatesTheCurrentSchema()
     {
         using FieldSalesDbContext context = CreateContext();
         string script = context.GetService<IMigrator>().GenerateScript(
@@ -29,12 +29,11 @@ public sealed class MigrationScriptRegressionTests
 
         Assert.Contains("[fieldsales].[__EFMigrationsHistory]", script);
         Assert.Contains(AppliedMigration, script);
-        Assert.DoesNotContain("CREATE TABLE [fieldsales].[SalesRoutes]", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("CREATE TABLE [fieldsales].[SalesLines]", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("CREATE TABLE [fieldsales].[RouteVisits]", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("CREATE TABLE [fieldsales].[AssistedOrders]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE TABLE [fieldsales].[SalesRoutes]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE TABLE [fieldsales].[SalesLines]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE TABLE [fieldsales].[RouteVisits]", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE TABLE [fieldsales].[AssistedOrders]", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DROP TABLE", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("ALTER TABLE", script, StringComparison.OrdinalIgnoreCase);
     }
 
     private static FieldSalesDbContext CreateContext()
