@@ -29,7 +29,7 @@ internal sealed class GetDetailedDiscountHintsQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken);
         DiscountLine[] engineLines = lines
             .Select(x => new DiscountLine(
                 x.ItemId,

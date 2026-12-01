@@ -31,6 +31,15 @@ public static class OrderingErrors
     public static readonly Error DiscountQuoteFailed =
         Error.Problem("Ordering.DiscountQuoteFailed", "محاسبه تخفیف با خطا مواجه شد.");
 
+    public static readonly Error DiscountQuoteTimedOut =
+        Error.Problem("Ordering.DiscountQuoteTimedOut", "محاسبه تخفیف در زمان مجاز پاسخ نداد.");
+
+    public static readonly Error DiscountQuoteHttpFailed =
+        Error.Problem("Ordering.DiscountQuoteHttpFailed", "محاسبه تخفیف پاسخ ناموفق داشت.");
+
+    public static readonly Error DiscountQuoteIncomplete =
+        Error.Problem("Ordering.DiscountQuoteIncomplete", "پاسخ محاسبه تخفیف ناقص بود.");
+
     public static readonly Error DiscountReservationFailed =
         Error.Problem("Ordering.DiscountReservationFailed", "رزرو تخفیف با خطا مواجه شد.");
 

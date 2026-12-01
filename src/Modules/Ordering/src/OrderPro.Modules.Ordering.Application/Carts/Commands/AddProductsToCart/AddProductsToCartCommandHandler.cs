@@ -15,6 +15,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using CartLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -32,6 +33,7 @@ internal sealed class AddProductsToCartCommandHandler(
     IVendorBranchLookupClient? branchLookups = null,
     ICatalogRuleClient? catalogRules = null,
     ICustomerRuleClient? customerRules = null,
+    IEngagementApi? engagement = null,
     IEngagementDiscountClient? discounts = null,
     ILogger<AddProductsToCartCommandHandler>? logger = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
 {
@@ -214,8 +216,11 @@ internal sealed class AddProductsToCartCommandHandler(
         AddProductsTrace trace,
         CancellationToken cancellationToken)
     {
+        IEngagementDiscountClient? pricingClient = engagement is not null
+            ? new InProcessEngagementDiscountClient(engagement)
+            : discounts;
         if (productLookups is null || branchLookups is null
-            || catalogRules is null || customerRules is null || discounts is null)
+            || catalogRules is null || customerRules is null || pricingClient is null)
         {
             return result;
         }
@@ -258,7 +263,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 snapshot,
                 catalogRules,
                 customerRules,
-                discounts,
+                pricingClient,
                 request.BearerToken,
                 cancellationToken,
                 knownFacts,

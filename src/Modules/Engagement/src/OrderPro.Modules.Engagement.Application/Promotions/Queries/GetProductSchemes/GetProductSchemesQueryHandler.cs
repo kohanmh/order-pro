@@ -26,7 +26,7 @@ internal sealed class GetProductSchemesQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken);
         var audience = new DiscountAudience(
             request.CustomerId,
             (request.CustomerCategoryIds ?? []).ToHashSet(),

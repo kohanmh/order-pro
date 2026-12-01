@@ -22,7 +22,7 @@ internal sealed class GetPromotionsQueryHandler(
         DateTime soon = now.AddDays(3);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken);
         PromotionDiscoveryResponse[] items = candidates
             .Where(CanonicalTargeting.HasUniversalAudience)
             .Select(x => PromotionDiscoveryMapper.ToResponse(x, soon))

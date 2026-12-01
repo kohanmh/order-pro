@@ -240,7 +240,7 @@ internal sealed class UpsertCartItemCommandHandler(
                 snapshot,
                 reads,
                 reads,
-                new UpsertCartItemDiscountClient(engagement),
+                new InProcessEngagementDiscountClient(engagement),
                 bearer,
                 cancellationToken,
                 knownFacts);

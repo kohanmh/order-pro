@@ -39,7 +39,8 @@ internal sealed class PreviewProductPricesQueryHandler(
             await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
                 now,
-                excludeRequiresCode: couponCodes.Count == 0);
+                excludeRequiresCode: couponCodes.Count == 0,
+                cancellationToken: cancellationToken);
         DiscountCandidate[] candidates = loadedCandidates
             .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
             .ToArray();
