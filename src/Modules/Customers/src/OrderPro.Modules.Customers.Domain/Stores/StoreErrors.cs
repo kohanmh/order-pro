@@ -68,4 +68,11 @@ public static class StoreErrors
 
     public static readonly Error CodeRequired =
         Error.Problem("Stores.CodeRequired", "Store code is required");
+
+    public static readonly Error VendorBranchAccessRequestDuplicate =
+      Error.Problem("Stores.VendorBranchAccessRequestDuplicate", "قبلا برای این فروشگاه درخواست فعالسازی ثبت شده است .");
+
+    public static readonly Error VendorNotFound =
+       Error.NotFound("Pricing.VendorNotFound", "این شرکت پخش یافت نشد");
+
 }

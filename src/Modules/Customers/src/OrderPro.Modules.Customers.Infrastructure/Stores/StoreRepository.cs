@@ -82,6 +82,7 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
     public void SetOriginalRowVersion(Store store, byte[] rowVersion) =>
         context.Entry(store).Property(x => x.RowVersion).OriginalValue = rowVersion;
 
+    #region StoreVendorBranches
     public void InsertVendorBranch(StoreVendorBranch branch) =>
         context.StoreVendorBranches.Add(branch);
 
@@ -155,6 +156,10 @@ internal sealed class StoreRepository(CustomersDbContext context) : IStoreReposi
 
     public void RemoveVendorBranch(StoreVendorBranch branch) =>
         context.StoreVendorBranches.Remove(branch);
+
+    public Task<bool> ExistsStoreVendorBranchAsync(Guid storeId,Guid vendorId,CancellationToken cancellationToken = default) =>
+       context.StoreVendorBranches.AnyAsync(x => x.StoreId == storeId && x.VendorId == vendorId , cancellationToken);
+    #endregion
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Stores.AnyAsync(x => x.Id == id, cancellationToken);

@@ -15,6 +15,8 @@ public sealed record PricingBranchProductIdsLookup(
 
 public sealed record PricingProductVendorOwner(Guid ProductId, Guid VendorId);
 
+public sealed record VendorLookup(Guid Id, string Code, string Name, bool IsActive);
+
 public interface IPricingApi
 {
     Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
@@ -131,4 +133,6 @@ public interface IPricingApi
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default);
 }

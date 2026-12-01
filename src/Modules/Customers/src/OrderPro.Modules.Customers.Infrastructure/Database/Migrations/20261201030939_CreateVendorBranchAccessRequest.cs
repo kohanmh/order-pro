@@ -21,11 +21,7 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                     CustomerId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     StoreId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     VendorId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    VendorBranchId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    RequestedFromProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    RequestedFromVendorProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     Status = table.Column<int>(type: "int", nullable: false),
-                    Tag = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     RequestedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ReviewedByUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     ReviewedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -45,14 +41,6 @@ namespace OrderPro.Modules.Customers.Infrastructure.Database.Migrations
                 schema: "customers",
                 table: "VendorBranchAccessRequests",
                 columns: new[] { "RequestedByUserId", "RequestedAtUtc" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_VendorBranchAccessRequests_StoreId_VendorBranchId",
-                schema: "customers",
-                table: "VendorBranchAccessRequests",
-                columns: new[] { "StoreId", "VendorBranchId" },
-                unique: true,
-                filter: "[Status] = 0");
         }
 
         /// <inheritdoc />

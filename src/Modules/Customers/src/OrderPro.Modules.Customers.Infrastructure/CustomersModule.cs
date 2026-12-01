@@ -35,6 +35,8 @@ using OrderPro.Modules.Customers.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.Infrastructure.Http;
 using OrderPro.Modules.Customers.Infrastructure.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
+using OrderPro.Modules.Customers.Infrastructure.VendorBranchAccessRequests;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -83,6 +85,7 @@ public static class CustomersModule
         services.AddScoped<ICustomerMutationReceiptRepository, CustomerMutationReceiptRepository>();
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
         services.AddScoped<ICustomerApi, CustomerApi>();
+        services.AddScoped<IVendorBranchAccessRequestRepository, VendorBranchAccessRequestRepository>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
