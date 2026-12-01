@@ -5,6 +5,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
@@ -544,5 +545,41 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 item.Id,
                 item.Succeeded,
                 item.ErrorCode))]);
+    }
+
+    public async Task<IReadOnlyList<PricingVendorBranchLookup>> LookupVendorBranchesAsync(
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorBranchIds is null || vendorBranchIds.Count == 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<VendorBranchLookupResponse>> result = await sender.Send(
+            new LookupVendorBranchesQuery(vendorBranchIds),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi LookupVendorBranchesAsync failed: {ErrorCode}",
+                    result.Error.Code);
+            }
+
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new PricingVendorBranchLookup(
+                item.Id,
+                item.Name ?? string.Empty,
+                item.Code ?? string.Empty,
+                item.VendorId,
+                item.VendorName ?? string.Empty,
+                item.IsActive))
+        ];
     }
 }

@@ -6,13 +6,13 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -23,11 +23,8 @@ internal sealed class UpsertCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingApi pricing,
     ICatalogApi catalog,
-    ICatalogProductLookupClient productLookups,
-    IVendorBranchLookupClient branchLookups,
-    ICatalogRuleClient catalogRules,
-    ICustomerRuleClient customerRules,
-    IEngagementDiscountClient discounts,
+    ICustomerApi customers,
+    IEngagementApi engagement,
     IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -66,7 +63,12 @@ internal sealed class UpsertCartItemCommandHandler(
             Cart? replayCart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
             return replayCart is null
                 ? Result.Failure<CartResponse>(CartErrors.NotFound(request.CartId))
-                : await BuildResponseAsync(replayCart, request.BearerToken, true, cancellationToken);
+                : await BuildResponseAsync(
+                    replayCart,
+                    request.ActorUserId,
+                    request.BearerToken,
+                    true,
+                    cancellationToken);
         }
 
         Cart? cart = await carts.GetOwnedAsync(request.ActorUserId, request.CartId, cancellationToken);
@@ -195,23 +197,40 @@ internal sealed class UpsertCartItemCommandHandler(
                 request.Quantity);
         }
 
-        return await BuildResponseAsync(cart, request.BearerToken, false, cancellationToken);
+        return await BuildResponseAsync(
+            cart,
+            request.ActorUserId,
+            request.BearerToken,
+            false,
+            new Dictionary<Guid, CatalogDiscountFacts> { [facts.ProductId] = facts },
+            cancellationToken);
     }
 
     private async Task<CartResponse> BuildResponseAsync(
         Cart cart,
+        Guid actorUserId,
         string bearer,
         bool replayed,
+        CancellationToken cancellationToken) =>
+        await BuildResponseAsync(cart, actorUserId, bearer, replayed, null, cancellationToken);
+
+    private async Task<CartResponse> BuildResponseAsync(
+        Cart cart,
+        Guid actorUserId,
+        string bearer,
+        bool replayed,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts,
         CancellationToken cancellationToken)
     {
         CartItem[] items = [.. cart.Items];
         CartResponse fallback = CartResponseFactory.Create(cart, items, replayed);
+        var reads = new UpsertCartItemReadModel(catalog, pricing, customers, actorUserId);
         try
         {
             (IReadOnlyDictionary<Guid, OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem> products,
                 IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
-                productLookups,
-                branchLookups,
+                reads,
+                reads,
                 items.Select(item => item.ProductId),
                 items.Select(item => item.VendorBranchId ?? Guid.Empty),
                 bearer,
@@ -219,11 +238,12 @@ internal sealed class UpsertCartItemCommandHandler(
             CartResponse snapshot = CartResponseFactory.Create(cart, items, replayed, products, branches);
             return await CartDisplayPriceApplier.ApplyCartAsync(
                 snapshot,
-                catalogRules,
-                customerRules,
-                discounts,
+                reads,
+                reads,
+                new UpsertCartItemDiscountClient(engagement),
                 bearer,
-                cancellationToken);
+                cancellationToken,
+                knownFacts);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

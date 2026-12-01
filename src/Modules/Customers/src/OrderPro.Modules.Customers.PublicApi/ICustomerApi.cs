@@ -54,4 +54,12 @@ public interface ICustomerApi
     Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
         IReadOnlyList<Guid> storeCategoryIds,
         CancellationToken cancellationToken = default);
+
+    Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
+        Guid userId,
+        Guid customerId,
+        Guid? storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new CustomerDiscountAudienceLookup(false, null));
 }

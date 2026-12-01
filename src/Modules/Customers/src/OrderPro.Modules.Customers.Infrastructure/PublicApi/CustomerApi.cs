@@ -5,6 +5,7 @@ using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
@@ -497,5 +498,49 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
                 item.Id,
                 item.Succeeded,
                 item.ErrorCode))]);
+    }
+
+    public async Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
+        Guid userId,
+        Guid customerId,
+        Guid? storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default)
+    {
+        Result<DiscountAudienceResponse> result = await sender.Send(
+            new GetDiscountAudienceQuery(userId, customerId, storeId, delegated),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetDiscountAudienceAsync failed: {ErrorCode}",
+                    result.Error.Code);
+            }
+
+            return new CustomerDiscountAudienceLookup(false, null);
+        }
+
+        DiscountAudienceResponse value = result.Value;
+        return new CustomerDiscountAudienceLookup(
+            true,
+            new CustomerDiscountAudience(
+                value.CustomerId,
+                value.StoreId,
+                value.CustomerCategoryIds,
+                value.StoreCategoryIds,
+                value.AllowedPaymentMethodIds,
+                value.AllowedDeliveryMethodIds,
+                value.DeliveryAddressSnapshot,
+                value.RecipientName,
+                value.RecipientPhone,
+                value.CustomerName,
+                value.StoreName,
+                value.CustomerNationalCode,
+                value.CustomerEconomicCode,
+                value.CustomerAddress,
+                value.CustomerPostalCode,
+                value.StoreAddress));
     }
 }
