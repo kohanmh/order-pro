@@ -16,8 +16,10 @@ internal static class BasePriceFallback
             return null;
         }
 
+        // Use products/lookup (registered tax-inclusive BasePrice). Never by-ids card
+        // basePrice, which is tax-exclusive display net and can be non-integer IRR.
         IReadOnlyList<ProductLookupDto> products =
-            await catalog.GetProductsAsync([productId], cancellationToken: cancellationToken);
+            await catalog.LookupProductsAsync([productId], cancellationToken);
         ProductLookupDto? product = products.FirstOrDefault(x => x.Id == productId);
         return product is { BasePrice: > 0 } ? product.BasePrice : null;
     }
