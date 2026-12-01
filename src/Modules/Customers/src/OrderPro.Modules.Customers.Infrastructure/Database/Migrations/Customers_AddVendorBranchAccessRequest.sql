@@ -1,4 +1,11 @@
-﻿BEGIN TRANSACTION;
+﻿
+BEGIN TRANSACTION;
+
+DELETE customers.__EFMigrationsHistory
+WHERE MigrationId like N'%CreateVendorBranchAccessRequest%'
+
+DROP TABLE IF EXISTS [customers].[VendorBranchAccessRequests]
+
 CREATE TABLE [customers].[VendorBranchAccessRequests] (
     [Id] uniqueidentifier NOT NULL,
     [RequestedByUserId] uniqueidentifier NOT NULL,
