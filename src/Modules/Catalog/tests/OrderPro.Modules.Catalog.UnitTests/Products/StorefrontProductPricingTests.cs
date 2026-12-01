@@ -22,6 +22,26 @@ public sealed class StorefrontProductPricingTests
     private static readonly DateTime ValidUntilUtc = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void Unassigned_vendor_preview_is_not_orderable_even_with_catalog_price()
+    {
+        var card = new ProductCardResponse
+        {
+            Id = ProductId,
+            Name = "Preview product",
+            Price = 1000m,
+            FinalPrice = 1000m,
+            InStock = null
+        };
+
+        var preview = GetProductsItemResponse.From(card, isOrderable: false);
+
+        Assert.False(preview.IsOrderable);
+        Assert.Null(preview.InStock);
+        Assert.Equal(1000m, preview.FinalPrice);
+        Assert.True(GetProductsItemResponse.From(card).IsOrderable);
+    }
+
+    [Fact]
     public async Task Membership_keeps_store_visitor_and_vendor_scope_before_paging()
     {
         var pricing = new RecordingPricingApi();
@@ -227,6 +247,12 @@ public sealed class StorefrontProductPricingTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([AllowedBranchId, OtherBranchId]);
 
+        public Task<bool> IsVendorAssignedToStoreAsync(
+            Guid storeId,
+            Guid vendorId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<bool> IsStoreAccessibleAsync(Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
 
@@ -375,6 +401,12 @@ public sealed class StorefrontProductPricingTests
         }
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(Guid vendorId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+            Guid vendorId,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(

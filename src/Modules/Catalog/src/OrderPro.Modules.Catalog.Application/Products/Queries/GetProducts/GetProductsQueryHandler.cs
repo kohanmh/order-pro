@@ -179,6 +179,13 @@ internal sealed class GetProductsQueryHandler(
             return EmptyPage(page, pageSize);
         }
 
+        bool previewUnassignedVendor = storefront.Value is not null
+            && vendorId is Guid selectedVendorId
+            && request.VisitorVendorBranchId is null
+            && request.VisitorProductIds is null
+            && !await customerApi.IsVendorAssignedToStoreAsync(
+                storefront.Value.StoreId, selectedVendorId, cancellationToken);
+
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
         Guid[]? categoryIds = null;
@@ -270,7 +277,7 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
 
         int? candidateTotalCount = null;
-        if (storefront.Value is not null)
+        if (storefront.Value is not null && !previewUnassignedVendor)
         {
             var eligibilityTimer = Stopwatch.StartNew();
             Guid[]? candidateProductIds = null;
@@ -325,7 +332,7 @@ internal sealed class GetProductsQueryHandler(
             parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
         }
 
-        bool rankByStock = !sortByPrice && storefront.Value is not null;
+        bool rankByStock = !sortByPrice && storefront.Value is not null && !previewUnassignedVendor;
         if (rankByStock)
         {
             return await RankStorefrontPageAsync(
@@ -368,7 +375,7 @@ internal sealed class GetProductsQueryHandler(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         long pageElapsedMs = pageTimer.ElapsedMilliseconds;
         var detailTimer = Stopwatch.StartNew();
-        StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0
+        StoreProductScope? storeBranchProducts = storefront.Value is null || rows.Count == 0 || previewUnassignedVendor
             ? null
             : await storefrontPricing.ResolveScopeAsync(
                 storefront.Value.StoreId, vendorId, request.VisitorVendorBranchId,
@@ -377,15 +384,24 @@ internal sealed class GetProductsQueryHandler(
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage);
         long composeMs = detailTimer.ElapsedMilliseconds - scopeMs;
-        cards = await storefrontPricing.ApplyAsync(
-            cards,
-            storefront.Value,
-            storeBranchProducts ?? StoreProductScope.Empty,
-            request.CustomerId,
-            request.StoreId,
-            request.VendorId,
-            quantities: null,
-            cancellationToken);
+        if (previewUnassignedVendor)
+        {
+            IReadOnlyList<PricingActiveBranchProduct> offers = await pricingApi.GetActiveVendorOffersAsync(
+                vendorId!.Value, [.. cards.Select(card => card.Id)], cancellationToken);
+            cards = AddPreviewOfferIdentity(cards, vendorId.Value, offers);
+        }
+        else
+        {
+            cards = await storefrontPricing.ApplyAsync(
+                cards,
+                storefront.Value,
+                storeBranchProducts ?? StoreProductScope.Empty,
+                request.CustomerId,
+                request.StoreId,
+                request.VendorId,
+                quantities: null,
+                cancellationToken);
+        }
         long pricingMs = detailTimer.ElapsedMilliseconds - scopeMs - composeMs;
 
         if (storefront.Value is not null && storeBranchProducts is not null)
@@ -419,7 +435,8 @@ internal sealed class GetProductsQueryHandler(
                 detailTimer.ElapsedMilliseconds - scopeMs - composeMs - pricingMs);
         }
 
-        return ToPage(cards, page, pageSize, totalCount);
+        return ToPage(cards, page, pageSize, totalCount,
+            isOrderable: storefront.Value is not null && !previewUnassignedVendor);
     }
 
     private async Task<Result<PaginatedResult<GetProductsItemResponse>>> RankStorefrontPageAsync(
@@ -539,9 +556,10 @@ internal sealed class GetProductsQueryHandler(
         IReadOnlyList<ProductCardResponse> cards,
         int page,
         int pageSize,
-        int totalCount) =>
+        int totalCount,
+        bool isOrderable = true) =>
         new(
-            [.. cards.Select(GetProductsItemResponse.From)],
+            [.. cards.Select(card => GetProductsItemResponse.From(card, isOrderable))],
             page,
             pageSize,
             totalCount);
@@ -550,6 +568,30 @@ internal sealed class GetProductsQueryHandler(
         [.. scope.Offers.GroupBy(offer => offer.ProductId)
             .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
             .Select(group => group.Key)];
+
+    internal static IReadOnlyList<ProductCardResponse> AddPreviewOfferIdentity(
+        IReadOnlyList<ProductCardResponse> cards,
+        Guid vendorId,
+        IReadOnlyList<PricingActiveBranchProduct> offers)
+    {
+        var selected = offers
+            .Where(offer => offer.VendorId == vendorId
+                && offer.VendorBranchId != Guid.Empty
+                && offer.VendorProductId != Guid.Empty)
+            .GroupBy(offer => offer.ProductId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderBy(offer => offer.VendorBranchId)
+                    .ThenBy(offer => offer.VendorProductId).First());
+
+        return [.. cards.Where(card => selected.ContainsKey(card.Id))
+            .Select(card => card with
+            {
+                ListedVendorId = vendorId,
+                ListedVendorBranchId = selected[card.Id].VendorBranchId,
+                ListedVendorProductId = selected[card.Id].VendorProductId
+            })];
+    }
 
     private static string ToJsonIds(IEnumerable<Guid>? ids) =>
         JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());

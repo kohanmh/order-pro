@@ -109,6 +109,11 @@ public interface IPricingApi
         Guid vendorId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+        Guid vendorId,
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default);
+
     Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
         Guid vendorBranchId,
         CancellationToken cancellationToken = default);

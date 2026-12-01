@@ -416,6 +416,12 @@ public sealed class AddActiveProductToCartTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+            Guid vendorId,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
             Guid vendorBranchId,
             CancellationToken cancellationToken = default) =>

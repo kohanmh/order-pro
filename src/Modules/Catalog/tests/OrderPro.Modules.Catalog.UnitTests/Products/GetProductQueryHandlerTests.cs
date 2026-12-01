@@ -239,6 +239,12 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([VendorBranchId]);
 
+        public Task<bool> IsVendorAssignedToStoreAsync(
+            Guid storeId,
+            Guid vendorId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<bool> IsStoreAccessibleAsync(
             Guid userId,
             Guid customerId,
@@ -331,6 +337,12 @@ public sealed class GetProductQueryHandlerTests
             Guid vendorId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([ProductId]);
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+            Guid vendorId,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
             Guid vendorBranchId,

@@ -11,6 +11,7 @@ using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCusto
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.PublicApi;
 
@@ -18,6 +19,21 @@ namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
 internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) : ICustomerApi
 {
+    public async Task<bool> IsVendorAssignedToStoreAsync(
+        Guid storeId,
+        Guid vendorId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<bool> result = await sender.Send(
+            new IsVendorAssignedToStoreQuery(storeId, vendorId), cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
+
+        return result.Value;
+    }
+
     public async Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default)
