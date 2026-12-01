@@ -27,20 +27,38 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
 
         return result.IsFailure
             ? Result.Failure<CatalogProductDiscountFacts>(result.Error)
-            : Result.Success(new CatalogProductDiscountFacts(
-                result.Value.ProductId,
-                result.Value.ProductName,
-                result.Value.ProductSku,
-                result.Value.Unit,
-                result.Value.MinOrderQuantity,
-                result.Value.MaxOrderQuantity,
-                result.Value.PackSize,
-                result.Value.PiecesPerCarton,
-                result.Value.TaxPercent,
-                result.Value.CategoryIds,
-                result.Value.AllowedPaymentMethodIds,
-                result.Value.AllowedDeliveryMethodIds));
+            : Result.Success(ToFacts(result.Value));
     }
+
+    public async Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<ProductDiscountFactsResponse>> result = await sender.Send(
+            new GetProductDiscountFactsBatchQuery(productIds, customerId, storeId, userId),
+            cancellationToken);
+        return result.IsFailure
+            ? Result.Failure<IReadOnlyList<CatalogProductDiscountFacts>>(result.Error)
+            : result.Value.Select(ToFacts).ToArray();
+    }
+
+    private static CatalogProductDiscountFacts ToFacts(ProductDiscountFactsResponse value) =>
+        new(
+            value.ProductId,
+            value.ProductName,
+            value.ProductSku,
+            value.Unit,
+            value.MinOrderQuantity,
+            value.MaxOrderQuantity,
+            value.PackSize,
+            value.PiecesPerCarton,
+            value.TaxPercent,
+            value.CategoryIds,
+            value.AllowedPaymentMethodIds,
+            value.AllowedDeliveryMethodIds);
 
     public async Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
         IReadOnlyCollection<Guid> productIds,

@@ -1,10 +1,11 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
@@ -31,7 +32,8 @@ internal sealed class AddProductsToCartCommandHandler(
     IVendorBranchLookupClient? branchLookups = null,
     ICatalogRuleClient? catalogRules = null,
     ICustomerRuleClient? customerRules = null,
-    IEngagementDiscountClient? discounts = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
+    IEngagementDiscountClient? discounts = null,
+    ILogger<AddProductsToCartCommandHandler>? logger = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
 {
     public async Task<Result<ReorderResultResponse>> Handle(
         AddProductsToCartCommand request,
@@ -45,12 +47,68 @@ internal sealed class AddProductsToCartCommandHandler(
             return Result.Failure<ReorderResultResponse>(OrderingErrors.ProductLinesInvalid);
         }
 
-        PricingProductOfferLine[] canonical = request.Lines
+        var trace = new AddProductsTrace(request.Lines.Count);
+        var total = Stopwatch.StartNew();
+        string outcome = "success";
+        try
+        {
+            Result<ReorderResultResponse> result = await HandleTimedAsync(
+                request,
+                canonicalLines(request),
+                trace,
+                cancellationToken);
+            if (result.IsFailure)
+            {
+                outcome = "failed";
+            }
+
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = "timeout";
+            throw;
+        }
+        catch (Exception)
+        {
+            outcome = "failed";
+            throw;
+        }
+        finally
+        {
+            total.Stop();
+            if (logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger.LogInformation(
+                    "add-products traceId={TraceId} outcome={Outcome} inputLines={InputLines} cartLines={CartLines} branches={Branches} reusedFacts={ReusedFacts} factBatches={FactBatches} factFallbacks={FactFallbacks} totalMs={TotalMs} stages={Stages}",
+                    Activity.Current?.TraceId.ToString() ?? "none",
+                    outcome,
+                    trace.InputLines,
+                    trace.CartLines,
+                    trace.Branches,
+                    trace.ReusedFacts,
+                    trace.FactBatches,
+                    trace.FactFallbacks,
+                    total.ElapsedMilliseconds,
+                    trace.Format());
+            }
+        }
+    }
+
+    private static PricingProductOfferLine[] canonicalLines(AddProductsToCartCommand request) =>
+        request.Lines
             .GroupBy(x => x.ProductId)
             .Select(x => new PricingProductOfferLine(x.Key, x.Sum(v => v.Quantity)))
             .OrderBy(x => x.ProductId)
             .ToArray();
 
+    private async Task<Result<ReorderResultResponse>> HandleTimedAsync(
+        AddProductsToCartCommand request,
+        PricingProductOfferLine[] canonical,
+        AddProductsTrace trace,
+        CancellationToken cancellationToken)
+    {
+        var stage = Stopwatch.StartNew();
         var fingerprint = new { request.CustomerId, request.StoreId, Lines = canonical };
         Result<IdempotencyDecision> evaluated = await CartIdempotency.EvaluateScopedAsync(
             operations,
@@ -60,6 +118,7 @@ internal sealed class AddProductsToCartCommandHandler(
             fingerprint,
             cancellationToken);
 
+        trace.Mark("idempotency", stage.ElapsedMilliseconds, evaluated.IsFailure ? "failed" : "success");
         if (evaluated.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(evaluated.Error);
@@ -73,13 +132,18 @@ internal sealed class AddProductsToCartCommandHandler(
 
         if (replay.Value.HasValue)
         {
-            return await AttachCartAsync(
+            stage.Restart();
+            ReorderResultResponse replayed = await AttachCartAsync(
                 new ReorderResultResponse(replay.Value.Value, [], [], true),
                 request,
                 null,
+                trace,
                 cancellationToken);
+            trace.Mark("attach", stage.ElapsedMilliseconds, "replay");
+            return replayed;
         }
 
+        stage.Restart();
         Result<IReadOnlyList<PricingResolvedProductOffer>> discovered = await pricing.ResolveProductOffersAsync(
             request.CustomerId,
             request.StoreId,
@@ -87,6 +151,7 @@ internal sealed class AddProductsToCartCommandHandler(
             request.BearerToken,
             cancellationToken);
 
+        trace.Mark("offer-selection", stage.ElapsedMilliseconds, discovered.IsFailure ? "failed" : "success");
         if (discovered.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(OrderingErrors.ProductOfferResolutionFailed);
@@ -99,30 +164,54 @@ internal sealed class AddProductsToCartCommandHandler(
             request.StoreId,
             cancellationToken);
 
+        stage.Restart();
         Result<PreparedBatch> prepared = await PrepareAsync(
             request,
             discovered.Value,
             peek,
+            trace,
             cancellationToken);
+        trace.Mark("prepare", stage.ElapsedMilliseconds, prepared.IsFailure ? "failed" : "success");
+        if (prepared.IsSuccess)
+        {
+            trace.FactBatches = prepared.Value.FactBatches;
+            trace.FactFallbacks = prepared.Value.FactFallbacks;
+            trace.Mark("offer-requote", prepared.Value.RequoteMs, "success");
+            trace.Mark("stock", prepared.Value.StockMs, "success");
+        }
         if (prepared.IsFailure)
         {
             return Result.Failure<ReorderResultResponse>(prepared.Error);
         }
 
+        stage.Restart();
         Result<ReorderResultResponse> committed = await unitOfWork.ExecuteSerializableAsync(
             ct => PersistAsync(request, fingerprint, prepared.Value, ct),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
             cancellationToken);
-        return committed.IsFailure || committed.Value.Added.Count == 0
-            ? committed
-            : await AttachCartAsync(committed.Value, request, prepared.Value, cancellationToken);
+        trace.Mark("persist", stage.ElapsedMilliseconds, committed.IsFailure ? "failed" : "success");
+        if (committed.IsFailure || committed.Value.Added.Count == 0)
+        {
+            return committed;
+        }
+
+        stage.Restart();
+        ReorderResultResponse attached = await AttachCartAsync(
+            committed.Value,
+            request,
+            prepared.Value,
+            trace,
+            cancellationToken);
+        trace.Mark("attach", stage.ElapsedMilliseconds, "success");
+        return attached;
     }
 
     private async Task<ReorderResultResponse> AttachCartAsync(
         ReorderResultResponse result,
         AddProductsToCartCommand request,
         PreparedBatch? prepared,
+        AddProductsTrace trace,
         CancellationToken cancellationToken)
     {
         if (productLookups is null || branchLookups is null
@@ -139,25 +228,31 @@ internal sealed class AddProductsToCartCommandHandler(
                 return result;
             }
 
+            var reload = Stopwatch.StartNew();
             IReadOnlyList<CartItem> items = cart.Items.Count > 0
                 ? cart.Items.ToArray()
                 : await carts.ListItemsAsync(cart.Id, cancellationToken);
+            trace.CartLines = items.Count;
+            trace.Mark("cart-reload", reload.ElapsedMilliseconds, "success");
             Dictionary<Guid, CatalogDiscountFacts> knownFacts = prepared?.Plans
                 .GroupBy(plan => plan.ProductId)
                 .ToDictionary(group => group.Key, group => group.First().Facts)
                 ?? new Dictionary<Guid, CatalogDiscountFacts>();
+            trace.ReusedFacts = knownFacts.Count;
+            var lookups = Stopwatch.StartNew();
             IReadOnlyDictionary<Guid, CartLookupItem> products = await LoadDisplayProductsAsync(
                 productLookups,
                 items.Select(item => item.ProductId).ToArray(),
                 knownFacts,
                 request.BearerToken,
                 cancellationToken);
-
             Guid[] branchIds = [.. items.Select(item => item.VendorBranchId ?? Guid.Empty)
                 .Where(id => id != Guid.Empty).Distinct()];
+            trace.Branches = branchIds.Length;
             IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = branchIds.Length == 0
                 ? new Dictionary<Guid, VendorBranchLookupItem>()
                 : await branchLookups.GetByIdsAsync(branchIds, request.BearerToken, cancellationToken);
+            trace.Mark("product-branch-lookup", lookups.ElapsedMilliseconds, "success");
             CartResponse snapshot = CartResponseFactory.Create(cart, items, result.Replayed, products, branches);
             CartResponse priced = await CartDisplayPriceApplier.ApplyCartAsync(
                 snapshot,
@@ -166,13 +261,15 @@ internal sealed class AddProductsToCartCommandHandler(
                 discounts,
                 request.BearerToken,
                 cancellationToken,
-                knownFacts);
+                knownFacts,
+                trace.Mark);
             return result with { Cart = priced };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // The cart has already committed. The client can reload the cart
             // when an optional display dependency fails.
+            trace.Mark("attach", 0, "incomplete");
             return result;
         }
     }
@@ -205,10 +302,57 @@ internal sealed class AddProductsToCartCommandHandler(
         AddProductsToCartCommand request,
         IReadOnlyList<PricingResolvedProductOffer> discovered,
         Cart? peek,
+        AddProductsTrace trace,
         CancellationToken cancellationToken)
     {
         var plans = new List<PreparedLine>();
         var skipped = new List<SkippedReorderLineResponse>();
+        Guid[] factIds = discovered
+            .Where(result => result.Offer is not null)
+            .Select(result => result.ProductId)
+            .Distinct()
+            .ToArray();
+        var factsByProduct = new Dictionary<Guid, CatalogProductDiscountFacts>();
+        int factBatches = 0;
+        int factFallbacks = 0;
+        var factsWatch = Stopwatch.StartNew();
+        foreach (Guid[] chunk in factIds.Chunk(100))
+        {
+            factBatches++;
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> many = await catalog.GetProductDiscountFactsManyAsync(
+                chunk,
+                request.CustomerId,
+                request.StoreId,
+                request.ActorUserId,
+                cancellationToken);
+            if (many.IsSuccess && chunk.All(id => many.Value.Any(fact => fact.ProductId == id)))
+            {
+                foreach (CatalogProductDiscountFacts fact in many.Value)
+                {
+                    factsByProduct[fact.ProductId] = fact;
+                }
+
+                continue;
+            }
+
+            foreach (Guid productId in chunk)
+            {
+                factFallbacks++;
+                Result<CatalogProductDiscountFacts> one = await catalog.GetProductDiscountFactsAsync(
+                    productId,
+                    request.CustomerId,
+                    request.StoreId,
+                    request.ActorUserId,
+                    cancellationToken);
+                if (one.IsSuccess)
+                {
+                    factsByProduct[one.Value.ProductId] = one.Value;
+                }
+            }
+        }
+        trace.Mark("catalog-facts", factsWatch.ElapsedMilliseconds, factFallbacks == 0 ? "batch" : "fallback");
+        long requoteMs = 0;
+        long stockMs = 0;
 
         foreach (PricingResolvedProductOffer result in discovered)
         {
@@ -218,14 +362,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
-            Result<CatalogProductDiscountFacts> catalogFacts = await catalog.GetProductDiscountFactsAsync(
-                result.ProductId,
-                request.CustomerId,
-                request.StoreId,
-                request.ActorUserId,
-                cancellationToken);
-
-            if (catalogFacts.IsFailure)
+            if (!factsByProduct.TryGetValue(result.ProductId, out CatalogProductDiscountFacts? catalogFacts))
             {
                 skipped.Add(new SkippedReorderLineResponse(
                     result.ProductId,
@@ -233,7 +370,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
-            CatalogDiscountFacts facts = Map(catalogFacts.Value);
+            CatalogDiscountFacts facts = Map(catalogFacts);
             VerifiedQuote discoveredOffer = Map(result.Offer);
 
             int existingQty = peek?.Items.FirstOrDefault(item =>
@@ -263,6 +400,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
+            var requote = Stopwatch.StartNew();
             Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveSelectedOfferForCartAsync(
                 result.Offer,
                 combined,
@@ -270,6 +408,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 request.StoreId,
                 request.BearerToken,
                 cancellationToken);
+            requoteMs += requote.ElapsedMilliseconds;
 
             if (resolvedQuote.IsFailure)
             {
@@ -288,11 +427,13 @@ internal sealed class AddProductsToCartCommandHandler(
                 continue;
             }
 
+            var stockWatch = Stopwatch.StartNew();
             Result<decimal> available = await inventory.GetAvailableQuantityAsync(
                 result.ProductId,
                 request.StoreId,
                 quote.VendorBranchId,
                 cancellationToken);
+            stockMs += stockWatch.ElapsedMilliseconds;
             if (available.IsFailure)
             {
                 return Result.Failure<PreparedBatch>(available.Error);
@@ -313,7 +454,7 @@ internal sealed class AddProductsToCartCommandHandler(
                 quote));
         }
 
-        return new PreparedBatch(plans, skipped);
+        return new PreparedBatch(plans, skipped, factBatches, factFallbacks, requoteMs, stockMs);
     }
 
     private async Task<Result<ReorderResultResponse>> PersistAsync(
@@ -415,7 +556,27 @@ internal sealed class AddProductsToCartCommandHandler(
 
     private sealed record PreparedBatch(
         IReadOnlyList<PreparedLine> Plans,
-        IReadOnlyList<SkippedReorderLineResponse> Skipped);
+        IReadOnlyList<SkippedReorderLineResponse> Skipped,
+        int FactBatches,
+        int FactFallbacks,
+        long RequoteMs,
+        long StockMs);
+
+    private sealed class AddProductsTrace(int inputLines)
+    {
+        public int InputLines { get; } = inputLines;
+        public int CartLines { get; set; }
+        public int Branches { get; set; }
+        public int ReusedFacts { get; set; }
+        public int FactBatches { get; set; }
+        public int FactFallbacks { get; set; }
+        private readonly List<string> stages = [];
+
+        public void Mark(string name, long milliseconds, string status) =>
+            stages.Add($"{name}:{milliseconds}ms:{status}");
+
+        public string Format() => string.Join(",", stages);
+    }
 
     private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
         new(

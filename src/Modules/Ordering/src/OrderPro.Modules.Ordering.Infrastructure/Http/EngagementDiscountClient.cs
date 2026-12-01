@@ -126,6 +126,92 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return results;
     }
 
+    public async Task<Result<CartPricingBundle>> PriceCartAsync(
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<CartPricePreviewLine> previewLines,
+        IReadOnlyList<DiscountQuoteLine> quoteLines,
+        string bearer,
+        CancellationToken cancellationToken,
+        Guid? paymentMethodId = null)
+    {
+        if (previewLines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
+        {
+            return new CartPricingBundle([], null);
+        }
+
+        using HttpRequestMessage request = Authorized(HttpMethod.Post, "v1/engagement/discounts/price-cart", bearer);
+        request.Content = JsonContent.Create(new
+        {
+            customerId,
+            customerCategoryIds = customerCategories,
+            storeCategoryIds = storeCategories,
+            couponCodes = coupons,
+            previewItems = previewLines.Select(line => new
+            {
+                line.ProductId,
+                line.UnitPriceMinorUnits,
+                line.Quantity,
+                line.PiecesPerCarton,
+                line.CategoryIds,
+                line.VendorId,
+                line.ItemId
+            }),
+            quote = customerId is null || customerId == Guid.Empty
+                ? null
+                : new
+                {
+                    CustomerId = customerId,
+                    CustomerCategoryIds = customerCategories,
+                    StoreCategoryIds = storeCategories,
+                    PaymentMethodId = paymentMethodId,
+                    CouponCodes = coupons,
+                    Lines = quoteLines
+                }
+        }, options: Json);
+
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        PriceCartBody? body = await response.Content.ReadFromJsonAsync<PriceCartBody>(Json, cancellationToken);
+        if (!response.IsSuccessStatusCode || body is null)
+        {
+            return Result.Failure<CartPricingBundle>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        CartPricePreviewResult[] previews = (body.Previews ?? [])
+            .Select(item => new CartPricePreviewResult(
+                item.ProductId,
+                item.DiscountPercent,
+                item.SuggestedQuantity,
+                item.ItemId,
+                item.LineDiscountAmountMinorUnits,
+                item.FinalPriceMinorUnits,
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+            .ToArray();
+        CheckoutDiscountQuote? quote = body.Quote is null
+            ? null
+            : new CheckoutDiscountQuote(
+                body.Quote.SubtotalMinorUnits,
+                body.Quote.DiscountMinorUnits,
+                body.Quote.TotalMinorUnits,
+                (body.Quote.Applied ?? [])
+                    .Select(applied => new AppliedCheckoutDiscount(
+                        applied.DiscountId,
+                        applied.Name,
+                        applied.Code,
+                        applied.AmountMinorUnits,
+                        applied.ReservedQuantity,
+                        (applied.Allocations ?? [])
+                            .Select(allocation => new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
+                            .ToArray()))
+                    .ToArray());
+        return new CartPricingBundle(previews, quote);
+    }
+
     public async Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
@@ -288,6 +374,20 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         return request;
     }
 
+    private sealed record PriceCartBody(PreviewBody[]? Previews, QuoteBody? Quote);
+    private sealed record QuoteBody(
+        long SubtotalMinorUnits,
+        long DiscountMinorUnits,
+        long TotalMinorUnits,
+        AppliedBody[]? Applied);
+    private sealed record AppliedBody(
+        Guid DiscountId,
+        string Name,
+        string Code,
+        long AmountMinorUnits,
+        int ReservedQuantity,
+        AllocationBody[]? Allocations);
+    private sealed record AllocationBody(Guid ItemId, long AmountMinorUnits);
     private sealed record PreviewBody(
         Guid ProductId,
         decimal DiscountPercent,
