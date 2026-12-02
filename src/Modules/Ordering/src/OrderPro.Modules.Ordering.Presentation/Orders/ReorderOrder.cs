@@ -6,7 +6,6 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 
@@ -34,14 +33,9 @@ internal sealed class ReorderOrder : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<ReorderResultResponse> result = await sender.Send(
-                new ReorderOrderCommand(
-                    userId,
-                    bearer,
-                    orderId,
-                    request.StoreId,
-                    request.IdempotencyKey),
-                cancellationToken);
+            var command = new ReorderOrderCommand(userId, bearer, orderId, request.StoreId, request.IdempotencyKey);
+
+            Result<ReorderResultResponse> result = await sender.Send(command, cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -50,9 +44,5 @@ internal sealed class ReorderOrder : IEndpoint
         .WithTags(Tags.Orders);
     }
 
-    internal sealed class Request
-    {
-        public Guid StoreId { get; init; }
-        public string IdempotencyKey { get; init; } = string.Empty;
-    }
+    internal sealed record Request(Guid StoreId, string IdempotencyKey);
 }
