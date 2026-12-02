@@ -17,96 +17,61 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         IReadOnlyList<Guid> storeCategories,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null)
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null)
     {
         if (customerId == Guid.Empty || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
             return new DiscountProductCandidates([], []);
         }
 
-        // The endpoint pages ranked candidates (page size 10). Page through
-        // every page so this client keeps returning the full candidate pool
-        // (up to the previous 100-product cap), not just the first page.
-        const int candidatePageSize = 10;
-        const int maxCandidateProducts = 100;
-        var productIds = new List<Guid>();
-        var seenProductIds = new HashSet<Guid>();
-        var comboByDiscountId = new Dictionary<Guid, DiscountComboCandidate>();
+        // One bulk read: with StoreId set, Engagement applies the store offer
+        // filter before paging, so a single Page=1 request at the Ordering cap
+        // returns the whole eligible pool. The public amazing-candidates
+        // default page size (10) is unchanged for its own consumers.
+        const int candidatePageSize = 100;
+        using HttpRequestMessage request = Authorized(
+            HttpMethod.Post,
+            "v1/engagement/promotions/amazing-candidates",
+            bearer);
+        request.Content = JsonContent.Create(
+            new
+            {
+                CustomerId = customerId,
+                StoreId = storeId,
+                CustomerCategoryIds = customerCategories,
+                StoreCategoryIds = storeCategories,
+                CouponCodes = couponCodes ?? [],
+                Page = 1,
+                PageSize = candidatePageSize
+            },
+            options: Json);
 
-        const int maxCandidatePages = maxCandidateProducts / candidatePageSize;
-        for (int page = 1; page <= maxCandidatePages; page++)
+        using HttpResponseMessage response = await http.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
+        if (!response.IsSuccessStatusCode || body?.ProductIds is null)
         {
-            using HttpRequestMessage request = Authorized(
-                HttpMethod.Post,
-                "v1/engagement/promotions/amazing-candidates",
-                bearer);
-            request.Content = JsonContent.Create(
-                new
-                {
-                    CustomerId = customerId,
-                    CustomerCategoryIds = customerCategories,
-                    StoreCategoryIds = storeCategories,
-                    CouponCodes = couponCodes ?? [],
-                    Page = page,
-                    PageSize = candidatePageSize
-                },
-                options: Json);
+            return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
+        }
 
-            using HttpResponseMessage response = await http.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
-            if (!response.IsSuccessStatusCode || body?.ProductIds is null)
-            {
-                return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
-            }
-
-            int newOnThisPage = 0;
-            foreach (Guid productId in body.ProductIds)
-            {
-                if (productId != Guid.Empty && seenProductIds.Add(productId))
-                {
-                    productIds.Add(productId);
-                    newOnThisPage++;
-                }
-            }
-
-            foreach (ComboCandidateBody candidate in body.ComboCandidates ?? [])
-            {
-                if (candidate.DiscountId == Guid.Empty || comboByDiscountId.ContainsKey(candidate.DiscountId))
-                {
-                    continue;
-                }
-
-                DiscountComboProductRequirement[] products =
-                [
-                    .. candidate.Products
+        return new DiscountProductCandidates(
+            body.ProductIds.Where(id => id != Guid.Empty).Distinct().ToArray(),
+            (body.ComboCandidates ?? [])
+                .Where(candidate => candidate.DiscountId != Guid.Empty)
+                .Select(candidate => new DiscountComboCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    candidate.Products
                         .Where(product => product.ProductId != Guid.Empty && product.Quantity >= 0)
                         .Select(product => new DiscountComboProductRequirement(
                             product.ProductId,
                             product.Quantity))
-                ];
-                if (products.Length > 0)
-                {
-                    comboByDiscountId.Add(
-                        candidate.DiscountId,
-                        new DiscountComboCandidate(candidate.DiscountId, candidate.Name, products));
-                }
-            }
-
-            if (!body.HasNextPage
-                || body.ProductIds.Count == 0
-                || newOnThisPage == 0
-                || productIds.Count >= maxCandidateProducts)
-            {
-                break;
-            }
-        }
-
-        return new DiscountProductCandidates(
-            productIds.Take(maxCandidateProducts).ToArray(),
-            [.. comboByDiscountId.Values]);
+                        .ToArray()))
+                .Where(candidate => candidate.Products.Count > 0)
+                .ToArray());
     }
 
     public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(

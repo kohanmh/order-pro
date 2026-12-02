@@ -223,8 +223,7 @@ public sealed class BasePriceFallbackCartAmountTests
 
         public Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
             Guid customerId, IReadOnlyList<Guid> customerCategories, IReadOnlyList<Guid> storeCategories,
-            string bearer, CancellationToken cancellationToken, IReadOnlyList<string>? couponCodes = null) =>
-            throw new NotSupportedException();
+            string bearer, CancellationToken cancellationToken, IReadOnlyList<string>? couponCodes = null, Guid? storeId = null) => throw new NotSupportedException();
 
         public Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
             Guid customerId, IReadOnlyList<Guid> customerCategories, IReadOnlyList<Guid> storeCategories,
