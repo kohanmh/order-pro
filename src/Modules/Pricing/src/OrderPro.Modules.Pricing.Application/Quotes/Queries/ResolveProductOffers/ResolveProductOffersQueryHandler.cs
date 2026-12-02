@@ -40,7 +40,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                 g => g.Key,
                 g => ToProductLookup(g.First()));
         var ownerByProduct = catalogLookups
-            .Where(x => x.Id != Guid.Empty && x.VendorId is Guid vendorId && vendorId != Guid.Empty)
+            .Where(x => x.Id != Guid.Empty && x.IsActive && x.VendorId is Guid vendorId && vendorId != Guid.Empty)
             .GroupBy(x => x.Id)
             .ToDictionary(g => g.Key, g => g.First().VendorId!.Value);
         var basePrices = catalogById.ToDictionary(x => x.Key, x => x.Value.BasePrice);
@@ -56,9 +56,17 @@ internal sealed class ResolveProductOffersQueryHandler(
             return Result.Failure<ResolvedProductOffersResponse>(branchesResult.Error);
         }
 
+        // A payload without the vendor per branch cannot prove the owner scope.
+        // Never guess the mapping or fall back to branch-id-only scoping.
+        if (branchesResult.Value.Any(branch =>
+                branch.VendorBranchId == Guid.Empty || branch.VendorId == Guid.Empty))
+        {
+            return Result.Failure<ResolvedProductOffersResponse>(
+                PricingErrors.OrderableBranchVendorMappingMissing);
+        }
+
         // (StoreId, VendorId) -> VendorBranchId is unique; resolve it per owner
         // before any price request so unrelated branches never enter pricing.
-        bool hasVendorMapping = branchesResult.Value.Any(branch => branch.VendorId != Guid.Empty);
         var branchByVendor = branchesResult.Value
             .Where(branch => branch.VendorId != Guid.Empty && branch.VendorBranchId != Guid.Empty)
             .GroupBy(branch => branch.VendorId)
@@ -69,8 +77,10 @@ internal sealed class ResolveProductOffersQueryHandler(
         var skipReasonByProduct = new Dictionary<Guid, string>();
         foreach (Guid productId in queryProductIds)
         {
-            if (!hasVendorMapping)
+            if (catalogById.TryGetValue(productId, out ProductLookupDto? known)
+                && known is { IsActive: false })
             {
+                skipReasonByProduct[productId] = "product_inactive";
                 continue;
             }
 
@@ -107,74 +117,37 @@ internal sealed class ResolveProductOffersQueryHandler(
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         List<OfferRow> offers = [];
-        if (hasVendorMapping)
+        OfferScopePair[] pairs = [.. scopeByProduct.Values.OrderBy(pair => pair.ProductId)];
+        if (pairs.Length > 0)
         {
-            OfferScopePair[] pairs = [.. scopeByProduct.Values.OrderBy(pair => pair.ProductId)];
-            if (pairs.Length > 0)
-            {
-                offers = (await connection.QueryAsync<OfferRow>(
-                    """
-                    SELECT
-                        vp.Id,
-                        vp.ProductId,
-                        vp.VendorBranchId,
-                        NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
-                        vb.VendorId,
-                        vb.Name AS VendorBranchName,
-                        v.Name AS VendorName
-                    FROM OPENJSON(@Pairs)
-                    WITH (
-                        ProductId uniqueidentifier '$.ProductId',
-                        VendorBranchId uniqueidentifier '$.VendorBranchId',
-                        VendorId uniqueidentifier '$.VendorId'
-                    ) AS pair
-                    INNER JOIN [pricing].VendorProducts AS vp
-                        ON vp.ProductId = pair.ProductId
-                        AND vp.VendorBranchId = pair.VendorBranchId
-                    INNER JOIN [pricing].VendorBranches AS vb
-                        ON vb.Id = vp.VendorBranchId
-                        AND vb.VendorId = pair.VendorId
-                    INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-                    WHERE vp.IsActive = 1
-                      AND vb.IsActive = 1
-                      AND v.IsActive = 1
-                    """,
-                    new { Pairs = JsonSerializer.Serialize(pairs) })).AsList();
-            }
-        }
-        else
-        {
-            // Legacy Customers payload without vendor mapping: branch-id scope only.
-            Guid[] allowed =
-            [
-                .. branchesResult.Value
-                    .Select(branch => branch.VendorBranchId)
-                    .Distinct()
-                    .Where(id => request.VisitorVendorBranchId is null || id == request.VisitorVendorBranchId)
-            ];
-            if (allowed.Length > 0 && queryProductIds.Length > 0)
-            {
-                offers = (await connection.QueryAsync<OfferRow>(
-                    """
-                    SELECT
-                        vp.Id,
-                        vp.ProductId,
-                        vp.VendorBranchId,
-                        NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
-                        vb.VendorId,
-                        vb.Name AS VendorBranchName,
-                        v.Name AS VendorName
-                    FROM [pricing].VendorProducts AS vp
-                    INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-                    INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-                    WHERE vp.IsActive = 1
-                      AND vb.IsActive = 1
-                      AND v.IsActive = 1
-                      AND vp.VendorBranchId IN @Allowed
-                      AND vp.ProductId IN @ProductIds
-                    """,
-                    new { Allowed = allowed, ProductIds = queryProductIds })).AsList();
-            }
+            offers = (await connection.QueryAsync<OfferRow>(
+                """
+                SELECT
+                    vp.Id,
+                    vp.ProductId,
+                    vp.VendorBranchId,
+                    NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
+                    vb.VendorId,
+                    vb.Name AS VendorBranchName,
+                    v.Name AS VendorName
+                FROM OPENJSON(@Pairs)
+                WITH (
+                    ProductId uniqueidentifier '$.ProductId',
+                    VendorBranchId uniqueidentifier '$.VendorBranchId',
+                    VendorId uniqueidentifier '$.VendorId'
+                ) AS pair
+                INNER JOIN [pricing].VendorProducts AS vp
+                    ON vp.ProductId = pair.ProductId
+                    AND vp.VendorBranchId = pair.VendorBranchId
+                INNER JOIN [pricing].VendorBranches AS vb
+                    ON vb.Id = vp.VendorBranchId
+                    AND vb.VendorId = pair.VendorId
+                INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
+                WHERE vp.IsActive = 1
+                  AND vb.IsActive = 1
+                  AND v.IsActive = 1
+                """,
+                new { Pairs = JsonSerializer.Serialize(pairs) })).AsList();
         }
 
         List<RestrictionRow> restrictions = [];
@@ -337,7 +310,9 @@ internal sealed class ResolveProductOffersQueryHandler(
             item.BasePrice,
             item.TaxPercent,
             item.DiscountPercent,
-            item.MaxMarginPercent);
+            item.MaxMarginPercent,
+            item.VendorId,
+            item.IsActive);
 
     private sealed record OfferScopePair(Guid ProductId, Guid VendorBranchId, Guid VendorId);
 

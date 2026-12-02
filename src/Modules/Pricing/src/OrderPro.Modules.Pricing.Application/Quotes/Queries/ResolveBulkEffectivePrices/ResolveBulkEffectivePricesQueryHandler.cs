@@ -1,4 +1,4 @@
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
@@ -7,7 +7,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveBulkEffecti
 internal sealed class ResolveBulkEffectivePricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomersClient customersClient,
-    ICatalogClient catalogClient,
+    ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveBulkEffectivePricesQuery, BulkEffectivePriceResponse>
 {
@@ -44,19 +44,52 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
         Guid[] vendorProductIds = [.. request.Items.Select(x => x.VendorProductId).Distinct()];
         Dictionary<Guid, Guid> productByOffer = await LoadProductIdsAsync(connection, vendorProductIds);
 
-        var values = new List<EffectivePriceResponse>();
-        foreach (ResolveEffectivePriceItem item in request.Items)
+        // Group by identical pricing scope + effective instant and resolve each
+        // group with one OPENJSON query instead of one SQL round-trip per row.
+        DateTime now = dateTimeProvider.UtcNow;
+        (ResolveEffectivePriceItem Item, DateTime AtUtc)[] effective =
+        [
+            .. request.Items.Select(item => (item, item.AtUtc ?? now))
+        ];
+        var priceByKey = new Dictionary<(Guid VendorProductId, int Quantity, Guid? CustomerId, Guid? StoreId, DateTime AtUtc), EffectivePriceMatch>();
+        foreach (IGrouping<(Guid? CustomerId, Guid? StoreId, DateTime AtUtc), (ResolveEffectivePriceItem Item, DateTime AtUtc)> group in
+                 effective.GroupBy(entry => (entry.Item.CustomerId, entry.Item.StoreId, entry.AtUtc)))
         {
-            DateTime atUtc = item.AtUtc ?? dateTimeProvider.UtcNow;
-            EffectivePriceRow? row = await EffectivePriceSql.ResolveAsync(
+            IReadOnlyList<EffectivePriceMatch> matches = await EffectivePriceSql.ResolveManyAsync(
                 connection,
-                item.VendorProductId,
-                item.Quantity,
-                item.CustomerId,
-                item.StoreId,
-                atUtc);
+                [.. group.Select(entry => new EffectivePriceRequest(entry.Item.VendorProductId, entry.Item.Quantity))],
+                group.Key.CustomerId,
+                group.Key.StoreId,
+                group.Key.AtUtc);
+            foreach (EffectivePriceMatch match in matches)
+            {
+                priceByKey[(match.VendorProductId, match.Quantity, group.Key.CustomerId, group.Key.StoreId, group.Key.AtUtc)] = match;
+            }
+        }
 
-            if (row is not null)
+        // One batched lightweight Catalog lookup for every missing base price.
+        Guid[] missingProductIds =
+        [
+            .. effective
+                .Where(entry => !priceByKey.ContainsKey((entry.Item.VendorProductId, entry.Item.Quantity, entry.Item.CustomerId, entry.Item.StoreId, entry.AtUtc)))
+                .Where(entry => productByOffer.ContainsKey(entry.Item.VendorProductId))
+                .Select(entry => productByOffer[entry.Item.VendorProductId])
+                .Distinct()
+        ];
+        IReadOnlyList<CatalogProductLookupItem> catalogProducts = missingProductIds.Length == 0
+            ? []
+            : await catalogApi.LookupProductsAsync(missingProductIds, cancellationToken);
+        var basePriceByProduct = catalogProducts
+            .Where(product => product.BasePrice > 0)
+            .GroupBy(product => product.Id)
+            .ToDictionary(group => group.Key, group => group.First().BasePrice);
+
+        var values = new List<EffectivePriceResponse>();
+        foreach ((ResolveEffectivePriceItem item, DateTime atUtc) in effective)
+        {
+            if (priceByKey.TryGetValue(
+                    (item.VendorProductId, item.Quantity, item.CustomerId, item.StoreId, atUtc),
+                    out EffectivePriceMatch? row))
             {
                 values.Add(new EffectivePriceResponse(
                     row.VendorProductId,
@@ -75,19 +108,14 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
                 continue;
             }
 
-            decimal? basePrice = await BasePriceFallback.TryGetBasePriceAsync(
-                catalogClient,
-                productId,
-                cancellationToken);
-
-            if (basePrice is null)
+            if (!basePriceByProduct.TryGetValue(productId, out decimal basePrice))
             {
                 continue;
             }
 
             values.Add(new EffectivePriceResponse(
                 item.VendorProductId,
-                basePrice.Value,
+                basePrice,
                 0m,
                 BasePriceFallback.Source,
                 null,

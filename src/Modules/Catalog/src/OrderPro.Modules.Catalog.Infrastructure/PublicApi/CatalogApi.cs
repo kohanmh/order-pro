@@ -99,7 +99,8 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 item.TaxPercent,
                 DiscountPercent: 0m,
                 MaxMarginPercent: 0m,
-                VendorId: item.VendorId))
+                VendorId: item.VendorId,
+                IsActive: item.IsActive))
         ];
     }
 

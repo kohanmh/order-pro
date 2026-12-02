@@ -11,4 +11,5 @@ public sealed record ProductLookupItemResponse
     public decimal BasePrice { get; init; }
     public decimal TaxPercent { get; init; }
     public Guid? VendorId { get; init; }
+    public bool IsActive { get; init; } = true;
 }

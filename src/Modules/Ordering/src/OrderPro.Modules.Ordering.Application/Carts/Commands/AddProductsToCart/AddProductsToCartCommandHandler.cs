@@ -341,12 +341,17 @@ internal sealed class AddProductsToCartCommandHandler(
             }
 
             // ResolveProductOffers prices Max(requested, offer/catalog minimum) without pack rounding.
-            // Reuse only when the empty-cart pack quantity matches that discovery quantity.
+            // Reuse only when the empty-cart pack quantity matches that discovery quantity
+            // AND the discovered price is still inside its validity window at use time.
+            // An expired price or a tier-crossing quantity must be re-quoted.
             int discoveryQuantity = Math.Max(
                 result.RequestedQuantity,
                 CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer));
+            DateTime now = dateTimeProvider.UtcNow;
+            bool priceStillValid = discoveredOffer.ValidFromUtc <= now
+                && (discoveredOffer.ValidUntilUtc is null || discoveredOffer.ValidUntilUtc > now);
             VerifiedQuote quote;
-            if (existingQty == 0 && combined == discoveryQuantity)
+            if (existingQty == 0 && combined == discoveryQuantity && priceStillValid)
             {
                 quote = discoveredOffer;
             }

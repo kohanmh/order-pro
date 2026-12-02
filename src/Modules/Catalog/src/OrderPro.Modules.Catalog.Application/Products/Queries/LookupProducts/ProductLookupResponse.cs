@@ -8,4 +8,5 @@ public sealed record ProductLookupResponse(
     decimal BasePrice,
     string Unit,
     string DisplayUnit,
-    Guid? VendorId = null);
+    Guid? VendorId = null,
+    bool IsActive = true);
