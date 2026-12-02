@@ -82,6 +82,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
         IReadOnlyList<CatalogProductLookupItem> ownerProducts =
             await catalogApi.LookupProductsAsync(offerProductIds, cancellationToken);
         var ownerByProduct = ownerProducts
+            .Where(product => product.IsActive)
             .GroupBy(product => product.Id)
             .ToDictionary(group => group.Key, group => group.First().VendorId);
         foreach (OfferRow offer in offers.Values)
@@ -114,14 +115,12 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             new { BranchIds = branchIds },
             cancellationToken: cancellationToken))).AsList();
 
-        Guid[] missingPriceProductIds = [.. items
-            .Where(item => !pricesByRequest.ContainsKey(item))
-            .Select(item => offers[item.VendorProductId].ProductId)
-            .Distinct()];
-        IReadOnlyList<CatalogProductLookupItem> catalogProducts = missingPriceProductIds.Length == 0
-            ? []
-            : await catalogApi.LookupProductsAsync(missingPriceProductIds, cancellationToken);
-        var catalogById = catalogProducts.ToDictionary(product => product.Id);
+        // The owner lookup above already carries BasePrice (same lightweight
+        // products/lookup semantics), so missing-price fallback reuses it
+        // instead of issuing a second Catalog lookup.
+        var catalogById = ownerProducts
+            .GroupBy(product => product.Id)
+            .ToDictionary(group => group.Key, group => group.First());
 
         var results = new List<VerifiedOfferResult>(items.Length);
         foreach (VerifiedOfferRequest item in items)

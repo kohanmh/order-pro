@@ -11,4 +11,5 @@ public sealed record ProductLookupDto(
     decimal TaxPercent = 0m,
     decimal DiscountPercent = 0m,
     decimal MaxMarginPercent = 0m,
-    Guid? VendorId = null);
+    Guid? VendorId = null,
+    bool IsActive = true);

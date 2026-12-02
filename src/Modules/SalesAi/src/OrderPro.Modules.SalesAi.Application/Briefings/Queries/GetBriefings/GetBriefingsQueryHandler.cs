@@ -41,7 +41,7 @@ internal sealed class GetBriefingsQueryHandler(
         const string dataSql =
             $"""
             SELECT
-                b.Id,
+                b.[Id] AS {nameof(BriefingRow.Id)},
                 b.VisitorUserId,
                 b.Title,
                 b.MaxDiscountPercent,

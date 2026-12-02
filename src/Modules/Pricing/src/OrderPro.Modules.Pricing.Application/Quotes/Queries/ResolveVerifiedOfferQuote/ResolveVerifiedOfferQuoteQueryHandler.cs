@@ -99,12 +99,15 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
 
         // Catalog.Product.VendorId owns the product: an offer under another
         // vendor (or a product without a valid owner) is not orderable.
+        // This same lookup carries BasePrice, so the base-price fallback below
+        // reuses it instead of issuing a second Catalog lookup.
         IReadOnlyList<ProductLookupDto> ownerLookup =
             await catalogClient.LookupProductsAsync([offer.ProductId], cancellationToken);
-        Guid? ownerVendorId = ownerLookup
-            .FirstOrDefault(product => product.Id == offer.ProductId)
-            ?.VendorId;
-        if (ownerVendorId is not Guid ownerId || ownerId == Guid.Empty || ownerId != offer.VendorId)
+        ProductLookupDto? ownerProduct = ownerLookup
+            .FirstOrDefault(product => product.Id == offer.ProductId);
+        Guid? ownerVendorId = ownerProduct?.VendorId;
+        if (ownerProduct is not { IsActive: true }
+            || ownerVendorId is not Guid ownerId || ownerId == Guid.Empty || ownerId != offer.VendorId)
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);
         }
@@ -155,10 +158,11 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         }
         else
         {
-            decimal? basePrice = await BasePriceFallback.TryGetBasePriceAsync(
-                catalogClient,
-                offer.ProductId,
-                cancellationToken);
+            // Reuse the owner lookup above: its BasePrice is the lightweight
+            // products/lookup raw price (never the by-ids card display net).
+            decimal? basePrice = ownerProduct is { BasePrice: > 0 }
+                ? ownerProduct.BasePrice
+                : null;
 
             if (basePrice is null)
             {

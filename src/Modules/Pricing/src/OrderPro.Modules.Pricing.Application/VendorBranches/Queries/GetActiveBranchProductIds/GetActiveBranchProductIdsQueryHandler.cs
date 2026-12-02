@@ -3,10 +3,13 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 
-internal sealed class GetActiveBranchProductIdsQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetActiveBranchProductIdsQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    ICatalogApi catalogApi)
     : IQueryHandler<GetActiveBranchProductIdsQuery, IReadOnlyList<Guid>>
 {
     public async Task<Result<IReadOnlyList<Guid>>> Handle(
@@ -25,7 +28,7 @@ internal sealed class GetActiveBranchProductIdsQueryHandler(IDbConnectionFactory
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         const string sql =
             """
-            SELECT DISTINCT vp.[ProductId]
+            SELECT DISTINCT vp.[ProductId], vb.[VendorId]
             FROM [pricing].[VendorProducts] AS vp
             INNER JOIN [pricing].[VendorBranches] AS vb ON vb.[Id] = vp.[VendorBranchId]
             INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = vb.[VendorId]
@@ -36,7 +39,7 @@ internal sealed class GetActiveBranchProductIdsQueryHandler(IDbConnectionFactory
               AND vb.[IsActive] = 1
               AND v.[IsActive] = 1;
             """;
-        Guid[] ids = (await connection.QueryAsync<Guid>(new CommandDefinition(
+        List<OfferProductRow> rows = (await connection.QueryAsync<OfferProductRow>(new CommandDefinition(
             sql,
             new
             {
@@ -46,7 +49,34 @@ internal sealed class GetActiveBranchProductIdsQueryHandler(IDbConnectionFactory
                 HasProducts = productIds is null ? 0 : 1,
                 ProductIds = productIds ?? [Guid.Empty]
             },
-            cancellationToken: cancellationToken))).ToArray();
-        return ids;
+            cancellationToken: cancellationToken))).AsList();
+        if (rows.Count == 0)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        // Catalog.Product.VendorId owns the product: offers under another
+        // vendor (or without a valid owner) are not eligible.
+        Guid[] distinctProductIds = [.. rows.Select(row => row.ProductId).Distinct()];
+        IReadOnlyList<CatalogProductLookupItem> lookups =
+            await catalogApi.LookupProductsAsync(distinctProductIds, cancellationToken);
+        var ownerByProduct = lookups
+            .Where(item => item.Id != Guid.Empty && item.IsActive)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First().VendorId);
+
+        Guid[] eligible =
+        [
+            .. rows
+                .Where(row =>
+                    ownerByProduct.GetValueOrDefault(row.ProductId) is Guid ownerId
+                    && ownerId != Guid.Empty
+                    && ownerId == row.VendorId)
+                .Select(row => row.ProductId)
+                .Distinct()
+        ];
+        return eligible;
     }
+
+    private sealed record OfferProductRow(Guid ProductId, Guid VendorId);
 }

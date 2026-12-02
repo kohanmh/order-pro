@@ -19,6 +19,11 @@ public static class PricingErrors
     public static readonly Error CustomerStoreAccessDenied =
         Error.Problem("Pricing.CustomerStoreAccessDenied", "Customer store access was denied");
 
+    public static readonly Error OrderableBranchVendorMappingMissing =
+        Error.Problem(
+            "Pricing.OrderableBranchVendorMappingMissing",
+            "Orderable branches payload does not carry the owning vendor per branch");
+
     public static readonly Error VisitorSalesScopeUnavailable =
         Error.Problem("Pricing.VisitorSalesScopeUnavailable", "Visitor sales restrictions are unavailable");
 

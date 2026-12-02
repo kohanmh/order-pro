@@ -123,24 +123,19 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
             return Result.Failure<IReadOnlyList<OrderableBranch>>(PricingErrors.CustomerStoreAccessDenied);
         }
 
-        if (branches.Value.Branches is { Count: > 0 } items)
+        if (branches.Value.Branches is { Count: > 0 } items
+            && items.All(item => item.VendorBranchId != Guid.Empty && item.VendorId != Guid.Empty))
         {
             return Result.Success<IReadOnlyList<OrderableBranch>>(
             [
-                .. items
-                    .Where(item => item.VendorBranchId != Guid.Empty)
-                    .Select(item => new OrderableBranch(item.VendorBranchId, item.VendorId))
+                .. items.Select(item => new OrderableBranch(item.VendorBranchId, item.VendorId))
             ]);
         }
 
-        // Older Customers deployments expose branch ids only; vendor stays empty
-        // and callers fall back to branch-id scoping for those rows.
-        return Result.Success<IReadOnlyList<OrderableBranch>>(
-        [
-            .. branches.Value.VendorBranchIds
-                .Where(id => id != Guid.Empty)
-                .Select(id => new OrderableBranch(id, Guid.Empty))
-        ]);
+        // A payload without the vendor per branch cannot prove the owner scope.
+        // Never guess the mapping or fall back to branch-id-only scoping.
+        return Result.Failure<IReadOnlyList<OrderableBranch>>(
+            PricingErrors.OrderableBranchVendorMappingMissing);
     }
 
     private async Task<Result<T?>> GetAsync<T>(
