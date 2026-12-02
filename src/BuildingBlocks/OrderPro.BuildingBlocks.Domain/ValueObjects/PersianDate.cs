@@ -25,6 +25,12 @@ public readonly record struct PersianDate : IParsable<PersianDate>
             Calendar.GetDayOfMonth(dateOnly));
     }
 
+    public static string FromUtcDateTime(DateTime utcDateTime)
+    {
+        DateTime localDateTime = TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, TimeZoneInfo.Local);
+        return string.Create(CultureInfo.InvariantCulture, $"{FromDateTime(localDateTime)} {localDateTime:HH:mm:ss}");
+    }
+
     public static PersianDate From(int year, int month, int day)
     {
         if (!IsValid(year, month, day))

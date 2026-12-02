@@ -110,7 +110,7 @@ WebApplication app = builder.Build();
 if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains("Local") || app.Environment.IsEnvironment("Stage"))
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options => options.EnablePersistAuthorization());
 }
 if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
 {
