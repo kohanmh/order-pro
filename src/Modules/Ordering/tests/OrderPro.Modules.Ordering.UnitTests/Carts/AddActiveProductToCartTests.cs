@@ -388,6 +388,9 @@ public sealed class AddActiveProductToCartTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VendorLookup>>([]);
+
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items,
             Guid? vendorId = null,

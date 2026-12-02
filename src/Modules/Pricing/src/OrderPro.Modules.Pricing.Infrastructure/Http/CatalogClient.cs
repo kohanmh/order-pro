@@ -174,12 +174,13 @@ internal sealed class CatalogClient(HttpClient httpClient) : ICatalogClient
                 x.Id,
                 x.Name ?? string.Empty,
                 x.Sku ?? string.Empty,
-                BasePrice: x.BasePrice))
+                BasePrice: x.BasePrice,
+                VendorId: x.VendorId))
             .ToList()
             ?? [];
     }
 
-    private sealed record CatalogLookupDto(Guid Id, string? Name, string? Sku, decimal BasePrice);
+    private sealed record CatalogLookupDto(Guid Id, string? Name, string? Sku, decimal BasePrice, Guid? VendorId = null);
 
     private sealed record CatalogProductCardDto(
         Guid Id,

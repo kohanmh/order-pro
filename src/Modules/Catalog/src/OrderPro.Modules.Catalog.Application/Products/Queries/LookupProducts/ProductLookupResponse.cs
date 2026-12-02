@@ -7,4 +7,5 @@ public sealed record ProductLookupResponse(
     string Barcode,
     decimal BasePrice,
     string Unit,
-    string DisplayUnit);
+    string DisplayUnit,
+    Guid? VendorId = null);

@@ -35,7 +35,7 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
         Parameters parameters)
     {
         const string sql =
-            """
+            $"""
             SELECT
                 b.[Id],
                 b.[Name],

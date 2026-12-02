@@ -43,7 +43,26 @@ internal sealed class PriceCartQueryHandler(
                 connection,
                 now,
                 excludeRequiresCode: false,
-                cancellationToken);
+                scope: new DiscountSchemeScope(
+                    ProductIds:
+                    [
+                        .. items.Select(item => item.ProductId),
+                        .. (request.Quote?.Lines ?? []).Select(line => line.ProductId)
+                    ],
+                    CategoryIds:
+                    [
+                        .. items.SelectMany(item => item.CategoryIds ?? []),
+                        .. (request.Quote?.Lines ?? []).SelectMany(line => line.CategoryIds ?? [])
+                    ],
+                    CustomerId: request.CustomerId,
+                    CustomerCategoryIds: request.CustomerCategoryIds ?? [],
+                    StoreCategoryIds: request.StoreCategoryIds ?? [],
+                    VendorIds:
+                    [
+                        .. items.Select(item => item.VendorId ?? Guid.Empty),
+                        .. (request.Quote?.Lines ?? []).Select(line => line.VendorId ?? Guid.Empty)
+                    ]),
+                cancellationToken: cancellationToken);
         load.Stop();
         cancellationToken.ThrowIfCancellationRequested();
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);

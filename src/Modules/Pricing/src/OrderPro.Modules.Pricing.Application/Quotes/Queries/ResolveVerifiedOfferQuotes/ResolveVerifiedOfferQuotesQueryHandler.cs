@@ -77,6 +77,23 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             }
         }
 
+        // Catalog owner check (batched): offers under a non-owner vendor are denied.
+        Guid[] offerProductIds = [.. offers.Values.Select(offer => offer.ProductId).Distinct()];
+        IReadOnlyList<CatalogProductLookupItem> ownerProducts =
+            await catalogApi.LookupProductsAsync(offerProductIds, cancellationToken);
+        var ownerByProduct = ownerProducts
+            .GroupBy(product => product.Id)
+            .ToDictionary(group => group.Key, group => group.First().VendorId);
+        foreach (OfferRow offer in offers.Values)
+        {
+            if (ownerByProduct.GetValueOrDefault(offer.ProductId) is not Guid ownerId
+                || ownerId == Guid.Empty
+                || ownerId != offer.VendorId)
+            {
+                return Result.Failure<VerifiedOfferQuotesResponse>(PricingErrors.CustomerStoreAccessDenied);
+            }
+        }
+
         DateTime atUtc = request.AtUtc ?? clock.UtcNow;
         IReadOnlyList<EffectivePriceMatch> prices = await EffectivePriceSql.ResolveManyAsync(
             connection,

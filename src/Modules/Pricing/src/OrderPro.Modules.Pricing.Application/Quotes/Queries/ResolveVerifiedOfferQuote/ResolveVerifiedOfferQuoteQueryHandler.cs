@@ -97,6 +97,18 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             return Result.Failure<VerifiedOfferQuoteResponse>(VendorProductErrors.NotFound(request.VendorProductId));
         }
 
+        // Catalog.Product.VendorId owns the product: an offer under another
+        // vendor (or a product without a valid owner) is not orderable.
+        IReadOnlyList<ProductLookupDto> ownerLookup =
+            await catalogClient.LookupProductsAsync([offer.ProductId], cancellationToken);
+        Guid? ownerVendorId = ownerLookup
+            .FirstOrDefault(product => product.Id == offer.ProductId)
+            ?.VendorId;
+        if (ownerVendorId is not Guid ownerId || ownerId == Guid.Empty || ownerId != offer.VendorId)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);
+        }
+
         if (assignedBranches is not null && !assignedBranches.Contains(offer.VendorBranchId))
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);

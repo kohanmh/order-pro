@@ -131,6 +131,28 @@ internal sealed class UpsertCartItemCommandHandler(
             && item.VendorBranchId == quote.VendorBranchId);
 
         bool increasing = existing is null || request.Quantity > existing.Quantity;
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            string direction = "decrease";
+            if (existing is null)
+            {
+                direction = "add";
+            }
+            else if (increasing)
+            {
+                direction = "increase";
+            }
+
+            logger.LogInformation(
+                "Cart item quantity {Direction}: cart={CartId} product={ProductId} from={FromQuantity} to={ToQuantity} stockChecked={StockChecked}",
+                direction,
+                cart.Id,
+                quote.ProductId,
+                existing?.Quantity ?? 0,
+                request.Quantity,
+                increasing);
+        }
+
         if (increasing)
         {
             Result<decimal> available = await inventory.GetAvailableQuantityAsync(
