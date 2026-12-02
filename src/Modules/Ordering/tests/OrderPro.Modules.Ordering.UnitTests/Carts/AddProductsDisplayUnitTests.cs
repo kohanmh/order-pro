@@ -32,6 +32,8 @@ public sealed class AddProductsDisplayUnitTests
         Assert.Equal("Piece", immediate[productId].Unit);
         Assert.Equal("عدد", immediate[productId].DisplayUnit);
         Assert.Equal(immediate[productId], replayed[productId]);
+        Assert.Equal("Piece", immediate[secondId].Unit);
+        Assert.Equal("عدد", immediate[secondId].DisplayUnit);
         var vendorId = Guid.NewGuid();
         var branchId = Guid.NewGuid();
         var now = new DateTime(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc);
@@ -51,7 +53,7 @@ public sealed class AddProductsDisplayUnitTests
         Assert.Equal(immediateProduct, replayedProduct);
         Assert.True(replayedCart.Replayed);
         Assert.Equal(2, lookup.Calls);
-        Assert.All(lookup.Batches, batch => Assert.Equal(2, batch.Count));
+        Assert.Equal([1, 2], lookup.Batches.Select(batch => batch.Count).ToArray());
     }
 
     private sealed class RecordingLookup : ICatalogProductLookupClient
