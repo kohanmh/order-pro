@@ -52,8 +52,23 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
 
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        QuoteDiscountLine[] allLines =
+        [
+            .. alternatives.SelectMany(alternative => alternative.Quote.Lines ?? [])
+        ];
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: false, cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: false,
+                scope: new DiscountSchemeScope(
+                    ProductIds: [.. allLines.Select(line => line.ProductId)],
+                    CategoryIds: [.. allLines.SelectMany(line => line.CategoryIds ?? [])],
+                    CustomerId: alternatives[0].Quote.CustomerId,
+                    CustomerCategoryIds: alternatives[0].Quote.CustomerCategoryIds ?? [],
+                    StoreCategoryIds: alternatives[0].Quote.StoreCategoryIds ?? [],
+                    VendorIds: [.. allLines.Select(line => line.VendorId ?? Guid.Empty)]),
+                cancellationToken: cancellationToken);
         var responses = new List<DiscountQuoteAlternativeResponse>(alternatives.Count);
         foreach (DiscountQuoteAlternative alternative in alternatives)
         {
@@ -96,7 +111,14 @@ internal static class DiscountQuoteEvaluator
                 connection,
                 now,
                 excludeRequiresCode: false,
-                cancellationToken);
+                scope: new DiscountSchemeScope(
+                    ProductIds: [.. lines.Select(line => line.ProductId)],
+                    CategoryIds: [.. lines.SelectMany(line => line.CategoryIds ?? [])],
+                    CustomerId: quote.CustomerId,
+                    CustomerCategoryIds: quote.CustomerCategoryIds ?? [],
+                    StoreCategoryIds: quote.StoreCategoryIds ?? [],
+                    VendorIds: [.. lines.Select(line => line.VendorId ?? Guid.Empty)]),
+                cancellationToken: cancellationToken);
 
         return Evaluate(now, quote, candidates);
     }

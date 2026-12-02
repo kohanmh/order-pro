@@ -28,7 +28,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
         DateTime soon = now.AddDays(3);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
 
         var items = candidates
             .Where(CanonicalTargeting.HasUniversalAudience)

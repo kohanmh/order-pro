@@ -40,7 +40,14 @@ internal sealed class PreviewProductPricesQueryHandler(
                 connection,
                 now,
                 excludeRequiresCode: couponCodes.Count == 0,
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken,
+                scope: new DiscountSchemeScope(
+                    ProductIds: [.. items.Select(item => item.ProductId)],
+                    CategoryIds: [.. items.SelectMany(item => item.CategoryIds ?? [])],
+                    CustomerId: request.CustomerId,
+                    CustomerCategoryIds: request.CustomerCategoryIds ?? [],
+                    StoreCategoryIds: request.StoreCategoryIds ?? [],
+                    VendorIds: [.. items.Select(item => item.VendorId ?? request.VendorId ?? Guid.Empty)]));
         DiscountCandidate[] candidates = loadedCandidates
             .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
             .ToArray();

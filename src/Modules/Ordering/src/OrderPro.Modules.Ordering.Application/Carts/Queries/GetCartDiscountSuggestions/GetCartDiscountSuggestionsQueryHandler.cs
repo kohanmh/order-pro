@@ -117,11 +117,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         int newCandidateLimit = Math.Max(0, Math.Min(
             MaximumNewCandidates,
             99 - currentItems.Length));
-        Guid[] newProductIds = candidateResult.Value.ProductIds
+        Guid[] candidatePool = candidateResult.Value.ProductIds
             .Where(id => id != Guid.Empty && !existingProductIds.Contains(id))
             .Distinct()
-            .Take(newCandidateLimit)
             .ToArray();
+
+        // Orderability (owner vendor -> store branch -> active offer) is resolved
+        // before the candidate cap, full facts, and target pricing.
+        (Guid[] newProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> newOffers) =
+            await ResolveNewCandidateOffersAsync(
+                candidatePool, scope, request.BearerToken, newCandidateLimit, cancellationToken);
         Guid[] factProductIds = existingProductIds.Concat(newProductIds).Distinct().ToArray();
         if (factProductIds.Length == 0)
         {
@@ -176,12 +181,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         var newCandidateTimer = Stopwatch.StartNew();
-        Candidate?[] newLoaded = await LoadNewCandidatesAsync(
-            newProductIds,
-            scope,
-            request.BearerToken,
-            factResult.Value,
-            cancellationToken);
+        Candidate?[] newLoaded = LoadNewCandidates(
+            newProductIds
+                .Select(id => newOffers.GetValueOrDefault(id))
+                .OfType<ResolvedProductOffer>()
+                .ToArray(),
+            factResult.Value);
         long newCandidateMs = newCandidateTimer.ElapsedMilliseconds;
 
         Candidate[] candidates = existingLoaded.Concat(newLoaded).OfType<Candidate>().ToArray();
@@ -533,36 +538,62 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         return (scope, items);
     }
 
-    private async Task<Candidate?[]> LoadNewCandidatesAsync(
-        Guid[] productIds,
-        CartScope scope,
-        string bearer,
-        IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts,
-        CancellationToken cancellationToken)
+    private async Task<(Guid[] ProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> Offers)>
+        ResolveNewCandidateOffersAsync(
+            Guid[] candidatePool,
+            CartScope scope,
+            string bearer,
+            int limit,
+            CancellationToken cancellationToken)
     {
-        if (productIds.Length == 0)
+        var offers = new Dictionary<Guid, ResolvedProductOffer>();
+        var orderable = new List<Guid>();
+        if (candidatePool.Length == 0 || limit <= 0)
         {
-            return [];
+            return (orderable.ToArray(), offers);
         }
 
-        Result<IReadOnlyList<ResolvedProductOffer>> resolved = await pricing.ResolveProductsAsync(
-            scope.CustomerId,
-            scope.StoreId,
-            productIds.Select(id => new ProductOfferLine(id, 1)).ToArray(),
-            bearer,
-            cancellationToken);
-        if (resolved.IsFailure)
+        foreach (Guid[] chunk in candidatePool.Chunk(100))
         {
-            return [];
+            Result<IReadOnlyList<ResolvedProductOffer>> resolved = await pricing.ResolveProductsAsync(
+                scope.CustomerId,
+                scope.StoreId,
+                chunk.Select(id => new ProductOfferLine(id, 1)).ToArray(),
+                bearer,
+                cancellationToken);
+            if (resolved.IsFailure)
+            {
+                break;
+            }
+
+            foreach (ResolvedProductOffer item in resolved.Value)
+            {
+                if (item.Offer is null || offers.ContainsKey(item.ProductId))
+                {
+                    continue;
+                }
+
+                offers[item.ProductId] = item;
+                orderable.Add(item.ProductId);
+                if (orderable.Count >= limit)
+                {
+                    return (orderable.ToArray(), offers);
+                }
+            }
         }
 
-        return resolved.Value
+        return (orderable.ToArray(), offers);
+    }
+
+    private static Candidate?[] LoadNewCandidates(
+        IReadOnlyList<ResolvedProductOffer> resolved,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts) =>
+        resolved
             .Where(item => item.Offer is not null)
             .Select(item => facts.TryGetValue(item.ProductId, out CatalogDiscountFacts? fact)
                 ? CreateCandidate(item.Offer!, Guid.NewGuid(), 0, fact)
                 : null)
             .ToArray();
-    }
 
     private async Task<Candidate?> LoadExistingCandidateAsync(
         CurrentCartItem item,

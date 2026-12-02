@@ -97,6 +97,52 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
         return Result.Success<IReadOnlyList<Guid>>(branches.Value.VendorBranchIds);
     }
 
+    public async Task<Result<IReadOnlyList<OrderableBranch>>> GetOrderableBranchesAsync(
+        Guid customerId,
+        Guid storeId,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return Result.Failure<IReadOnlyList<OrderableBranch>>(PricingErrors.AccessTokenRequired);
+        }
+
+        Result<OrderableBranchesDto?> branches = await GetAsync<OrderableBranchesDto>(
+            $"v1/customers/{customerId:D}/stores/{storeId:D}/orderable-branches",
+            accessToken,
+            cancellationToken);
+
+        if (branches.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<OrderableBranch>>(branches.Error);
+        }
+
+        if (branches.Value is null)
+        {
+            return Result.Failure<IReadOnlyList<OrderableBranch>>(PricingErrors.CustomerStoreAccessDenied);
+        }
+
+        if (branches.Value.Branches is { Count: > 0 } items)
+        {
+            return Result.Success<IReadOnlyList<OrderableBranch>>(
+            [
+                .. items
+                    .Where(item => item.VendorBranchId != Guid.Empty)
+                    .Select(item => new OrderableBranch(item.VendorBranchId, item.VendorId))
+            ]);
+        }
+
+        // Older Customers deployments expose branch ids only; vendor stays empty
+        // and callers fall back to branch-id scoping for those rows.
+        return Result.Success<IReadOnlyList<OrderableBranch>>(
+        [
+            .. branches.Value.VendorBranchIds
+                .Where(id => id != Guid.Empty)
+                .Select(id => new OrderableBranch(id, Guid.Empty))
+        ]);
+    }
+
     private async Task<Result<T?>> GetAsync<T>(
         string relativeUrl,
         string accessToken,
@@ -141,5 +187,11 @@ internal sealed class CustomersHttpClient(HttpClient httpClient) : ICustomersCli
 
     private sealed record StoreItemDto(Guid Id);
 
-    private sealed record OrderableBranchesDto(Guid CustomerId, Guid StoreId, IReadOnlyList<Guid> VendorBranchIds);
+    private sealed record OrderableBranchDto(Guid VendorBranchId, Guid VendorId);
+
+    private sealed record OrderableBranchesDto(
+        Guid CustomerId,
+        Guid StoreId,
+        IReadOnlyList<Guid> VendorBranchIds,
+        IReadOnlyList<OrderableBranchDto>? Branches = null);
 }

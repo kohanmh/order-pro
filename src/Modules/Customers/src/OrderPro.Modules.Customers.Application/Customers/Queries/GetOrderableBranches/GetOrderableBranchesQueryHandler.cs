@@ -33,14 +33,26 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
 
         const string sql =
             """
-            SELECT DISTINCT VendorBranchId
+            SELECT DISTINCT VendorBranchId, VendorId
             FROM [customers].StoreVendorBranches
             WHERE StoreId = @StoreId
             ORDER BY VendorBranchId;
             """;
 
-        Guid[] branches = (await connection.QueryAsync<Guid>(
+        BranchRow[] rows = (await connection.QueryAsync<BranchRow>(
             new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).ToArray();
-        return new OrderableBranchesResponse(request.CustomerId, request.StoreId, branches);
+        OrderableBranchItem[] branches =
+        [
+            .. rows
+                .Where(row => row.VendorBranchId != Guid.Empty)
+                .Select(row => new OrderableBranchItem(row.VendorBranchId, row.VendorId))
+        ];
+        return new OrderableBranchesResponse(
+            request.CustomerId,
+            request.StoreId,
+            [.. branches.Select(branch => branch.VendorBranchId)],
+            branches);
     }
+
+    private sealed record BranchRow(Guid VendorBranchId, Guid VendorId);
 }

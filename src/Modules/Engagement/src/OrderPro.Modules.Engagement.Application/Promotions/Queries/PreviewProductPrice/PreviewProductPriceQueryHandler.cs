@@ -20,7 +20,7 @@ internal sealed class PreviewProductPriceQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
         var audience = new DiscountAudience(
             request.CustomerId,
             (request.CustomerCategoryIds ?? []).ToHashSet(),

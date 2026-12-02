@@ -6,6 +6,15 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
+/// <summary>Cart scope used to pre-filter discount schemes before detail load.</summary>
+internal sealed record DiscountSchemeScope(
+    IReadOnlyCollection<Guid> ProductIds,
+    IReadOnlyCollection<Guid> CategoryIds,
+    Guid? CustomerId,
+    IReadOnlyCollection<Guid> CustomerCategoryIds,
+    IReadOnlyCollection<Guid> StoreCategoryIds,
+    IReadOnlyCollection<Guid> VendorIds);
+
 internal static class DiscountSchemeLoader
 {
     private const int InClauseBatchSize = 2000;
@@ -62,8 +71,39 @@ internal static class DiscountSchemeLoader
         DbConnection connection,
         DateTime now,
         bool excludeRequiresCode,
+        DiscountSchemeScope? scope = null,
         CancellationToken cancellationToken = default)
     {
+        if (scope is not null)
+        {
+            Guid[] candidateIds = await LoadScopedCandidateIdsAsync(
+                connection, now, excludeRequiresCode, scope, cancellationToken);
+            if (candidateIds.Length == 0)
+            {
+                return [];
+            }
+
+            const string scopedSql =
+                """
+                SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
+                       d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                       d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
+                       d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
+                       d.DiscountedQuantity, d.ReservedDiscountedQuantity,
+                       d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
+                FROM [engagement].Discounts AS d
+                WHERE d.Id IN @Ids
+                ORDER BY d.Priority DESC, d.Id ASC;
+                """;
+
+            List<DiscountDataRow> scopedRows = (await connection.QueryAsync<DiscountDataRow>(
+                new CommandDefinition(
+                    scopedSql,
+                    new { Ids = candidateIds },
+                    cancellationToken: cancellationToken))).AsList();
+            return await AttachCandidatesAsync(connection, scopedRows, cancellationToken);
+        }
+
         const string sql =
             """
             SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
@@ -86,6 +126,71 @@ internal static class DiscountSchemeLoader
                 new { Now = now, ExcludeRequiresCode = excludeRequiresCode ? 1 : 0 },
                 cancellationToken: cancellationToken))).AsList();
         return await AttachCandidatesAsync(connection, rows, cancellationToken);
+    }
+
+    /// <summary>
+    /// Conservative pre-filter: a discount survives when every targeting
+    /// dimension is either unrestricted or intersects the cart scope.
+    /// Discounts with an empty product list (all-products) always survive the
+    /// product dimension; combo/threshold rules survive on any intersection
+    /// and the evaluator still decides applicability.
+    /// </summary>
+    private static async Task<Guid[]> LoadScopedCandidateIdsAsync(
+        DbConnection connection,
+        DateTime now,
+        bool excludeRequiresCode,
+        DiscountSchemeScope scope,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT d.Id
+            FROM [engagement].Discounts AS d
+            WHERE d.IsActive = 1
+              AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
+              AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
+              AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now)
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountProducts AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountProducts AS t
+                              WHERE t.DiscountId = d.Id
+                                AND t.ProductId IN (SELECT Id FROM OPENJSON(@ProductIdsJson) WITH (Id uniqueidentifier '$'))))
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountCatalogCategories AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountCatalogCategories AS t
+                              WHERE t.DiscountId = d.Id
+                                AND t.CategoryId IN (SELECT Id FROM OPENJSON(@CategoryIdsJson) WITH (Id uniqueidentifier '$'))))
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomers AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountCustomers AS t
+                              WHERE t.DiscountId = d.Id AND t.CustomerId = @CustomerId))
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t
+                              WHERE t.DiscountId = d.Id
+                                AND t.CustomerCategoryId IN (SELECT Id FROM OPENJSON(@CustomerCategoryIdsJson) WITH (Id uniqueidentifier '$'))))
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t
+                              WHERE t.DiscountId = d.Id
+                                AND t.StoreCategoryId IN (SELECT Id FROM OPENJSON(@StoreCategoryIdsJson) WITH (Id uniqueidentifier '$'))))
+              AND (NOT EXISTS (SELECT 1 FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = d.Id)
+                   OR EXISTS (SELECT 1 FROM [engagement].DiscountVendors AS t
+                              WHERE t.DiscountId = d.Id
+                                AND t.VendorId IN (SELECT Id FROM OPENJSON(@VendorIdsJson) WITH (Id uniqueidentifier '$'))))
+            ORDER BY d.Priority DESC, d.Id ASC;
+            """;
+
+        return (await connection.QueryAsync<Guid>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    Now = now,
+                    ExcludeRequiresCode = excludeRequiresCode ? 1 : 0,
+                    scope.CustomerId,
+                    ProductIdsJson = System.Text.Json.JsonSerializer.Serialize(scope.ProductIds.Distinct()),
+                    CategoryIdsJson = System.Text.Json.JsonSerializer.Serialize(scope.CategoryIds.Distinct()),
+                    CustomerCategoryIdsJson = System.Text.Json.JsonSerializer.Serialize(scope.CustomerCategoryIds.Distinct()),
+                    StoreCategoryIdsJson = System.Text.Json.JsonSerializer.Serialize(scope.StoreCategoryIds.Distinct()),
+                    VendorIdsJson = System.Text.Json.JsonSerializer.Serialize(scope.VendorIds.Distinct())
+                },
+                cancellationToken: cancellationToken))).ToArray();
     }
 
     public static async Task<IReadOnlyList<DiscountCandidate>> AttachCandidatesAsync(

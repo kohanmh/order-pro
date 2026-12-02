@@ -304,6 +304,9 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("vendor-prices-import");
 
+        public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VendorLookup>>([]);
+
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
             IReadOnlyList<PricingVendorListPriceItem> items,
             Guid? vendorId = null,
