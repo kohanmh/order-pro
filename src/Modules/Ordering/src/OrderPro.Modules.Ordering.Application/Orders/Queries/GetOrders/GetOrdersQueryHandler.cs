@@ -5,7 +5,6 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -20,9 +19,7 @@ internal sealed class GetOrdersQueryHandler(
     private const int DefaultLimit = 20;
     private static readonly int[] EmptyStatuses = [-1];
 
-    public async Task<Result<GetOrdersPageResponse>> Handle(
-        GetOrdersQuery request,
-        CancellationToken cancellationToken)
+    public async Task<Result<GetOrdersPageResponse>> Handle(GetOrdersQuery request, CancellationToken cancellationToken)
     {
         if (request.ActorUserId == Guid.Empty)
         {
@@ -124,14 +121,13 @@ internal sealed class GetOrdersQueryHandler(
         parameters.Add("Take", limit + 1, DbType.Int32);
 
         List<OrderListRow> orders = (await connection.QueryAsync<OrderListRow>(
-            new CommandDefinition(
-                sql,
-                parameters,
-                cancellationToken: cancellationToken))).AsList();
+            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
+
         IReadOnlyList<OrderStatusCountResponse> statusCounts =
             await ReadStatusCountsAsync(connection, request, search, cancellationToken);
 
         bool hasNextPage = orders.Count > limit;
+
         if (orders.Count > limit)
         {
             orders.RemoveRange(limit, orders.Count - limit);
@@ -146,6 +142,7 @@ internal sealed class GetOrdersQueryHandler(
         [
             .. orders.Select(order => new OrderListItemResponse(
                 order.Id,
+                OrderStatusDisplay.ToEn(order.Status),
                 OrderStatusDisplay.ToFa(order.Status),
                 order.CreatedAtUtc,
                 order.TotalAmount,
@@ -210,7 +207,10 @@ internal sealed class GetOrdersQueryHandler(
                 cancellationToken: cancellationToken))).AsList();
 
         return rows
-            .Select(row => new OrderStatusCountResponse(OrderStatusDisplay.ToFa(row.Status), row.Total))
+            .Select(row => new OrderStatusCountResponse(
+                OrderStatusDisplay.ToEn(row.Status),
+                row.Total,
+                OrderStatusDisplay.ToFa(row.Status)))
             .ToArray();
     }
 

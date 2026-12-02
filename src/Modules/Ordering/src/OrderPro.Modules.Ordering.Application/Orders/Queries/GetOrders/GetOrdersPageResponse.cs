@@ -2,7 +2,7 @@
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
-public sealed record OrderStatusCountResponse(string Status, int Count);
+public sealed record OrderStatusCountResponse(string Status, int Count, string DisplayStatus = "");
 
 public sealed record GetOrdersPageResponse(
     IReadOnlyList<OrderListItemResponse> Items,

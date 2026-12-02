@@ -1,13 +1,16 @@
-using OrderPro.Modules.Ordering.Domain;
 using System.Globalization;
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
-/// <summary>
-/// Persian labels for order status values returned by Get queries.
-/// </summary>
 public static class OrderStatusDisplay
 {
+    public static string ToEn(OrderStatus status) => status.ToString();
+
+    public static string ToEn(int status) =>
+        Enum.IsDefined(typeof(OrderStatus), status)
+            ? ToEn((OrderStatus)status)
+            : status.ToString(CultureInfo.InvariantCulture);
+
     public static string ToFa(OrderStatus status) =>
         status switch
         {
