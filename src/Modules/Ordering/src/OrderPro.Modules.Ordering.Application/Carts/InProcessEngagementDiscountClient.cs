@@ -84,7 +84,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<Guid> storeCategories,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null) =>
+        IReadOnlyList<string>? couponCodes = null,
+        Guid? storeId = null) =>
         Task.FromResult(Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed));
 
     public Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(

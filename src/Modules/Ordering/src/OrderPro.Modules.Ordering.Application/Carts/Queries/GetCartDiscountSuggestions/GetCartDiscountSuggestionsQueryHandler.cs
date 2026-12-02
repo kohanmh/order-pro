@@ -98,13 +98,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         var candidateTimer = Stopwatch.StartNew();
+        // Store scope comes from the server-loaded cart row, never from the
+        // client, so Engagement filters candidates by this store's offers.
         Result<DiscountProductCandidates> candidateResult = await discounts.GetProductCandidatesAsync(
             scope.CustomerId,
             audience.Value.CustomerCategoryIds,
             audience.Value.StoreCategoryIds,
             request.BearerToken,
             cancellationToken,
-            coupons);
+            coupons,
+            scope.StoreId);
         long candidateMs = candidateTimer.ElapsedMilliseconds;
         if (candidateResult.IsFailure)
         {

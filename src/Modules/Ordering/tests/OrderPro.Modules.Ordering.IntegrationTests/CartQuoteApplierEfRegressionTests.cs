@@ -464,7 +464,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             IReadOnlyList<Guid> storeCategories,
             string bearer,
             CancellationToken cancellationToken,
-            IReadOnlyList<string>? couponCodes = null) => throw new NotSupportedException();
+            IReadOnlyList<string>? couponCodes = null,
+            Guid? storeId = null) => throw new NotSupportedException();
 
         public Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
             Guid customerId,

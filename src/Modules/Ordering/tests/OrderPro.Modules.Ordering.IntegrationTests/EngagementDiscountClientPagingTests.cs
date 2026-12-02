@@ -10,11 +10,12 @@ namespace OrderPro.Modules.Ordering.IntegrationTests;
 public sealed class EngagementDiscountClientPagingTests
 {
     [Fact]
-    public async Task GetProductCandidatesAsync_pages_through_all_pages_and_dedupes()
+    public async Task GetProductCandidatesAsync_uses_one_bulk_store_scoped_request()
     {
         Guid[] allIds = Enumerable.Range(1, 25).Select(_ => Guid.NewGuid()).ToArray();
         var comboId = Guid.NewGuid();
-        using var handler = new PagingHandler(allIds, comboId);
+        var storeId = Guid.NewGuid();
+        using var handler = new BulkHandler(allIds, comboId);
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
         var client = new EngagementDiscountClient(http);
 
@@ -23,41 +24,47 @@ public sealed class EngagementDiscountClientPagingTests
             [],
             [],
             "token",
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken,
+            couponCodes: null,
+            storeId);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(allIds, result.Value.ProductIds);
-        Assert.Equal(3, handler.RequestedPages.Count);
-        Assert.Equal([1, 2, 3], handler.RequestedPages);
-        Assert.All(handler.RequestedPageSizes, size => Assert.Equal(10, size));
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(storeId, handler.LastStoreId);
+        Assert.Equal(1, handler.LastPage);
+        Assert.Equal(100, handler.LastPageSize);
         DiscountComboCandidate combo = Assert.Single(result.Value.ComboCandidates);
         Assert.Equal(comboId, combo.DiscountId);
         Assert.Equal(2, combo.Products.Count);
     }
 
-    private sealed class PagingHandler(Guid[] allIds, Guid comboId) : HttpMessageHandler
+    private sealed class BulkHandler(Guid[] allIds, Guid comboId) : HttpMessageHandler
     {
-        public List<int> RequestedPages { get; } = [];
+        public int RequestCount { get; private set; }
 
-        public List<int> RequestedPageSizes { get; } = [];
+        public Guid? LastStoreId { get; private set; }
+
+        public int LastPage { get; private set; }
+
+        public int LastPageSize { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            RequestCount++;
             string payload = request.Content is null
                 ? "{}"
                 : await request.Content.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(payload);
-            int page = document.RootElement.GetProperty("page").GetInt32();
-            int pageSize = document.RootElement.GetProperty("pageSize").GetInt32();
-            RequestedPages.Add(page);
-            RequestedPageSizes.Add(pageSize);
+            LastStoreId = document.RootElement.GetProperty("storeId").GetGuid();
+            LastPage = document.RootElement.GetProperty("page").GetInt32();
+            LastPageSize = document.RootElement.GetProperty("pageSize").GetInt32();
 
-            Guid[] pageIds = allIds.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
             var body = new
             {
-                productIds = pageIds,
+                productIds = allIds.Concat([allIds[0]]).ToArray(),
                 comboCandidates = new[]
                 {
                     new
@@ -71,10 +78,10 @@ public sealed class EngagementDiscountClientPagingTests
                         }
                     }
                 },
-                page,
-                pageSize,
+                page = LastPage,
+                pageSize = LastPageSize,
                 totalCount = allIds.Length,
-                hasNextPage = page * pageSize < allIds.Length
+                hasNextPage = false
             };
 
             return new HttpResponseMessage(HttpStatusCode.OK)

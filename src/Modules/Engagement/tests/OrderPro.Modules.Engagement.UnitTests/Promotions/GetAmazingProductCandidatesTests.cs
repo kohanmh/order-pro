@@ -86,6 +86,31 @@ public sealed class GetAmazingProductCandidatesTests
     }
 
     [Fact]
+    public void BuildResponse_store_filter_runs_before_paging_so_eligible_candidates_fill_the_page()
+    {
+        Guid[] productIds = [.. Enumerable.Range(1, 25).Select(_ => Guid.NewGuid())];
+        AmazingDiscountCandidate[] candidates =
+        [
+            .. productIds.Select((productId, index) => Candidate(
+                Guid.NewGuid(),
+                DiscountCategory.Product,
+                1000 - index,
+                [],
+                new Dictionary<Guid, int> { [productId] = 0 }))
+        ];
+        // The 15 top-ranked products have no valid offer in this store.
+        var eligible = productIds.Skip(15).ToHashSet();
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates, eligible, page: 1, pageSize: 10);
+
+        Assert.Equal(productIds.Skip(15), response.ProductIds);
+        Assert.Equal(10, response.TotalCount);
+        Assert.False(response.HasNextPage);
+    }
+
+    [Fact]
     public void BuildResponse_filters_store_offers_before_limiting_candidates()
     {
         var eligibleProductId = Guid.NewGuid();
