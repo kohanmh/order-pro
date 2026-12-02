@@ -7,6 +7,8 @@ namespace OrderPro.Api.Configurations;
 
 internal sealed class ConfigureSwaggerOptions : IConfigureNamedOptions<SwaggerGenOptions>
 {
+    internal const string BearerScheme = "Bearer";
+
     private readonly IApiVersionDescriptionProvider _provider;
 
     public ConfigureSwaggerOptions(IApiVersionDescriptionProvider provider)
@@ -20,7 +22,15 @@ internal sealed class ConfigureSwaggerOptions : IConfigureNamedOptions<SwaggerGe
         {
             options.SwaggerDoc(description.GroupName, CreateVersionInfo(description));
         }
-        //add authorize segments
+
+        options.AddSecurityDefinition(BearerScheme, new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Enter the access token without the Bearer prefix."
+        });
+        options.OperationFilter<SwaggerBearerAuthorizationOperationFilter>();
     }
 
     public void Configure(string? name, SwaggerGenOptions options)
