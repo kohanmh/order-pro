@@ -24,42 +24,89 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             return new DiscountProductCandidates([], []);
         }
 
-        using HttpRequestMessage request = Authorized(
-            HttpMethod.Post,
-            "v1/engagement/promotions/amazing-candidates",
-            bearer);
-        request.Content = JsonContent.Create(
-            new
-            {
-                CustomerId = customerId,
-                CustomerCategoryIds = customerCategories,
-                StoreCategoryIds = storeCategories,
-                CouponCodes = couponCodes ?? []
-            },
-            options: Json);
+        // The endpoint pages ranked candidates (page size 10). Page through
+        // every page so this client keeps returning the full candidate pool
+        // (up to the previous 100-product cap), not just the first page.
+        const int candidatePageSize = 10;
+        const int maxCandidateProducts = 100;
+        var productIds = new List<Guid>();
+        var seenProductIds = new HashSet<Guid>();
+        var comboByDiscountId = new Dictionary<Guid, DiscountComboCandidate>();
 
-        using HttpResponseMessage response = await http.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
-        return !response.IsSuccessStatusCode || body?.ProductIds is null
-            ? Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed)
-            : new DiscountProductCandidates(
-                body.ProductIds.Where(id => id != Guid.Empty).Distinct().ToArray(),
-                (body.ComboCandidates ?? [])
-                    .Where(candidate => candidate.DiscountId != Guid.Empty)
-                    .Select(candidate => new DiscountComboCandidate(
+        const int maxCandidatePages = maxCandidateProducts / candidatePageSize;
+        for (int page = 1; page <= maxCandidatePages; page++)
+        {
+            using HttpRequestMessage request = Authorized(
+                HttpMethod.Post,
+                "v1/engagement/promotions/amazing-candidates",
+                bearer);
+            request.Content = JsonContent.Create(
+                new
+                {
+                    CustomerId = customerId,
+                    CustomerCategoryIds = customerCategories,
+                    StoreCategoryIds = storeCategories,
+                    CouponCodes = couponCodes ?? [],
+                    Page = page,
+                    PageSize = candidatePageSize
+                },
+                options: Json);
+
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+            CandidateBody? body = await response.Content.ReadFromJsonAsync<CandidateBody>(Json, cancellationToken);
+            if (!response.IsSuccessStatusCode || body?.ProductIds is null)
+            {
+                return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
+            }
+
+            int newOnThisPage = 0;
+            foreach (Guid productId in body.ProductIds)
+            {
+                if (productId != Guid.Empty && seenProductIds.Add(productId))
+                {
+                    productIds.Add(productId);
+                    newOnThisPage++;
+                }
+            }
+
+            foreach (ComboCandidateBody candidate in body.ComboCandidates ?? [])
+            {
+                if (candidate.DiscountId == Guid.Empty || comboByDiscountId.ContainsKey(candidate.DiscountId))
+                {
+                    continue;
+                }
+
+                DiscountComboProductRequirement[] products =
+                [
+                    .. candidate.Products
+                        .Where(product => product.ProductId != Guid.Empty && product.Quantity >= 0)
+                        .Select(product => new DiscountComboProductRequirement(
+                            product.ProductId,
+                            product.Quantity))
+                ];
+                if (products.Length > 0)
+                {
+                    comboByDiscountId.Add(
                         candidate.DiscountId,
-                        candidate.Name,
-                        candidate.Products
-                            .Where(product => product.ProductId != Guid.Empty && product.Quantity >= 0)
-                            .Select(product => new DiscountComboProductRequirement(
-                                product.ProductId,
-                                product.Quantity))
-                            .ToArray()))
-                    .Where(candidate => candidate.Products.Count > 0)
-                    .ToArray());
+                        new DiscountComboCandidate(candidate.DiscountId, candidate.Name, products));
+                }
+            }
+
+            if (!body.HasNextPage
+                || body.ProductIds.Count == 0
+                || newOnThisPage == 0
+                || productIds.Count >= maxCandidateProducts)
+            {
+                break;
+            }
+        }
+
+        return new DiscountProductCandidates(
+            productIds.Take(maxCandidateProducts).ToArray(),
+            [.. comboByDiscountId.Values]);
     }
 
     public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
@@ -460,7 +507,11 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         decimal MaxMarginPercent = 0);
     private sealed record CandidateBody(
         IReadOnlyList<Guid> ProductIds,
-        IReadOnlyList<ComboCandidateBody>? ComboCandidates = null);
+        IReadOnlyList<ComboCandidateBody>? ComboCandidates = null,
+        int Page = 1,
+        int PageSize = 10,
+        int TotalCount = 0,
+        bool HasNextPage = false);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,
