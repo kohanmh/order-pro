@@ -21,6 +21,7 @@ internal sealed class RemoveCartItem : IEndpoint
             Guid itemId,
             string? key,
             ClaimsPrincipal claims,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -29,8 +30,13 @@ internal sealed class RemoveCartItem : IEndpoint
                 return Results.Unauthorized();
             }
 
+            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<CartResponse> result = await sender.Send(
-                new RemoveCartItemCommand(userId, id, itemId, key ?? string.Empty),
+                new RemoveCartItemCommand(userId, bearer, id, itemId, key ?? string.Empty),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

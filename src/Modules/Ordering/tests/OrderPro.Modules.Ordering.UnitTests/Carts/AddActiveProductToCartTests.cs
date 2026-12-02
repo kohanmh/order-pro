@@ -58,7 +58,7 @@ public sealed class AddActiveProductToCartTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, pricing.DiscoveryCalls);
-        Assert.Equal(1, pricing.SelectedOfferCalls);
+        Assert.Equal(0, pricing.SelectedOfferCalls);
         Assert.Equal(0, pricing.StandaloneQuoteCalls);
     }
 

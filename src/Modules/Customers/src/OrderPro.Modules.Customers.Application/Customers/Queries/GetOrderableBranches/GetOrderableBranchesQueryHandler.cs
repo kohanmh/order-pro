@@ -17,14 +17,16 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
 
-        DiscountAudienceResponse? audience = await GetDiscountAudienceQueryHandler.LoadAsync(
+        // Access only — do not load discount categories, address, or method restrictions.
+        bool canOrder = await StoreOrderableAccess.CanOrderAsync(
             connection,
             request.UserId,
             request.CustomerId,
             request.StoreId,
-            request.Delegated);
+            request.Delegated,
+            cancellationToken);
 
-        if (audience is null)
+        if (!canOrder)
         {
             return Result.Failure<OrderableBranchesResponse>(CustomerErrors.NotFound(request.CustomerId));
         }
@@ -37,7 +39,8 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
             ORDER BY VendorBranchId;
             """;
 
-        Guid[] branches = (await connection.QueryAsync<Guid>(sql, new { request.StoreId })).ToArray();
+        Guid[] branches = (await connection.QueryAsync<Guid>(
+            new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).ToArray();
         return new OrderableBranchesResponse(request.CustomerId, request.StoreId, branches);
     }
 }

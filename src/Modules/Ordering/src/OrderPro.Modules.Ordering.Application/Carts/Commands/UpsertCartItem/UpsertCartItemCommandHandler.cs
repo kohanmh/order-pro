@@ -126,11 +126,9 @@ internal sealed class UpsertCartItemCommandHandler(
             return Result.Failure<CartResponse>(quantityCheck.Error);
         }
 
-        CartItem? existing = await carts.GetItemByOfferAsync(
-            request.CartId,
-            quote.ProductId,
-            quote.VendorBranchId,
-            cancellationToken);
+        CartItem? existing = cart.Items.FirstOrDefault(item =>
+            item.ProductId == quote.ProductId
+            && item.VendorBranchId == quote.VendorBranchId);
 
         bool increasing = existing is null || request.Quantity > existing.Quantity;
         if (increasing)
