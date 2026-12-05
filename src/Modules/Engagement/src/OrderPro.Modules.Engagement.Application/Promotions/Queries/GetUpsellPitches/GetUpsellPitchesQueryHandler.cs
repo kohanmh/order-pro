@@ -35,7 +35,7 @@ internal sealed class GetUpsellPitchesQueryHandler(
             // Upsell lines carry no pieces-per-carton, so a carton-unit scheme cannot be
             // pitched honestly here; cart suggestions cover that path instead.
             .Where(x => x.Scheme.Category == DiscountCategory.Volume
-                && !VolumeQuantityPolicy.IsBox(x.Scheme))
+                && !VolumeQuantityPolicy.IsCarton(x.Scheme))
             .Select(x => new UpsellScheme(
                 x.Scheme.Id,
                 x.Scheme.Name,

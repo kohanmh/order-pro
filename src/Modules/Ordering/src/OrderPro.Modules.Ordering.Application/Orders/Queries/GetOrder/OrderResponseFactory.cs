@@ -1,4 +1,3 @@
-
 using OrderPro.Modules.Ordering.Domain.Orders;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;

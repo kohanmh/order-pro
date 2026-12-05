@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal sealed record OrderRow(

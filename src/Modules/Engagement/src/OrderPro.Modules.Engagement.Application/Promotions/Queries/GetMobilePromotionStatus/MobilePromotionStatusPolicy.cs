@@ -23,7 +23,7 @@ internal static class MobilePromotionStatusPolicy
                 item.Progress is { ShowProgress: true }
                 || item.Progress is { ShowProgress: false, IsActive: true });
 
-        bool anyUnmeasurableVolume = VolumeQuantityPolicy.IsBox(scheme)
+        bool anyUnmeasurableVolume = VolumeQuantityPolicy.IsCarton(scheme)
             && progressItems.Any(item =>
                 item.Progress is { ShowProgress: false, IsActive: false, Metric: DiscountProgressMetrics.Quantity });
 
@@ -121,7 +121,7 @@ internal static class MobilePromotionStatusPolicy
         }
 
         long rounded = (remaining + step - 1) / step * step;
-        if (VolumeQuantityPolicy.IsBox(scheme) && piecesPerCarton > 0 && progress.TargetQuantity is long target)
+        if (VolumeQuantityPolicy.IsCarton(scheme) && piecesPerCarton > 0 && progress.TargetQuantity is long target)
         {
             int? firstPieces = tiers.Count == 0
                 ? null

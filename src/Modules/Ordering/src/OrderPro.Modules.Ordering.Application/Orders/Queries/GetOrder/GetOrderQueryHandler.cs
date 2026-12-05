@@ -1,11 +1,4 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
@@ -42,24 +35,24 @@ internal sealed class GetOrderQueryHandler(
         const string sql =
             """
             SELECT
-                o.Id,
-                o.CustomerId,
-                o.StoreId,
-                o.Status,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.CustomerNameSnapshot,
-                o.StoreNameSnapshot,
-                o.VendorNameSnapshot,
-                o.DeliveryAddressSnapshot,
-                o.RecipientNameSnapshot,
-                o.RecipientPhoneSnapshot,
-                o.CreatedByUserId,
-                o.UserId
+                o.[Id],
+                o.[CustomerId],
+                o.[StoreId],
+                o.[Status],
+                o.[TotalMinorUnits],
+                o.[Currency],
+                o.[CreatedAtUtc],
+                o.[SubtotalMinorUnits],
+                o.[DiscountMinorUnits],
+                o.[TaxMinorUnits],
+                o.[CustomerNameSnapshot],
+                o.[StoreNameSnapshot],
+                o.[VendorNameSnapshot],
+                o.[DeliveryAddressSnapshot],
+                o.[RecipientNameSnapshot],
+                o.[RecipientPhoneSnapshot],
+                o.[CreatedByUserId],
+                o.[UserId]
             FROM [ordering].Orders AS o
             WHERE o.Id = @OrderId
               AND (@FilterByCreator = 0 OR (
@@ -106,12 +99,12 @@ internal sealed class GetOrderQueryHandler(
             ORDER BY vo.CreatedAtUtc;
 
             SELECT
-                h.FromStatus,
-                h.ToStatus,
-                h.OccurredAtUtc
+                h.[FromStatus],
+                h.[ToStatus],
+                h.[OccurredAtUtc]
             FROM [ordering].OrderStatusHistory AS h
-            WHERE h.OrderId = @OrderId
-            ORDER BY h.OccurredAtUtc;
+            WHERE h.[OrderId] = @OrderId
+            ORDER BY h.[OccurredAtUtc];
             """;
 
         var parameters = new
@@ -126,7 +119,9 @@ internal sealed class GetOrderQueryHandler(
 
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
             new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
+
         OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
+
         if (order is null)
         {
             return Result.Failure<OrderResponse>(OrderErrors.NotFound(request.OrderId));

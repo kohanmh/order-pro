@@ -25,7 +25,7 @@ public enum DiscountCategory
 public enum DiscountQuantityUnit
 {
     Piece,
-    Box
+    Carton
 }
 
 public static class DiscountQuantityUnits
@@ -39,12 +39,9 @@ public static class DiscountQuantityUnits
             return true;
         }
 
-        // Canonical wire/storage value is Box. "Carton" remains accepted when reading
-        // older rows that were written before the rename.
-        if (text.Equals(nameof(DiscountQuantityUnit.Box), StringComparison.OrdinalIgnoreCase)
-            || text.Equals("Carton", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(nameof(DiscountQuantityUnit.Carton), StringComparison.OrdinalIgnoreCase))
         {
-            unit = DiscountQuantityUnit.Box;
+            unit = DiscountQuantityUnit.Carton;
             return true;
         }
 
@@ -52,8 +49,17 @@ public static class DiscountQuantityUnits
         return false;
     }
 
-    public static DiscountQuantityUnit Parse(string? value) =>
-        TryParse(value, out DiscountQuantityUnit unit) ? unit : DiscountQuantityUnit.Piece;
+    public static DiscountQuantityUnit Parse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DiscountQuantityUnit.Piece;
+        }
+
+        return TryParse(value, out DiscountQuantityUnit unit)
+            ? unit
+            : throw new FormatException($"Unknown discount quantity unit: {value}");
+    }
 }
 
 public enum DiscountReservationState

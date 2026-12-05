@@ -105,7 +105,7 @@ public static class DiscountDiscoveryPolicy
             DiscountLine seed = eligible[0];
             int missing;
             string message;
-            if (VolumeQuantityPolicy.IsBox(discount))
+            if (VolumeQuantityPolicy.IsCarton(discount))
             {
                 // Carton tiers are judged per product: only the seed product's own
                 // eligible lines count toward its fractional carton threshold.

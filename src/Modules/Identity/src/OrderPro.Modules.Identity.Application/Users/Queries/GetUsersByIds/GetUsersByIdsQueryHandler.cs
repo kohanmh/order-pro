@@ -1,8 +1,4 @@
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Identity.Application.Users.Queries.GetUsersByIds;
 
@@ -21,19 +17,19 @@ internal sealed class GetUsersByIdsQueryHandler(IDbConnectionFactory dbConnectio
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                u.Id,
-                u.FirstName,
-                u.LastName,
-                u.Mobile
+                u.Id AS {nameof(UserLookupResponse.Id)},
+                u.FirstName AS {nameof(UserLookupResponse.FirstName)},
+                u.LastName AS {nameof(UserLookupResponse.LastName)},
+                u.Mobile AS {nameof(UserLookupResponse.Mobile)}
             FROM [identity].Users AS u
-            WHERE u.Id IN @Ids;
+            WHERE u.[Id] IN @Ids;
             """;
 
         List<UserLookupResponse> rows = (await connection.QueryAsync<UserLookupResponse>(
-            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken)))
-            .AsList();
+            new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+
         return rows;
     }
 }

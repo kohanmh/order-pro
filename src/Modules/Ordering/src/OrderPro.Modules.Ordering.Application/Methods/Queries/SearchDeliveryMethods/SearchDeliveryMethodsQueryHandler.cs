@@ -1,8 +1,4 @@
 using OrderPro.Modules.Ordering.Domain.Methods;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
@@ -50,18 +46,18 @@ internal sealed class SearchDeliveryMethodsQueryHandler(
         const string sql =
             """
             SELECT
-                m.Id,
-                m.Name
+                m.[Id],
+                m.[Name]
             FROM [ordering].DeliveryMethods AS m
             WHERE (@Active IS NULL OR m.IsActive = @Active)
               AND (@Search IS NULL OR m.Name LIKE N'%' + @Search + N'%')
               AND (@Restrict = 0 OR m.Id IN @AllowedIds)
               AND (
                     @Name IS NULL
-                    OR m.Name > @Name
-                    OR (m.Name = @Name AND m.Id > @Id)
+                    OR m.[Name] > @Name
+                    OR (m.[Name] = @Name AND m.[Id] > @Id)
                   )
-            ORDER BY m.Name, m.Id
+            ORDER BY m.[Name], m.[Id]
             OFFSET 0 ROWS
             FETCH NEXT @Take ROWS ONLY;
             """;

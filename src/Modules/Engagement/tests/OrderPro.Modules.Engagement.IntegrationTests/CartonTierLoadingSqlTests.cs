@@ -15,7 +15,7 @@ namespace OrderPro.Modules.Engagement.IntegrationTests;
 public sealed class CartonTierLoadingSqlTests
 {
     [Fact]
-    public async Task Loader_reads_fraction_bounds_units_and_legacy_box_rows()
+    public async Task Loader_reads_fraction_bounds_and_carton_and_piece_units()
     {
         string? server = Environment.GetEnvironmentVariable("ORDERPRO_ENGAGEMENT_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(server))
@@ -40,20 +40,15 @@ public sealed class CartonTierLoadingSqlTests
 
             var cartonId = Guid.NewGuid();
             var pieceId = Guid.NewGuid();
-            var boxId = Guid.NewGuid();
             await InsertDiscountAsync(connection, cartonId, "CARTON10", "Carton");
             await InsertDiscountAsync(connection, pieceId, "PIECE10", "Piece");
-            await InsertDiscountAsync(connection, boxId, "BOX10", "Box");
-            // Box tier (legacy Carton wire): 1/5 to 1/2 at 10%; integers stay 0.
+            // Carton tier: 1/5 to 1/2 at 10%; integers stay 0.
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value, MinQuantityNumerator, MinQuantityDenominator, MaxQuantityNumerator, MaxQuantityDenominator) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0, 0, 0, 0, 10, 1, 5, 1, 2);");
             await ExecuteAsync(
                 connection,
                 $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value, MinQuantityNumerator, MinQuantityDenominator, MaxQuantityNumerator, MaxQuantityDenominator) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, 0, 0, 0, 10, NULL, NULL, NULL, NULL);");
-            await ExecuteAsync(
-                connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value, MinQuantityNumerator, MinQuantityDenominator, MaxQuantityNumerator, MaxQuantityDenominator) VALUES ('{Guid.NewGuid()}', '{boxId}', 0, 0, 0, 0, 10, 1, 5, NULL, NULL);");
 
             IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
@@ -62,7 +57,7 @@ public sealed class CartonTierLoadingSqlTests
                 cancellationToken: TestContext.Current.CancellationToken);
 
             DiscountCandidate carton = Assert.Single(candidates, x => x.Scheme.Id == cartonId);
-            Assert.Equal(DiscountQuantityUnit.Box, carton.Scheme.QuantityUnit);
+            Assert.Equal(DiscountQuantityUnit.Carton, carton.Scheme.QuantityUnit);
             DiscountTier tier = Assert.Single(carton.Tiers);
             Assert.Equal(1, tier.MinQuantityFraction!.Value.Numerator);
             Assert.Equal(5, tier.MinQuantityFraction.Value.Denominator);
@@ -72,9 +67,6 @@ public sealed class CartonTierLoadingSqlTests
             DiscountCandidate piece = Assert.Single(candidates, x => x.Scheme.Id == pieceId);
             Assert.Equal(DiscountQuantityUnit.Piece, piece.Scheme.QuantityUnit);
             Assert.Null(Assert.Single(piece.Tiers).MinQuantityFraction);
-
-            DiscountCandidate box = Assert.Single(candidates, x => x.Scheme.Id == boxId);
-            Assert.Equal(DiscountQuantityUnit.Box, box.Scheme.QuantityUnit);
 
             // The loaded carton candidate evaluates with the exact fractional rule.
             var audience = new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);

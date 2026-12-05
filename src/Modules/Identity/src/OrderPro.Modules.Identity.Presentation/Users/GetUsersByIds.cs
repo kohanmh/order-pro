@@ -1,11 +1,6 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUsersByIds;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace OrderPro.Modules.Identity.Presentation.Users;
 
@@ -24,8 +19,5 @@ internal sealed class GetUsersByIds : IEndpoint
         });
     }
 
-    internal sealed class Request
-    {
-        public IReadOnlyList<Guid>? Ids { get; init; }
-    }
+    internal sealed record Request(IReadOnlyList<Guid>? Ids);
 }

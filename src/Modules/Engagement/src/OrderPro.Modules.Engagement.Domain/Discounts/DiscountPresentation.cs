@@ -116,7 +116,7 @@ public static class LadderProgressPolicy
             return null;
         }
 
-        if (VolumeQuantityPolicy.IsBox(discount))
+        if (VolumeQuantityPolicy.IsCarton(discount))
         {
             return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton);
         }
@@ -568,7 +568,7 @@ public static class ProductPricePreviewPolicy
 
     private static int RequiredSchemePieces(Discount discount, int piecesPerCarton)
     {
-        if (!VolumeQuantityPolicy.IsBox(discount))
+        if (!VolumeQuantityPolicy.IsCarton(discount))
         {
             return discount.MinimumQuantity <= 0 ? 1 : discount.MinimumQuantity;
         }
