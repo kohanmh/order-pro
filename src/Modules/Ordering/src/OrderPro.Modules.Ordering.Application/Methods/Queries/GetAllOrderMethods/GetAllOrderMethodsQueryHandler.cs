@@ -20,7 +20,7 @@ internal sealed class GetAllOrderMethodsQueryHandler(IDbConnectionFactory dbConn
             return Result.Failure<IReadOnlyList<OrderMethodLookupResponse>>(MethodErrors.KindInvalid);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         if (kind == "payment")
         {
             const string sql =

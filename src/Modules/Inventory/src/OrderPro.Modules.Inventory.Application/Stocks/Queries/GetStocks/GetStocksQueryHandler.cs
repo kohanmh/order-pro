@@ -41,7 +41,7 @@ internal sealed class GetStocksQueryHandler(
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[] matchedProductIds = [];
         Guid[] matchedWarehouseIds = [];
@@ -84,7 +84,7 @@ internal sealed class GetStocksQueryHandler(
         };
 
         string countSql = $"SELECT COUNT(*) FROM [inventory].Stocks AS s {filterSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -108,7 +108,7 @@ internal sealed class GetStocksQueryHandler(
             PageSize = pageSize
         };
 
-        List<StockRow> rows = (await connection.QueryAsync<StockRow>(dataSql, parameters)).AsList();
+        List<StockRow> rows = (await connection.QueryAsync<StockRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         IReadOnlyDictionary<Guid, ProductLookupDto> products = await LoadProductsAsync(
             catalog,
             rows.Select(row => row.ProductId),
@@ -167,7 +167,7 @@ internal sealed class GetStocksQueryHandler(
             FROM [inventory].Warehouses AS w
             """;
 
-        List<WarehouseMatchRow> warehouses = (await connection.QueryAsync<WarehouseMatchRow>(sql)).AsList();
+        List<WarehouseMatchRow> warehouses = (await connection.QueryAsync<WarehouseMatchRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyList<VendorBranchLookupItem> branches = await vendorBranches.GetAsync(
             warehouses

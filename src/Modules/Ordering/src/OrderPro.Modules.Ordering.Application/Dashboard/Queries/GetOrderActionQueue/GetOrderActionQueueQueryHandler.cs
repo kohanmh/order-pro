@@ -38,7 +38,7 @@ internal sealed class GetOrderActionQueueQueryHandler(
             (fromUtc, toUtc) = (toUtc, fromUtc);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string openSql =
             """

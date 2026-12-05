@@ -196,6 +196,7 @@ public sealed class ProductDiscountFactsBatchSqlTests
                 Name nvarchar(100) NOT NULL,
                 ParentId uniqueidentifier NULL,
                 TaxRateId uniqueidentifier NULL,
+                Slug nvarchar(200) NULL,
                 IsActive bit NOT NULL);
             CREATE TABLE [catalog].TaxRates (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
@@ -269,12 +270,12 @@ public sealed class ProductDiscountFactsBatchSqlTests
             "Reliability",
             "CA2000:Dispose objects before losing scope",
             Justification = "CountingConnection takes ownership and disposes the inner SqlConnection.")]
-        public async ValueTask<DbConnection> OpenConnectionAsync()
+        public async ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
         {
             var connection = new SqlConnection(connectionString);
             try
             {
-                await connection.OpenAsync();
+                await connection.OpenAsync(cancellationToken);
                 return new CountingConnection(connection, () => Commands++);
             }
             catch

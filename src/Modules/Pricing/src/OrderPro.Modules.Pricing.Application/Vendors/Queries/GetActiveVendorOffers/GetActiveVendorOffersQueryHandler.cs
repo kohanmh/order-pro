@@ -15,7 +15,7 @@ internal sealed class GetActiveVendorOffersQueryHandler(IDbConnectionFactory dbC
             return Array.Empty<ActiveBranchProductResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT v.[Id] AS VendorId,

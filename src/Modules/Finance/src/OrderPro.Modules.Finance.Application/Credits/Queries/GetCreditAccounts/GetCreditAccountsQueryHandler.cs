@@ -14,7 +14,7 @@ internal sealed class GetCreditAccountsQueryHandler(IDbConnectionFactory dbConne
         GetCreditAccountsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         const string sql =
@@ -24,7 +24,7 @@ internal sealed class GetCreditAccountsQueryHandler(IDbConnectionFactory dbConne
             WHERE Id > @After AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
             ORDER BY Id
             """;
-        List<Row> rows = (await connection.QueryAsync<Row>(sql, new { Take = limit + 1, After = after, request.CustomerId })).AsList();
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, new { Take = limit + 1, After = after, request.CustomerId }, cancellationToken: cancellationToken))).AsList();
 
         return FinancePage.Create(rows.Select(Map).ToList(), limit, x => x.Id);
     }

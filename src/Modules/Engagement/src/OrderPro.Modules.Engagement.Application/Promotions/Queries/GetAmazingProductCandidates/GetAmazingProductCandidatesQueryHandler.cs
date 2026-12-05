@@ -30,7 +30,7 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         IReadOnlyList<AmazingDiscountCandidate> candidates =
             await AmazingProductCandidateLoader.LoadAsync(

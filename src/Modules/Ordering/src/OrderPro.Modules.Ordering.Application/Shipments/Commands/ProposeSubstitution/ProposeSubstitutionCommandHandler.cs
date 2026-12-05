@@ -83,7 +83,7 @@ internal sealed class ProposeSubstitutionCommandHandler(
     private async Task<bool> OrderLineExistsAsync(Guid orderLineId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (1) 1
@@ -92,7 +92,7 @@ internal sealed class ProposeSubstitutionCommandHandler(
             WHERE l.Id = @OrderLineId;
             """;
 
-        int? exists = await connection.QuerySingleOrDefaultAsync<int?>(sql, new { OrderLineId = orderLineId });
+        int? exists = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(sql, new { OrderLineId = orderLineId }, cancellationToken: cancellationToken));
         return exists.HasValue;
     }
 }

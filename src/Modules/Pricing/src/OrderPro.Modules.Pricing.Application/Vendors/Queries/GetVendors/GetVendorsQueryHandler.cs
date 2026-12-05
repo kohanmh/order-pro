@@ -17,7 +17,7 @@ internal sealed class GetVendorsQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [pricing].Vendors AS v
@@ -30,7 +30,7 @@ internal sealed class GetVendorsQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""

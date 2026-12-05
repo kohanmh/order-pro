@@ -14,7 +14,7 @@ internal sealed class GetScheduleExceptionsQueryHandler(IDbConnectionFactory dbC
         GetScheduleExceptionsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
         """
             SELECT TOP (250) e.Id, e.Date, e.RouteId, e.VisitorId, e.Action, e.ReplacementVisitorId,
@@ -24,7 +24,7 @@ internal sealed class GetScheduleExceptionsQueryHandler(IDbConnectionFactory dbC
             ORDER BY e.Date DESC, e.Id;
         """;
         var day = request.Day?.ToDateTime(TimeOnly.MinValue);
-        List<ScheduleExceptionResponse> rows = (await connection.QueryAsync<ScheduleExceptionResponse>(sql, new { day })).AsList();
+        List<ScheduleExceptionResponse> rows = (await connection.QueryAsync<ScheduleExceptionResponse>(new CommandDefinition(sql, new { day }, cancellationToken: cancellationToken))).AsList();
 
         return rows;
     }

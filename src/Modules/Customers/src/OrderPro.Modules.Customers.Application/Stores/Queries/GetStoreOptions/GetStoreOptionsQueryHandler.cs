@@ -13,7 +13,7 @@ internal sealed class GetStoreOptionsQueryHandler(IDbConnectionFactory dbConnect
         GetStoreOptionsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -23,7 +23,7 @@ internal sealed class GetStoreOptionsQueryHandler(IDbConnectionFactory dbConnect
             ORDER BY s.Name;
             """;
 
-        List<StoreOptionResponse> items = (await connection.QueryAsync<StoreOptionResponse>(sql)).AsList();
+        List<StoreOptionResponse> items = (await connection.QueryAsync<StoreOptionResponse>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         return items;
     }
 }

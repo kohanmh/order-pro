@@ -27,7 +27,7 @@ internal sealed class GetVisitorVisitsQueryHandler(
             return Result.Failure<IReadOnlyList<RouteVisitResponse>>(visitor.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -46,13 +46,13 @@ internal sealed class GetVisitorVisitsQueryHandler(
             ORDER BY v.VisitDate, v.Sequence, v.Id;
             """;
 
-        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(
+        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(new CommandDefinition(
             sql,
             new
             {
                 VisitorId = visitor.Value.Id,
                 Day = request.Day?.ToDateTime(TimeOnly.MinValue)
-            })).AsList()
+            }, cancellationToken: cancellationToken))).AsList()
             .ConvertAll(row => row.ToResponse());
         return rows;
     }

@@ -66,7 +66,7 @@ internal sealed class GetReconciliationRunQueryHandler(IDbConnectionFactory dbCo
         GetReconciliationRunQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         RunRow? run = await connection.QuerySingleOrDefaultAsync<RunRow>(
             new CommandDefinition(

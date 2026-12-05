@@ -36,7 +36,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
 
         HashSet<Guid> allowedBranches = [.. branchResult.Value.Where(id => id != Guid.Empty)];
         Guid[] offerIds = [.. items.Select(item => item.VendorProductId).Distinct()];
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string offerSql =
             """
             SELECT vp.Id, vp.ProductId, vp.VendorBranchId,
@@ -101,7 +101,8 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             [.. items.Select(item => new EffectivePriceRequest(item.VendorProductId, item.Quantity))],
             request.CustomerId,
             request.StoreId,
-            atUtc);
+            atUtc,
+            cancellationToken);
         var pricesByRequest = prices.ToDictionary(
             price => new VerifiedOfferRequest(price.VendorProductId, price.Quantity));
 

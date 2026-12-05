@@ -19,7 +19,7 @@ internal sealed class GetSalesOpportunityQueryHandler(
         GetSalesOpportunityQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -42,7 +42,7 @@ internal sealed class GetSalesOpportunityQueryHandler(
             WHERE o.Id = @Id;
             """;
 
-        OpportunityRow? row = await connection.QuerySingleOrDefaultAsync<OpportunityRow>(sql, new { request.Id });
+        OpportunityRow? row = await connection.QuerySingleOrDefaultAsync<OpportunityRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<SalesOpportunityResponse>(SalesAiErrors.NotFound);

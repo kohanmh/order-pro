@@ -19,7 +19,7 @@ internal sealed class GetWarehousesQueryHandler(
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [inventory].Warehouses AS w
@@ -32,7 +32,7 @@ internal sealed class GetWarehousesQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -55,7 +55,7 @@ internal sealed class GetWarehousesQueryHandler(
 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
         List<WarehouseResponseComposer.WarehouseRow> rows =
-            (await connection.QueryAsync<WarehouseResponseComposer.WarehouseRow>(dataSql, parameters)).AsList();
+            (await connection.QueryAsync<WarehouseResponseComposer.WarehouseRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyList<WarehouseResponse> items = await WarehouseResponseComposer.ComposeAsync(
             rows,

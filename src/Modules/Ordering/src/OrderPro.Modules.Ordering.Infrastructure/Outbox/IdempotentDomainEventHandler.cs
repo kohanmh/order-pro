@@ -22,14 +22,14 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
             DbConnection connection = orderingContext.Database.GetDbConnection();
             var outboxMessageConsumer = new OutboxMessageConsumer(domainEvent.Id, decorated.GetType().Name);
 
-            if (await OutboxConsumerExistsAsync(connection, outboxMessageConsumer))
+            if (await OutboxConsumerExistsAsync(connection, outboxMessageConsumer, cancellationToken))
             {
                 return;
             }
 
             await decorated.Handle(domainEvent, cancellationToken);
 
-            await InsertOutboxConsumerAsync(connection, outboxMessageConsumer);
+            await InsertOutboxConsumerAsync(connection, outboxMessageConsumer, cancellationToken);
         }
         finally
         {
@@ -39,7 +39,8 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
 
     private static async Task<bool> OutboxConsumerExistsAsync(
         DbConnection dbConnection,
-        OutboxMessageConsumer outboxMessageConsumer)
+        OutboxMessageConsumer outboxMessageConsumer,
+        CancellationToken cancellationToken)
     {
         const string sql =
         """
@@ -54,12 +55,13 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
             END
         """;
 
-        return await dbConnection.ExecuteScalarAsync<bool>(sql, outboxMessageConsumer);
+        return await dbConnection.ExecuteScalarAsync<bool>(new CommandDefinition(sql, outboxMessageConsumer, cancellationToken: cancellationToken));
     }
 
     private static async Task InsertOutboxConsumerAsync(
         DbConnection dbConnection,
-        OutboxMessageConsumer outboxMessageConsumer)
+        OutboxMessageConsumer outboxMessageConsumer,
+        CancellationToken cancellationToken)
     {
         const string sql =
         """
@@ -67,6 +69,6 @@ internal sealed class IdempotentDomainEventHandler<TDomainEvent>(
             VALUES (@OutboxMessageId, @Name)
         """;
 
-        await dbConnection.ExecuteAsync(sql, outboxMessageConsumer);
+        await dbConnection.ExecuteAsync(new CommandDefinition(sql, outboxMessageConsumer, cancellationToken: cancellationToken));
     }
 }

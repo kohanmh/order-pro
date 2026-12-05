@@ -13,7 +13,7 @@ internal sealed class GetAllTaxRatesQueryHandler(IDbConnectionFactory dbConnecti
         GetAllTaxRatesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             $"""
@@ -26,7 +26,7 @@ internal sealed class GetAllTaxRatesQueryHandler(IDbConnectionFactory dbConnecti
             ORDER BY t.[Name] ASC;
             """;
 
-        List<TaxRateResponse> items = (await connection.QueryAsync<TaxRateResponse>(sql)).AsList();
+        List<TaxRateResponse> items = (await connection.QueryAsync<TaxRateResponse>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
 
         return Result.Success<IReadOnlyList<TaxRateResponse>>(items);
     }

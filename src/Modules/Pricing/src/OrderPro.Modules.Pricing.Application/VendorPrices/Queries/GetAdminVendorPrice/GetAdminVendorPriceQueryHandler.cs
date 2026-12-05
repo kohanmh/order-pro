@@ -1,14 +1,12 @@
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrice;
 
 internal sealed class GetAdminVendorPriceQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerLookupClient customerLookup,
-    IStoreLookupClient storeLookup,
+    ICustomerApi customerApi,
     ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorPriceQuery, VendorPriceAdminDetailResponse>
 {
@@ -16,7 +14,7 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         GetAdminVendorPriceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -68,10 +66,10 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         }
 
         Guid productId = row.Product?.ProductId ?? Guid.Empty;
-        Task<IReadOnlyList<NamedLookupDto>> customersTask = customerLookup.GetCustomersAsync(
+        Task<IReadOnlyDictionary<Guid, string>> customersTask = customerApi.GetCustomerNamesAsync(
             row.CustomerId is Guid customerId && customerId != Guid.Empty ? [customerId] : [],
             cancellationToken);
-        Task<IReadOnlyList<NamedLookupDto>> storesTask = storeLookup.GetStoresAsync(
+        Task<IReadOnlyDictionary<Guid, string>> storesTask = customerApi.GetStoreNamesAsync(
             row.StoreId is Guid storeId && storeId != Guid.Empty ? [storeId] : [],
             cancellationToken);
         Task<IReadOnlyList<CatalogProductLookupItem>> productsTask = catalogApi.LookupProductsAsync(
@@ -87,14 +85,14 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         return row.ToDetailResponse(productName, customerName, storeName);
     }
 
-    private static string NameOf(IReadOnlyList<NamedLookupDto> items, Guid? id)
+    private static string NameOf(IReadOnlyDictionary<Guid, string> names, Guid? id)
     {
         if (id is not Guid value || value == Guid.Empty)
         {
             return string.Empty;
         }
 
-        return items.FirstOrDefault(item => item.Id == value)?.Name ?? string.Empty;
+        return names.TryGetValue(value, out string? name) ? name : string.Empty;
     }
 }
 

@@ -17,7 +17,7 @@ internal sealed class GetPublicBannerMediaQueryHandler(
         GetPublicBannerMediaQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT b.MediaObjectKey
@@ -28,9 +28,9 @@ internal sealed class GetPublicBannerMediaQueryHandler(
               AND (b.EndsAtUtc IS NULL OR b.EndsAtUtc >= @Now);
             """;
 
-        string? key = await connection.QuerySingleOrDefaultAsync<string>(
+        string? key = await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
             sql,
-            new { request.Id, Now = dateTimeProvider.UtcNow });
+            new { request.Id, Now = dateTimeProvider.UtcNow }, cancellationToken: cancellationToken));
         return key is null
             ? Result.Failure<PublicMediaKeyResponse>(BannerErrors.NotFound(request.Id))
             : new PublicMediaKeyResponse(key);

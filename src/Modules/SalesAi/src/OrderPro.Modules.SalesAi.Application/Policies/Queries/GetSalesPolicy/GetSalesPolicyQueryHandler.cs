@@ -14,7 +14,7 @@ internal sealed class GetSalesPolicyQueryHandler(IDbConnectionFactory dbConnecti
         GetSalesPolicyQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -48,7 +48,7 @@ internal sealed class GetSalesPolicyQueryHandler(IDbConnectionFactory dbConnecti
             WHERE p.Id = @Id;
             """;
 
-        SalesPolicyResponse? row = await connection.QuerySingleOrDefaultAsync<SalesPolicyResponse>(sql, new { request.Id });
+        SalesPolicyResponse? row = await connection.QuerySingleOrDefaultAsync<SalesPolicyResponse>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<SalesPolicyResponse>(SalesAiErrors.NotFound)
             : row;

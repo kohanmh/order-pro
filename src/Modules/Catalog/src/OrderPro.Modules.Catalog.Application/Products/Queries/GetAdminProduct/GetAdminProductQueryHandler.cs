@@ -20,7 +20,7 @@ internal sealed class GetAdminProductQueryHandler(
         GetAdminProductQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -54,7 +54,7 @@ internal sealed class GetAdminProductQueryHandler(
             WHERE p.Id = @Id;
             """;
 
-        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(sql, new { request.Id });
+        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<ProductAdminDetailResponse>(ProductErrors.NotFound(request.Id));
@@ -88,7 +88,7 @@ internal sealed class GetAdminProductQueryHandler(
             """;
 
         List<CategoryChainRow> categoryChains =
-            (await connection.QueryAsync<CategoryChainRow>(categorySql, new { request.Id })).AsList();
+            (await connection.QueryAsync<CategoryChainRow>(new CommandDefinition(categorySql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
         // Assigned leaf ids stay on categoryIds for write/hydrate; productCategories
         // expands L1 → L2 → L3 so admin detail shows the full selected path.
         Guid[] assignedCategoryIds = [.. categoryChains.Select(item => item.Id).Distinct()];
@@ -102,7 +102,7 @@ internal sealed class GetAdminProductQueryHandler(
             """;
 
         List<AudienceRow> audienceRows =
-            (await connection.QueryAsync<AudienceRow>(audienceSql, new { request.Id })).AsList();
+            (await connection.QueryAsync<AudienceRow>(new CommandDefinition(audienceSql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerCategoryIds = [.. audienceRows
             .Where(item => item.Kind == "CustomerCategory")
@@ -120,7 +120,8 @@ internal sealed class GetAdminProductQueryHandler(
 
         Dictionary<Guid, ProductEffectiveTaxResponse> effectiveTaxes = await ProductEffectiveTaxLoader.LoadAsync(
             connection,
-            [new ProductTaxInput(row.Id, row.TaxRateId, assignedCategoryIds)]);
+            [new ProductTaxInput(row.Id, row.TaxRateId, assignedCategoryIds)],
+            cancellationToken);
 
         const string imageSql =
             """
@@ -130,9 +131,9 @@ internal sealed class GetAdminProductQueryHandler(
             ORDER BY [SortOrder] ASC, [Id] ASC;
             """;
 
-        List<ProductImageCardResponse> images = (await connection.QueryAsync<ProductImageCardResponse>(
+        List<ProductImageCardResponse> images = (await connection.QueryAsync<ProductImageCardResponse>(new CommandDefinition(
             imageSql,
-            new { request.Id })).AsList();
+            new { request.Id }, cancellationToken: cancellationToken))).AsList();
         images = [.. images.Select(image => image with { ImagePath = storage.ToPublicPath(image.ImagePath) })];
 
         return new ProductAdminDetailResponse(

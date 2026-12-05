@@ -22,7 +22,7 @@ internal sealed class GetIntelligenceProductsQueryHandler(IDbConnectionFactory d
             request.SearchTerm);
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].Products AS p
@@ -37,9 +37,9 @@ internal sealed class GetIntelligenceProductsQueryHandler(IDbConnectionFactory d
                 OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, Normalized = normalized });
+            new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -79,9 +79,9 @@ internal sealed class GetIntelligenceProductsQueryHandler(IDbConnectionFactory d
             PageSize = pageSize
         };
 
-        List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(dataSql, parameters)).AsList();
+        List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<IntelligenceProductResponse> items =
-            await IntelligenceProductMapper.MapAsync(connection, rows);
+            await IntelligenceProductMapper.MapAsync(connection, rows, cancellationToken);
 
         return new PaginatedResult<IntelligenceProductResponse>(items, page, pageSize, totalCount);
     }

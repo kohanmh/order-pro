@@ -21,7 +21,7 @@ internal sealed class GetAdminHomepageSectionProductsQueryHandler(IDbConnectionF
 
         Guid? sectionId = request.SectionId is Guid sid && sid != Guid.Empty ? sid : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].HomepageSectionProducts AS sp
@@ -46,7 +46,7 @@ internal sealed class GetAdminHomepageSectionProductsQueryHandler(IDbConnectionF
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -61,7 +61,7 @@ internal sealed class GetAdminHomepageSectionProductsQueryHandler(IDbConnectionF
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<Row> rows = (await connection.QueryAsync<Row>(dataSql, filter)).AsList();
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(dataSql, filter, cancellationToken: cancellationToken))).AsList();
         List<HomepageSectionProductAdminResponse> items =
         [
             .. rows.Select(r => new HomepageSectionProductAdminResponse(

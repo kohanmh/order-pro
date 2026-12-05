@@ -24,7 +24,7 @@ internal sealed class GetShipmentsQueryHandler(IDbConnectionFactory dbConnection
             status = parsed.ToString();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -46,8 +46,8 @@ internal sealed class GetShipmentsQueryHandler(IDbConnectionFactory dbConnection
             """;
 
         List<ShipmentRow> rows = (await connection.QueryAsync<ShipmentRow>(
-            sql,
-            new { request.OrderId, Status = status })).AsList();
-        return (await ShipmentReadComposer.LoadAsync(connection, rows)).ToArray();
+            new CommandDefinition(sql,
+            new { request.OrderId, Status = status }, cancellationToken: cancellationToken))).AsList();
+        return (await ShipmentReadComposer.LoadAsync(connection, rows, cancellationToken)).ToArray();
     }
 }

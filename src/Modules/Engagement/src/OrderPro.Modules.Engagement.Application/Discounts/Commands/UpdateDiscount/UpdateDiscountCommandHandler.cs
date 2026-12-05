@@ -150,7 +150,7 @@ internal sealed class UpdateDiscountCommandHandler(
             return productQuantities;
         }
 
-        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers);
+        Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers, unit);
         if (tiers.IsFailure)
         {
             return tiers;

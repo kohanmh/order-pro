@@ -30,7 +30,7 @@ internal static class UserCategoryScope
             return Result.Success<HashSet<Guid>?>(null);
         }
 
-        return await ExpandRestrictedAsync(connection, grant.Value.Roots);
+        return await ExpandRestrictedAsync(connection, grant.Value.Roots, cancellationToken);
     }
 
     public static async Task<Result<HashSet<Guid>?>> ExpandAsync(
@@ -53,16 +53,17 @@ internal static class UserCategoryScope
         }
 
         return categoryTree is null
-            ? await ExpandRestrictedAsync(connection, grant.CategoryIds)
+            ? await ExpandRestrictedAsync(connection, grant.CategoryIds, cancellationToken)
             : Result.Success<HashSet<Guid>?>(Expand(categoryTree, grant.CategoryIds));
     }
 
     private static async Task<Result<HashSet<Guid>?>> ExpandRestrictedAsync(
         DbConnection connection,
-        IReadOnlyList<Guid> roots)
+        IReadOnlyList<Guid> roots,
+        CancellationToken cancellationToken = default)
     {
         const string sql = "SELECT Id, ParentId, Slug, IsActive FROM [catalog].Categories";
-        List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(sql)).AsList();
+        List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         return Result.Success<HashSet<Guid>?>(Expand(tree, roots));
     }
 

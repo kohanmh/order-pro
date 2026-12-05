@@ -13,7 +13,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
 {
     public async Task<Result<StoreResponse>> Handle(GetStoreQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -66,7 +66,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             """;
 
         await using SqlMapper.GridReader grid =
-            await connection.QueryMultipleAsync(sql, new { request.StoreId });
+            await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken));
 
         StoreRow? store = await grid.ReadSingleOrDefaultAsync<StoreRow>();
         if (store is null)

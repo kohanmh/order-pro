@@ -29,10 +29,10 @@ internal sealed class ProcessOutboxJob(
     {
         logger.LogInformation("Finance - Beginning to process outbox messages");
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(context.CancellationToken);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
 
-        IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction);
+        IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction, context.CancellationToken);
 
         foreach (OutboxMessageResponse outboxMessage in outboxMessages)
         {
@@ -66,7 +66,7 @@ internal sealed class ProcessOutboxJob(
                 exception = caughtException;
             }
 
-            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, exception);
+            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, exception, context.CancellationToken);
         }
 
         await transaction.CommitAsync(context.CancellationToken);
@@ -76,7 +76,8 @@ internal sealed class ProcessOutboxJob(
 
     private async Task<IReadOnlyList<OutboxMessageResponse>> GetOutboxMessagesAsync(
         IDbConnection connection,
-        IDbTransaction transaction)
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
     {
         string sql =
         $"""
@@ -88,10 +89,10 @@ internal sealed class ProcessOutboxJob(
             ORDER BY OccurredOnUtc
         """;
 
-        IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(
+        IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(new CommandDefinition(
             sql,
             new { outboxOptions.Value.BatchSize },
-            transaction: transaction);
+            transaction: transaction, cancellationToken: cancellationToken));
 
         return [.. outboxMessages];
     }
@@ -100,7 +101,8 @@ internal sealed class ProcessOutboxJob(
         IDbConnection connection,
         IDbTransaction transaction,
         OutboxMessageResponse outboxMessage,
-        Exception? exception)
+        Exception? exception,
+        CancellationToken cancellationToken)
     {
         const string sql =
         """
@@ -110,10 +112,10 @@ internal sealed class ProcessOutboxJob(
             WHERE Id = @Id
         """;
 
-        await connection.ExecuteAsync(
+        await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new { outboxMessage.Id, ProcessedOnUtc = dateTimeProvider.UtcNow, Error = exception?.ToString() },
-            transaction: transaction);
+            transaction: transaction, cancellationToken: cancellationToken));
     }
 
     internal sealed record OutboxMessageResponse(Guid Id, string Content);

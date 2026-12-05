@@ -23,7 +23,7 @@ internal sealed class GetNeighbourhoodBasketQueryHandler(IDbConnectionFactory db
             return Result.Failure<IReadOnlyList<TypicalBasketLineResponse>>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (10000)

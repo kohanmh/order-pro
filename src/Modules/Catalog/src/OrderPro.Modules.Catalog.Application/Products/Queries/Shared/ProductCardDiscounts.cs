@@ -26,7 +26,9 @@ internal static class ProductCardDiscounts
                 card.Id,
                 TaxPolicy.NetFromGross(card.Price, card.TaxPercent),
                 Math.Max(1, card.FirstValidOrderQuantity),
-                Math.Max(1, card.PiecesPerCarton),
+                // Real packaging only (0 = unknown): carton-unit schemes must not
+                // qualify against a fabricated one-piece carton.
+                Math.Max(0, card.PiecesPerCarton),
                 card.Categories.Select(category => category.Id).ToArray(),
                 pageVendor ?? card.ListedVendorId))
             .ToArray();
@@ -90,7 +92,7 @@ internal static class ProductCardDiscounts
                 card.Id,
                 TaxPolicy.NetFromGross(card.Price, card.TaxPercent),
                 Math.Max(1, card.FirstValidOrderQuantity),
-                Math.Max(1, card.PiecesPerCarton),
+                Math.Max(0, card.PiecesPerCarton),
                 card.Categories.Select(category => category.Id).ToArray(),
                 pageVendor ?? card.ListedVendorId))
             .ToArray();

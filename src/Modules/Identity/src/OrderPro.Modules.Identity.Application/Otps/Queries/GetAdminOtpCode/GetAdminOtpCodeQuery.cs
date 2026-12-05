@@ -23,7 +23,7 @@ internal sealed class GetAdminOtpCodeQueryHandler(IDbConnectionFactory dbConnect
         GetAdminOtpCodeQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT o.Id, o.Mobile, o.IsUsed, o.CreatedAtUtc, o.ExpiresAtUtc
@@ -31,7 +31,7 @@ internal sealed class GetAdminOtpCodeQueryHandler(IDbConnectionFactory dbConnect
             WHERE o.Id = @Id;
             """;
 
-        OtpCodeAdminResponse? row = await connection.QuerySingleOrDefaultAsync<OtpCodeAdminResponse>(sql, new { request.Id });
+        OtpCodeAdminResponse? row = await connection.QuerySingleOrDefaultAsync<OtpCodeAdminResponse>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<OtpCodeAdminResponse>(OtpErrors.NotFound)
             : row;

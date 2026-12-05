@@ -48,7 +48,7 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             return Zero(request.StoreId, productIds);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<Guid> warehouseIds = await StoreAvailabilityScope.LoadWarehouseIdsAsync(
             connection,
             branches.Value,

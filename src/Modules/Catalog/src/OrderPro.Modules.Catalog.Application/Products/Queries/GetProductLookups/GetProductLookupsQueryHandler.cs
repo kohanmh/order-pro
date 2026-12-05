@@ -24,7 +24,7 @@ internal sealed class GetProductLookupsQueryHandler(IDbConnectionFactory dbConne
             return Result.Success<IReadOnlyList<ProductLookupItemResponse>>([]);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

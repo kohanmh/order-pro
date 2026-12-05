@@ -26,10 +26,10 @@ internal sealed class GetAdminPromotionsQueryHandler(IDbConnectionFactory dbConn
             WHERE @Search IS NULL OR @Search = '' OR p.Code LIKE '%' + @Search + '%'
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -42,9 +42,9 @@ internal sealed class GetAdminPromotionsQueryHandler(IDbConnectionFactory dbConn
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<PromotionAdminRow> rows = (await connection.QueryAsync<PromotionAdminRow>(
+        List<PromotionAdminRow> rows = (await connection.QueryAsync<PromotionAdminRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(PromotionAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PromotionAdminResponse>(items, page, pageSize, totalCount);
     }

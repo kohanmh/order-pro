@@ -17,19 +17,19 @@ internal sealed class ValidateCampaignCategoriesQueryHandler(IDbConnectionFactor
         Guid[] customerIds = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeIds = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[] activeCustomers = customerIds.Length == 0
             ? []
-            : (await connection.QueryAsync<Guid>(
+            : (await connection.QueryAsync<Guid>(new CommandDefinition(
                 "SELECT Id FROM [customers].CustomerCategories WHERE IsActive = 1 AND Id IN @Ids;",
-                new { Ids = customerIds })).ToArray();
+                new { Ids = customerIds }, cancellationToken: cancellationToken))).ToArray();
 
         Guid[] existingStores = storeIds.Length == 0
             ? []
-            : (await connection.QueryAsync<Guid>(
+            : (await connection.QueryAsync<Guid>(new CommandDefinition(
                 "SELECT Id FROM [customers].StoreCategories WHERE Id IN @Ids;",
-                new { Ids = storeIds })).ToArray();
+                new { Ids = storeIds }, cancellationToken: cancellationToken))).ToArray();
 
         Guid[] invalidCustomers = customerIds.Except(activeCustomers).ToArray();
         Guid[] invalidStores = storeIds.Except(existingStores).ToArray();

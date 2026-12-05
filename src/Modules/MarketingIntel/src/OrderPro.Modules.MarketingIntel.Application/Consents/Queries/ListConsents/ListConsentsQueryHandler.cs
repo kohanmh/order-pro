@@ -18,7 +18,7 @@ internal sealed class ListConsentsQueryHandler(
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql = "FROM [marketingintel].[ConsentRecords] AS c";
 
         int totalCount = await connection.ExecuteScalarAsync<int>(

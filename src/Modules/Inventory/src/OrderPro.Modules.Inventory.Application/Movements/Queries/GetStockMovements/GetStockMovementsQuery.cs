@@ -45,7 +45,7 @@ internal sealed class GetStockMovementsQueryHandler(
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var filter = new
         {
             request.StockId,
@@ -68,8 +68,8 @@ internal sealed class GetStockMovementsQueryHandler(
               AND (@ToUtc IS NULL OR m.CreatedAtUtc <= @ToUtc)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
-        List<MovementRow> rows = (await connection.QueryAsync<MovementRow>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql}", filter, cancellationToken: cancellationToken));
+        List<MovementRow> rows = (await connection.QueryAsync<MovementRow>(new CommandDefinition(
             $"""
             SELECT
                 m.Id, m.StockId, s.ProductId, s.WarehouseId, w.Name AS WarehouseName,
@@ -89,7 +89,7 @@ internal sealed class GetStockMovementsQueryHandler(
                 request.ToUtc,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, ProductLookupDto> products = await GetStocksQueryHandler.LoadProductsAsync(
             catalog,
@@ -153,18 +153,18 @@ internal sealed class GetInventoryOperationsQueryHandler(IDbConnectionFactory db
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM [inventory].InventoryOperations;");
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM [inventory].InventoryOperations;", cancellationToken: cancellationToken));
         List<InventoryOperationItemResponse> rows =
-            (await connection.QueryAsync<InventoryOperationItemResponse>(
+            (await connection.QueryAsync<InventoryOperationItemResponse>(new CommandDefinition(
                 """
                 SELECT o.Id, o.Operation, o.IdempotencyKey, o.ResourceId, o.CreatedAtUtc
                 FROM [inventory].InventoryOperations AS o
                 ORDER BY o.CreatedAtUtc DESC
                 OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
                 """,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+                new { Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<InventoryOperationItemResponse>(rows, page, pageSize, totalCount);
     }

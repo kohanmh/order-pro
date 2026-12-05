@@ -19,6 +19,17 @@ public interface ICatalogApi
         CancellationToken cancellationToken = default) =>
         GetProductDiscountFactsManyDefaultAsync(this, productIds, customerId, storeId, userId, cancellationToken);
 
+    /// <summary>
+    /// Bulk lightweight scope check: ids that exist, are active, and are
+    /// category-permitted for the user. Never fails for one ineligible product.
+    /// </summary>
+    Task<Result<IReadOnlyList<Guid>>> GetPermittedProductIdsAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+            Error.Problem("Catalog.PermittedProductIdsUnavailable", "Permitted product scope is not available.")));
+
     private static async Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyDefaultAsync(
         ICatalogApi catalog,
         IReadOnlyList<Guid> productIds,

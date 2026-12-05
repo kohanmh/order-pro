@@ -52,8 +52,9 @@ internal static class EffectivePriceSql
         int quantity,
         Guid? customerId,
         Guid? storeId,
-        DateTime atUtc) =>
-        connection.QuerySingleOrDefaultAsync<EffectivePriceRow>(
+        DateTime atUtc,
+        CancellationToken cancellationToken = default) =>
+        connection.QuerySingleOrDefaultAsync<EffectivePriceRow>(new CommandDefinition(
             Select,
             new
             {
@@ -62,14 +63,15 @@ internal static class EffectivePriceSql
                 CustomerId = customerId,
                 StoreId = storeId,
                 AtUtc = atUtc
-            });
+            }, cancellationToken: cancellationToken));
 
     public static async Task<IReadOnlyList<EffectivePriceMatch>> ResolveManyAsync(
         IDbConnection connection,
         IReadOnlyCollection<EffectivePriceRequest> requests,
         Guid? customerId,
         Guid? storeId,
-        DateTime atUtc)
+        DateTime atUtc,
+        CancellationToken cancellationToken = default)
     {
         EffectivePriceRequest[] distinct = requests.Distinct().ToArray();
         if (distinct.Length == 0)
@@ -124,7 +126,7 @@ internal static class EffectivePriceSql
             ) AS p;
             """;
 
-        List<EffectivePriceMatch> rows = (await connection.QueryAsync<EffectivePriceMatch>(
+        List<EffectivePriceMatch> rows = (await connection.QueryAsync<EffectivePriceMatch>(new CommandDefinition(
             sql,
             new
             {
@@ -132,7 +134,7 @@ internal static class EffectivePriceSql
                 CustomerId = customerId,
                 StoreId = storeId,
                 AtUtc = atUtc
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
         return rows;
     }
 }

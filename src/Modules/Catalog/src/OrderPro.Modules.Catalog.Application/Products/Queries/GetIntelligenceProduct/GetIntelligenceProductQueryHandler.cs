@@ -15,7 +15,7 @@ internal sealed class GetIntelligenceProductQueryHandler(IDbConnectionFactory db
         GetIntelligenceProductQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -44,14 +44,14 @@ internal sealed class GetIntelligenceProductQueryHandler(IDbConnectionFactory db
             WHERE p.Id = @Id;
             """;
 
-        ProductAdminRow? row = await connection.QuerySingleOrDefaultAsync<ProductAdminRow>(sql, new { request.Id });
+        ProductAdminRow? row = await connection.QuerySingleOrDefaultAsync<ProductAdminRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<IntelligenceProductResponse>(ProductErrors.NotFound(request.Id));
         }
 
         List<IntelligenceProductResponse> mapped =
-            await IntelligenceProductMapper.MapAsync(connection, [row]);
+            await IntelligenceProductMapper.MapAsync(connection, [row], cancellationToken);
         return mapped[0];
     }
 }

@@ -109,11 +109,16 @@ public static class LadderProgressPolicy
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int _)
+        int piecesPerCarton)
     {
         if (discount.Category != DiscountCategory.Volume)
         {
             return null;
+        }
+
+        if (VolumeQuantityPolicy.IsCarton(discount))
+        {
+            return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton);
         }
 
         int counted = cartPieces;
@@ -174,6 +179,92 @@ public static class LadderProgressPolicy
             remaining,
             Math.Min(99, counted * 100 / target.MinQuantity),
             activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
+    }
+
+    /// <summary>
+    /// Carton progress for one product, expressed in orderable pieces: the counted and
+    /// target quantities are pieces, the target label keeps the exact carton fraction.
+    /// Unknown packaging cannot be measured, so no progress is shown for that product.
+    /// </summary>
+    private static LadderProgress? CalculateCarton(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        int cartPieces,
+        int piecesPerCarton)
+    {
+        int counted = Math.Max(0, cartPieces);
+        if (piecesPerCarton <= 0)
+        {
+            return new LadderProgress(false, false, DiscountProgressMetrics.Quantity, counted, "عدد", null, string.Empty, 0, 0, string.Empty);
+        }
+
+        if (tiers.Count == 0)
+        {
+            string reward = Reward(discount, discount.Value);
+            if (discount.MinimumQuantity <= 0)
+            {
+                return new LadderProgress(false, true, DiscountProgressMetrics.None, counted, "عدد", null, reward, 0, 100, reward);
+            }
+
+            long targetPieces = (long)discount.MinimumQuantity * piecesPerCarton;
+            bool flatActive = VolumeQuantityPolicy.MeetsSchemeMinimum(discount, counted, piecesPerCarton);
+            long flatRemaining = Math.Max(0, targetPieces - counted);
+            int flatPercent = targetPieces <= 0
+                ? 100
+                : (int)Math.Min(99, counted * 100L / targetPieces);
+            return new LadderProgress(
+                true,
+                flatActive,
+                DiscountProgressMetrics.Quantity,
+                counted,
+                "عدد",
+                targetPieces > int.MaxValue ? null : targetPieces,
+                $"{discount.MinimumQuantity} کارتن",
+                flatRemaining > int.MaxValue ? int.MaxValue : flatRemaining,
+                flatActive ? 100 : flatPercent,
+                flatActive ? reward : string.Empty);
+        }
+
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(discount, tiers, counted, piecesPerCarton, 0);
+        (DiscountTier Tier, int Pieces)[] reachable = tiers
+            .Select(tier => (Tier: tier, Pieces: VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton)))
+            .Where(x => x.Pieces is > 0
+                && x.Tier.QualifiesCarton(x.Pieces.GetValueOrDefault(), piecesPerCarton, 0))
+            .Select(x => (x.Tier, Pieces: x.Pieces.GetValueOrDefault()))
+            .OrderBy(x => x.Pieces)
+            .ThenBy(x => x.Tier.Id)
+            .ToArray();
+        (DiscountTier Tier, int Pieces) target = reachable.FirstOrDefault(x => x.Pieces > counted);
+        string activeLabel = activeTier is null ? string.Empty : Reward(discount, activeTier.Value);
+        if (target.Tier is null)
+        {
+            return new LadderProgress(
+                true,
+                activeTier is not null,
+                DiscountProgressMetrics.Quantity,
+                counted,
+                "عدد",
+                null,
+                string.Empty,
+                0,
+                100,
+                activeLabel);
+        }
+
+        int targetPiecesValue = target.Pieces;
+        int remaining = Math.Max(0, targetPiecesValue - counted);
+        FractionQuantity min = target.Tier.MinQuantityFraction ?? FractionQuantity.Zero;
+        return new LadderProgress(
+            true,
+            activeTier is not null,
+            DiscountProgressMetrics.Quantity,
+            counted,
+            "عدد",
+            targetPiecesValue,
+            $"از {min} کارتن",
+            remaining,
+            Math.Min(99, (int)(counted * 100L / targetPiecesValue)),
+            activeLabel);
     }
 
     private static string Reward(Discount discount, decimal value) =>
@@ -298,6 +389,7 @@ public static class ProductPricePreviewPolicy
             MaxMarginPercent(
                 appliedCandidates,
                 quantity,
+                piecesPerCarton,
                 checked(unitPriceMinorUnits * quantity),
                 percent),
             suggestedMarginPercent);
@@ -319,6 +411,7 @@ public static class ProductPricePreviewPolicy
     private static decimal MaxMarginPercent(
         IReadOnlyList<DiscountCandidate> applied,
         int quantity,
+        int piecesPerCarton,
         long lineSubtotalMinorUnits,
         decimal effectivePercent)
     {
@@ -334,9 +427,11 @@ public static class ProductPricePreviewPolicy
             decimal value = scheme.Value;
             if (scheme.Category == DiscountCategory.Volume && candidate.Tiers.Count > 0)
             {
-                DiscountTier? tier = VolumeQuantityPolicy.SelectTier(
+                DiscountTier? tier = VolumeQuantityPolicy.SelectTierFor(
+                    scheme,
                     candidate.Tiers,
                     quantity,
+                    piecesPerCarton,
                     lineSubtotalMinorUnits);
                 if (tier is not null)
                 {
@@ -417,12 +512,12 @@ public static class ProductPricePreviewPolicy
             Discount discount = candidate.Scheme;
             if (candidate.Tiers.Count == 0)
             {
-                needed = Math.Max(needed, PiecesForCounted(discount.MinimumQuantity));
+                needed = Math.Max(needed, RequiredSchemePieces(discount, piecesPerCarton));
                 continue;
             }
 
             foreach (DiscountTier tier in candidate.Tiers
-                .OrderBy(x => x.MinQuantity)
+                .OrderBy(x => x.EffectiveMinimum)
                 .ThenBy(x => x.MinAmount)
                 .ThenBy(x => x.Id))
             {
@@ -445,13 +540,13 @@ public static class ProductPricePreviewPolicy
         long unitPriceMinorUnits,
         int piecesPerCarton)
     {
-        int minCounted = Math.Max(1, tier.MinQuantity);
-        int pieces = Math.Max(currentPieces, PiecesForCounted(minCounted));
-        if (pieces <= 0)
+        int? minimum = VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton);
+        if (minimum is null)
         {
             return null;
         }
 
+        int pieces = Math.Max(currentPieces, Math.Max(1, minimum.Value));
         if (tier.MinAmount > 0)
         {
             if (unitPriceMinorUnits <= 0)
@@ -463,27 +558,28 @@ public static class ProductPricePreviewPolicy
             pieces = Math.Max(pieces, amountPieces);
         }
 
-        var line = new DiscountLine(
-            Guid.Empty,
-            Guid.Empty,
-            null,
-            pieces,
-            unitPriceMinorUnits,
-            piecesPerCarton,
-            new HashSet<Guid>());
-        int counted = VolumeQuantityPolicy.Count(discount, [line]);
+        // Re-checked against the tier maximum: when the first qualifying quantity
+        // already exceeds the tier cap, the tier is not achievable and suggests nothing.
         decimal amount = checked((decimal)pieces * unitPriceMinorUnits);
-        return tier.Qualifies(counted, amount) ? pieces : null;
+        return VolumeQuantityPolicy.QualifiesTier(discount, tier, pieces, piecesPerCarton, amount)
+            ? pieces
+            : null;
     }
 
-    private static int PiecesForCounted(int counted)
+    private static int RequiredSchemePieces(Discount discount, int piecesPerCarton)
     {
-        if (counted <= 0)
+        if (!VolumeQuantityPolicy.IsCarton(discount))
+        {
+            return discount.MinimumQuantity <= 0 ? 1 : discount.MinimumQuantity;
+        }
+
+        if (discount.MinimumQuantity <= 0 || piecesPerCarton <= 0)
         {
             return 1;
         }
 
-        return counted;
+        long pieces = (long)discount.MinimumQuantity * piecesPerCarton;
+        return pieces > 10_000_000 ? 1 : (int)pieces;
     }
 
     private static long UnitPrice(long totalMinorUnits, int quantity) =>

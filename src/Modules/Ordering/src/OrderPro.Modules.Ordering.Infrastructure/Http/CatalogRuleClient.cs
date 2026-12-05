@@ -70,6 +70,54 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
         }
     }
 
+    public async Task<Result<IReadOnlyList<Guid>>> GetPermittedProductIdsAsync(
+        IReadOnlyList<Guid> productIds,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                "v1/catalog/products/permitted-ids");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            request.Content = JsonContent.Create(new { ProductIds = ids }, options: Json);
+            using HttpResponseMessage response = await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.CatalogFactsFailed);
+            }
+
+            Guid[]? permitted =
+                await response.Content.ReadFromJsonAsync<Guid[]>(Json, cancellationToken);
+            return permitted is null
+                ? Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.CatalogFactsFailed)
+                : Result.Success<IReadOnlyList<Guid>>(
+                    [.. permitted.Where(id => id != Guid.Empty).Distinct()]);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.CatalogFactsFailed);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.CatalogFactsFailed);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(OrderingErrors.CatalogFactsFailed);
+        }
+    }
+
     public async Task<Result<CatalogDiscountFacts>> GetAsync(
         Guid productId,
         Guid customerId,

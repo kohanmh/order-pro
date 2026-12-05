@@ -69,10 +69,10 @@ internal sealed class VisitorGpsReminderJob(
         }
 
         DateTime staleBeforeUtc = utcNow.AddMinutes(-Math.Max(1, settings.LocationStaleAfterMinutes));
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(context.CancellationToken);
         Guid[] userIds =
         [
-            .. await connection.QueryAsync<Guid>(
+            .. await connection.QueryAsync<Guid>(new CommandDefinition(
                 """
                 SELECT DISTINCT profile.UserId
                 FROM [fieldsales].RouteVisits AS visit
@@ -91,7 +91,7 @@ internal sealed class VisitorGpsReminderJob(
                 {
                     VisitDate = localDay.ToDateTime(TimeOnly.MinValue),
                     StaleBeforeUtc = staleBeforeUtc
-                })
+                }, cancellationToken: context.CancellationToken))
         ];
         if (userIds.Length == 0)
         {

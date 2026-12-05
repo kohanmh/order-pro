@@ -12,12 +12,17 @@ internal sealed class GetAdminVendorProductQueryHandler(
         GetAdminVendorProductQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
-                p.[Id], p.[VendorBranchId], p.[ProductId], p.[VendorSku], p.[MinimumQuantity],
-                p.[IsActive], p.[RowVersion],
+                p.[Id], 
+                p.[VendorBranchId], 
+                p.[ProductId], 
+                p.[VendorSku], 
+                p.[MinimumQuantity],
+                p.[IsActive], 
+                p.[RowVersion],
                 b.[Name] AS VendorBranchName,
                 b.[VendorId] AS VendorId,
                 v.[Name] AS VendorName
@@ -28,7 +33,7 @@ internal sealed class GetAdminVendorProductQueryHandler(
             """;
 
         VendorProductDetailRow? row =
-            await connection.QuerySingleOrDefaultAsync<VendorProductDetailRow>(sql, new { request.Id });
+            await connection.QuerySingleOrDefaultAsync<VendorProductDetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<VendorProductAdminResponse>(VendorProductErrors.NotFound(request.Id));

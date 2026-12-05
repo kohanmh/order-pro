@@ -16,7 +16,7 @@ internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IDbConnectio
                 VendorBranchErrors.NotFound(request.VendorBranchId));
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT b.Id
@@ -28,9 +28,9 @@ internal sealed class GetVendorBranchMethodRestrictionsQueryHandler(IDbConnectio
             WHERE VendorBranchId = @VendorBranchId;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(
             sql,
-            new { request.VendorBranchId });
+            new { request.VendorBranchId }, cancellationToken: cancellationToken));
         BranchRow? branch = await grid.ReadSingleOrDefaultAsync<BranchRow>();
         List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
         if (branch is null)

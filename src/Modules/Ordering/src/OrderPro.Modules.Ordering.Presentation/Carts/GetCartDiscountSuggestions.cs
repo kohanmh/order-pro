@@ -29,13 +29,13 @@ internal sealed class GetCartDiscountSuggestions : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<IReadOnlyList<CartDiscountSuggestionResponse>> result = await sender.Send(
+            Result<CartDiscountSuggestionsPageResponse> result = await sender.Send(
                 new GetCartDiscountSuggestionsQuery(userId, id, bearer, paymentMethodId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerCartsWrite)
-        .Produces<Result<IReadOnlyList<CartDiscountSuggestionResponse>>>(
+        .Produces<Result<CartDiscountSuggestionsPageResponse>>(
             StatusCodes.Status200OK,
             "application/json")
         .HasApiVersion(ApiVersions.V1)

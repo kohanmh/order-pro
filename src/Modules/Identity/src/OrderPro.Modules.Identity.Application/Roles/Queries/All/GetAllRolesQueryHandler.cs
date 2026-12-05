@@ -10,7 +10,7 @@ internal sealed class GetAllRolesQueryHandler(IDbConnectionFactory dbConnectionF
     CancellationToken cancellationToken)
     {
         await using DbConnection connection =
-            await dbConnectionFactory.OpenConnectionAsync();
+            await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             $"""
@@ -21,7 +21,7 @@ internal sealed class GetAllRolesQueryHandler(IDbConnectionFactory dbConnectionF
                 WHERE IsActive = 1
             """;
 
-        List<AllRoleItemResponse> roles = (await connection.QueryAsync<AllRoleItemResponse>(sql)).AsList();
+        List<AllRoleItemResponse> roles = (await connection.QueryAsync<AllRoleItemResponse>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
 
         return roles;
     }

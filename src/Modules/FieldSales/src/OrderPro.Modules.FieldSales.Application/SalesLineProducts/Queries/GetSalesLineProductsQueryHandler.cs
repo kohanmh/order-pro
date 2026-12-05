@@ -16,7 +16,7 @@ internal sealed class GetSalesLineProductsQueryHandler(
         GetSalesLineProductsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (500) p.SalesLineId, p.ProductId
@@ -35,9 +35,9 @@ internal sealed class GetSalesLineProductsQueryHandler(
             ORDER BY p.SalesLineId, p.ProductId;
             """;
 
-        List<SalesLineProductRow> rows = (await connection.QueryAsync<SalesLineProductRow>(
+        List<SalesLineProductRow> rows = (await connection.QueryAsync<SalesLineProductRow>(new CommandDefinition(
             sql,
-            new { request.SalesLineId, request.VendorBranchId })).AsList();
+            new { request.SalesLineId, request.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
         if (rows.Count == 0)
         {
             return Array.Empty<SalesLineProductResponse>();

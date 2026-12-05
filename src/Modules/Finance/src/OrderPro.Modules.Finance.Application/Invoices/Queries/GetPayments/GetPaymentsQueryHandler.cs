@@ -14,7 +14,7 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
         GetPaymentsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         string? type = string.IsNullOrWhiteSpace(request.Type) ? null : request.Type.Trim();
@@ -30,13 +30,13 @@ internal sealed class GetPaymentsQueryHandler(IDbConnectionFactory dbConnectionF
               AND (@Type IS NULL OR p.Type = @Type)
             ORDER BY p.Id
             """;
-        List<PaymentResponse> rows = (await connection.QueryAsync<PaymentResponse>(sql, new
+        List<PaymentResponse> rows = (await connection.QueryAsync<PaymentResponse>(new CommandDefinition(sql, new
         {
             Take = limit + 1,
             After = after,
             request.InvoiceId,
             Type = type
-        })).AsList();
+        }, cancellationToken: cancellationToken))).AsList();
         return FinancePage.Create(rows, limit, x => x.Id);
     }
 }

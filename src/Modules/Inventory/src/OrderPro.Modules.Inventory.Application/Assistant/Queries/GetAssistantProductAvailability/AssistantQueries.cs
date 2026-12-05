@@ -24,7 +24,7 @@ internal sealed class GetAssistantProductAvailabilityQueryHandler(IDbConnectionF
         GetAssistantProductAvailabilityQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -40,9 +40,9 @@ internal sealed class GetAssistantProductAvailabilityQueryHandler(IDbConnectionF
             WHERE s.ProductId = @ProductId AND s.[IsActive] = 1;
             """;
 
-        AssistantAvailabilityResponse row = await connection.QuerySingleAsync<AssistantAvailabilityResponse>(
+        AssistantAvailabilityResponse row = await connection.QuerySingleAsync<AssistantAvailabilityResponse>(new CommandDefinition(
             sql,
-            new { request.ProductId });
+            new { request.ProductId }, cancellationToken: cancellationToken));
 
         return row;
     }
@@ -72,7 +72,7 @@ internal sealed class GetAssistantIncomingQueryHandler(
         GetAssistantIncomingQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (50)
@@ -86,7 +86,7 @@ internal sealed class GetAssistantIncomingQueryHandler(
             """;
 
         List<AssistantIncomingItemResponse> items =
-            (await connection.QueryAsync<AssistantIncomingItemResponse>(sql, new { request.ProductId })).AsList();
+            (await connection.QueryAsync<AssistantIncomingItemResponse>(new CommandDefinition(sql, new { request.ProductId }, cancellationToken: cancellationToken))).AsList();
 
         return new AssistantIncomingResponse(items, clock.UtcNow);
     }

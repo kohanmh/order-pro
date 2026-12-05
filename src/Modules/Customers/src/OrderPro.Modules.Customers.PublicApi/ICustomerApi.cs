@@ -47,6 +47,11 @@ public interface ICustomerApi
         IReadOnlyList<Guid> customerIds,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<Guid, string>> GetStoreNamesAsync(
+        IReadOnlyList<Guid> storeIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
     Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
         IReadOnlyList<Guid> customerCategoryIds,
         CancellationToken cancellationToken = default);

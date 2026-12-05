@@ -9,6 +9,7 @@ using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;
@@ -44,6 +45,17 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
         return result.IsFailure
             ? Result.Failure<IReadOnlyList<CatalogProductDiscountFacts>>(result.Error)
             : result.Value.Select(ToFacts).ToArray();
+    }
+
+    public async Task<Result<IReadOnlyList<Guid>>> GetPermittedProductIdsAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new GetPermittedProductIdsQuery(productIds, userId),
+            cancellationToken);
+        return result;
     }
 
     private static CatalogProductDiscountFacts ToFacts(ProductDiscountFactsResponse value) =>

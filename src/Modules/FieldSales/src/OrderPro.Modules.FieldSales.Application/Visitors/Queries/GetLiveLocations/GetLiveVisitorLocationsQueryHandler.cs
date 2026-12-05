@@ -18,7 +18,7 @@ internal sealed class GetLiveVisitorLocationsQueryHandler(
     {
         int activeWithinMinutes = Math.Clamp(request.ActiveWithinMinutes, 1, 60);
         DateTime onlineAfterUtc = clock.UtcNow.AddMinutes(-activeWithinMinutes);
-        await using DbConnection connection = await connections.OpenConnectionAsync();
+        await using DbConnection connection = await connections.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             WITH LatestLocations AS
@@ -56,10 +56,7 @@ internal sealed class GetLiveVisitorLocationsQueryHandler(
         LiveVisitorLocationResponse[] rows =
         [
             .. await connection.QueryAsync<LiveVisitorLocationResponse>(
-                new CommandDefinition(
-                    sql,
-                    new { OnlineAfterUtc = onlineAfterUtc },
-                    cancellationToken: cancellationToken))
+                new CommandDefinition(sql,new { OnlineAfterUtc = onlineAfterUtc },cancellationToken: cancellationToken))
         ];
         return rows;
     }

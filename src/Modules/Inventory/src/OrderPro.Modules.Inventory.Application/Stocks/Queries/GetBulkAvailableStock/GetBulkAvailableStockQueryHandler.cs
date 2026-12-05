@@ -20,7 +20,7 @@ internal sealed class GetBulkAvailableStockQueryHandler(IDbConnectionFactory dbC
             return Result.Failure<IReadOnlyList<AvailableStockResponse>>(StockErrors.InvalidOperation);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var output = new List<AvailableStockResponse>();
         const string sql =
             """
@@ -40,9 +40,9 @@ internal sealed class GetBulkAvailableStockQueryHandler(IDbConnectionFactory dbC
 
         foreach (BulkAvailableStockItem item in request.Items)
         {
-            AvailableStockResponse? row = await connection.QuerySingleOrDefaultAsync<AvailableStockResponse>(
+            AvailableStockResponse? row = await connection.QuerySingleOrDefaultAsync<AvailableStockResponse>(new CommandDefinition(
                 sql,
-                new { item.ProductId, item.WarehouseId });
+                new { item.ProductId, item.WarehouseId }, cancellationToken: cancellationToken));
             if (row is not null)
             {
                 output.Add(row);

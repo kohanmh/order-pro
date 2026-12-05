@@ -24,7 +24,7 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (200) p.[Id]

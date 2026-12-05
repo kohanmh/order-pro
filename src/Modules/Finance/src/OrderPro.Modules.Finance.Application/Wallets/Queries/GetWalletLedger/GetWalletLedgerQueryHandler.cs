@@ -14,7 +14,7 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
         GetWalletLedgerQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         const string sql =
@@ -24,12 +24,12 @@ internal sealed class GetWalletLedgerQueryHandler(IDbConnectionFactory dbConnect
             WHERE Id > @After AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
             ORDER BY Id
             """;
-        List<WalletLedgerResponse> rows = (await connection.QueryAsync<WalletLedgerResponse>(sql, new
+        List<WalletLedgerResponse> rows = (await connection.QueryAsync<WalletLedgerResponse>(new CommandDefinition(sql, new
         {
             Take = limit + 1,
             After = after,
             request.CustomerId
-        })).AsList();
+        }, cancellationToken: cancellationToken))).AsList();
         return FinancePage.Create(rows, limit, x => x.Id);
     }
 }

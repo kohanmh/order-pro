@@ -14,7 +14,7 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
         GetCustomerStoresQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string customerSql =
             """
@@ -24,7 +24,7 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
                 WHERE Id = @CustomerId) THEN 1 ELSE 0 END;
             """;
 
-        bool exists = await connection.ExecuteScalarAsync<bool>(customerSql, new { request.CustomerId });
+        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(customerSql, new { request.CustomerId }, cancellationToken: cancellationToken));
         if (!exists)
         {
             return Result.Failure<IReadOnlyList<CustomerStoreResponse>>(CustomerErrors.NotFound(request.CustomerId));
@@ -45,7 +45,7 @@ internal sealed class GetCustomerStoresQueryHandler(IDbConnectionFactory dbConne
             """;
 
         List<CustomerStoreResponse> stores =
-            (await connection.QueryAsync<CustomerStoreResponse>(sql, new { request.CustomerId })).AsList();
+            (await connection.QueryAsync<CustomerStoreResponse>(new CommandDefinition(sql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
 
         return stores;
     }

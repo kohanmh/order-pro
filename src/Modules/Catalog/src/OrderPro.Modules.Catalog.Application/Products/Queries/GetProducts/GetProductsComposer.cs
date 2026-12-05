@@ -12,7 +12,8 @@ internal static class GetProductsComposer
 {
     public static async Task<IReadOnlyList<GetProductsRow>> LoadActiveByIdsAsync(
         DbConnection connection,
-        IReadOnlyCollection<Guid> ids)
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
     {
         if (ids.Count == 0)
         {
@@ -40,14 +41,15 @@ internal static class GetProductsComposer
             WHERE p.IsActive = 1 AND p.Id IN @Ids
             """;
 
-        return (await connection.QueryAsync<GetProductsRow>(sql, new { Ids = ids })).AsList();
+        return (await connection.QueryAsync<GetProductsRow>(new CommandDefinition(sql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(
         DbConnection connection,
         Guid userId,
         IReadOnlyList<GetProductsRow> rows,
-        IStorageProvider storage)
+        IStorageProvider storage,
+        CancellationToken cancellationToken = default)
     {
         if (rows.Count == 0)
         {
@@ -84,7 +86,7 @@ internal static class GetProductsComposer
             WHERE @HasUser = 1 AND UserId = @UserId AND ProductId IN @ProductIds;
             """;
 
-        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
+        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(new CommandDefinition(
             sql,
             new
             {
@@ -93,7 +95,7 @@ internal static class GetProductsComposer
                 ProductIds = ids,
                 HasUser = userId != Guid.Empty ? 1 : 0,
                 UserId = userId
-            });
+            }, cancellationToken: cancellationToken));
 
         var brands = (await results.ReadAsync<BrandCardRow>())
             .ToDictionary(x => x.Id);

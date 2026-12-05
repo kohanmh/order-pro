@@ -31,7 +31,7 @@ internal sealed class GetDeliverySlotsQueryHandler(
             return Result.Failure<IReadOnlyList<DeliverySlotResponse>>(window.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -51,13 +51,13 @@ internal sealed class GetDeliverySlotsQueryHandler(
             """;
 
         (DateTime? from, DateTime? to) = window.Value;
-        List<DeliverySlotRow> rows = (await connection.QueryAsync<DeliverySlotRow>(
+        List<DeliverySlotRow> rows = (await connection.QueryAsync<DeliverySlotRow>(new CommandDefinition(
             sql,
             new
             {
                 From = from,
                 To = to
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
             [.. rows.Select(row => row.VendorBranchId).Distinct()],

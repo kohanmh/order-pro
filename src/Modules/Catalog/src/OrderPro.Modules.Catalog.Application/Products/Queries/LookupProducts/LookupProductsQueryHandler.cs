@@ -22,7 +22,7 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
 
         Guid[] distinctIds = request.ProductIds.Distinct().ToArray();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

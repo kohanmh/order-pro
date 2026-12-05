@@ -18,7 +18,7 @@ internal sealed class GetAdminDiscountUsageQueryHandler(
         GetAdminDiscountUsageQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -38,9 +38,9 @@ internal sealed class GetAdminDiscountUsageQueryHandler(
             WHERE u.Id = @Id;
             """;
 
-        DiscountUsageRow? row = await connection.QuerySingleOrDefaultAsync<DiscountUsageRow>(
+        DiscountUsageRow? row = await connection.QuerySingleOrDefaultAsync<DiscountUsageRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<DiscountUsageAdminResponse>(DiscountErrors.UsageNotFound(request.Id));

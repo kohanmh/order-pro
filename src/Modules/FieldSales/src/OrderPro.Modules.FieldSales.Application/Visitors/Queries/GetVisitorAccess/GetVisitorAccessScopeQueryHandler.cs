@@ -24,20 +24,25 @@ internal sealed class GetVisitorAccessScopeQueryHandler(
             return Empty();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
-            SELECT stop.CustomerId, stop.StoreId, schedule.IsActive AS ScheduleIsActive,
-                   route.IsActive AS RouteIsActive, stop.IsActive AS MembershipIsActive, stop.StoreIsActive
+            SELECT 
+                stop.CustomerId, 
+                stop.StoreId, 
+                schedule.IsActive AS ScheduleIsActive,
+                route.IsActive AS RouteIsActive, 
+                stop.IsActive AS MembershipIsActive, 
+                stop.StoreIsActive
             FROM [fieldsales].RouteSchedules AS schedule
             INNER JOIN [fieldsales].SalesRoutes AS route ON route.Id = schedule.RouteId
             INNER JOIN [fieldsales].RouteStores AS stop ON stop.RouteId = schedule.RouteId
             WHERE schedule.VisitorId = @VisitorId;
             """;
 
-        List<GrantRow> rows = (await connection.QueryAsync<GrantRow>(
+        List<GrantRow> rows = (await connection.QueryAsync<GrantRow>(new CommandDefinition(
             sql,
-            new { VisitorId = profile.Id })).AsList();
+            new { VisitorId = profile.Id }, cancellationToken: cancellationToken))).AsList();
 
         VisitorRouteAccessScope scope = VisitorRouteAccessPolicy.Resolve(
             true,

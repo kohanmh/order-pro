@@ -16,7 +16,7 @@ internal sealed class GetJourneysQueryHandler(IDbConnectionFactory dbConnectionF
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql = "FROM [marketingintel].[Journeys] AS j";
 
         int totalCount = await connection.ExecuteScalarAsync<int>(

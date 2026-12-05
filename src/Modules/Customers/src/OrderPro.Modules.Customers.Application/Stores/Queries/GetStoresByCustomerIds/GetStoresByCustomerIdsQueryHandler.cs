@@ -24,7 +24,7 @@ internal sealed class GetStoresByCustomerIdsQueryHandler(IDbConnectionFactory db
             return Array.Empty<CustomerStoresResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT s.CustomerId, s.Id, s.Name

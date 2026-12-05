@@ -16,18 +16,18 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
         CancellationToken cancellationToken)
     {
         string resource = (request.Resource ?? string.Empty).Trim().ToLowerInvariant();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         (string header, IReadOnlyList<string> rows)? payload = resource switch
         {
-            "countries" => await ExportCountries(connection),
-            "provinces" => await ExportProvinces(connection),
-            "cities" => await ExportCities(connection),
-            "customer-categories" => await ExportCustomerCategories(connection),
-            "store-categories" => await ExportStoreCategories(connection),
-            "customers" => await ExportCustomers(connection),
-            "stores" => await ExportStores(connection),
-            "store-vendor-branches" => await ExportStoreVendorBranches(connection),
+            "countries" => await ExportCountries(connection, cancellationToken),
+            "provinces" => await ExportProvinces(connection, cancellationToken),
+            "cities" => await ExportCities(connection, cancellationToken),
+            "customer-categories" => await ExportCustomerCategories(connection, cancellationToken),
+            "store-categories" => await ExportStoreCategories(connection, cancellationToken),
+            "customers" => await ExportCustomers(connection, cancellationToken),
+            "stores" => await ExportStores(connection, cancellationToken),
+            "store-vendor-branches" => await ExportStoreVendorBranches(connection, cancellationToken),
             _ => null
         };
 
@@ -47,16 +47,16 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
         return new CustomersExportResponse(resource, "csv", builder.ToString());
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportCountries(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportCountries(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql = "SELECT Code, Name, IsActive FROM [customers].Countries ORDER BY Code;";
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.Code)},{Csv(x.Name)},{x.IsActive}")
             .ToList();
         return ("code,name,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportProvinces(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportProvinces(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -65,13 +65,13 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
             INNER JOIN [customers].Countries AS c ON c.Id = p.CountryId
             ORDER BY c.Code, p.Code;
             """;
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.CountryCode)},{x.IsActive}")
             .ToList();
         return ("code,name,countryCode,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportCities(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportCities(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -80,34 +80,34 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
             INNER JOIN [customers].Provinces AS p ON p.Id = ci.ProvinceId
             ORDER BY p.Code, ci.Code;
             """;
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.ProvinceCode)},{x.IsActive}")
             .ToList();
         return ("code,name,provinceCode,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportCustomerCategories(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportCustomerCategories(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             "SELECT Slug, Name, Color, SortOrder, IsActive FROM [customers].CustomerCategories ORDER BY SortOrder, Name;";
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.Slug)},{Csv(x.Name)},{Csv(x.Color)},{x.SortOrder},{x.IsActive}")
             .ToList();
         return ("slug,name,color,sortOrder,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportStoreCategories(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportStoreCategories(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             "SELECT Name, DiscountPercent, IsDefault, SortOrder FROM [customers].StoreCategories ORDER BY SortOrder, Name;";
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x =>
                 $"{Csv(x.Name)},{Convert.ToString(x.DiscountPercent, CultureInfo.InvariantCulture)},{x.IsDefault},{x.SortOrder}")
             .ToList();
         return ("name,discountPercent,isDefault,sortOrder", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportCustomers(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportCustomers(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -116,14 +116,14 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
             WHERE IsDeleted = 0
             ORDER BY Code;
             """;
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x =>
                 $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.Phone)},{Csv(x.NationalCode)},{Csv(x.EconomicCode)},{Convert.ToString(x.CreditLimit, CultureInfo.InvariantCulture)},{x.IsActive}")
             .ToList();
         return ("code,name,phone,nationalCode,economicCode,creditLimit,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportStores(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportStores(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -133,13 +133,13 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
             WHERE c.IsDeleted = 0
             ORDER BY c.Code, s.Code;
             """;
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.Code)},{Csv(x.Name)},{Csv(x.CustomerCode)},{Csv(x.Phone)},{x.IsActive}")
             .ToList();
         return ("code,name,customerCode,phone,isActive", rows);
     }
 
-    private static async Task<(string, IReadOnlyList<string>)> ExportStoreVendorBranches(DbConnection connection)
+    private static async Task<(string, IReadOnlyList<string>)> ExportStoreVendorBranches(DbConnection connection, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -151,7 +151,7 @@ internal sealed class ExportCustomersMasterDataQueryHandler(IDbConnectionFactory
             WHERE c.IsDeleted = 0
             ORDER BY s.Code;
             """;
-        var rows = (await connection.QueryAsync(sql))
+        var rows = (await connection.QueryAsync(new CommandDefinition(sql, cancellationToken: cancellationToken)))
             .Select(x => $"{Csv(x.StoreCode)},{x.VendorId},{x.VendorBranchId}")
             .ToList();
         return ("storeCode,vendorId,vendorBranchId", rows);

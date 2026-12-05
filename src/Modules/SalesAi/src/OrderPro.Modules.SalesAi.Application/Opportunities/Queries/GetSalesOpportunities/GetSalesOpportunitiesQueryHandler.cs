@@ -23,7 +23,7 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
             """
             FROM [salesai].Opportunities AS o
@@ -34,7 +34,7 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
             """;
 
         var filter = new { Search = term };
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql};", filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql};", filter, cancellationToken: cancellationToken));
 
         const string dataSql =
             $"""
@@ -53,9 +53,9 @@ internal sealed class GetSalesOpportunitiesQueryHandler(
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<OpportunityRow> rows = (await connection.QueryAsync<OpportunityRow>(
+        List<OpportunityRow> rows = (await connection.QueryAsync<OpportunityRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Where(id => id != Guid.Empty).Distinct()];
         Guid[] storeIds = [.. rows.Select(row => row.StoreId).Where(id => id is Guid value && value != Guid.Empty).Select(id => id!.Value).Distinct()];

@@ -20,7 +20,7 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             return Result.Failure<IReadOnlyList<TypicalBasketLineResponse>>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -36,8 +36,8 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             """;
 
         List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(
-            sql,
-            new { request.ActorUserId, request.CustomerId, request.StoreId })).AsList();
+            new CommandDefinition(sql,
+            new { request.ActorUserId, request.CustomerId, request.StoreId }, cancellationToken: cancellationToken))).AsList();
 
         Result<IReadOnlyList<TypicalBasketLine>> calculated = TypicalBasketCalculator.Calculate(
             history.Select(x => new HistoricalOrderLine(

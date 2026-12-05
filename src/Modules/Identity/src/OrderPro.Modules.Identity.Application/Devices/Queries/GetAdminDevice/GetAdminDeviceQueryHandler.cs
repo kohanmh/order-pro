@@ -13,7 +13,7 @@ internal sealed class GetAdminDeviceQueryHandler(IDbConnectionFactory dbConnecti
         GetAdminDeviceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             $"""
             SELECT

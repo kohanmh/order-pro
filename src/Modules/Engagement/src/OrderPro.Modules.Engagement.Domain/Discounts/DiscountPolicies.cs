@@ -71,7 +71,22 @@ public static class VolumeQuantityPolicy
     public static int Count(Discount _, IEnumerable<DiscountLine> lines) =>
         lines.Sum(x => x.Quantity);
 
-    public static string PersianUnit(Discount _) => "قوطی";
+    public static string PersianUnit(Discount discount) =>
+        discount.QuantityUnit == DiscountQuantityUnit.Carton ? "کارتن" : "قوطی";
+
+    public static bool IsCarton(Discount discount) =>
+        discount.QuantityUnit == DiscountQuantityUnit.Carton;
+
+    /// <summary>Unit-aware tier qualification for one product's counted quantity.</summary>
+    public static bool QualifiesTier(
+        Discount discount,
+        DiscountTier tier,
+        int quantity,
+        int piecesPerCarton,
+        decimal amount) =>
+        IsCarton(discount)
+            ? tier.QualifiesCarton(quantity, piecesPerCarton, amount)
+            : tier.Qualifies(quantity, amount);
 
     public static DiscountTier? SelectTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>
         tiers
@@ -80,6 +95,49 @@ public static class VolumeQuantityPolicy
             .ThenByDescending(x => x.MinAmount)
             .ThenBy(x => x.Id)
             .FirstOrDefault();
+
+    /// <summary>
+    /// Unit-aware tier selection for one product. Carton tiers compare exact fractions
+    /// (highest minimum first), never floats; piece tiers keep the historical order.
+    /// </summary>
+    public static DiscountTier? SelectTierFor(
+        Discount discount,
+        IEnumerable<DiscountTier> tiers,
+        int quantity,
+        int piecesPerCarton,
+        decimal amount) =>
+        IsCarton(discount)
+            ? tiers
+                .Where(x => x.QualifiesCarton(quantity, piecesPerCarton, amount))
+                .OrderByDescending(x => x.EffectiveMinimum)
+                .ThenByDescending(x => x.MinAmount)
+                .ThenBy(x => x.Id)
+                .FirstOrDefault()
+            : SelectTier(tiers, quantity, amount);
+
+    /// <summary>
+    /// First integer piece quantity of one product that reaches the tier minimum
+    /// (before amount bounds). Null when packaging is unknown or the bound is
+    /// unreachable; callers must still verify the tier maximum before suggesting it.
+    /// </summary>
+    public static int? FirstPiecesForTierMinimum(Discount discount, DiscountTier tier, int piecesPerCarton) =>
+        IsCarton(discount)
+            ? (tier.MinQuantityFraction ?? FractionQuantity.Zero).FirstQualifyingQuantity(piecesPerCarton)
+            : tier.MinQuantity;
+
+    /// <summary>No-tier carton gate: the scheme minimum counts whole cartons per product.</summary>
+    public static bool MeetsSchemeMinimum(Discount discount, int quantity, int piecesPerCarton)
+    {
+        if (discount.MinimumQuantity <= 0)
+        {
+            return true;
+        }
+
+        return IsCarton(discount)
+            ? piecesPerCarton > 0
+                && (Int128)quantity >= (Int128)discount.MinimumQuantity * piecesPerCarton
+            : quantity >= discount.MinimumQuantity;
+    }
 
     public static DiscountTier? NextTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>
         tiers
@@ -104,6 +162,40 @@ public static class VolumeQuantityPolicy
             : $"با افزایش مبلغ سبد، {reward} تخفیف";
     }
 
+    /// <summary>Carton next-step hint in orderable pieces for one product.</summary>
+    public static string? NextStepHintForProduct(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        int quantity,
+        int piecesPerCarton,
+        decimal amount)
+    {
+        if (!IsCarton(discount))
+        {
+            return NextStepHint(discount, tiers, quantity, amount);
+        }
+
+        DiscountTier? next = tiers
+            .Where(x => !x.QualifiesCarton(quantity, piecesPerCarton, amount))
+            .Select(x => (Tier: x, Pieces: FirstPiecesForTierMinimum(discount, x, piecesPerCarton)))
+            .Where(x => x.Pieces is > 0)
+            .OrderBy(x => x.Pieces)
+            .ThenBy(x => x.Tier.Id)
+            .Select(x => x.Tier)
+            .FirstOrDefault();
+        if (next is null)
+        {
+            return null;
+        }
+
+        int? target = FirstPiecesForTierMinimum(discount, next, piecesPerCarton);
+        int missing = target is { } pieces ? Math.Max(0, pieces - quantity) : 0;
+        string reward = $"{next.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+        return missing > 0
+            ? $"{missing} عدد دیگر تا {reward} تخفیف"
+            : $"با افزایش مبلغ سبد، {reward} تخفیف";
+    }
+
     public static string Describe(Discount discount, IReadOnlyList<DiscountTier> tiers)
     {
         string unit = PersianUnit(discount);
@@ -113,14 +205,27 @@ public static class VolumeQuantityPolicy
             return $"Buy at least {discount.MinimumQuantity} {english} ({unit}) and receive {discount.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "%" : " IRR")} off";
         }
 
-        IEnumerable<string> steps = tiers.OrderBy(x => x.MinQuantity).ThenBy(x => x.MinAmount).Select(x =>
+        IEnumerable<string> steps = tiers.OrderBy(x => x.EffectiveMinimum).ThenBy(x => x.MinAmount).Select(x =>
         {
-            string condition = x.MaxQuantity > 0
-                ? $"{x.MinQuantity} تا {x.MaxQuantity} {unit}"
-                : $"از {x.MinQuantity} {unit} به بالا";
+            string condition = DescribeTierCondition(discount, x, unit);
             return $"{condition}: {x.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
         });
 
         return $"خرید پلکانی ({english}) — {string.Join("، ", steps)}";
+    }
+
+    private static string DescribeTierCondition(Discount discount, DiscountTier tier, string unit)
+    {
+        if (IsCarton(discount))
+        {
+            FractionQuantity min = tier.MinQuantityFraction ?? FractionQuantity.Zero;
+            return tier.MaxQuantityFraction is { } max
+                ? $"{min} تا {max} {unit}"
+                : $"از {min} {unit} به بالا";
+        }
+
+        return tier.MaxQuantity > 0
+            ? $"{tier.MinQuantity} تا {tier.MaxQuantity} {unit}"
+            : $"از {tier.MinQuantity} {unit} به بالا";
     }
 }

@@ -99,6 +99,12 @@ internal sealed class UpsertCartItemReadModel(
             .ToDictionary(group => group.Key, group => Map(group.First()));
     }
 
+    async Task<Result<IReadOnlyList<Guid>>> ICatalogRuleClient.GetPermittedProductIdsAsync(
+        IReadOnlyList<Guid> productIds,
+        string bearer,
+        CancellationToken cancellationToken) =>
+        await catalog.GetPermittedProductIdsAsync(productIds, actorUserId, cancellationToken);
+
     async Task<Result<CatalogDiscountFacts>> ICatalogRuleClient.GetAsync(
         Guid productId,
         Guid customerId,

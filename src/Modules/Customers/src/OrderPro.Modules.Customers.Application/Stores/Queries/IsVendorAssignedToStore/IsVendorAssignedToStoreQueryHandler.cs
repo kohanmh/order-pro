@@ -18,7 +18,7 @@ internal sealed class IsVendorAssignedToStoreQueryHandler(IDbConnectionFactory d
             return false;
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT CAST(CASE WHEN EXISTS (

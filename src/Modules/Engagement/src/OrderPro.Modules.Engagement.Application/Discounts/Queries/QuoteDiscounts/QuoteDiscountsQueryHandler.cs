@@ -51,7 +51,7 @@ internal sealed class QuoteDiscountAlternativesQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         QuoteDiscountLine[] allLines =
         [
             .. alternatives.SelectMany(alternative => alternative.Quote.Lines ?? [])
@@ -105,7 +105,7 @@ internal static class DiscountQuoteEvaluator
             return Result.Failure<DiscountEvaluation>(DiscountErrors.InvalidQuoteSize);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
             await DiscountSchemeLoader.LoadRunningAsync(
                 connection,

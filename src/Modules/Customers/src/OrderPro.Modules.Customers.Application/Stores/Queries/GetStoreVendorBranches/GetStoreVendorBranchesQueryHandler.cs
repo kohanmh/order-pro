@@ -18,10 +18,10 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
         GetStoreVendorBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string existsSql = "SELECT CASE WHEN EXISTS (SELECT 1 FROM [customers].Stores WHERE Id = @StoreId) THEN 1 ELSE 0 END;";
-        bool exists = await connection.ExecuteScalarAsync<bool>(existsSql, new { request.StoreId });
+        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(existsSql, new { request.StoreId }, cancellationToken: cancellationToken));
         if (!exists)
         {
             return Result.Failure<IReadOnlyList<StoreVendorBranchResponse>>(StoreErrors.NotFound(request.StoreId));
@@ -36,7 +36,7 @@ internal sealed class GetStoreVendorBranchesQueryHandler(
             """;
 
         List<StoreVendorBranchSqlRow> rows =
-            (await connection.QueryAsync<StoreVendorBranchSqlRow>(sql, new { request.StoreId })).AsList();
+            (await connection.QueryAsync<StoreVendorBranchSqlRow>(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,

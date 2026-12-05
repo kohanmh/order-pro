@@ -19,7 +19,7 @@ internal sealed class GetAdminProductImageQueryHandler(
         GetAdminProductImageQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -38,7 +38,7 @@ internal sealed class GetAdminProductImageQueryHandler(
             """;
 
         ProductImageAdminRow? row =
-            await connection.QuerySingleOrDefaultAsync<ProductImageAdminRow>(sql, new { request.Id });
+            await connection.QuerySingleOrDefaultAsync<ProductImageAdminRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
 
         if (row is null)
         {

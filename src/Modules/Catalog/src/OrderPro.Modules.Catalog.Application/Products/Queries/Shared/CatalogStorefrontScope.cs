@@ -116,16 +116,18 @@ internal static class CatalogStorefrontScope
     public static async Task<bool> AllowsProductAsync(
         DbConnection connection,
         Guid productId,
-        CatalogStorefrontContext? context)
+        CatalogStorefrontContext? context,
+        CancellationToken cancellationToken = default)
     {
-        Guid[] allowed = await FilterAllowedIdsAsync(connection, [productId], context);
+        Guid[] allowed = await FilterAllowedIdsAsync(connection, [productId], context, cancellationToken);
         return allowed.Length == 1;
     }
 
     public static async Task<Guid[]> FilterAllowedIdsAsync(
         DbConnection connection,
         IReadOnlyList<Guid> productIds,
-        CatalogStorefrontContext? context)
+        CatalogStorefrontContext? context,
+        CancellationToken cancellationToken = default)
     {
         if (productIds.Count == 0 || context is null)
         {
@@ -139,7 +141,7 @@ internal static class CatalogStorefrontScope
             WHERE ProductId IN @ProductIds
             """;
         List<AudienceProductRow> rows =
-            (await connection.QueryAsync<AudienceProductRow>(sql, new { ProductIds = productIds })).AsList();
+            (await connection.QueryAsync<AudienceProductRow>(new CommandDefinition(sql, new { ProductIds = productIds }, cancellationToken: cancellationToken))).AsList();
         var byProduct = rows
             .GroupBy(row => row.ProductId)
             .ToDictionary(group => group.Key, group => group.ToArray());

@@ -43,7 +43,7 @@ internal sealed class GetSalesLineScopeQueryHandler(
             };
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT DISTINCT p.ProductId
@@ -51,7 +51,7 @@ internal sealed class GetSalesLineScopeQueryHandler(
             WHERE p.SalesLineId = @SalesLineId;
             """;
 
-        Guid[] products = (await connection.QueryAsync<Guid>(sql, new { SalesLineId = resolved.Value })).ToArray();
+        Guid[] products = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { SalesLineId = resolved.Value }, cancellationToken: cancellationToken))).ToArray();
         return products.Length == 0
             ? new SalesLineScopeResponse(false, resolved, [])
             {

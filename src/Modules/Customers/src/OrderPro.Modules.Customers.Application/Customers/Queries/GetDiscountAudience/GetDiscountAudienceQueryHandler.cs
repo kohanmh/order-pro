@@ -17,9 +17,9 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         GetDiscountAudienceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         DiscountAudienceResponse? value = await LoadAsync(
-            connection, request.UserId, request.CustomerId, request.StoreId, request.Delegated);
+            connection, request.UserId, request.CustomerId, request.StoreId, request.Delegated, cancellationToken);
         return value is null
             ? Result.Failure<DiscountAudienceResponse>(CustomerErrors.NotFound(request.CustomerId))
             : value;
@@ -30,7 +30,8 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
         Guid userId,
         Guid customerId,
         Guid? storeId,
-        bool delegated = false)
+        bool delegated = false,
+        CancellationToken cancellationToken = default)
     {
         if (userId == Guid.Empty || customerId == Guid.Empty)
         {
@@ -44,7 +45,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
             WHERE Id = @CustomerId;
             """;
 
-        CustomerRow? customer = await connection.QuerySingleOrDefaultAsync<CustomerRow>(customerSql, new { CustomerId = customerId });
+        CustomerRow? customer = await connection.QuerySingleOrDefaultAsync<CustomerRow>(new CommandDefinition(customerSql, new { CustomerId = customerId }, cancellationToken: cancellationToken));
         if (customer is null || customer.IsDeleted)
         {
             return null;
@@ -57,7 +58,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
                 WHERE UserId = @UserId AND CustomerId = @CustomerId) THEN 1 ELSE 0 END;
             """;
 
-        bool member = await connection.ExecuteScalarAsync<bool>(memberSql, new { UserId = userId, CustomerId = customerId });
+        bool member = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(memberSql, new { UserId = userId, CustomerId = customerId }, cancellationToken: cancellationToken));
 
         StoreRow? store = null;
         if (storeId.HasValue)
@@ -69,7 +70,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
                 WHERE Id = @StoreId;
                 """;
 
-            store = await connection.QuerySingleOrDefaultAsync<StoreRow>(storeSql, new { StoreId = storeId.Value });
+            store = await connection.QuerySingleOrDefaultAsync<StoreRow>(new CommandDefinition(storeSql, new { StoreId = storeId.Value }, cancellationToken: cancellationToken));
 
             const string grantSql =
                 """
@@ -82,9 +83,9 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
                         WHERE UserId = @UserId AND StoreId = @StoreId) THEN 1 ELSE 0 END AS bit) AS Assigned;
                 """;
 
-            GrantRow grants = await connection.QuerySingleAsync<GrantRow>(
+            GrantRow grants = await connection.QuerySingleAsync<GrantRow>(new CommandDefinition(
                 grantSql,
-                new { UserId = userId, CustomerId = customerId, StoreId = storeId.Value });
+                new { UserId = userId, CustomerId = customerId, StoreId = storeId.Value }, cancellationToken: cancellationToken));
 
             if (!AssistantScopePolicy.CanAccess(
                     true,
@@ -112,7 +113,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
             """;
 
         Guid[] customerCategories =
-            (await connection.QueryAsync<Guid>(customerCategoriesSql, new { CustomerId = customerId })).ToArray();
+            (await connection.QueryAsync<Guid>(new CommandDefinition(customerCategoriesSql, new { CustomerId = customerId }, cancellationToken: cancellationToken))).ToArray();
 
         Guid[] storeCategories = [];
         if (storeId.HasValue)
@@ -126,7 +127,7 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
                 """;
 
             storeCategories =
-                (await connection.QueryAsync<Guid>(storeCategoriesSql, new { StoreId = storeId.Value })).ToArray();
+                (await connection.QueryAsync<Guid>(new CommandDefinition(storeCategoriesSql, new { StoreId = storeId.Value }, cancellationToken: cancellationToken))).ToArray();
         }
 
         string address = (store?.Address ?? customer.Address).Trim();
@@ -163,14 +164,14 @@ internal sealed class GetDiscountAudienceQueryHandler(IDbConnectionFactory dbCon
             """;
 
         List<RestrictionRow> restrictionRows =
-            (await connection.QueryAsync<RestrictionRow>(
+            (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
                 restrictionSql,
                 new
                 {
                     StoreId = storeId.Value,
                     HasCategories = storeCategories.Length > 0 ? 1 : 0,
                     StoreCategories = storeCategories.Length == 0 ? new[] { Guid.Empty } : storeCategories
-                })).AsList();
+                }, cancellationToken: cancellationToken))).AsList();
 
         var restrictions = restrictionRows
             .Select(x => StoreMethodRestriction.Create(x.Scope, x.ScopeId, x.Kind, x.MethodId))

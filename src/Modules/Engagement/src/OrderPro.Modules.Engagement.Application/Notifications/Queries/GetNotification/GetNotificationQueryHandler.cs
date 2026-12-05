@@ -14,7 +14,7 @@ internal sealed class GetNotificationQueryHandler(IDbConnectionFactory dbConnect
         GetNotificationQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string recipientSql =
             """
             SELECT COUNT(1)
@@ -23,9 +23,9 @@ internal sealed class GetNotificationQueryHandler(IDbConnectionFactory dbConnect
               AND r.UserId = @ActorId
               AND r.Status = @Status;
             """;
-        int sent = await connection.ExecuteScalarAsync<int>(
+        int sent = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             recipientSql,
-            new { request.Id, request.ActorId, Status = CampaignRecipientStatus.Sent.ToString() });
+            new { request.Id, request.ActorId, Status = CampaignRecipientStatus.Sent.ToString() }, cancellationToken: cancellationToken));
         if (sent == 0)
         {
             return Result.Failure<NotificationInboxResponse>(CampaignErrors.NotificationNotFound(request.Id));
@@ -45,9 +45,9 @@ internal sealed class GetNotificationQueryHandler(IDbConnectionFactory dbConnect
             FROM [engagement].PushCampaigns AS c
             WHERE c.Id = @Id;
             """;
-        NotificationInboxResponse? row = await connection.QuerySingleOrDefaultAsync<NotificationInboxResponse>(
+        NotificationInboxResponse? row = await connection.QuerySingleOrDefaultAsync<NotificationInboxResponse>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<NotificationInboxResponse>(CampaignErrors.NotificationNotFound(request.Id))
             : row;

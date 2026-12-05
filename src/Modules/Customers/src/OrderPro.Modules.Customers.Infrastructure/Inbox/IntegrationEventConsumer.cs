@@ -15,7 +15,7 @@ internal sealed class IntegrationEventConsumer<TIntegrationEvent>(IDbConnectionF
 {
     public async Task Consume(ConsumeContext<TIntegrationEvent> context)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(context.CancellationToken);
 
         TIntegrationEvent integrationEvent = context.Message;
 
@@ -33,6 +33,6 @@ internal sealed class IntegrationEventConsumer<TIntegrationEvent>(IDbConnectionF
             VALUES (@Id, @Type, @Content, @OccurredOnUtc)
         """;
 
-        await connection.ExecuteAsync(sql, inboxMessage);
+        await connection.ExecuteAsync(new CommandDefinition(sql, inboxMessage, cancellationToken: context.CancellationToken));
     }
 }

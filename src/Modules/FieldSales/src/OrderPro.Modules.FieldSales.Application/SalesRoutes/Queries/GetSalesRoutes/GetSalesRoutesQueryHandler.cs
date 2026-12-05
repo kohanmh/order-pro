@@ -19,7 +19,7 @@ internal sealed class GetSalesRoutesQueryHandler(IDbConnectionFactory dbConnecti
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
             """

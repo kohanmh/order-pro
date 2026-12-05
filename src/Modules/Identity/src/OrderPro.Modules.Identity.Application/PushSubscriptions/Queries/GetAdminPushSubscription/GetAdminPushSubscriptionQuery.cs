@@ -27,7 +27,7 @@ internal sealed class GetAdminPushSubscriptionQueryHandler(IDbConnectionFactory 
         GetAdminPushSubscriptionQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -45,7 +45,7 @@ internal sealed class GetAdminPushSubscriptionQueryHandler(IDbConnectionFactory 
             """;
 
         PushSubscriptionAdminResponse? row =
-            await connection.QuerySingleOrDefaultAsync<PushSubscriptionAdminResponse>(sql, new { request.Id });
+            await connection.QuerySingleOrDefaultAsync<PushSubscriptionAdminResponse>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<PushSubscriptionAdminResponse>(PushSubscriptionErrors.NotFound(request.Id));

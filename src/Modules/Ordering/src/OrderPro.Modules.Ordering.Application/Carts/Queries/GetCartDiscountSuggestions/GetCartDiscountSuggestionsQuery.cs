@@ -6,4 +6,4 @@ public sealed record GetCartDiscountSuggestionsQuery(
     Guid ActorUserId,
     Guid CartId,
     string BearerToken,
-    Guid? PaymentMethodId = null) : IQuery<IReadOnlyList<CartDiscountSuggestionResponse>>;
+    Guid? PaymentMethodId = null) : IQuery<CartDiscountSuggestionsPageResponse>;

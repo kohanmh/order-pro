@@ -53,7 +53,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         string sku = key.ToUpperInvariant();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         string sql =
             $"""
             SELECT
@@ -91,7 +91,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
 
-        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, row.Id, storefront.Value))
+        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, row.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
         }
@@ -114,7 +114,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
                 WHERE ProductId = @ProductId
                 """;
             List<Guid> productCategories =
-                (await connection.QueryAsync<Guid>(categorySql, new { ProductId = row.Id })).AsList();
+                (await connection.QueryAsync<Guid>(new CommandDefinition(categorySql, new { ProductId = row.Id }, cancellationToken: cancellationToken))).AsList();
             if (!UserCategoryScope.Allows(allowed.Value, productCategories))
             {
                 return Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound);
@@ -122,7 +122,7 @@ internal sealed class SearchProductByBarcodeQueryHandler(
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, [row], storage);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, [row], storage, cancellationToken: cancellationToken);
         IReadOnlyList<ProductCardResponse> discounted = await storefrontPricing.ApplyAsync(
             composed,
             storefront.Value,

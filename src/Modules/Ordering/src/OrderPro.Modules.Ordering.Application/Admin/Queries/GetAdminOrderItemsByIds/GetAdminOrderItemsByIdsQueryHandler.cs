@@ -21,7 +21,7 @@ internal sealed class GetAdminOrderItemsByIdsQueryHandler(IDbConnectionFactory d
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

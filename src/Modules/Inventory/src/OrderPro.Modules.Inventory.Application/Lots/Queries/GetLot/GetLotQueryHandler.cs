@@ -16,7 +16,7 @@ internal sealed class GetLotQueryHandler(
 {
     public async Task<Result<InventoryLotResponse>> Handle(GetLotQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -32,7 +32,7 @@ internal sealed class GetLotQueryHandler(
             """;
 
         InventoryLotMapping.LotRow? row =
-            await connection.QuerySingleOrDefaultAsync<InventoryLotMapping.LotRow>(sql, new { request.LotId });
+            await connection.QuerySingleOrDefaultAsync<InventoryLotMapping.LotRow>(new CommandDefinition(sql, new { request.LotId }, cancellationToken: cancellationToken));
 
         if (row is null)
         {

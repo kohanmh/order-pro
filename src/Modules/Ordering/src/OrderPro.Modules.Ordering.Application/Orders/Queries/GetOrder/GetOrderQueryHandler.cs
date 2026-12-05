@@ -37,7 +37,7 @@ internal sealed class GetOrderQueryHandler(
             return Result.Failure<OrderResponse>(OrderErrors.StoreRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

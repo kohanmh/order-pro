@@ -14,7 +14,7 @@ internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConne
         GetRouteSchedulesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -41,7 +41,7 @@ internal sealed class GetRouteSchedulesQueryHandler(IDbConnectionFactory dbConne
             WeekStart = request.WeekStart?.ToDateTime(TimeOnly.MinValue),
             WeekEnd = request.WeekEnd?.ToDateTime(TimeOnly.MinValue)
         };
-        List<ListRow> rows = (await connection.QueryAsync<ListRow>(sql, parameters)).AsList();
+        List<ListRow> rows = (await connection.QueryAsync<ListRow>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
         return rows
             .Select(row => new RouteScheduleListItemResponse(
                 row.Id,

@@ -27,7 +27,7 @@ internal sealed class GetVendorOrdersQueryHandler(
             status = parsed.ToString();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (500)
@@ -57,9 +57,9 @@ internal sealed class GetVendorOrdersQueryHandler(
             ORDER BY v.CreatedAtUtc DESC, v.Id DESC;
             """;
 
-        List<Row> rows = (await connection.QueryAsync<Row>(
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
             sql,
-            new { request.OrderId, request.VendorBranchId, Status = status })).AsList();
+            new { request.OrderId, request.VendorBranchId, Status = status }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
             rows.Select(row => row.VendorBranchId).Distinct().ToArray(),

@@ -20,7 +20,7 @@ internal sealed class GetReconciliationRunsQueryHandler(IDbConnectionFactory dbC
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(

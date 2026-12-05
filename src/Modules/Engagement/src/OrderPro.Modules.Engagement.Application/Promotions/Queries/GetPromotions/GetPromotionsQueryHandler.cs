@@ -20,7 +20,7 @@ internal sealed class GetPromotionsQueryHandler(
     {
         DateTime now = dateTimeProvider.UtcNow;
         DateTime soon = now.AddDays(3);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DiscountCandidate> candidates =
             await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
         PromotionDiscoveryResponse[] items = candidates

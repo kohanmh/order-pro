@@ -17,7 +17,7 @@ internal sealed class GetStoreVendorsWithActivationQueryHandler(
         GetStoreVendorsWithActivationQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string existsSql =
             """

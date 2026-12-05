@@ -14,14 +14,14 @@ internal sealed class GetStoreCategoryQueryHandler(IDbConnectionFactory dbConnec
         GetStoreCategoryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT Id, Name, DiscountPercent, IsDefault, SortOrder
             FROM customers.StoreCategories
             WHERE Id = @Id
             """;
-        StoreCategoryRow? row = await connection.QuerySingleOrDefaultAsync<StoreCategoryRow>(sql, new { request.Id });
+        StoreCategoryRow? row = await connection.QuerySingleOrDefaultAsync<StoreCategoryRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<StoreCategoryDetailResponse>(StoreCategoryErrors.NotFound(request.Id));
@@ -33,9 +33,9 @@ internal sealed class GetStoreCategoryQueryHandler(IDbConnectionFactory dbConnec
             FROM customers.StoreMethodRestrictions
             WHERE Scope = @Scope AND ScopeId = @Id
             """;
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
+        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
             restrictionSql,
-            new { Scope = "StoreCategory", request.Id })).AsList();
+            new { Scope = "StoreCategory", request.Id }, cancellationToken: cancellationToken))).AsList();
 
         return new StoreCategoryDetailResponse(
             row.Id,

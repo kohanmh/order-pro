@@ -28,7 +28,7 @@ internal sealed class GetAdminCategoriesQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -46,7 +46,7 @@ internal sealed class GetAdminCategoriesQueryHandler(
             ORDER BY c.SortOrder ASC, c.Name ASC;
             """;
 
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(sql)).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         List<RestrictionRow> restrictions = [];
         if (rows.Count > 0)
         {
@@ -57,9 +57,9 @@ internal sealed class GetAdminCategoriesQueryHandler(
                 WHERE CategoryId IN @Ids
                 """;
 
-            restrictions = (await connection.QueryAsync<RestrictionRow>(
+            restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
                 restrictionSql,
-                new { Ids = rows.Select(x => x.Id).ToArray() })).AsList();
+                new { Ids = rows.Select(x => x.Id).ToArray() }, cancellationToken: cancellationToken))).AsList();
         }
 
         HashSet<Guid> ids = [.. rows.Select(x => x.Id)];
