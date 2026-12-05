@@ -88,6 +88,7 @@ internal sealed class GetAdminProductsQueryHandler(
                 p.[Id],
                 p.[Name],
                 p.[Sku],
+                p.[Barcode],
                 p.[BrandId],
                 b.[Name] AS BrandName,
                 p.[TaxRateId],

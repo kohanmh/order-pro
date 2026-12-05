@@ -32,14 +32,15 @@ internal sealed class GetAdminBrandsQueryHandler(
             WHERE
                 @Search IS NULL
                 OR @Search = ''
-                OR b.Name LIKE '%' + @Search + '%'
-                OR b.Slug LIKE '%' + @Search + '%'
-                OR b.LatinName LIKE '%' + @Search + '%'
-                OR (@Normalized <> '' AND b.SearchName LIKE '%' + @Normalized + '%')
+                OR b.[Name] LIKE '%' + @Search + '%'
+                OR b.[Slug] LIKE '%' + @Search + '%'
+                OR b.[LatinName] LIKE '%' + @Search + '%'
+                OR (@Normalized <> '' AND b.[SearchName] LIKE '%' + @Normalized + '%')
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(countSql, new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -54,7 +55,7 @@ internal sealed class GetAdminBrandsQueryHandler(
                 b.[IsFavourite],
                 b.[RowVersion]
             {baseSql}
-            ORDER BY b.Priority ASC, b.Name ASC
+            ORDER BY b.[Name] ASC, b.[Id] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -67,7 +68,9 @@ internal sealed class GetAdminBrandsQueryHandler(
             PageSize = pageSize
         };
 
-        List<BrandListRow> rows = (await connection.QueryAsync<BrandListRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<BrandListRow> rows = (await connection.QueryAsync<BrandListRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+
         List<BrandAdminListItemResponse> items =
         [
             .. rows.Select(x => new BrandAdminListItemResponse(

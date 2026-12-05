@@ -46,14 +46,14 @@ internal sealed class GetBrandsQueryHandler(
         string dataSql =
             $"""
             SELECT
-                b.Id,
-                b.Name,
-                b.Slug,
-                b.LatinName,
-                b.ImagePath,
-                b.IsFavourite
+                b.[Id] AS {nameof(BrandRow.Id)},
+                b.[Name] AS {nameof(BrandRow.Name)},
+                b.[Slug] AS {nameof(BrandRow.Slug)},
+                b.[LatinName] AS {nameof(BrandRow.LatinName)},
+                b.[ImagePath] AS {nameof(BrandRow.ImagePath)},
+                b.[IsFavourite] AS {nameof(BrandRow.IsFavourite)}
             {baseSql}
-            ORDER BY b.Priority ASC, b.Name ASC
+            ORDER BY b.[Name] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -66,7 +66,9 @@ internal sealed class GetBrandsQueryHandler(
             PageSize = pageSize
         };
 
-        List<BrandRow> rows = (await connection.QueryAsync<BrandRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<BrandRow> rows = (await connection.QueryAsync<BrandRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+
         var items = rows.Select(x => new BrandItemResponse(
             x.Id,
             x.Name,

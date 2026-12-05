@@ -11,6 +11,7 @@ public sealed record ProductAdminResponse(
     Guid Id,
     string Name,
     string Sku,
+    string Barcode,
     string DisplayUnit,
     int PackSize,
     decimal Price,
