@@ -10,6 +10,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -24,6 +25,7 @@ internal sealed class GetProductsQueryHandler(
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
+    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage,
     ILogger<GetProductsQueryHandler> logger)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
@@ -461,7 +463,11 @@ internal sealed class GetProductsQueryHandler(
                 detailTimer.ElapsedMilliseconds - scopeMs - composeMs - pricingMs);
         }
 
+        IReadOnlySet<Guid> pendingAlertVendorProductIds = await LoadPendingAlertVendorProductIdsAsync(
+            request, cards, cancellationToken);
+
         return ToPage(cards, page, pageSize, totalCount,
+            pendingAlertVendorProductIds,
             storefront.Value is null ? ProductAccessRequestState.ActivationRequired : ProductAccessRequestState.Active);
     }
 
@@ -585,7 +591,11 @@ internal sealed class GetProductsQueryHandler(
                 pricingMs);
         }
 
-        return ToPage(stocked, page, pageSize, totalCount, ProductAccessRequestState.Active);
+        IReadOnlySet<Guid> pendingAlertVendorProductIds = await LoadPendingAlertVendorProductIdsAsync(
+            request, stocked, cancellationToken);
+
+        return ToPage(stocked, page, pageSize, totalCount,
+            pendingAlertVendorProductIds, ProductAccessRequestState.Active);
     }
 
     /// <summary>
@@ -764,12 +774,52 @@ internal sealed class GetProductsQueryHandler(
         int page,
         int pageSize,
         int totalCount,
+        IReadOnlySet<Guid> pendingAlertVendorProductIds,
         ProductAccessRequestState accessRequestState) =>
         new(
-            [.. cards.Select(card => GetProductsItemResponse.From(card, accessRequestState))],
+            [.. cards.Select(card => GetProductsItemResponse.From(
+                card,
+                accessRequestState,
+                ResolveStockAlertState(card, pendingAlertVendorProductIds)))],
             page,
             pageSize,
             totalCount);
+
+    private static ProductStockAlertState? ResolveStockAlertState(
+        ProductCardResponse card,
+        IReadOnlySet<Guid> pendingAlertVendorProductIds)
+    {
+        if (card.InStock != false || card.ListedVendorProductId is not Guid vendorProductId)
+        {
+            return null;
+        }
+
+        return pendingAlertVendorProductIds.Contains(vendorProductId)
+            ? ProductStockAlertState.RequestRegistered
+            : ProductStockAlertState.NotifyWhenAvailable;
+    }
+
+    private async Task<IReadOnlySet<Guid>> LoadPendingAlertVendorProductIdsAsync(
+        GetProductsQuery request,
+        IReadOnlyList<ProductCardResponse> cards,
+        CancellationToken cancellationToken)
+    {
+        Guid[] vendorProductIds =
+        [
+            .. cards
+                .Where(card => card.InStock == false && card.ListedVendorProductId is not null)
+                .Select(card => card.ListedVendorProductId!.Value)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+        return await productStockAlerts.GetPendingVendorProductIdsAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            vendorProductIds,
+            cancellationToken);
+    }
 
     private static HashSet<Guid> AmbiguousProductIds(StoreProductScope scope) =>
         [.. scope.Offers.GroupBy(offer => offer.ProductId)
@@ -792,6 +842,7 @@ internal sealed class GetProductsQueryHandler(
             page,
             pageSize,
             totalCount,
+            new HashSet<Guid>(),
             latestRequestStatus == VendorBranchAccessRequestStatus.Pending
                 ? ProductAccessRequestState.ActivationPending
                 : ProductAccessRequestState.ActivationRequired);

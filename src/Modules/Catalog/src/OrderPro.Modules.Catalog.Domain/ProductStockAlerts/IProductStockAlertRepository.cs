@@ -9,5 +9,12 @@ public interface IProductStockAlertRepository
         Guid vendorProductId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyCollection<Guid> vendorProductIds,
+        CancellationToken cancellationToken = default);
+
     void Insert(ProductStockAlert alert);
 }
