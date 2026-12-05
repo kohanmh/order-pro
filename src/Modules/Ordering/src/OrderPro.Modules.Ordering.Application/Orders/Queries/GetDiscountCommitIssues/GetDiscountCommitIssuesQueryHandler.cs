@@ -36,7 +36,7 @@ internal sealed class GetDiscountCommitIssuesQueryHandler(
             ORDER BY m.OccurredOnUtc DESC, m.Id DESC;
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<CommitIssueRow> rows = (await connection.QueryAsync<CommitIssueRow>(
             new CommandDefinition(sql, new { Limit = Math.Clamp(request.Limit, 1, 100) },
                 cancellationToken: cancellationToken))).AsList();

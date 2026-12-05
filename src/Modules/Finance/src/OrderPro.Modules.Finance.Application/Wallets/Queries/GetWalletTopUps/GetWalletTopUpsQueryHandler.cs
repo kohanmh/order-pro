@@ -17,16 +17,16 @@ internal sealed class GetWalletTopUpsQueryHandler(IDbConnectionFactory dbConnect
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [finance].WalletTopUpRequests
             WHERE (@Status IS NULL OR Status = @Status)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Status = status });
+            new { Status = status }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -39,14 +39,14 @@ internal sealed class GetWalletTopUpsQueryHandler(IDbConnectionFactory dbConnect
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<Row> rows = (await connection.QueryAsync<Row>(
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
             dataSql,
             new
             {
                 Status = status,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         var mapped = rows
             .Select(x => new WalletTopUpResponse(

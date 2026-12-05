@@ -15,7 +15,7 @@ internal sealed class GetRouteScheduleQueryHandler(IDbConnectionFactory dbConnec
         GetRouteScheduleQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (1)
@@ -49,9 +49,9 @@ internal sealed class GetRouteScheduleQueryHandler(IDbConnectionFactory dbConnec
             WHERE s.Id = @ScheduleId;
             """;
 
-        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(
+        DetailRow? row = await connection.QuerySingleOrDefaultAsync<DetailRow>(new CommandDefinition(
             sql,
-            new { request.ScheduleId });
+            new { request.ScheduleId }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<RouteScheduleDetailResponse>(

@@ -21,7 +21,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
         Guid? userId = request.UserId is Guid id && id != Guid.Empty ? id : null;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [identity].Devices AS d
@@ -55,7 +55,7 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -76,9 +76,9 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<DeviceAdminListRow> rows = (await connection.QueryAsync<DeviceAdminListRow>(
+        List<DeviceAdminListRow> rows = (await connection.QueryAsync<DeviceAdminListRow>(new CommandDefinition(
             dataSql,
-            parameters)).AsList();
+            parameters, cancellationToken: cancellationToken))).AsList();
         List<DeviceAdminItemResponse> items =
         [
             .. rows.Select(row => new DeviceAdminItemResponse(

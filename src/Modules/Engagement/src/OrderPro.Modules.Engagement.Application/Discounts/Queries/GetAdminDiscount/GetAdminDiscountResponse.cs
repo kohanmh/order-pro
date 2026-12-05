@@ -35,4 +35,15 @@ public sealed record GetAdminDiscountProductResponse(Guid Id, string Name, int Q
 
 public sealed record GetAdminDiscountVendorResponse(Guid Id, string Name);
 
-public sealed record GetAdminDiscountTierResponse(int MinQuantity, int MaxQuantity, decimal MinAmount, decimal MaxAmount, decimal Value);
+public sealed record GetAdminDiscountTierResponse(
+    int MinQuantity,
+    int MaxQuantity,
+    decimal MinAmount,
+    decimal MaxAmount,
+    decimal Value,
+    string? MinQuantityFraction = null,
+    string? MaxQuantityFraction = null,
+    long? MinQuantityNumerator = null,
+    long? MinQuantityDenominator = null,
+    long? MaxQuantityNumerator = null,
+    long? MaxQuantityDenominator = null);

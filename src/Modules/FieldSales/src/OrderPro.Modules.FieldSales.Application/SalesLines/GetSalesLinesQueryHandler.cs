@@ -14,7 +14,7 @@ internal sealed class GetSalesLinesQueryHandler(IDbConnectionFactory dbConnectio
         GetSalesLinesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -32,7 +32,7 @@ internal sealed class GetSalesLinesQueryHandler(IDbConnectionFactory dbConnectio
             """;
 
         List<SalesLineMapper.SalesLineRow> rows =
-            (await connection.QueryAsync<SalesLineMapper.SalesLineRow>(sql)).AsList();
+            (await connection.QueryAsync<SalesLineMapper.SalesLineRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         return rows.Select(row => SalesLineMapper.Map(row)).ToList();
     }
 }

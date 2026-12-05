@@ -15,7 +15,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
         Guid? branchId = request.BranchId is Guid branch && branch != Guid.Empty ? branch : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [pricing].VendorProducts AS p
@@ -33,7 +33,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                 )
             """;
 
-        var parameters = new
+        var filterParameters = new
         {
             Search = term,
             VendorId = vendorId,
@@ -41,33 +41,39 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             request.IsActive
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filterParameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                p.[Id], p.[VendorBranchId], p.[ProductId], p.[VendorSku], p.[MinimumQuantity],
-                p.[IsActive], p.[RowVersion],
-                b.[Name] AS VendorBranchName,
-                b.[VendorId] AS VendorId,
-                v.[Name] AS VendorName
+                p.[Id] AS {nameof(VendorProductListRow.Id)}, 
+                p.[VendorBranchId] AS {nameof(VendorProductListRow.VendorBranchId)}, 
+                p.[ProductId] AS {nameof(VendorProductListRow.ProductId)}, 
+                p.[VendorSku] AS {nameof(VendorProductListRow.VendorSku)}, 
+                p.[MinimumQuantity] AS {nameof(VendorProductListRow.MinimumQuantity)},
+                p.[IsActive] AS {nameof(VendorProductListRow.IsActive)}, 
+                p.[RowVersion] AS {nameof(VendorProductListRow.RowVersion)},
+                b.[Name] AS {nameof(VendorProductListRow.VendorBranchName)},
+                b.[VendorId] AS {nameof(VendorProductListRow.VendorId)},
+                v.[Name] AS {nameof(VendorProductListRow.VendorName)}
             {baseSql}
             ORDER BY p.[VendorBranchId], p.[VendorSku]
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(
+        var pagedParameters = new Parameters(
+            filterParameters.Search,
+            filterParameters.VendorId,
+            filterParameters.BranchId,
+            filterParameters.IsActive,
+            Take: pageSize,
+            Skip: (page - 1) * pageSize);
+
+        List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(new CommandDefinition(
             dataSql,
-            new
-            {
-                parameters.Search,
-                parameters.VendorId,
-                parameters.BranchId,
-                parameters.IsActive,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            })).AsList();
+            pagedParameters,
+            cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {
@@ -77,6 +83,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Distinct()];
         IReadOnlyList<CatalogProductLookupItem> products =
             await catalogApi.LookupProductsAsync(productIds, cancellationToken);
+
         var productNames = products
             .Where(p => p.Id != Guid.Empty)
             .GroupBy(p => p.Id)
@@ -88,6 +95,13 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         return new PaginatedResult<VendorProductAdminItemResponse>(items, page, pageSize, totalCount);
     }
+    private sealed record Parameters(
+        string Search,
+        Guid? VendorId,
+        Guid? BranchId,
+        bool? IsActive,
+        int Take,
+        int Skip);
 }
 
 internal sealed record VendorProductListRow(
@@ -104,18 +118,14 @@ internal sealed record VendorProductListRow(
 
 file static class VendorProductListRowMapping
 {
-    public static VendorProductAdminItemResponse ToListItemResponse(
-        this VendorProductListRow row,
-        string? productName) =>
+    public static VendorProductAdminItemResponse ToListItemResponse(this VendorProductListRow row, string? productName) =>
         new(
             row.Id,
-            new VendorProductListNamedRef(row.VendorBranchId, row.VendorBranchName ?? string.Empty),
-            new VendorProductListNamedRef(row.ProductId, productName ?? string.Empty),
+            new NamedRef(row.VendorBranchId, row.VendorBranchName ?? string.Empty),
+            new NamedRef(row.ProductId, productName ?? string.Empty),
             string.IsNullOrWhiteSpace(row.VendorSku) ? null : row.VendorSku,
             row.MinimumQuantity,
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
-            row.VendorId is Guid vendorId && vendorId != Guid.Empty
-                ? new VendorProductListNamedRef(vendorId, row.VendorName ?? string.Empty)
-                : null);
+            row.VendorId is Guid vendorId && vendorId != Guid.Empty ? new NamedRef(vendorId, row.VendorName ?? string.Empty) : null);
 }

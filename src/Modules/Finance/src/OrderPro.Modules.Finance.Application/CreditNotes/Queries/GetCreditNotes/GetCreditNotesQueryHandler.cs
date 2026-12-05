@@ -16,7 +16,7 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [finance].CreditNotes cn
@@ -24,9 +24,9 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
             WHERE (@InvoiceId IS NULL OR cn.OriginalInvoiceId = @InvoiceId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { request.InvoiceId });
+            new { request.InvoiceId }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -46,14 +46,14 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        var rows = (await connection.QueryAsync<Row>(
+        var rows = (await connection.QueryAsync<Row>(new CommandDefinition(
             dataSql,
             new
             {
                 request.InvoiceId,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            }))
+            }, cancellationToken: cancellationToken)))
             .Select(x => new CreditNoteResponse(
                 x.Id,
                 x.OriginalInvoiceId,

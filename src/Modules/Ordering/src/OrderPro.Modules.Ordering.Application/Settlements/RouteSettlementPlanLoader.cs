@@ -11,7 +11,8 @@ internal static class RouteSettlementPlanLoader
 {
     public static async Task<IReadOnlyList<RouteSettlementPlanLineResponse>> LoadAsync(
         DbConnection connection,
-        Guid routeId)
+        Guid routeId,
+        CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -37,9 +38,9 @@ internal static class RouteSettlementPlanLoader
             ORDER BY stop.Sequence, shipment.Id, item.Id
             """;
 
-        List<SettlementPlanRow> rows = (await connection.QueryAsync<SettlementPlanRow>(
+        List<SettlementPlanRow> rows = (await connection.QueryAsync<SettlementPlanRow>(new CommandDefinition(
             sql,
-            new { RouteId = routeId })).AsList();
+            new { RouteId = routeId }, cancellationToken: cancellationToken))).AsList();
         var lines = new List<RouteSettlementPlanLineResponse>(rows.Count);
         foreach (SettlementPlanRow row in rows)
         {

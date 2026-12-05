@@ -19,7 +19,7 @@ internal sealed class ValidateCouponQueryHandler(
         CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         string sql =
             $"""
             SELECT {DiscountSchemeLoader.DiscountColumns}

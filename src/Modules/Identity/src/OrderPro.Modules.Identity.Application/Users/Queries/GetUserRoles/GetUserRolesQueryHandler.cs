@@ -15,7 +15,7 @@ internal sealed class GetUserRolesQueryHandler(IDbConnectionFactory dbConnection
         GetUserRolesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string userSql =
             """

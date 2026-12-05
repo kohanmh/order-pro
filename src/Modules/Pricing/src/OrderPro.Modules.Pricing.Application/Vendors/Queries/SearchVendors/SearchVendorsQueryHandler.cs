@@ -26,7 +26,7 @@ internal sealed class SearchVendorsQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -82,9 +82,7 @@ internal sealed class SearchVendorsQueryHandler(
         }
 
         VendorRow? last = items.LastOrDefault();
-        string? nextCursor = hasNextPage && last is not null
-            ? new VendorSearchCursor(last.CreatedAtUtc, last.Id).Encode()
-            : null;
+        string? nextCursor = hasNextPage && last is not null ? new VendorSearchCursor(last.CreatedAtUtc, last.Id).Encode() : null;
 
         return new SearchVendorsResponse(items.Select(Map).ToList(), nextCursor, hasNextPage);
     }

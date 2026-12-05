@@ -14,7 +14,7 @@ internal sealed class GetCreditReservationsQueryHandler(IDbConnectionFactory dbC
         GetCreditReservationsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         const string sql =
@@ -26,13 +26,13 @@ internal sealed class GetCreditReservationsQueryHandler(IDbConnectionFactory dbC
               AND (@Status IS NULL OR Status = @Status)
             ORDER BY Id
             """;
-        List<Row> rows = (await connection.QueryAsync<Row>(sql, new
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, new
         {
             Take = limit + 1,
             After = after,
             request.AccountId,
             Status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim()
-        })).AsList();
+        }, cancellationToken: cancellationToken))).AsList();
         return FinancePage.Create(
             rows.Select(x => new CreditReservationResponse(x.Id, x.AccountId, x.OrderId, x.AmountMinorUnits, x.Status)).ToList(),
             limit,

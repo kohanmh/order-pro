@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Domain.Customers;
 using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -16,7 +17,15 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        Result<(string SortKey, bool SortDescending)> sort = ResolveSort(request.SortBy, request.SortDirection);
+
+        if (sort.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<CustomerItemResponse>>(sort.Error);
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+
         const string baseSql =
             """
             FROM [customers].Customers AS c
@@ -62,36 +71,28 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         };
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                c.Id,
-                c.Code,
-                c.Name
-                --c.FirstName,
-                --c.LastName,
-                --c.NationalCode,
-                --c.EconomicCode,
-                --c.RegistrationNumber,
-                --c.Phone,
-                --c.Address,
-                --c.PostalCode,
-                --c.OutSourceID,
-                --c.OutSourceStatusID,
-                --c.OutSourceCompanyID,
-                --c.CreditLimit,
-                --c.CurrentCredit,
-                --c.IsActive,
-                --c.IsDeleted,
-                --c.CreatedAt,
-                --c.RowVersion
+                c.Id AS {nameof(CustomerRow.Id)},
+                c.Code AS {nameof(CustomerRow.Code)},
+                c.Name AS {nameof(CustomerRow.Name)}
             {baseSql}
-            ORDER BY c.Name ASC, c.Id ASC
+            ORDER BY
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'name' THEN c.[Name] END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'name' THEN c.[Name] END DESC,
+                CASE WHEN @SortDesc = 0 AND @SortKey = 'createdAt' THEN c.[CreatedAt] END ASC,
+                CASE WHEN @SortDesc = 1 AND @SortKey = 'createdAt' THEN c.[CreatedAt] END DESC,
+                CASE WHEN @SortDesc = 0 THEN c.[Id] END ASC,
+                CASE WHEN @SortDesc = 1 THEN c.[Id] END DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
+
+        (string SortKey, bool SortDescending) = sort.Value;
 
         var parameters = new
         {
@@ -101,32 +102,56 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             filter.VendorId,
             filter.VendorBranchId,
             filter.IncludeDeleted,
+            SortKey,
+            SortDesc = SortDescending,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
-        List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(dataSql, parameters)).AsList();
+        List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
-
-        var items = rows.Select(x =>
-        {
-
-
-            return new CustomerItemResponse(
-                x.Id,
-                x.Code,
-                x.Name);
-        }).ToList();
+        var items = rows.Select(x => new CustomerItemResponse(x.Id, x.Code, x.Name)).ToList();
 
         return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private sealed record CustomerRow(
-        Guid Id,
-        string Code,
-        string Name
-        );
+    private static Result<(string SortKey, bool SortDescending)> ResolveSort(string? sortBy, string? sortDirection)
+    {
+        string key = (sortBy ?? string.Empty).Trim();
+        if (key.Length == 0)
+        {
+            return ("createdAt", true);
+        }
 
-    private sealed record MembershipRow(Guid CustomerId, Guid Id, string Name, string Color);
+        string? resolvedKey = key.ToUpperInvariant() switch
+        {
+            "NAME" => "name",
+            _ => null
+        };
+        if (resolvedKey is null)
+        {
+            return Result.Failure<(string, bool)>(CustomerErrors.InvalidSortField);
+        }
 
-    private sealed record StoreCountRow(Guid CustomerId, int StoreCount);
+        string direction = (sortDirection ?? string.Empty).Trim();
+        if (direction.Length == 0)
+        {
+            return (resolvedKey, false);
+        }
+
+        bool? descending = direction.ToUpperInvariant() switch
+        {
+            "ASC" => false,
+            "DESC" => true,
+            _ => null
+        };
+        if (descending is null)
+        {
+            return Result.Failure<(string, bool)>(CustomerErrors.InvalidSortDirection);
+        }
+
+        return (resolvedKey, descending.Value);
+    }
+
+    private sealed record CustomerRow(Guid Id, string Code, string Name);
 }

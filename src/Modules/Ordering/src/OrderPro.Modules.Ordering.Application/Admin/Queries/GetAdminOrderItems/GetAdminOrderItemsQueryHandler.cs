@@ -15,7 +15,7 @@ internal sealed class GetAdminOrderItemsQueryHandler(IDbConnectionFactory dbConn
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (250)

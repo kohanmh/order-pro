@@ -36,7 +36,7 @@ internal sealed class SearchUsersQueryHandler(IDbConnectionFactory dbConnectionF
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

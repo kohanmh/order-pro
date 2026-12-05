@@ -1,14 +1,12 @@
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrice;
 
 internal sealed class GetAdminVendorPriceQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerLookupClient customerLookup,
-    IStoreLookupClient storeLookup,
+    ICustomerApi customerApi,
     ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorPriceQuery, VendorPriceAdminDetailResponse>
 {
@@ -16,27 +14,27 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         GetAdminVendorPriceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                p.[Id],
-                p.[VendorProductId],
-                p.[CustomerId],
-                p.[StoreId],
-                p.[MinimumQuantity],
-                p.[Price],
-                p.[UnitCost],
-                p.[ValidFromUtc],
-                p.[ValidUntilUtc],
-                p.[IsActive],
-                p.[CreatedAtUtc],
-                p.[RowVersion],
-                vp.[ProductId],
-                b.[Id] AS VendorBranchId,
-                b.[Name] AS VendorBranchName,
-                v.[Id] AS VendorId,
-                v.[Name] AS VendorName
+                p.[Id] AS {nameof(VendorPriceDetailRow.Id)},
+                p.[VendorProductId] AS {nameof(VendorPriceDetailRow.VendorProductId)},
+                p.[CustomerId] AS {nameof(VendorPriceDetailRow.CustomerId)},
+                p.[StoreId] AS {nameof(VendorPriceDetailRow.StoreId)},
+                p.[MinimumQuantity] AS {nameof(VendorPriceDetailRow.MinimumQuantity)},
+                p.[Price] AS {nameof(VendorPriceDetailRow.Price)},
+                p.[UnitCost] AS {nameof(VendorPriceDetailRow.UnitCost)},
+                p.[ValidFromUtc] AS {nameof(VendorPriceDetailRow.ValidFromUtc)},
+                p.[ValidUntilUtc] AS {nameof(VendorPriceDetailRow.ValidUntilUtc)}, 
+                p.[IsActive] AS {nameof(VendorPriceDetailRow.IsActive)},
+                p.[CreatedAtUtc] AS {nameof(VendorPriceDetailRow.CreatedAtUtc)},
+                p.[RowVersion] AS {nameof(VendorPriceDetailRow.RowVersion)},
+                vp.[ProductId] AS {nameof(ProductJoin.ProductId)},
+                b.[Id] AS {nameof(BranchJoin.VendorBranchId)},
+                b.[Name] AS {nameof(BranchJoin.VendorBranchName)},
+                v.[Id] AS {nameof(VendorJoin.VendorId)},
+                v.[Name] AS {nameof(VendorJoin.VendorName)}
             FROM [pricing].VendorPrices AS p
             INNER JOIN [pricing].VendorProducts AS vp ON vp.Id = p.VendorProductId
             LEFT JOIN [pricing].VendorBranches AS b ON b.Id = vp.VendorBranchId
@@ -68,12 +66,15 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         }
 
         Guid productId = row.Product?.ProductId ?? Guid.Empty;
-        Task<IReadOnlyList<NamedLookupDto>> customersTask = customerLookup.GetCustomersAsync(
+
+        Task<IReadOnlyDictionary<Guid, string>> customersTask = customerApi.GetCustomerNamesAsync(
             row.CustomerId is Guid customerId && customerId != Guid.Empty ? [customerId] : [],
             cancellationToken);
-        Task<IReadOnlyList<NamedLookupDto>> storesTask = storeLookup.GetStoresAsync(
+
+        Task<IReadOnlyDictionary<Guid, string>> storesTask = customerApi.GetStoreNamesAsync(
             row.StoreId is Guid storeId && storeId != Guid.Empty ? [storeId] : [],
             cancellationToken);
+
         Task<IReadOnlyList<CatalogProductLookupItem>> productsTask = catalogApi.LookupProductsAsync(
             productId != Guid.Empty ? [productId] : [],
             cancellationToken);
@@ -87,14 +88,14 @@ internal sealed class GetAdminVendorPriceQueryHandler(
         return row.ToDetailResponse(productName, customerName, storeName);
     }
 
-    private static string NameOf(IReadOnlyList<NamedLookupDto> items, Guid? id)
+    private static string NameOf(IReadOnlyDictionary<Guid, string> names, Guid? id)
     {
         if (id is not Guid value || value == Guid.Empty)
         {
             return string.Empty;
         }
 
-        return items.FirstOrDefault(item => item.Id == value)?.Name ?? string.Empty;
+        return names.TryGetValue(value, out string? name) ? name : string.Empty;
     }
 }
 
@@ -155,9 +156,9 @@ file static class VendorPriceDetailRowMapping
             ResolveScopeKind(row.CustomerId, row.StoreId),
             Named(row.CustomerId, customerName),
             Named(row.StoreId, storeName),
-            row.Vendor is { VendorId: var vendorId } && vendorId != Guid.Empty ? new VendorPriceDetailNamedRef(vendorId, row.Vendor.VendorName ?? string.Empty) : null,
-            row.Branch is { VendorBranchId: var branchId } && branchId != Guid.Empty ? new VendorPriceDetailNamedRef(branchId, row.Branch.VendorBranchName ?? string.Empty) : null,
-            new VendorPriceDetailNamedRef(row.VendorProductId, productName));
+            row.Vendor is { VendorId: var vendorId } && vendorId != Guid.Empty ? new NamedRef(vendorId, row.Vendor.VendorName ?? string.Empty) : null,
+            row.Branch is { VendorBranchId: var branchId } && branchId != Guid.Empty ? new NamedRef(branchId, row.Branch.VendorBranchName ?? string.Empty) : null,
+            new NamedRef(row.VendorProductId, productName));
 
     private static string ResolveScopeKind(Guid? customerId, Guid? storeId) => (storeId, customerId) switch
     {
@@ -166,13 +167,13 @@ file static class VendorPriceDetailRowMapping
         _ => "global"
     };
 
-    private static VendorPriceDetailNamedRef? Named(Guid? id, string name)
+    private static NamedRef? Named(Guid? id, string name)
     {
         if (id is not Guid value || value == Guid.Empty)
         {
             return null;
         }
 
-        return new VendorPriceDetailNamedRef(value, name);
+        return new NamedRef(value, name);
     }
 }

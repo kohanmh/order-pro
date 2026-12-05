@@ -7,10 +7,10 @@ internal sealed class GetVendorBranchProductIdsQueryHandler(IDbConnectionFactory
         GetVendorBranchProductIdsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] ids =
         [
-            .. await connection.QueryAsync<Guid>(
+            .. await connection.QueryAsync<Guid>(new CommandDefinition(
                 """
                 SELECT DISTINCT vp.ProductId
                 FROM [pricing].VendorProducts AS vp
@@ -21,7 +21,7 @@ internal sealed class GetVendorBranchProductIdsQueryHandler(IDbConnectionFactory
                   AND vb.IsActive = 1
                   AND v.IsActive = 1;
                 """,
-                new { request.VendorBranchId })
+                new { request.VendorBranchId }, cancellationToken: cancellationToken))
         ];
         return ids;
     }

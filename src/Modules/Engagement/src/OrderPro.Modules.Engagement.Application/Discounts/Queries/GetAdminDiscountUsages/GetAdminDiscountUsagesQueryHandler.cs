@@ -34,10 +34,10 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
                OR p.Code LIKE '%' + @Search + '%'
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -58,9 +58,9 @@ internal sealed class GetAdminDiscountUsagesQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<DiscountUsageRow> rows = (await connection.QueryAsync<DiscountUsageRow>(
+        List<DiscountUsageRow> rows = (await connection.QueryAsync<DiscountUsageRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerIds = [.. rows.Select(row => row.CustomerId).Distinct()];
         IReadOnlyDictionary<Guid, string> customerNames = await customers.GetCustomerNamesAsync(

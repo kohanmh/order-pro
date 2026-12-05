@@ -20,7 +20,7 @@ internal sealed class GetAdminBannerQueryHandler(
         GetAdminBannerQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT b.Id, b.Title, b.MediaObjectKey, b.IsActive,
@@ -36,7 +36,7 @@ internal sealed class GetAdminBannerQueryHandler(
             FROM [engagement].BannerCustomerCategories AS bcc
             WHERE bcc.BannerId = @Id;
             """;
-        using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         BannerAdminRow? row = await grid.ReadSingleOrDefaultAsync<BannerAdminRow>();
         if (row is null)
         {

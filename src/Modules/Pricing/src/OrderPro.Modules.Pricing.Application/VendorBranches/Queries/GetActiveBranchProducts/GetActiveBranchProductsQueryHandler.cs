@@ -36,7 +36,7 @@ internal sealed class GetActiveBranchProductsQueryHandler(
             return Array.Empty<ActiveBranchProductResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT DISTINCT

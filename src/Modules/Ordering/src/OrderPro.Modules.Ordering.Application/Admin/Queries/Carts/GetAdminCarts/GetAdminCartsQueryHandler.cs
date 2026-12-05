@@ -26,7 +26,7 @@ internal sealed class GetAdminCartsQueryHandler(
         bool emptyOnly = occupancy is "empty" or "cleared";
         bool occupiedOnly = occupancy is "occupied" or "has-items";
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [ordering].Carts AS c
@@ -48,7 +48,7 @@ internal sealed class GetAdminCartsQueryHandler(
             """;
         var parameters = new { CustomerId = customerId, OccupiedOnly = occupiedOnly ? 1 : 0, EmptyOnly = emptyOnly ? 1 : 0 };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters));
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""

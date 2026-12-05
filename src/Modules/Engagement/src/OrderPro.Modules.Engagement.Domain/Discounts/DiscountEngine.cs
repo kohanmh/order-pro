@@ -385,7 +385,18 @@ public static class DiscountEngine
     {
         long eligibleTotal = eligible.Sum(x => x.TotalMinorUnits);
         int quantity = VolumeQuantityPolicy.Count(discount, eligible);
-        decimal nominal = NominalAmount(discount, tiers, eligible, eligibleTotal, quantity, subtotal);
+        decimal nominal;
+        HashSet<Guid> weightItemIds;
+        if (discount.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsCarton(discount))
+        {
+            (nominal, weightItemIds) = CartonVolumeAmount(discount, tiers, eligible);
+        }
+        else
+        {
+            nominal = NominalAmount(discount, tiers, eligible, eligibleTotal, quantity, subtotal);
+            weightItemIds = eligible.Select(x => x.ItemId).ToHashSet();
+        }
+
         long amount = checked((long)decimal.Round(nominal, 0, MidpointRounding.AwayFromZero));
         if (discount.MaximumDiscountAmount > 0)
         {
@@ -396,10 +407,87 @@ public static class DiscountEngine
             ? eligibleTotal
             : subtotal;
         amount = Math.Min(amount, cap);
-        var eligibleIds = eligible.Select(x => x.ItemId).ToHashSet();
-        long[] weights = all.Select(x => eligibleIds.Contains(x.ItemId) ? x.TotalMinorUnits : 0).ToArray();
+        long[] weights = all.Select(x => weightItemIds.Contains(x.ItemId) ? x.TotalMinorUnits : 0).ToArray();
         int reservedQuantity = discount.Category == DiscountCategory.Product ? eligible.Sum(x => x.Quantity) : 0;
         return new Calculated(discount, amount, reservedQuantity, weights);
+    }
+
+    /// <summary>
+    /// Carton-unit volume amount. Each product is judged on its own: the quantities of
+    /// its eligible lines are summed and compared with the tier's fractional carton
+    /// bounds through that product's real pieces-per-carton (unknown packaging excludes
+    /// only that product). Percent applies to every unit of each qualifying product;
+    /// a fixed amount is granted once for the best qualifying tier, never per product.
+    /// </summary>
+    private static (decimal Nominal, HashSet<Guid> WeightItemIds) CartonVolumeAmount(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        IReadOnlyList<DiscountLine> eligible)
+    {
+        var weightItemIds = new HashSet<Guid>();
+        decimal percentNominal = 0;
+        DiscountTier? fixedTier = null;
+        bool anyQualified = false;
+        foreach (IGrouping<Guid, DiscountLine> product in eligible.GroupBy(x => x.ProductId))
+        {
+            int piecesPerCarton = product.First().PiecesPerCarton;
+            if (piecesPerCarton <= 0)
+            {
+                continue;
+            }
+
+            int quantity = product.Sum(x => x.Quantity);
+            long productTotal = product.Sum(x => x.TotalMinorUnits);
+            DiscountTier? tier = tiers.Count > 0
+                ? VolumeQuantityPolicy.SelectTierFor(discount, tiers, quantity, piecesPerCarton, productTotal)
+                : null;
+            bool qualified = tiers.Count > 0
+                ? tier is not null
+                : VolumeQuantityPolicy.MeetsSchemeMinimum(discount, quantity, piecesPerCarton);
+            if (!qualified)
+            {
+                continue;
+            }
+
+            anyQualified = true;
+            weightItemIds.UnionWith(product.Select(x => x.ItemId));
+            if (discount.ValueKind == PromotionValueKind.Percent)
+            {
+                percentNominal += productTotal * Math.Min(100, tier?.Value ?? discount.Value) / 100m;
+            }
+            else if (tier is not null && (fixedTier is null || IsPreferredFixedTier(tier, fixedTier)))
+            {
+                fixedTier = tier;
+            }
+        }
+
+        if (discount.ValueKind == PromotionValueKind.Percent)
+        {
+            return (percentNominal, weightItemIds);
+        }
+
+        if (!anyQualified)
+        {
+            return (0, weightItemIds);
+        }
+
+        return (tiers.Count > 0 ? fixedTier!.Value : discount.Value, weightItemIds);
+    }
+
+    private static bool IsPreferredFixedTier(DiscountTier candidate, DiscountTier current)
+    {
+        int byMinimum = candidate.EffectiveMinimum.CompareTo(current.EffectiveMinimum);
+        if (byMinimum != 0)
+        {
+            return byMinimum > 0;
+        }
+
+        if (candidate.MinAmount != current.MinAmount)
+        {
+            return candidate.MinAmount > current.MinAmount;
+        }
+
+        return candidate.Id.CompareTo(current.Id) < 0;
     }
 
     private static decimal NominalAmount(

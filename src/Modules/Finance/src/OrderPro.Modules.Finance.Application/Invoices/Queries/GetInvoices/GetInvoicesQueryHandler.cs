@@ -18,7 +18,7 @@ internal sealed class GetInvoicesQueryHandler(
         GetInvoicesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
@@ -36,13 +36,13 @@ internal sealed class GetInvoicesQueryHandler(
               AND (@Status IS NULL OR Status = @Status)
             ORDER BY Id
             """;
-        List<Row> rows = (await connection.QueryAsync<Row>(sql, new
+        List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, new
         {
             Take = limit + 1,
             After = after,
             request.CustomerId,
             Status = status
-        })).AsList();
+        }, cancellationToken: cancellationToken))).AsList();
         var today = DateOnly.FromDateTime(clock.UtcNow);
         var mapped = rows.Select(x => Map(x, today)).ToList();
         return FinancePage.Create(mapped, limit, x => x.Id);

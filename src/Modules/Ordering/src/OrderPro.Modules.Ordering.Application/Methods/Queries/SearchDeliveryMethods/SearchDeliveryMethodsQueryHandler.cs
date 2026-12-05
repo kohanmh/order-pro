@@ -46,7 +46,7 @@ internal sealed class SearchDeliveryMethodsQueryHandler(
             return new SearchDeliveryMethodsResponse([], null, false);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

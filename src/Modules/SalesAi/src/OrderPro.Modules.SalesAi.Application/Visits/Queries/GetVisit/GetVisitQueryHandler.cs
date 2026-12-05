@@ -18,7 +18,7 @@ internal sealed class GetVisitQueryHandler(
 {
     public async Task<Result<VisitResponse>> Handle(GetVisitQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

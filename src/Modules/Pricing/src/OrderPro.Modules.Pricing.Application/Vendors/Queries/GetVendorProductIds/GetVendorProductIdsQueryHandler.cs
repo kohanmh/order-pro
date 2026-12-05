@@ -1,4 +1,3 @@
-
 using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Application.Vendors.Queries.GetVendorProductIds;
 
@@ -9,7 +8,7 @@ internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbCon
         GetVendorProductIdsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string vendorSql =
             """
             SELECT CASE WHEN EXISTS (
@@ -28,13 +27,13 @@ internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbCon
             SELECT DISTINCT vp.ProductId
             FROM [pricing].VendorProducts AS vp
             INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-            WHERE vb.VendorId = @VendorId
-              AND vb.IsActive = 1
-              AND vp.IsActive = 1
+            WHERE vb.VendorId = @VendorId AND vb.IsActive = 1 AND vp.IsActive = 1
             ORDER BY vp.ProductId;
             """;
 
-        List<Guid> ids = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { request.VendorId }, cancellationToken: cancellationToken))).AsList();
+        List<Guid> ids = (await connection.QueryAsync<Guid>(
+            new CommandDefinition(sql, new { request.VendorId }, cancellationToken: cancellationToken))).AsList();
+
         return ids;
     }
 }

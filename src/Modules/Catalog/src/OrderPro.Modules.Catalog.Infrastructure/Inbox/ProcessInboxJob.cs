@@ -28,10 +28,10 @@ internal sealed class ProcessInboxJob(
     {
         logger.LogInformation("Catalog - Beginning to process inbox messages");
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(context.CancellationToken);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
 
-        IReadOnlyList<InboxMessageResponse> inboxMessages = await GetInboxMessagesAsync(connection, transaction);
+        IReadOnlyList<InboxMessageResponse> inboxMessages = await GetInboxMessagesAsync(connection, transaction, context.CancellationToken);
 
         foreach (InboxMessageResponse inboxMessage in inboxMessages)
         {
@@ -77,7 +77,7 @@ internal sealed class ProcessInboxJob(
                 exception = caughtException;
             }
 
-            await UpdateInboxMessageAsync(connection, transaction, inboxMessage, exception);
+            await UpdateInboxMessageAsync(connection, transaction, inboxMessage, exception, context.CancellationToken);
         }
 
         await transaction.CommitAsync(context.CancellationToken);
@@ -87,7 +87,8 @@ internal sealed class ProcessInboxJob(
 
     private async Task<IReadOnlyList<InboxMessageResponse>> GetInboxMessagesAsync(
         IDbConnection connection,
-        IDbTransaction transaction)
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
     {
         const string sql =
         $"""
@@ -100,10 +101,10 @@ internal sealed class ProcessInboxJob(
          """;
 
         IEnumerable<InboxMessageResponse> inboxMessages =
-            await connection.QueryAsync<InboxMessageResponse>(
+            await connection.QueryAsync<InboxMessageResponse>(new CommandDefinition(
                 sql,
                 new { inboxOptions.Value.BatchSize },
-                transaction: transaction);
+                transaction: transaction, cancellationToken: cancellationToken));
 
         return inboxMessages.AsList();
     }
@@ -112,18 +113,19 @@ internal sealed class ProcessInboxJob(
         IDbConnection connection,
         IDbTransaction transaction,
         InboxMessageResponse inboxMessage,
-        Exception? exception)
+        Exception? exception,
+        CancellationToken cancellationToken)
     {
         const string sql =
         """
             UPDATE [catalog].[InboxMessages] SET ProcessedOnUtc = @ProcessedOnUtc, Error = @Error WHERE Id = @Id
         """;
 
-        await connection.ExecuteAsync(
+        await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new
             {inboxMessage.Id,ProcessedOnUtc = dateTimeProvider.UtcNow,Error = exception?.ToString()},
-            transaction: transaction);
+            transaction: transaction, cancellationToken: cancellationToken));
     }
 
     internal sealed record InboxMessageResponse(Guid Id, string Content);

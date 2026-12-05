@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -14,6 +15,8 @@ internal sealed class GetVendorOrders : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("ordering/admin/vendor-orders/", async (
+            int? page,
+            int? pageSize,
             Guid? orderId,
             Guid? vendorBranchId,
             string? status,
@@ -21,14 +24,19 @@ internal sealed class GetVendorOrders : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<IReadOnlyList<VendorOrderListItemResponse>> result =
-                await sender.Send(
-                    new GetVendorOrdersQuery(orderId, vendorBranchId, status, Bearer(httpContext)),
-                    cancellationToken);
+            var query = new GetVendorOrdersQuery(
+                page ?? 1,
+                pageSize ?? 25,
+                orderId,
+                vendorBranchId,
+                status,
+                Bearer(httpContext));
+            Result<PaginatedResult<VendorOrderListItemResponse>> result =
+                await sender.Send(query, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.GetOrders)
-        .Produces<Result<IReadOnlyList<VendorOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
+        .Produces<Result<PaginatedResult<VendorOrderListItemResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.VendorOrders);
     }

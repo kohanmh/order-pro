@@ -17,7 +17,7 @@ internal sealed class GetRfmQueryHandler(
 {
     public async Task<Result<RfmResponse>> Handle(GetRfmQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

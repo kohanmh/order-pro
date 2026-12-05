@@ -29,7 +29,7 @@ internal sealed class GetVisitorVisitQueryHandler(
             return Result.Failure<RouteVisitResponse>(visitor.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -47,9 +47,9 @@ internal sealed class GetVisitorVisitQueryHandler(
             WHERE v.VisitorId = @VisitorId AND v.Id = @VisitId;
             """;
 
-        RouteVisitSqlRow? row = await connection.QuerySingleOrDefaultAsync<RouteVisitSqlRow>(
+        RouteVisitSqlRow? row = await connection.QuerySingleOrDefaultAsync<RouteVisitSqlRow>(new CommandDefinition(
             sql,
-            new { VisitorId = visitor.Value.Id, request.VisitId });
+            new { VisitorId = visitor.Value.Id, request.VisitId }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<RouteVisitResponse>(SalesRouteErrors.VisitNotFound(request.VisitId))

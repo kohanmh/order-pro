@@ -27,7 +27,7 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? vendorBranchId = request.VendorBranchId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

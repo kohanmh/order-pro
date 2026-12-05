@@ -30,7 +30,7 @@ internal sealed class GetIntelOrderCountsQueryHandler(
         int days = request.Days < 1 ? 1 : Math.Min(request.Days, 3650);
         DateTime since = clock.UtcNow.AddDays(-days);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -45,9 +45,9 @@ internal sealed class GetIntelOrderCountsQueryHandler(
 
         int[] excludedStatuses = [(int)OrderStatus.Cancelled, (int)OrderStatus.Rejected];
         List<IntelOrderCountResponse> rows =
-            (await connection.QueryAsync<IntelOrderCountResponse>(
+            (await connection.QueryAsync<IntelOrderCountResponse>(new CommandDefinition(
                 sql,
-                new { Since = since, CustomerIds = ids, ExcludedStatuses = excludedStatuses })).AsList();
+                new { Since = since, CustomerIds = ids, ExcludedStatuses = excludedStatuses }, cancellationToken: cancellationToken))).AsList();
         return rows;
     }
 }

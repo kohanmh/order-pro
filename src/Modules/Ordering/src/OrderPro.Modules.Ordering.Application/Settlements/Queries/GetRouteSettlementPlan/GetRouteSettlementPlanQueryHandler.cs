@@ -16,10 +16,10 @@ internal sealed class GetRouteSettlementPlanQueryHandler(IDbConnectionFactory db
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        Guid? routeId = await connection.ExecuteScalarAsync<Guid?>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        Guid? routeId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT TOP (1) Id FROM [ordering].DeliveryRoutes WHERE Id = @RouteId",
-            new { request.RouteId });
+            new { request.RouteId }, cancellationToken: cancellationToken));
         if (routeId is null)
         {
             return Result.Failure<IReadOnlyList<RouteSettlementPlanLineResponse>>(
@@ -27,7 +27,7 @@ internal sealed class GetRouteSettlementPlanQueryHandler(IDbConnectionFactory db
         }
 
         IReadOnlyList<RouteSettlementPlanLineResponse> lines =
-            await RouteSettlementPlanLoader.LoadAsync(connection, request.RouteId);
+            await RouteSettlementPlanLoader.LoadAsync(connection, request.RouteId, cancellationToken);
         return Result.Success(lines);
     }
 }

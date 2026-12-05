@@ -15,7 +15,7 @@ internal sealed class GetVisitActivitiesQueryHandler(IDbConnectionFactory dbConn
         GetVisitActivitiesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string actorSql =
             """

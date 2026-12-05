@@ -27,7 +27,7 @@ internal sealed class GetRootCategoriesQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].Categories AS c
@@ -43,9 +43,9 @@ internal sealed class GetRootCategoriesQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             countSql,
-            new { Search = term, Normalized = normalized });
+            new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -71,7 +71,7 @@ internal sealed class GetRootCategoriesQueryHandler(
             PageSize = pageSize
         };
 
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(dataSql, parameters)).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
       
         var items = rows.Select(x => new CategoryItemResponse(
             x.Id,

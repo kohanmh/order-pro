@@ -47,7 +47,8 @@ internal static class RoutingQueries
         DbConnection connection,
         DateOnly? serviceDate,
         Guid? driverId,
-        string? status)
+        string? status,
+        CancellationToken cancellationToken = default)
     {
         string sql = RouteSelect + " WHERE 1 = 1";
         if (serviceDate.HasValue)
@@ -67,21 +68,22 @@ internal static class RoutingQueries
         }
 
         sql += " ORDER BY r.ServiceDate, r.RouteNumber";
-        List<DeliveryRouteRow> routes = (await connection.QueryAsync<DeliveryRouteRow>(
+        List<DeliveryRouteRow> routes = (await connection.QueryAsync<DeliveryRouteRow>(new CommandDefinition(
             sql,
             new
             {
                 ServiceDate = serviceDate,
                 DriverId = driverId,
                 Status = filterStatus ? parsed.ToString() : null
-            })).AsList();
-        return await AttachStopsAsync(connection, routes, false);
+            }, cancellationToken: cancellationToken))).AsList();
+        return await AttachStopsAsync(connection, routes, false, cancellationToken);
     }
 
     public static async Task<IReadOnlyList<DeliveryRouteResponse>> AttachStopsAsync(
         DbConnection connection,
         IReadOnlyList<DeliveryRouteRow> routes,
-        bool replayed)
+        bool replayed,
+        CancellationToken cancellationToken = default)
     {
         if (routes.Count == 0)
         {
@@ -89,9 +91,9 @@ internal static class RoutingQueries
         }
 
         Guid[] ids = routes.Select(x => x.Id).ToArray();
-        List<RouteStopRow> stops = (await connection.QueryAsync<RouteStopRow>(
+        List<RouteStopRow> stops = (await connection.QueryAsync<RouteStopRow>(new CommandDefinition(
             StopSelect + " WHERE s.RouteId IN @Ids ORDER BY s.Sequence",
-            new { Ids = ids })).AsList();
+            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
         ILookup<Guid, RouteStopRow> byRoute = stops.ToLookup(x => x.RouteId);
         return routes.Select(route => RoutingMaps.Route(route, byRoute[route.Id], replayed)).ToArray();
     }
@@ -99,19 +101,20 @@ internal static class RoutingQueries
     public static async Task<Result<DeliveryRouteResponse>> LoadRouteAsync(
         DbConnection connection,
         Guid id,
-        bool replayed)
+        bool replayed,
+        CancellationToken cancellationToken = default)
     {
-        DeliveryRouteRow? route = await connection.QuerySingleOrDefaultAsync<DeliveryRouteRow>(
+        DeliveryRouteRow? route = await connection.QuerySingleOrDefaultAsync<DeliveryRouteRow>(new CommandDefinition(
             RouteSelect + " WHERE r.Id = @Id",
-            new { Id = id });
+            new { Id = id }, cancellationToken: cancellationToken));
         if (route is null)
         {
             return Result.Failure<DeliveryRouteResponse>(RoutingErrors.RouteNotFound(id));
         }
 
-        List<RouteStopRow> stops = (await connection.QueryAsync<RouteStopRow>(
+        List<RouteStopRow> stops = (await connection.QueryAsync<RouteStopRow>(new CommandDefinition(
             StopSelect + " WHERE s.RouteId = @Id ORDER BY s.Sequence",
-            new { Id = id })).AsList();
+            new { Id = id }, cancellationToken: cancellationToken))).AsList();
         return RoutingMaps.Route(route, stops, replayed);
     }
 }

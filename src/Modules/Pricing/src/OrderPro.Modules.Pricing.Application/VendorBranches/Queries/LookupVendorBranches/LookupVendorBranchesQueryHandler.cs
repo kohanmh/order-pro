@@ -9,26 +9,24 @@ internal sealed class LookupVendorBranchesQueryHandler(IDbConnectionFactory dbCo
     {
         if (request.Ids is null || request.Ids.Count == 0)
         {
-            return Result.Success<IReadOnlyList<VendorBranchLookupResponse>>(
-                Array.Empty<VendorBranchLookupResponse>());
+            return Result.Success<IReadOnlyList<VendorBranchLookupResponse>>([]);
         }
 
-        Guid[] distinctIds = request.Ids.Distinct().ToArray();
+        Guid[] distinctIds = [.. request.Ids.Distinct()];
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
-            """
+            $"""
             SELECT
-                b.[Id],
-                b.[Name],
-                b.[Code],
-                v.[Id]   AS VendorId,
-                v.[Name] AS VendorName,
-                b.[IsActive]
+                b.[Id] AS {nameof(VendorBranchLookupResponse.Id)},
+                b.[Name] AS {nameof(VendorBranchLookupResponse.Name)},
+                b.[Code] AS {nameof(VendorBranchLookupResponse.Code)},
+                v.[Id]   AS {nameof(VendorBranchLookupResponse.VendorId)},
+                v.[Name] AS {nameof(VendorBranchLookupResponse.VendorName)},
+                b.[IsActive] AS {nameof(VendorBranchLookupResponse.IsActive)}
             FROM [pricing].[VendorBranches] AS b
-            INNER JOIN [pricing].[Vendors] AS v
-                ON v.[Id] = b.[VendorId]
+            INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = b.[VendorId]
             WHERE b.[Id] IN @Ids;
             """;
 

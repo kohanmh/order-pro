@@ -19,7 +19,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].HomepageSections AS s
@@ -29,9 +29,9 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
                 OR s.Title LIKE '%' + @Search + '%'
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -51,7 +51,7 @@ internal sealed class GetAdminHomepageSectionsQueryHandler(IDbConnectionFactory 
             """;
 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
-        List<SectionRow> rows = (await connection.QueryAsync<SectionRow>(dataSql, parameters)).AsList();
+        List<SectionRow> rows = (await connection.QueryAsync<SectionRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<HomepageSectionAdminResponse> items =
             await HomepageSectionAdminMapper.MapAsync(rows);
 

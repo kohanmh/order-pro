@@ -46,9 +46,9 @@ internal sealed class GetProofOfDeliveryByPathQueryHandler(
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        ProofPathAccessRow? row = await connection.QuerySingleOrDefaultAsync<ProofPathAccessRow>(
-            """
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        string sql =
+        """
             SELECT TOP (1)
                 r.DriverId,
                 o.UserId AS OwnerId
@@ -57,8 +57,9 @@ internal sealed class GetProofOfDeliveryByPathQueryHandler(
             INNER JOIN [ordering].Orders AS o ON o.Id = s.OrderId
             WHERE (@Kind = 'Signature' AND s.ProofSignatureObjectKey = @Key)
                OR (@Kind = 'Photo' AND s.ProofPhotoObjectKey = @Key)
-            """,
-            new { Kind = kind.ToString(), Key = key.Value });
+        """;
+        ProofPathAccessRow? row = await connection.QuerySingleOrDefaultAsync<ProofPathAccessRow>(
+            new CommandDefinition(sql, new { Kind = kind.ToString(), Key = key.Value }, cancellationToken: cancellationToken));
         if (row is null || !ProofAccessPolicy.CanRead(request.UserId, request.IsAdmin, row.DriverId, row.OwnerId))
         {
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);

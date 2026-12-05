@@ -11,6 +11,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
@@ -290,6 +291,25 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         return result.IsSuccess
             ? result.Value.ToDictionary(item => item.Id, item => item.Name)
             : LogLookupFailure("GetCustomerNamesAsync", result.Error);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetStoreNamesAsync(
+        IReadOnlyList<Guid> storeIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = NormalizeIds(storeIds);
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        Result<IReadOnlyList<StoreNameResponse>> result = await sender.Send(
+            new GetStoresByIdsQuery(ids),
+            cancellationToken);
+
+        return result.IsSuccess
+            ? result.Value.ToDictionary(item => item.Id, item => item.Name)
+            : LogLookupFailure("GetStoreNamesAsync", result.Error);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(

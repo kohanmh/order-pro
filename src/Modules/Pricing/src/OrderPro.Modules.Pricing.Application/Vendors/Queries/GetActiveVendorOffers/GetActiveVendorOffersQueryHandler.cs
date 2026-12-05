@@ -15,14 +15,15 @@ internal sealed class GetActiveVendorOffersQueryHandler(IDbConnectionFactory dbC
             return Array.Empty<ActiveBranchProductResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+
         const string sql =
-            """
-            SELECT v.[Id] AS VendorId,
-                   vp.[VendorBranchId],
-                   vp.[ProductId],
-                   vp.[Id] AS VendorProductId,
-                   NULLIF(vp.[MinimumQuantity], 0) AS MinimumQuantity
+            $"""
+            SELECT v.[Id] AS {nameof(ActiveBranchProductResponse.VendorId)},
+                   vp.[VendorBranchId] AS {nameof(ActiveBranchProductResponse.VendorBranchId)},
+                   vp.[ProductId] AS {nameof(ActiveBranchProductResponse.ProductId)},
+                   vp.[Id] AS {nameof(ActiveBranchProductResponse.VendorProductId)},
+                   NULLIF(vp.[MinimumQuantity], 0) AS {nameof(ActiveBranchProductResponse.MinimumQuantity)}
             FROM [pricing].[VendorProducts] AS vp
             INNER JOIN [pricing].[VendorBranches] AS vb ON vb.[Id] = vp.[VendorBranchId]
             INNER JOIN [pricing].[Vendors] AS v ON v.[Id] = vb.[VendorId]
@@ -34,8 +35,10 @@ internal sealed class GetActiveVendorOffersQueryHandler(IDbConnectionFactory dbC
             """;
 
         List<ActiveBranchProductResponse> offers = (await connection.QueryAsync<ActiveBranchProductResponse>(
-            new CommandDefinition(sql, new { request.VendorId, ProductIds = productIds },
+            new CommandDefinition(sql,
+                new { request.VendorId, ProductIds = productIds },
                 cancellationToken: cancellationToken))).AsList();
+
         return offers;
     }
 }

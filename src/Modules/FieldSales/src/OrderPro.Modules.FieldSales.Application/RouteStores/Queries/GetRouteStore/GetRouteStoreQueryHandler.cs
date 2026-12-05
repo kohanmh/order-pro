@@ -18,7 +18,7 @@ internal sealed partial class GetRouteStoreQueryHandler(
         GetRouteStoreQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -39,9 +39,9 @@ internal sealed partial class GetRouteStoreQueryHandler(
             WHERE s.Id = @Id;
             """;
 
-        RouteStoreDetailRow? row = await connection.QuerySingleOrDefaultAsync<RouteStoreDetailRow>(
+        RouteStoreDetailRow? row = await connection.QuerySingleOrDefaultAsync<RouteStoreDetailRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<RouteStoreDetailResponse>(SalesRouteErrors.RouteStoreNotFound(request.Id));

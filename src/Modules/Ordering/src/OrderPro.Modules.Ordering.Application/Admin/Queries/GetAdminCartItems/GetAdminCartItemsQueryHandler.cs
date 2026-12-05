@@ -17,16 +17,16 @@ internal sealed class GetAdminCartItemsQueryHandler(IDbConnectionFactory dbConne
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
         Guid? cartId = request.CartId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [ordering].CartItems AS i
             WHERE (@CartId IS NULL OR i.CartId = @CartId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { CartId = cartId });
+            new { CartId = cartId }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""

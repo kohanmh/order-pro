@@ -14,16 +14,16 @@ internal sealed class GetWalletByIdQueryHandler(IDbConnectionFactory dbConnectio
         GetWalletByIdQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT Id, CustomerId, BalanceMinorUnits, IsActive
             FROM [finance].Wallets
             WHERE Id = @Id
             """;
-        WalletResponse? row = await connection.QuerySingleOrDefaultAsync<WalletResponse>(
+        WalletResponse? row = await connection.QuerySingleOrDefaultAsync<WalletResponse>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<WalletResponse>(WalletErrors.NotFound(request.Id))
             : row;

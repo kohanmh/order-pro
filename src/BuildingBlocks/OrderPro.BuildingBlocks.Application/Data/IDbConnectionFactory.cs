@@ -4,5 +4,5 @@ namespace OrderPro.BuildingBlocks.Application.Data;
 
 public interface IDbConnectionFactory
 {
-    ValueTask<DbConnection> OpenConnectionAsync();
+    ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
 }

@@ -14,7 +14,7 @@ internal sealed class ListSegmentMembersQueryHandler(IDbConnectionFactory dbConn
         ListSegmentMembersQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string existsSql =
             """
             SELECT TOP (1) s.Id

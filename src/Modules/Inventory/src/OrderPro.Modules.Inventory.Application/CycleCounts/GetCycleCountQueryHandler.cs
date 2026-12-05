@@ -18,9 +18,9 @@ internal sealed class GetCycleCountQueryHandler(
         GetCycleCountQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         GetCycleCountsQueryHandler.CountRow? header =
-            await connection.QuerySingleOrDefaultAsync<GetCycleCountsQueryHandler.CountRow>(
+            await connection.QuerySingleOrDefaultAsync<GetCycleCountsQueryHandler.CountRow>(new CommandDefinition(
                 """
                 SELECT c.Id, c.CountNumber, c.WarehouseId, c.Status, c.CountedAtUtc, c.PostedAtUtc,
                        (SELECT COUNT(*) FROM [inventory].CycleCountLines l WHERE l.CycleCountId = c.Id) AS LineCount,
@@ -30,14 +30,14 @@ internal sealed class GetCycleCountQueryHandler(
                 INNER JOIN [inventory].Warehouses AS w ON w.Id = c.WarehouseId
                 WHERE c.Id = @CycleCountId;
                 """,
-                new { request.CycleCountId });
+                new { request.CycleCountId }, cancellationToken: cancellationToken));
 
         if (header is null)
         {
             return Result.Failure<CycleCountDetailResponse>(InventoryDocumentErrors.CycleCountNotFound(request.CycleCountId));
         }
 
-        List<CountLineRow> lineRows = (await connection.QueryAsync<CountLineRow>(
+        List<CountLineRow> lineRows = (await connection.QueryAsync<CountLineRow>(new CommandDefinition(
             """
             SELECT l.Id, l.LotId, l.CountedQuantity, l.SystemQuantity, l.VarianceQuantity, l.Reason,
                    lot.LotNumber, lot.ProductId
@@ -45,7 +45,7 @@ internal sealed class GetCycleCountQueryHandler(
             INNER JOIN [inventory].InventoryLots AS lot ON lot.Id = l.LotId
             WHERE l.CycleCountId = @CycleCountId;
             """,
-            new { request.CycleCountId })).AsList();
+            new { request.CycleCountId }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, ProductLookupDto> products =
             await GetStocksQueryHandler.LoadProductsAsync(
@@ -67,7 +67,7 @@ internal sealed class GetCycleCountQueryHandler(
                     row.Reason,
                     row.LotNumber,
                     new CycleCountNamedRef(row.ProductId, product?.Name ?? string.Empty));
-            }),
+            })
         ];
 
         return new CycleCountDetailResponse(GetCycleCountsQueryHandler.Map(header), lines);

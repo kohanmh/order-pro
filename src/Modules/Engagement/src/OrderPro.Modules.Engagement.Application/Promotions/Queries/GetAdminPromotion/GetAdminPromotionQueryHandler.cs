@@ -15,7 +15,7 @@ internal sealed class GetAdminPromotionQueryHandler(IDbConnectionFactory dbConne
         GetAdminPromotionQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT p.Id, p.Code, p.ValueKind, p.Value, p.MinimumAmount, p.UsageLimit, p.ReservedUses,
@@ -24,9 +24,9 @@ internal sealed class GetAdminPromotionQueryHandler(IDbConnectionFactory dbConne
             FROM [engagement].Promotions AS p
             WHERE p.Id = @Id;
             """;
-        PromotionAdminRow? row = await connection.QuerySingleOrDefaultAsync<PromotionAdminRow>(
+        PromotionAdminRow? row = await connection.QuerySingleOrDefaultAsync<PromotionAdminRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<PromotionAdminResponse>(PromotionErrors.NotFound(request.Id))
             : PromotionAdminMapping.ToResponse(row);

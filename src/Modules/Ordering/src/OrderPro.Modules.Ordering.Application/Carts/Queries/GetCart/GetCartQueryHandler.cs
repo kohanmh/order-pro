@@ -27,7 +27,7 @@ internal sealed class GetCartQueryHandler(
             return Result.Failure<CartResponse>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

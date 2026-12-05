@@ -14,7 +14,7 @@ internal sealed class GetPaymentQueryHandler(IDbConnectionFactory dbConnectionFa
         GetPaymentQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -24,7 +24,7 @@ internal sealed class GetPaymentQueryHandler(IDbConnectionFactory dbConnectionFa
             LEFT JOIN [finance].Invoices AS i ON i.Id = p.InvoiceId
             WHERE p.Id = @Id
             """;
-        PaymentResponse? row = await connection.QuerySingleOrDefaultAsync<PaymentResponse>(sql, new { request.Id });
+        PaymentResponse? row = await connection.QuerySingleOrDefaultAsync<PaymentResponse>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<PaymentResponse>(InvoiceErrors.PaymentNotFound)
             : row;

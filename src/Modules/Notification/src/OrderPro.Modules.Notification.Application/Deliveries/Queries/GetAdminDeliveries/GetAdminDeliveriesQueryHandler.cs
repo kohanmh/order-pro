@@ -17,7 +17,7 @@ internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConn
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string filters =
             """
@@ -39,11 +39,11 @@ internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConn
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(1) {filters};",
-            parameters);
+            parameters, cancellationToken: cancellationToken));
 
-        IEnumerable<DeliveryAdminRow> rows = await connection.QueryAsync<DeliveryAdminRow>(
+        IEnumerable<DeliveryAdminRow> rows = await connection.QueryAsync<DeliveryAdminRow>(new CommandDefinition(
             $"""
              SELECT
                  d.Id,
@@ -64,7 +64,7 @@ internal sealed class GetAdminDeliveriesQueryHandler(IDbConnectionFactory dbConn
              ORDER BY d.CreatedAtUtc DESC, d.Id DESC
              OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
              """,
-            parameters);
+            parameters, cancellationToken: cancellationToken));
 
         List<DeliveryAdminResponse> items = [.. rows.Select(row => new DeliveryAdminResponse(
             row.Id,

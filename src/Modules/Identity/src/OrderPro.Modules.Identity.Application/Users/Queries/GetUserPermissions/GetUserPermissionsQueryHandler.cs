@@ -22,7 +22,7 @@ internal sealed class GetUserPermissionsQueryHandler(IDbConnectionFactory dbConn
             return cached;
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             $"""

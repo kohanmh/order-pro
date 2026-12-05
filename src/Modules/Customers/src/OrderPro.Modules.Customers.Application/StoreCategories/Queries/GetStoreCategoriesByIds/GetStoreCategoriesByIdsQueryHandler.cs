@@ -20,7 +20,7 @@ internal sealed class GetStoreCategoriesByIdsQueryHandler(IDbConnectionFactory d
             return Array.Empty<CategoryNameResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT sc.Id, sc.Name

@@ -22,7 +22,7 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
 
         Guid? routeId = request.RouteId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [ordering].RouteStops AS s
@@ -31,9 +31,9 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
             WHERE (@RouteId IS NULL OR s.RouteId = @RouteId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { RouteId = routeId });
+            new { RouteId = routeId }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -53,14 +53,14 @@ internal sealed class GetAdminRouteStopsQueryHandler(IDbConnectionFactory dbConn
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<StopListRow> rows = (await connection.QueryAsync<StopListRow>(
+        List<StopListRow> rows = (await connection.QueryAsync<StopListRow>(new CommandDefinition(
             dataSql,
             new
             {
                 RouteId = routeId,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         List<AdminRouteStopResponse> items =
         [

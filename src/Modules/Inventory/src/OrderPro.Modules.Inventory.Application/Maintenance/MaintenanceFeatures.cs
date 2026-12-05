@@ -39,7 +39,7 @@ internal sealed class GetInventoryDiscrepanciesQueryHandler(
         GetInventoryDiscrepanciesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var today = DateOnly.FromDateTime(clock.UtcNow);
         const string sql =
             """
@@ -95,7 +95,7 @@ internal sealed class GetInventoryDiscrepanciesQueryHandler(
             """;
 
         List<InventoryDiscrepancyResponse> rows =
-            (await connection.QueryAsync<InventoryDiscrepancyResponse>(sql, new { Today = today })).AsList();
+            (await connection.QueryAsync<InventoryDiscrepancyResponse>(new CommandDefinition(sql, new { Today = today }, cancellationToken: cancellationToken))).AsList();
         return rows;
     }
 }

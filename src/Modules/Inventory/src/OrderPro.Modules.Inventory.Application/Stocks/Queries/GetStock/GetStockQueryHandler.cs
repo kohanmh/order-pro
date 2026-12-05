@@ -18,16 +18,16 @@ internal sealed class GetStockQueryHandler(
         GetStockQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         string sql =
             $"""
             {GetStocksQueryHandler.SelectSql}
             WHERE s.Id = @StockId;
             """;
 
-        GetStocksQueryHandler.StockRow? row = await connection.QuerySingleOrDefaultAsync<GetStocksQueryHandler.StockRow>(
+        GetStocksQueryHandler.StockRow? row = await connection.QuerySingleOrDefaultAsync<GetStocksQueryHandler.StockRow>(new CommandDefinition(
             sql,
-            new { request.StockId });
+            new { request.StockId }, cancellationToken: cancellationToken));
 
         if (row is null)
         {

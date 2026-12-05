@@ -19,7 +19,7 @@ internal sealed class GetLotsQueryHandler(
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [inventory].InventoryLots AS l
@@ -30,12 +30,12 @@ internal sealed class GetLotsQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new
         {
             request.WarehouseId,
             request.ProductId,
             request.Status
-        });
+        }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -52,14 +52,14 @@ internal sealed class GetLotsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<InventoryLotMapping.LotRow> rows = (await connection.QueryAsync<InventoryLotMapping.LotRow>(dataSql, new
+        List<InventoryLotMapping.LotRow> rows = (await connection.QueryAsync<InventoryLotMapping.LotRow>(new CommandDefinition(dataSql, new
         {
             request.WarehouseId,
             request.ProductId,
             request.Status,
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
-        })).AsList();
+        }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, string> productNames = await InventoryLotMapping.LoadProductNamesAsync(
             catalog,

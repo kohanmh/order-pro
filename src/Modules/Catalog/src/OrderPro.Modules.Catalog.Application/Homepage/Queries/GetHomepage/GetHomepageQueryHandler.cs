@@ -32,7 +32,7 @@ internal sealed class GetHomepageQueryHandler(
         CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sectionSql =
             """
             SELECT Id, Title, DisplayType, CategoryId, SortOrder, MaxProducts, StartsAtUtc, EndsAtUtc
@@ -43,7 +43,7 @@ internal sealed class GetHomepageQueryHandler(
             ORDER BY SortOrder ASC, Title ASC, Id ASC;
             """;
 
-        List<SectionRow> sections = (await connection.QueryAsync<SectionRow>(sectionSql, new { Now = now })).AsList();
+        List<SectionRow> sections = (await connection.QueryAsync<SectionRow>(new CommandDefinition(sectionSql, new { Now = now }, cancellationToken: cancellationToken))).AsList();
         if (sections.Count == 0)
         {
             return Array.Empty<HomepageSectionResponse>();
@@ -57,7 +57,7 @@ internal sealed class GetHomepageQueryHandler(
             WHERE SectionId IN @Ids
             """;
         List<RestrictionRow> restrictionRows =
-            (await connection.QueryAsync<RestrictionRow>(restrictionSql, new { Ids = sectionIds })).AsList();
+            (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(restrictionSql, new { Ids = sectionIds }, cancellationToken: cancellationToken))).AsList();
         HomepageAudienceRestriction[] restrictions = restrictionRows
             .Select(x => Enum.TryParse<HomepageAudienceKind>(x.Kind, true, out HomepageAudienceKind kind)
                 ? HomepageAudienceRestriction.Create(x.SectionId, kind, x.AudienceId)
@@ -125,10 +125,10 @@ internal sealed class GetHomepageQueryHandler(
             WHERE SectionId IN @Ids
             """;
         List<CuratedRow> curated =
-            (await connection.QueryAsync<CuratedRow>(curatedSql, new { Ids = sectionIds })).AsList();
+            (await connection.QueryAsync<CuratedRow>(new CommandDefinition(curatedSql, new { Ids = sectionIds }, cancellationToken: cancellationToken))).AsList();
 
         const string treeSql = "SELECT Id, ParentId, Slug FROM [catalog].Categories WHERE IsActive = 1";
-        List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(treeSql)).AsList();
+        List<CategoryTreeRow> tree = (await connection.QueryAsync<CategoryTreeRow>(new CommandDefinition(treeSql, cancellationToken: cancellationToken))).AsList();
         var categoryMap = tree.ToDictionary(x => x.Id);
 
         var sectionProducts = new Dictionary<Guid, Guid[]>();
@@ -155,7 +155,7 @@ internal sealed class GetHomepageQueryHandler(
                     FROM [catalog].ProductCategories
                     WHERE CategoryId IN @Ids
                     """;
-                ids = (await connection.QueryAsync<Guid>(productLinkSql, new { Ids = descendants.ToArray() }))
+                ids = (await connection.QueryAsync<Guid>(new CommandDefinition(productLinkSql, new { Ids = descendants.ToArray() }, cancellationToken: cancellationToken)))
                     .AsList()
                     .ToArray();
             }
@@ -249,9 +249,9 @@ internal sealed class GetHomepageQueryHandler(
         foreach (Guid[] productBatch in candidateIds.Chunk(100))
         {
             IReadOnlyList<ProductCardRow> rows =
-                await CatalogProductComposer.LoadActiveByIdsAsync(connection, productBatch);
+                await CatalogProductComposer.LoadActiveByIdsAsync(connection, productBatch, cancellationToken: cancellationToken);
             IReadOnlyList<ProductCardResponse> composed =
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
             ProductCardResponse[] accessible = [.. composed.Where(card =>
                 UserCategoryScope.Allows(allowed.Value, card.Categories.Select(category => category.Id))
                 && (request.StoreId == Guid.Empty || card.Brand is not { IsActive: false }))];

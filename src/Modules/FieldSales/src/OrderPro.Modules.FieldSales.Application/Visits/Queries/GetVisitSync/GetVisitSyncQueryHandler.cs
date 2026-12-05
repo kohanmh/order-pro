@@ -44,7 +44,7 @@ internal sealed class GetVisitSyncQueryHandler(
         Guid visitorId = visitor.Value.Id;
         DateTime? afterUtc = cursor.Value.After;
         Guid afterId = cursor.Value.AfterId;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -69,7 +69,7 @@ internal sealed class GetVisitSyncQueryHandler(
             OFFSET 0 ROWS FETCH NEXT @Take ROWS ONLY;
             """;
 
-        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(
+        List<RouteVisitResponse> rows = (await connection.QueryAsync<RouteVisitSqlRow>(new CommandDefinition(
             sql,
             new
             {
@@ -77,7 +77,7 @@ internal sealed class GetVisitSyncQueryHandler(
                 AfterUtc = afterUtc,
                 AfterId = afterId,
                 Take = take
-            })).AsList()
+            }, cancellationToken: cancellationToken))).AsList()
             .ConvertAll(row => row.ToResponse());
 
         bool hasMore = rows.Count > limit;

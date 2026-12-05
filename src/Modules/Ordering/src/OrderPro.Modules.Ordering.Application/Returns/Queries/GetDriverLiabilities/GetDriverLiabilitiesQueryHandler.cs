@@ -25,7 +25,7 @@ internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbCo
             status = parsed.ToString();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -47,9 +47,9 @@ internal sealed class GetDriverLiabilitiesQueryHandler(IDbConnectionFactory dbCo
             ORDER BY l.CreatedAtUtc DESC, l.Id DESC;
             """;
 
-        List<LiabilityRow> rows = (await connection.QueryAsync<LiabilityRow>(
+        List<LiabilityRow> rows = (await connection.QueryAsync<LiabilityRow>(new CommandDefinition(
             sql,
-            new { request.DriverId, Status = status })).AsList();
+            new { request.DriverId, Status = status }, cancellationToken: cancellationToken))).AsList();
 
         return rows.Select(row => new DriverLiabilityResponse(
             row.Id,

@@ -16,7 +16,7 @@ internal sealed class GetShipmentItemQueryHandler(IDbConnectionFactory dbConnect
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -36,8 +36,7 @@ internal sealed class GetShipmentItemQueryHandler(IDbConnectionFactory dbConnect
             """;
 
         ShipmentItemLookupResponse? row = await connection.QuerySingleOrDefaultAsync<ShipmentItemLookupResponse>(
-            sql,
-            new { request.ShipmentItemId });
+            new CommandDefinition(sql, new { request.ShipmentItemId }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<ShipmentItemLookupResponse>(ShipmentErrors.ItemNotFound(request.ShipmentItemId))

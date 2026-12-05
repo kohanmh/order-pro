@@ -23,7 +23,9 @@ internal sealed class GetCustomers : IEndpoint
                 CustomerCategoryId: request.CustomerCategoryId,
                 VendorId: request.VendorId,
                 VendorBranchId: request.VendorBranchId,
-                IncludeDeleted: request.IncludeDeleted ?? false);
+                IncludeDeleted: request.IncludeDeleted ?? false,
+                SortBy: request.SortBy,
+                SortDirection: request.SortDirection);
 
             Result<PaginatedResult<CustomerItemResponse>> result =
                 await sender.Send(query, cancellationToken);
@@ -47,4 +49,6 @@ internal sealed class GetCustomersRequest
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public bool? IncludeDeleted { get; init; }
+    public string? SortBy { get; init; }
+    public string? SortDirection { get; init; }
 }

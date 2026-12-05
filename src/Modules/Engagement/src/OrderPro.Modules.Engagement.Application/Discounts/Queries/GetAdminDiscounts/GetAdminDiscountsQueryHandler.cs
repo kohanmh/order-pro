@@ -30,10 +30,10 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 AND (@Category IS NULL OR d.Category = @Category)
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term, Category = request.Category?.ToString() });
+            new { Search = term, Category = request.Category?.ToString() }, cancellationToken: cancellationToken));
 
         const string dataSql =
             """
@@ -60,7 +60,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<GetAdminDiscountsDataRow> rows = (await connection.QueryAsync<GetAdminDiscountsDataRow>(
+        List<GetAdminDiscountsDataRow> rows = (await connection.QueryAsync<GetAdminDiscountsDataRow>(new CommandDefinition(
             dataSql,
             new
             {
@@ -68,7 +68,7 @@ internal sealed class GetAdminDiscountsQueryHandler(
                 Category = request.Category?.ToString(),
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         var items = rows
             .Select(DiscountAdminMapping.ToResponse)

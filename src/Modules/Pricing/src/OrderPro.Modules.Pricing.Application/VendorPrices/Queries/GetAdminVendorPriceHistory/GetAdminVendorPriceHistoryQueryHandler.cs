@@ -1,5 +1,5 @@
-
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
+
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPriceHistory;
 
 internal sealed class GetAdminVendorPriceHistoryQueryHandler(IDbConnectionFactory dbConnectionFactory)
@@ -9,10 +9,18 @@ internal sealed class GetAdminVendorPriceHistoryQueryHandler(IDbConnectionFactor
         GetAdminVendorPriceHistoryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        bool exists = await connection.ExecuteScalarAsync<int>(
-            "SELECT CASE WHEN EXISTS (SELECT 1 FROM [pricing].VendorPrices WHERE Id = @Id) THEN 1 ELSE 0 END;",
-            new { Id = request.VendorPriceId }) == 1;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+
+        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            """
+            SELECT CASE
+                WHEN EXISTS (SELECT 1 FROM [pricing].VendorPrices WHERE Id = @Id)
+                THEN CAST(1 AS bit)
+                ELSE CAST(0 AS bit)
+            END;
+            """,
+            new { Id = request.VendorPriceId },
+            cancellationToken: cancellationToken));
 
         if (!exists)
         {
@@ -36,64 +44,23 @@ internal sealed class GetAdminVendorPriceHistoryQueryHandler(IDbConnectionFactor
                 IsActive,
                 ChangeKind,
                 ChangedByUserId,
-                ChangedAtUtc
+                ChangedAtUtc,
+                CASE
+                    WHEN StoreId IS NOT NULL THEN 'store'
+                    WHEN CustomerId IS NOT NULL THEN 'customer'
+                    ELSE 'global'
+                END AS ScopeKind
             FROM [pricing].VendorPriceHistories
             WHERE VendorPriceId = @VendorPriceId
             ORDER BY ChangedAtUtc DESC, Id DESC;
             """;
 
-        List<HistoryRow> rows = (await connection.QueryAsync<HistoryRow>(
-            sql,
-            new { request.VendorPriceId })).AsList();
+        List<VendorPriceHistoryResponse> rows = (await connection.QueryAsync<VendorPriceHistoryResponse>(
+            new CommandDefinition(
+                sql,
+                new { request.VendorPriceId },
+                cancellationToken: cancellationToken))).AsList();
 
-        return rows
-            .Select(row => new VendorPriceHistoryResponse(
-                row.Id,
-                row.VendorPriceId,
-                row.VendorProductId,
-                row.CustomerId,
-                row.StoreId,
-                row.MinimumQuantity,
-                row.Price,
-                row.UnitCost,
-                row.ValidFromUtc,
-                row.ValidUntilUtc,
-                row.IsActive,
-                row.ChangeKind,
-                row.ChangedByUserId,
-                row.ChangedAtUtc,
-                ScopeKind(row.CustomerId, row.StoreId)))
-            .ToList();
+        return rows;
     }
-
-    private static string ScopeKind(Guid? customerId, Guid? storeId)
-    {
-        if (storeId.HasValue)
-        {
-            return "store";
-        }
-
-        if (customerId.HasValue)
-        {
-            return "customer";
-        }
-
-        return "global";
-    }
-
-    private sealed record HistoryRow(
-        Guid Id,
-        Guid VendorPriceId,
-        Guid VendorProductId,
-        Guid? CustomerId,
-        Guid? StoreId,
-        int MinimumQuantity,
-        decimal Price,
-        decimal UnitCost,
-        DateTime ValidFromUtc,
-        DateTime? ValidUntilUtc,
-        bool IsActive,
-        string ChangeKind,
-        Guid? ChangedByUserId,
-        DateTime ChangedAtUtc);
 }

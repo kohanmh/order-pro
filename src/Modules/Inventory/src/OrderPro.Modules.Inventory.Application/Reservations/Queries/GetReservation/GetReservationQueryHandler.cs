@@ -19,7 +19,7 @@ internal sealed class GetReservationQueryHandler(
         GetReservationQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT r.Id, r.StockId, r.OrderItemId, r.Quantity, r.Status, r.ExpiresAtUtc,
@@ -31,9 +31,9 @@ internal sealed class GetReservationQueryHandler(
             """;
 
         GetReservationsQueryHandler.ReservationRow? row =
-            await connection.QuerySingleOrDefaultAsync<GetReservationsQueryHandler.ReservationRow>(
+            await connection.QuerySingleOrDefaultAsync<GetReservationsQueryHandler.ReservationRow>(new CommandDefinition(
                 sql,
-                new { request.ReservationId });
+                new { request.ReservationId }, cancellationToken: cancellationToken));
 
         if (row is null)
         {

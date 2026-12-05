@@ -11,7 +11,8 @@ internal static class ShipmentReadComposer
 {
     public static async Task<IReadOnlyList<ShipmentResponse>> LoadAsync(
         DbConnection connection,
-        IReadOnlyList<ShipmentRow> shipments)
+        IReadOnlyList<ShipmentRow> shipments,
+        CancellationToken cancellationToken = default)
     {
         if (shipments.Count == 0)
         {
@@ -36,7 +37,7 @@ internal static class ShipmentReadComposer
             """;
 
         List<ItemRow> items =
-            (await connection.QueryAsync<ItemRow>(itemSql, new { ShipmentIds = shipmentIds })).AsList();
+            (await connection.QueryAsync<ItemRow>(new CommandDefinition(itemSql, new { ShipmentIds = shipmentIds }, cancellationToken: cancellationToken))).AsList();
         Guid[] itemIds = items.Select(x => x.Id).ToArray();
         List<AllocationRow> allocations = [];
         if (itemIds.Length > 0)
@@ -57,7 +58,7 @@ internal static class ShipmentReadComposer
                 ORDER BY a.Id;
                 """;
 
-            allocations = (await connection.QueryAsync<AllocationRow>(allocationSql, new { ItemIds = itemIds })).AsList();
+            allocations = (await connection.QueryAsync<AllocationRow>(new CommandDefinition(allocationSql, new { ItemIds = itemIds }, cancellationToken: cancellationToken))).AsList();
         }
 
         ILookup<Guid, ItemRow> itemsByShipment = items.ToLookup(x => x.ShipmentId);

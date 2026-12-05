@@ -36,7 +36,7 @@ internal sealed class ProcessOutboxJob(
         DbConnection connection = orderingContext.Database.GetDbConnection();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(context.CancellationToken);
 
-        IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction);
+        IReadOnlyList<OutboxMessageResponse> outboxMessages = await GetOutboxMessagesAsync(connection, transaction, context.CancellationToken);
 
         foreach (OutboxMessageResponse outboxMessage in outboxMessages)
         {
@@ -72,7 +72,7 @@ internal sealed class ProcessOutboxJob(
                 exception = caughtException;
             }
 
-            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, domainEvent, exception);
+            await UpdateOutboxMessageAsync(connection, transaction, outboxMessage, domainEvent, exception, context.CancellationToken);
         }
 
         await transaction.CommitAsync(context.CancellationToken);
@@ -82,7 +82,8 @@ internal sealed class ProcessOutboxJob(
 
     private async Task<IReadOnlyList<OutboxMessageResponse>> GetOutboxMessagesAsync(
         IDbConnection connection,
-        IDbTransaction transaction)
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
     {
         string sql =
         $"""
@@ -97,10 +98,10 @@ internal sealed class ProcessOutboxJob(
             ORDER BY OccurredOnUtc
         """;
 
-        IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(
+        IEnumerable<OutboxMessageResponse> outboxMessages = await connection.QueryAsync<OutboxMessageResponse>(new CommandDefinition(
             sql,
             new { outboxOptions.Value.BatchSize, NowUtc = dateTimeProvider.UtcNow },
-            transaction: transaction);
+            transaction: transaction, cancellationToken: cancellationToken));
 
         return [.. outboxMessages];
     }
@@ -110,7 +111,8 @@ internal sealed class ProcessOutboxJob(
         IDbTransaction transaction,
         OutboxMessageResponse outboxMessage,
         IDomainEvent? domainEvent,
-        Exception? exception)
+        Exception? exception,
+        CancellationToken cancellationToken)
     {
         DateTime now = dateTimeProvider.UtcNow;
         int attempt = outboxMessage.AttemptCount + 1;
@@ -121,8 +123,8 @@ internal sealed class ProcessOutboxJob(
         {
             const string reservationSql =
                 "SELECT DiscountReservationId FROM [ordering].Orders WHERE Id = @OrderId";
-            Guid? reservationId = await connection.QuerySingleOrDefaultAsync<Guid?>(
-                reservationSql, new { submitted.OrderId }, transaction);
+            Guid? reservationId = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+                reservationSql, new { submitted.OrderId }, transaction, cancellationToken: cancellationToken));
             if (logger.IsEnabled(LogLevel.Critical))
             {
                 logger.LogCritical(exception,
@@ -144,7 +146,7 @@ internal sealed class ProcessOutboxJob(
             WHERE Id = @Id
         """;
 
-        await connection.ExecuteAsync(
+        await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new
             {
@@ -156,7 +158,7 @@ internal sealed class ProcessOutboxJob(
                 NextAttemptAtUtc = nextAttempt,
                 DeadLetteredAtUtc = deadLettered
             },
-            transaction: transaction);
+            transaction: transaction, cancellationToken: cancellationToken));
     }
 
     internal sealed record OutboxMessageResponse(Guid Id, string Content, int AttemptCount);

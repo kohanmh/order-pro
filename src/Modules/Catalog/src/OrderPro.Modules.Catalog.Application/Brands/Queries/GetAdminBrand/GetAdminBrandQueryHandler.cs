@@ -17,7 +17,7 @@ internal sealed class GetAdminBrandQueryHandler(
         GetAdminBrandQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -35,7 +35,7 @@ internal sealed class GetAdminBrandQueryHandler(
             WHERE b.Id = @Id;
             """;
 
-        BrandDetailRow? row = await connection.QuerySingleOrDefaultAsync<BrandDetailRow>(sql, new { request.Id });
+        BrandDetailRow? row = await connection.QuerySingleOrDefaultAsync<BrandDetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<BrandAdminDetailResponse>(BrandErrors.NotFound(request.Id));

@@ -18,7 +18,7 @@ public sealed record VendorOrderListItemResponse(
     string Notes,
     string RowVersion,
     bool Replayed,
-    DateTime CreatedAt,
+    DateTime CreatedAtUtc,
     VendorOrderVendorBranchRef VendorBranch,
     VendorOrderNamedRef PaymentMethod,
     VendorOrderNamedRef DeliveryMethod,

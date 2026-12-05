@@ -104,10 +104,7 @@ public sealed class GetProductQueryHandlerTests
     [Fact]
     public async Task Empty_scope_asks_pricing_for_the_base_list_not_a_customer_scope()
     {
-        RecordingPrices prices = new()
-        {
-            Response = Result.Success<IReadOnlyList<CatalogVendorListPrice>>([])
-        };
+        RecordingPricingApi prices = new();
         ProductCardResponse card = new()
         {
             Id = ProductId,
@@ -187,33 +184,8 @@ public sealed class GetProductQueryHandlerTests
 
     private sealed class ThrowingConnections : IDbConnectionFactory
     {
-        public ValueTask<DbConnection> OpenConnectionAsync() =>
+        public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("catalog-read");
-    }
-
-    private sealed class RecordingPrices : IVendorListPriceClient
-    {
-        public int Calls { get; private set; }
-
-        public Guid? SeenCustomerId { get; private set; }
-
-        public Guid? SeenStoreId { get; private set; }
-
-        public Result<IReadOnlyList<CatalogVendorListPrice>> Response { get; init; } =
-            Result.Failure<IReadOnlyList<CatalogVendorListPrice>>(ProductErrors.VendorCatalogUnavailable);
-
-        public Task<Result<IReadOnlyList<CatalogVendorListPrice>>> GetAsync(
-            IReadOnlyList<CatalogVendorListPriceItem> items,
-            Guid? vendorId,
-            Guid? customerId,
-            Guid? storeId,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            SeenCustomerId = customerId;
-            SeenStoreId = storeId;
-            return Task.FromResult(Response);
-        }
     }
 
     private sealed class FakeCustomerApi(
@@ -294,6 +266,10 @@ public sealed class GetProductQueryHandlerTests
     {
         public int Calls { get; private set; }
 
+        public Guid? SeenCustomerId { get; private set; }
+
+        public Guid? SeenStoreId { get; private set; }
+
         public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
             ImportPricingVendorProductsRequest request,
             CancellationToken cancellationToken = default) =>
@@ -315,7 +291,9 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default)
         {
             Calls++;
-            throw new InvalidOperationException("vendor-list-prices");
+            SeenCustomerId = customerId;
+            SeenStoreId = storeId;
+            return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
         }
 
         public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
@@ -327,7 +305,9 @@ public sealed class GetProductQueryHandlerTests
             CancellationToken cancellationToken = default)
         {
             Calls++;
-            throw new InvalidOperationException("vendor-list-prices");
+            SeenCustomerId = customerId;
+            SeenStoreId = storeId;
+            return Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
         }
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(

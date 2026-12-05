@@ -11,7 +11,7 @@ internal sealed class GetUserSummaryQueryHandler(IDbConnectionFactory dbConnecti
         GetUserSummaryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             $"""

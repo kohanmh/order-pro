@@ -29,7 +29,7 @@ internal sealed class SearchStoresQueryHandler(IDbConnectionFactory dbConnection
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

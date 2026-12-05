@@ -24,7 +24,8 @@ internal static class ProductEffectiveTaxLoader
 
     public static async Task<Dictionary<Guid, ProductEffectiveTaxResponse>> LoadAsync(
         DbConnection connection,
-        IReadOnlyCollection<ProductTaxInput> products)
+        IReadOnlyCollection<ProductTaxInput> products,
+        CancellationToken cancellationToken = default)
     {
         if (products.Count == 0)
         {
@@ -51,9 +52,9 @@ internal static class ProductEffectiveTaxLoader
                 FROM chain;
                 """;
 
-            IEnumerable<TaxCategoryNode> rows = await connection.QueryAsync<TaxCategoryNode>(
+            IEnumerable<TaxCategoryNode> rows = await connection.QueryAsync<TaxCategoryNode>(new CommandDefinition(
                 categorySql,
-                new { Ids = categoryIds, MaxDepth = MaxCategoryDepth });
+                new { Ids = categoryIds, MaxDepth = MaxCategoryDepth }, cancellationToken: cancellationToken));
             categories = rows.ToDictionary(x => x.Id);
         }
 
@@ -63,7 +64,7 @@ internal static class ProductEffectiveTaxLoader
             FROM [catalog].TaxRates
             WHERE [IsActive] = 1;
             """;
-        var taxRates = (await connection.QueryAsync<TaxRateCandidate>(taxSql)).ToDictionary(x => x.Id);
+        var taxRates = (await connection.QueryAsync<TaxRateCandidate>(new CommandDefinition(taxSql, cancellationToken: cancellationToken))).ToDictionary(x => x.Id);
 
         var result = new Dictionary<Guid, ProductEffectiveTaxResponse>();
         foreach (ProductTaxInput product in products)

@@ -16,7 +16,7 @@ internal sealed class GetAdminVisitsQueryHandler(IDbConnectionFactory dbConnecti
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string filters =
             """
             FROM [fieldsales].RouteVisits AS v
@@ -38,7 +38,7 @@ internal sealed class GetAdminVisitsQueryHandler(IDbConnectionFactory dbConnecti
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {filters};", parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {filters};", parameters, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -53,7 +53,7 @@ internal sealed class GetAdminVisitsQueryHandler(IDbConnectionFactory dbConnecti
             """;
 
         List<AdminRouteVisitResponse> rows =
-            (await connection.QueryAsync<AdminRouteVisitResponse>(dataSql, parameters)).AsList();
+            (await connection.QueryAsync<AdminRouteVisitResponse>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         return new PaginatedResult<AdminRouteVisitResponse>(rows, page, pageSize, totalCount);
     }
 }

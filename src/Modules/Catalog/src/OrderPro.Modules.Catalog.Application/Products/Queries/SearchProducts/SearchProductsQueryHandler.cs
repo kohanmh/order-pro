@@ -32,7 +32,7 @@ internal sealed class SearchProductsQueryHandler(
                 ProductErrors.InvalidCursor);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
             productAccess,
             connection,

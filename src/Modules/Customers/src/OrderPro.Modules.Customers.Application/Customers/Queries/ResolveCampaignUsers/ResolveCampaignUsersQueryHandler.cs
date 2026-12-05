@@ -17,7 +17,7 @@ internal sealed class ResolveCampaignUsersQueryHandler(IDbConnectionFactory dbCo
         Guid[] customerCategories = IdentifierNormalizer.Normalize(request.CustomerCategoryIds);
         Guid[] storeCategories = IdentifierNormalizer.Normalize(request.StoreCategoryIds);
         var users = new HashSet<Guid>();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         if (customerCategories.Length > 0)
         {
             const string sql =
@@ -34,7 +34,7 @@ internal sealed class ResolveCampaignUsersQueryHandler(IDbConnectionFactory dbCo
                   AND c.IsActive = 1
                   AND cc.IsActive = 1
                 """;
-            foreach (Guid userId in await connection.QueryAsync<Guid>(sql, new { Ids = customerCategories }))
+            foreach (Guid userId in await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { Ids = customerCategories }, cancellationToken: cancellationToken)))
             {
                 users.Add(userId);
             }
@@ -57,7 +57,7 @@ internal sealed class ResolveCampaignUsersQueryHandler(IDbConnectionFactory dbCo
                   AND c.IsActive = 1
                   AND s.IsActive = 1
                 """;
-            foreach (Guid userId in await connection.QueryAsync<Guid>(sql, new { Ids = storeCategories }))
+            foreach (Guid userId in await connection.QueryAsync<Guid>(new CommandDefinition(sql, new { Ids = storeCategories }, cancellationToken: cancellationToken)))
             {
                 users.Add(userId);
             }

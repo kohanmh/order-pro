@@ -20,7 +20,7 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].TaxRates AS t
@@ -31,7 +31,7 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -55,7 +55,7 @@ internal sealed class GetAdminTaxRatesQueryHandler(IDbConnectionFactory dbConnec
             PageSize = pageSize
         };
 
-        List<TaxRateRow> rows = (await connection.QueryAsync<TaxRateRow>(dataSql, parameters)).AsList();
+        List<TaxRateRow> rows = (await connection.QueryAsync<TaxRateRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(x => new TaxRateAdminResponse(
             x.Id,
             x.Name,

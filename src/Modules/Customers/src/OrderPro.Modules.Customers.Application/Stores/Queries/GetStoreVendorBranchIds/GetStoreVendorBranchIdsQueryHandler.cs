@@ -18,7 +18,7 @@ internal sealed class GetStoreVendorBranchIdsQueryHandler(IDbConnectionFactory d
             return Array.Empty<Guid>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT DISTINCT svb.[VendorBranchId]

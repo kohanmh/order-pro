@@ -102,15 +102,45 @@ public static class DiscountDiscoveryPolicy
             DiscountTier? next = candidate.Tiers.Count > 0
                 ? VolumeQuantityPolicy.NextTier(candidate.Tiers, quantity, amount)
                 : null;
-            int missing = next is null
-                ? Math.Max(0, discount.MinimumQuantity - quantity)
-                : Math.Max(0, next.MinQuantity - quantity);
+            DiscountLine seed = eligible[0];
+            int missing;
+            string message;
+            if (VolumeQuantityPolicy.IsCarton(discount))
+            {
+                // Carton tiers are judged per product: only the seed product's own
+                // eligible lines count toward its fractional carton threshold.
+                DiscountLine[] own = eligible.Where(x => x.ProductId == seed.ProductId).ToArray();
+                int ownQuantity = own.Sum(x => x.Quantity);
+                decimal ownAmount = own.Sum(x => x.TotalMinorUnits);
+                int? target = CartonTargetPieces(
+                    discount,
+                    candidate.Tiers,
+                    ownQuantity,
+                    seed.PiecesPerCarton,
+                    ownAmount,
+                    seed.UnitPriceMinorUnits);
+                if (target is null || target.Value <= ownQuantity)
+                {
+                    continue;
+                }
+
+                missing = target.Value - ownQuantity;
+                message = $"{discount.Name}: {missing} عدد دیگر";
+            }
+            else
+            {
+                missing = next is null
+                    ? Math.Max(0, discount.MinimumQuantity - quantity)
+                    : Math.Max(0, next.MinQuantity - quantity);
+                message = next is null
+                    ? $"{discount.Name}: {missing} {VolumeQuantityPolicy.PersianUnit(discount)} دیگر"
+                    : $"{discount.Name}: {VolumeQuantityPolicy.NextStepHint(discount, candidate.Tiers, quantity, amount)}";
+            }
+
             if (missing <= 0)
             {
                 continue;
             }
-
-            DiscountLine seed = eligible[0];
             int addedPieces = AddedPieces(missing);
             if (addedPieces <= 0)
             {
@@ -139,13 +169,49 @@ public static class DiscountDiscoveryPolicy
                 continue;
             }
 
-            string message = next is null
-                ? $"{discount.Name}: {missing} {VolumeQuantityPolicy.PersianUnit(discount)} دیگر"
-                : $"{discount.Name}: {VolumeQuantityPolicy.NextStepHint(discount, candidate.Tiers, quantity, amount)}";
             output.Add(new DiscountDiscoveryHint(discount.Id, discount.Name, message, 0, missing));
         }
 
         return Result.Success();
+    }
+
+    private static int? CartonTargetPieces(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        int quantity,
+        int piecesPerCarton,
+        decimal amount,
+        long unitPriceMinorUnits)
+    {
+        if (piecesPerCarton <= 0)
+        {
+            return null;
+        }
+
+        if (tiers.Count == 0)
+        {
+            if (VolumeQuantityPolicy.MeetsSchemeMinimum(discount, quantity, piecesPerCarton))
+            {
+                return null;
+            }
+
+            long pieces = (long)discount.MinimumQuantity * piecesPerCarton;
+            return pieces > int.MaxValue ? null : (int)pieces;
+        }
+
+        return tiers
+            .Select(tier => (Tier: tier, Pieces: VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton)))
+            .Where(x => x.Pieces is { } pieces
+                && pieces > quantity
+                && VolumeQuantityPolicy.QualifiesTier(
+                    discount,
+                    x.Tier,
+                    pieces,
+                    piecesPerCarton,
+                    amount + (pieces - quantity) * unitPriceMinorUnits))
+            .OrderBy(x => x.Pieces)
+            .Select(x => x.Pieces)
+            .FirstOrDefault();
     }
 
     private static int AddedPieces(int missing) => missing;

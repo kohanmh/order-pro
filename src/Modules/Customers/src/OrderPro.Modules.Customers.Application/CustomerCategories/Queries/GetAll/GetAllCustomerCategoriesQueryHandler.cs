@@ -13,7 +13,7 @@ internal sealed class GetAllCustomerCategoriesQueryHandler(IDbConnectionFactory 
         GetAllCustomerCategoriesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             $"""
@@ -28,7 +28,7 @@ internal sealed class GetAllCustomerCategoriesQueryHandler(IDbConnectionFactory 
         var parameters = new { OnlyActive = request.OnlyActive ? 1 : 0 };
 
         List<CustomerCategoryLookupResponse> items =
-            (await connection.QueryAsync<CustomerCategoryLookupResponse>(sql, parameters)).AsList();
+            (await connection.QueryAsync<CustomerCategoryLookupResponse>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }

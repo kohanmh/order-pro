@@ -21,10 +21,10 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
             Take: pageSize,
             Skip: (page - 1) * pageSize);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         IReadOnlyList<VendorBranchListRow> rows = await GetVendorBranchesAsync(connection, parameters);
-        int totalCount = await CountVendorBranchesAsync(connection, parameters);
+        int totalCount = await CountVendorBranchesAsync(connection, parameters, cancellationToken);
 
         List<VendorBranchItemResponse> items = [.. rows.Select(row => row.ToItemResponse())];
         return new PaginatedResult<VendorBranchItemResponse>(items, page, pageSize, totalCount);
@@ -72,7 +72,7 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
             splitOn: nameof(VendorJoin.VendorId))).AsList();
     }
 
-    private static async Task<int> CountVendorBranchesAsync(DbConnection connection, Parameters parameters)
+    private static async Task<int> CountVendorBranchesAsync(DbConnection connection, Parameters parameters, CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -91,7 +91,7 @@ internal sealed class GetAdminVendorBranchesQueryHandler(IDbConnectionFactory db
                 );
             """;
 
-        return await connection.ExecuteScalarAsync<int>(sql, parameters);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken));
     }
 
     private sealed record Parameters(

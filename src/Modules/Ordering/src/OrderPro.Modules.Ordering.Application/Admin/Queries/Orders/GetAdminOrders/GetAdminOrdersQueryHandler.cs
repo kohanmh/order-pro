@@ -24,7 +24,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [ordering].Orders AS o
@@ -62,7 +62,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             request.FromUtc,
             request.ToUtc);
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -97,7 +97,7 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             pageSize);
 
         List<AdminOrderListRow> rows =
-            (await connection.QueryAsync<AdminOrderListRow>(dataSql, parameters)).AsList();
+            (await connection.QueryAsync<AdminOrderListRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<AdminOrderListItemResponse> items =
         [
             .. rows.Select(row => new AdminOrderListItemResponse(

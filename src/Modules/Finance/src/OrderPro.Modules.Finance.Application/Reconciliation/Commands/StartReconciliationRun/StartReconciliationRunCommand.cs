@@ -40,7 +40,7 @@ internal sealed class StartReconciliationRunCommandHandler(
         CancellationToken cancellationToken)
     {
         DateTime startedAt = clock.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         FinanceReconciliationScanner.Snapshot snapshot =
             await FinanceReconciliationScanner.ScanAsync(connection, cancellationToken);
         DateTime completedAt = clock.UtcNow;

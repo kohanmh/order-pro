@@ -17,7 +17,7 @@ internal sealed class GetIntelligenceStocksQueryHandler(
         GetIntelligenceStocksQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         string sql =
             $"""
             {GetStocksQueryHandler.SelectSql}
@@ -27,11 +27,11 @@ internal sealed class GetIntelligenceStocksQueryHandler(
             """;
 
         List<GetStocksQueryHandler.StockRow> rows =
-            (await connection.QueryAsync<GetStocksQueryHandler.StockRow>(sql, new
+            (await connection.QueryAsync<GetStocksQueryHandler.StockRow>(new CommandDefinition(sql, new
             {
                 request.WarehouseId,
                 request.ProductId
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, ProductLookupDto> products = await GetStocksQueryHandler.LoadProductsAsync(
             catalog,

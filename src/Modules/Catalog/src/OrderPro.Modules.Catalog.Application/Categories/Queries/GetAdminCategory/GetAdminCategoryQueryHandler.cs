@@ -19,7 +19,7 @@ internal sealed class GetAdminCategoryQueryHandler(
         GetAdminCategoryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -56,7 +56,7 @@ internal sealed class GetAdminCategoryQueryHandler(
             WHERE [CategoryId] = @Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         CategoryRow? row = await grid.ReadSingleOrDefaultAsync<CategoryRow>();
         List<RestrictionRow> restrictions = (await grid.ReadAsync<RestrictionRow>()).AsList();
         if (row is null)

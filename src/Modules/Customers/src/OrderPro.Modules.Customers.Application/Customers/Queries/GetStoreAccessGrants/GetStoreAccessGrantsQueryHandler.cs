@@ -13,7 +13,7 @@ internal sealed class GetStoreAccessGrantsQueryHandler(IDbConnectionFactory dbCo
         GetStoreAccessGrantsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

@@ -12,7 +12,7 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
 {
     public async Task<Result<CustomerResponse>> Handle(GetCustomerQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -40,9 +40,9 @@ internal sealed class GetCustomerQueryHandler(IDbConnectionFactory dbConnectionF
             WHERE c.Id = @CustomerId;
             """;
 
-        CustomerRow? row = await connection.QuerySingleOrDefaultAsync<CustomerRow>(
+        CustomerRow? row = await connection.QuerySingleOrDefaultAsync<CustomerRow>(new CommandDefinition(
             sql,
-            new { request.CustomerId });
+            new { request.CustomerId }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<CustomerResponse>(CustomerErrors.NotFound(request.CustomerId));

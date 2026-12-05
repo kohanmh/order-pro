@@ -85,13 +85,13 @@ internal sealed class GetWalletPortalQueryHandler(
 
         Wallet wallet = ensured.Value;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
 
 
         List<WalletPortalTransactionResponse> transactions = request.CustomerAdmin
 
-            ? (await connection.QueryAsync<WalletPortalTransactionResponse>(
+            ? (await connection.QueryAsync<WalletPortalTransactionResponse>(new CommandDefinition(
 
                 """
 
@@ -105,9 +105,9 @@ internal sealed class GetWalletPortalQueryHandler(
 
                 """,
 
-                new { WalletId = wallet.Id })).AsList()
+                new { WalletId = wallet.Id }, cancellationToken: cancellationToken))).AsList()
 
-            : (await connection.QueryAsync<WalletPortalTransactionResponse>(
+            : (await connection.QueryAsync<WalletPortalTransactionResponse>(new CommandDefinition(
 
                 """
 
@@ -121,13 +121,13 @@ internal sealed class GetWalletPortalQueryHandler(
 
                 """,
 
-                new { WalletId = wallet.Id, request.ActorId })).AsList();
+                new { WalletId = wallet.Id, request.ActorId }, cancellationToken: cancellationToken))).AsList();
 
 
 
         List<TopUpRow> topUpRows = request.CustomerAdmin
 
-            ? (await connection.QueryAsync<TopUpRow>(
+            ? (await connection.QueryAsync<TopUpRow>(new CommandDefinition(
 
                 """
 
@@ -145,9 +145,9 @@ internal sealed class GetWalletPortalQueryHandler(
 
                 """,
 
-                new { WalletId = wallet.Id })).AsList()
+                new { WalletId = wallet.Id }, cancellationToken: cancellationToken))).AsList()
 
-            : (await connection.QueryAsync<TopUpRow>(
+            : (await connection.QueryAsync<TopUpRow>(new CommandDefinition(
 
                 """
 
@@ -165,7 +165,7 @@ internal sealed class GetWalletPortalQueryHandler(
 
                 """,
 
-                new { WalletId = wallet.Id, request.ActorId })).AsList();
+                new { WalletId = wallet.Id, request.ActorId }, cancellationToken: cancellationToken))).AsList();
 
 
 

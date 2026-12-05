@@ -49,16 +49,18 @@ internal sealed class GetAdminDiscountQueryHandler(
             SELECT t.VendorId AS Id
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
-            SELECT t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
+            SELECT t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value,
+                   t.MinQuantityNumerator, t.MinQuantityDenominator,
+                   t.MaxQuantityNumerator, t.MaxQuantityDenominator
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.MinQuantity, t.MinAmount, t.Id;
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        using SqlMapper.GridReader results = await connection.QueryMultipleAsync(new CommandDefinition(
             sql,
-            new { request.Id, Category = request.Category?.ToString() });
+            new { request.Id, Category = request.Category?.ToString() }, cancellationToken: cancellationToken));
 
         DiscountAdminDetailDataRow? row = await results.ReadSingleOrDefaultAsync<DiscountAdminDetailDataRow>();
         if (row is null)
@@ -72,7 +74,10 @@ internal sealed class GetAdminDiscountQueryHandler(
         Guid[] customerCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         Guid[] storeCategoryIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
         Guid[] vendorIds = (await results.ReadAsync<DiscountAdminIdRow>()).Select(x => x.Id).ToArray();
-        List<GetAdminDiscountTierResponse> tiers = (await results.ReadAsync<GetAdminDiscountTierResponse>()).AsList();
+        List<GetAdminDiscountTierResponse> tiers =
+        [
+            .. (await results.ReadAsync<DiscountAdminTierRow>()).Select(ToTierResponse)
+        ];
 
         Guid[] productIds = [.. productRows.Select(x => x.Id).Where(id => id != Guid.Empty).Distinct()];
         Guid[] distinctCategoryIds = [.. categoryIds.Where(id => id != Guid.Empty).Distinct()];
@@ -159,6 +164,23 @@ internal sealed class GetAdminDiscountQueryHandler(
             tiers);
     }
 
+    private static GetAdminDiscountTierResponse ToTierResponse(DiscountAdminTierRow row) =>
+        new(
+            row.MinQuantity,
+            row.MaxQuantity,
+            row.MinAmount,
+            row.MaxAmount,
+            row.Value,
+            CanonicalFraction(row.MinQuantityNumerator, row.MinQuantityDenominator),
+            CanonicalFraction(row.MaxQuantityNumerator, row.MaxQuantityDenominator),
+            row.MinQuantityNumerator,
+            row.MinQuantityDenominator,
+            row.MaxQuantityNumerator,
+            row.MaxQuantityDenominator);
+
+    private static string? CanonicalFraction(long? numerator, long? denominator) =>
+        numerator is { } n && denominator is { } d ? $"{n}/{d}" : null;
+
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
         IReadOnlyList<CatalogCategoryLookupDto> lookups)
     {
@@ -239,4 +261,17 @@ internal sealed class DiscountAdminDetailDataRow
 internal sealed class DiscountAdminIdRow
 {
     public Guid Id { get; init; }
+}
+
+internal sealed class DiscountAdminTierRow
+{
+    public int MinQuantity { get; init; }
+    public int MaxQuantity { get; init; }
+    public decimal MinAmount { get; init; }
+    public decimal MaxAmount { get; init; }
+    public decimal Value { get; init; }
+    public long? MinQuantityNumerator { get; init; }
+    public long? MinQuantityDenominator { get; init; }
+    public long? MaxQuantityNumerator { get; init; }
+    public long? MaxQuantityDenominator { get; init; }
 }
