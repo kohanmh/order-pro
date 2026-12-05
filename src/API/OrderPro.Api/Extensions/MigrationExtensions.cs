@@ -2,6 +2,7 @@ using OrderPro.Modules.Customers.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
 using OrderPro.Modules.Identity.Infrastructure.Database;
+using OrderPro.Modules.Catalog.Infrastructure.Database;
 
 namespace OrderPro.Api.Extensions;
 
@@ -14,6 +15,7 @@ internal static class MigrationExtensions
         ApplyMigration<CustomersDbContext>(scope);
         ApplyMigration<IdentityDbContext>(scope);
         ApplyMigration<AssistantDbContext>(scope);
+        ApplyMigration<CatalogDbContext>(scope);
     }
 
     private static void ApplyMigration<TDbContext>(IServiceScope scope)

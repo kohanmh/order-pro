@@ -4,6 +4,7 @@ using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using OrderPro.Modules.Catalog.Domain.WishlistItems;
@@ -20,6 +21,7 @@ using OrderPro.Modules.Catalog.Infrastructure.ReadModels.VendorProducts;
 using OrderPro.Modules.Catalog.Infrastructure.Categories;
 using OrderPro.Modules.Catalog.Infrastructure.Homepage;
 using OrderPro.Modules.Catalog.Infrastructure.Products;
+using OrderPro.Modules.Catalog.Infrastructure.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Infrastructure.TaxRates;
 using OrderPro.Modules.Catalog.Infrastructure.Wishlist;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
@@ -89,6 +91,7 @@ public static class CatalogModule
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IHomepageSectionRepository, HomepageSectionRepository>();
         services.AddScoped<IWishlistItemRepository, WishlistItemRepository>();
+        services.AddScoped<IProductStockAlertRepository, ProductStockAlertRepository>();
         services.AddScoped<ICatalogMutationReceiptRepository, CatalogMutationReceiptRepository>();
         services.AddScoped<IVendorProductReadModelRepository, VendorProductReadModelRepository>();
 

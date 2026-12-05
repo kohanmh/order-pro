@@ -9,6 +9,7 @@ using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Products.ProductAudienceRestrictions;
 using OrderPro.Modules.Catalog.Domain.Products.ProductCategoryMemberships;
 using OrderPro.Modules.Catalog.Domain.Products.ProductImages;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.TaxRates;
 using OrderPro.Modules.Catalog.Domain.VendorProductReadModels;
 using OrderPro.Modules.Catalog.Domain.WishlistItems;
@@ -31,6 +32,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     internal DbSet<ProductAudienceRestriction> ProductAudienceRestrictions { get; set; }
     internal DbSet<ProductImage> ProductImages { get; set; }
     internal DbSet<WishlistItem> WishlistItems { get; set; }
+    internal DbSet<ProductStockAlert> ProductStockAlerts { get; set; }
     internal DbSet<HomepageSection> HomepageSections { get; set; }
     internal DbSet<HomepageSectionProduct> HomepageSectionProducts { get; set; }
     internal DbSet<HomepageAudienceRestriction> HomepageAudienceRestrictions { get; set; }

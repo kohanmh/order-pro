@@ -23,6 +23,13 @@ public interface ICustomerApi
         Guid vendorId,
         CancellationToken cancellationToken = default);
 
+    Task<VendorBranchAccessRequestStatus?> GetLatestVendorBranchAccessRequestStatusAsync(
+        Guid storeId,
+        Guid customerId,
+        Guid vendorId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken = default) =>

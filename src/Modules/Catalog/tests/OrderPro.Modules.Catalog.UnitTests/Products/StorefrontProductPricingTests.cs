@@ -22,7 +22,7 @@ public sealed class StorefrontProductPricingTests
     private static readonly DateTime ValidUntilUtc = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Unassigned_vendor_preview_is_not_orderable_even_with_catalog_price()
+    public void Product_response_keeps_access_request_state_separate_from_price_and_stock()
     {
         var card = new ProductCardResponse
         {
@@ -33,12 +33,12 @@ public sealed class StorefrontProductPricingTests
             InStock = null
         };
 
-        var preview = GetProductsItemResponse.From(card, isOrderable: false);
+        var preview = GetProductsItemResponse.From(card, ProductAccessRequestState.ActivationPending);
 
-        Assert.False(preview.IsOrderable);
+        Assert.Equal(ProductAccessRequestState.ActivationPending, preview.AccessRequestState);
         Assert.Null(preview.InStock);
         Assert.Equal(1000m, preview.FinalPrice);
-        Assert.True(GetProductsItemResponse.From(card).IsOrderable);
+        Assert.Equal(ProductAccessRequestState.ActivationRequired, GetProductsItemResponse.From(card).AccessRequestState);
     }
 
     [Fact]

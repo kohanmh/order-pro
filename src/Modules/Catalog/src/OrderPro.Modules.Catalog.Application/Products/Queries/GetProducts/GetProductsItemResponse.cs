@@ -38,8 +38,7 @@ public sealed record GetProductsItemResponse
     public decimal CurrentMarginPercent { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
-    /// <summary>Whether the product belongs to the store's orderable vendor scope; stock is reported separately.</summary>
-    public bool IsOrderable { get; init; }
+    public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.ActivationRequired;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     public Guid? VendorId { get; init; }
@@ -52,7 +51,9 @@ public sealed record GetProductsItemResponse
     [JsonIgnore]
     public Guid? ListedVendorId { get; init; }
 
-    public static GetProductsItemResponse From(ProductCardResponse card, bool isOrderable = true) =>
+    public static GetProductsItemResponse From(
+        ProductCardResponse card,
+        ProductAccessRequestState accessRequestState = ProductAccessRequestState.ActivationRequired) =>
         new()
         {
             Id = card.Id,
@@ -80,7 +81,7 @@ public sealed record GetProductsItemResponse
             CurrentMarginPercent = card.CurrentMarginPercent,
             IsFeatured = card.IsFeatured,
             IsWishlisted = card.IsWishlisted,
-            IsOrderable = isOrderable,
+            AccessRequestState = accessRequestState,
             InStock = card.InStock,
             VendorId = card.VendorId,
             VendorBranchId = card.VendorBranchId,
