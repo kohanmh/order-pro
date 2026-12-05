@@ -14,7 +14,9 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
+using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetLatestVendorBranchAccessRequestStatus;
 using OrderPro.Modules.Customers.PublicApi;
+using DomainAccessRequestStatus = OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests.VendorBranchAccessRequestStatus;
 
 namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
@@ -33,6 +35,22 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         }
 
         return result.Value;
+    }
+
+    public async Task<VendorBranchAccessRequestStatus?> GetLatestVendorBranchAccessRequestStatusAsync(
+        Guid storeId,
+        Guid customerId,
+        Guid vendorId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<DomainAccessRequestStatus?> result = await sender.Send(
+            new GetLatestVendorBranchAccessRequestStatusQuery(storeId, customerId, vendorId), cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
+
+        return (VendorBranchAccessRequestStatus?)result.Value;
     }
 
     public async Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
