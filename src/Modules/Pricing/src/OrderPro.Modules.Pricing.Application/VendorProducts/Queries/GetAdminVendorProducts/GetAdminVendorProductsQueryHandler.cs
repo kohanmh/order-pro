@@ -67,8 +67,8 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             filterParameters.VendorId,
             filterParameters.BranchId,
             filterParameters.IsActive,
-            Take: pageSize,
-            Skip: (page - 1) * pageSize);
+            Offset: (page - 1) * pageSize,
+            PageSize: pageSize);
 
         List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(new CommandDefinition(
             dataSql,
@@ -95,13 +95,14 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
 
         return new PaginatedResult<VendorProductAdminItemResponse>(items, page, pageSize, totalCount);
     }
+
     private sealed record Parameters(
         string Search,
         Guid? VendorId,
         Guid? BranchId,
         bool? IsActive,
-        int Take,
-        int Skip);
+        int Offset,
+        int PageSize);
 }
 
 internal sealed record VendorProductListRow(
