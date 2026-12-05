@@ -42,6 +42,18 @@ public static class DiscountErrors
     public static readonly Error InvalidPreview =
         Error.Problem("Discounts.InvalidPreview", "Product preview input is invalid");
 
+    public static readonly Error StoreScopeRequired =
+        Error.Problem("Discounts.StoreScopeRequired", "Customer and store scope are required");
+
+    public static readonly Error StoreNotAllowed =
+        Error.Forbidden("Discounts.StoreNotAllowed", "Store is not accessible for this customer");
+
+    public static readonly Error CustomerNotFound =
+        Error.NotFound("Discounts.CustomerNotFound", "Customer was not found");
+
+    public static readonly Error AudienceUnavailable =
+        Error.Problem("Discounts.AudienceUnavailable", "Discount audience could not be resolved");
+
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Discounts.CodeAlreadyExists", "Discount code already exists");
 

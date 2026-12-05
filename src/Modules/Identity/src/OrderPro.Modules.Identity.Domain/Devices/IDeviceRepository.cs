@@ -1,4 +1,3 @@
-using OrderPro.Modules.Identity.Domain;
 namespace OrderPro.Modules.Identity.Domain.Devices;
 
 public interface IDeviceRepository
