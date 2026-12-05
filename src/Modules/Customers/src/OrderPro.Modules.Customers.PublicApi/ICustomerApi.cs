@@ -23,6 +23,11 @@ public interface ICustomerApi
         Guid vendorId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
     Task<bool> IsStoreAccessibleAsync(
         Guid userId,
         Guid customerId,
