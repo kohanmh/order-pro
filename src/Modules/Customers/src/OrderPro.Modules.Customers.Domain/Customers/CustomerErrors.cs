@@ -104,4 +104,10 @@ public static class CustomerErrors
 
     public static readonly Error CodeRequired =
         Error.Problem("Customers.CodeRequired", "Customer code is required");
+
+    public static readonly Error InvalidSortField =
+        Error.Problem("Customers.InvalidSortField", "Invalid customer sort field");
+
+    public static readonly Error InvalidSortDirection =
+        Error.Problem("Customers.InvalidSortDirection", "Sort direction must be asc or desc");
 }

@@ -11,4 +11,6 @@ public sealed record GetCustomersQuery(
     Guid? CustomerCategoryId = null,
     Guid? VendorId = null,
     Guid? VendorBranchId = null,
-    bool IncludeDeleted = false) : IQuery<PaginatedResult<CustomerItemResponse>>;
+    bool IncludeDeleted = false,
+    string? SortBy = null,
+    string? SortDirection = null) : IQuery<PaginatedResult<CustomerItemResponse>>;
