@@ -23,7 +23,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
 {
     public async Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default)
     {
-        Result<IReadOnlyList<VendorDirectoryItem>> result = await sender.Send(
+        Result<IReadOnlyList<VendorDirectoryResponse>> result = await sender.Send(
             new GetVendorDirectoryQuery(), cancellationToken);
         if (result.IsFailure)
         {
