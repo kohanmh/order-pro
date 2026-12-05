@@ -153,7 +153,9 @@ internal static class CartDisplayPriceApplier
                 }
 
                 int quantity = item.Quantity > 0 ? item.Quantity : 1;
-                int pieces = fact.PiecesPerCarton > 0 ? fact.PiecesPerCarton : 1;
+                // Real packaging only: 0 means unknown, and carton-unit schemes must
+                // not treat a fabricated 1 as the product's pieces-per-carton.
+                int pieces = Math.Max(0, fact.PiecesPerCarton);
                 long unitForPreview = TaxInclusivePricing.NetMinorUnits(
                     item.UnitPriceMinorUnits,
                     fact.TaxPercent);

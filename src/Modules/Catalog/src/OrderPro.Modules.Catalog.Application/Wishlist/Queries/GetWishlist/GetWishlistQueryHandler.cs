@@ -39,7 +39,7 @@ internal sealed class GetWishlistQueryHandler(
             return Array.Empty<ProductCardResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string wishSql =
             """
             SELECT ProductId
@@ -48,8 +48,8 @@ internal sealed class GetWishlistQueryHandler(
             ORDER BY CreatedAtUtc DESC;
             """;
 
-        Guid[] ids = (await connection.QueryAsync<Guid>(wishSql, new { request.UserId })).AsList().ToArray();
-        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value);
+        Guid[] ids = (await connection.QueryAsync<Guid>(new CommandDefinition(wishSql, new { request.UserId }, cancellationToken: cancellationToken))).AsList().ToArray();
+        ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value, cancellationToken);
         if (request.VisitorProductIds is not null)
         {
             ids = [.. ids.Where(request.VisitorProductIds.Contains)];
@@ -78,9 +78,9 @@ internal sealed class GetWishlistQueryHandler(
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids);
+            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, cancellationToken: cancellationToken);
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
 
         IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
             composed,

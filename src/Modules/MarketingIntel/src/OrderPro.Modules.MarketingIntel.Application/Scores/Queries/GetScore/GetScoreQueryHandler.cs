@@ -17,7 +17,7 @@ internal sealed class GetScoreQueryHandler(
 {
     public async Task<Result<ScoreResponse>> Handle(GetScoreQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

@@ -26,7 +26,7 @@ internal sealed class GetVisitorSalesRoutesQueryHandler(
             return Result.Failure<IReadOnlyList<VisitorSalesRouteResponse>>(visitor.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT DISTINCT r.Id, r.Name, r.Code
@@ -36,9 +36,9 @@ internal sealed class GetVisitorSalesRoutesQueryHandler(
             ORDER BY r.Code;
             """;
 
-        List<VisitorSalesRouteResponse> rows = (await connection.QueryAsync<VisitorSalesRouteResponse>(
+        List<VisitorSalesRouteResponse> rows = (await connection.QueryAsync<VisitorSalesRouteResponse>(new CommandDefinition(
             sql,
-            new { VisitorId = visitor.Value.Id })).AsList();
+            new { VisitorId = visitor.Value.Id }, cancellationToken: cancellationToken))).AsList();
         return rows;
     }
 }

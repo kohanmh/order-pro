@@ -15,7 +15,7 @@ internal sealed class GetOrderableBranchesQueryHandler(IDbConnectionFactory dbCo
         GetOrderableBranchesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         // Access only — do not load discount categories, address, or method restrictions.
         bool canOrder = await StoreOrderableAccess.CanOrderAsync(

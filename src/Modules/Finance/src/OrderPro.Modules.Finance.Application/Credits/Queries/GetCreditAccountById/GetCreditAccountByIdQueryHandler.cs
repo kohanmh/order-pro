@@ -14,14 +14,14 @@ internal sealed class GetCreditAccountByIdQueryHandler(IDbConnectionFactory dbCo
         GetCreditAccountByIdQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT Id, CustomerId, LimitMinorUnits, CommittedMinorUnits, ReservedMinorUnits
             FROM [finance].CreditAccounts
             WHERE Id = @Id
             """;
-        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(sql, new { request.Id });
+        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<CreditAccountResponse>(CreditErrors.NotFound(request.Id))
             : new CreditAccountResponse(

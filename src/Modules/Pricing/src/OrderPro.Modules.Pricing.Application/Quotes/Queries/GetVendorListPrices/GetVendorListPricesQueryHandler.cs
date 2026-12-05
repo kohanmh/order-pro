@@ -97,7 +97,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         }
 
         DateTime atUtc = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         List<OfferRow> offers = [];
         if (selectedScope)
         {
@@ -111,7 +111,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         {
             // EffectiveQuantity is only set for preselected offers. The SQL branch
             // returns NULL so Dapper can bind the same OfferRow constructor.
-            offers.AddRange(await connection.QueryAsync<OfferRow>(
+            offers.AddRange(await connection.QueryAsync<OfferRow>(new CommandDefinition(
             """
             SELECT
                 vp.Id,
@@ -142,7 +142,7 @@ internal sealed class GetVendorListPricesQueryHandler(
                 AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0
                     ? [Guid.Empty]
                     : allowedVendorBranchIds
-            }));
+            }, cancellationToken: cancellationToken)));
         }
 
         Guid? effectiveCustomerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
@@ -168,7 +168,8 @@ internal sealed class GetVendorListPricesQueryHandler(
             lookups,
             effectiveCustomerId,
             effectiveStoreId,
-            atUtc);
+            atUtc,
+            cancellationToken);
         var byOfferQuantity = resolved
             .GroupBy(row => (row.VendorProductId, row.Quantity))
             .ToDictionary(group => group.Key, group => group.First());

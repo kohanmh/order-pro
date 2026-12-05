@@ -15,7 +15,7 @@ internal sealed class LookupVendorBranchesQueryHandler(IDbConnectionFactory dbCo
 
         Guid[] distinctIds = request.Ids.Distinct().ToArray();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """

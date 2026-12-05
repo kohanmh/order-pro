@@ -34,7 +34,7 @@ internal sealed class GetAdminProductSelectionQueryHandler(IDbConnectionFactory 
             request.CategoryIds);
         (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
             connection,
             AdminProductListSql.ParseCategoryIds(request.CategoryIds),

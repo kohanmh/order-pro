@@ -156,7 +156,8 @@ internal static class CatalogProductComposer
     public static async Task<IReadOnlyList<ProductCardRow>> LoadActiveByIdsAsync(
         DbConnection connection,
         IReadOnlyCollection<Guid> ids,
-        bool compactForByIds = false)
+        bool compactForByIds = false,
+        CancellationToken cancellationToken = default)
     {
         if (ids.Count == 0)
         {
@@ -178,9 +179,9 @@ internal static class CatalogProductComposer
             WHERE p.IsActive = 1 AND p.Id IN @Ids
             """;
 
-        return (await connection.QueryAsync<ProductCardRow>(
+        return (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(
             compactForByIds ? compactSql : fullSql,
-            new { Ids = ids })).AsList();
+            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(
@@ -188,7 +189,8 @@ internal static class CatalogProductComposer
         Guid userId,
         IReadOnlyList<ProductCardRow> rows,
         IStorageProvider storage,
-        bool compactForByIds = false)
+        bool compactForByIds = false,
+        CancellationToken cancellationToken = default)
     {
         if (rows.Count == 0)
         {
@@ -214,9 +216,9 @@ internal static class CatalogProductComposer
                 FROM [catalog].Brands
                 WHERE Id IN @Ids
                 """;
-            IEnumerable<BrandCardRow> brandRows = await connection.QueryAsync<BrandCardRow>(
+            IEnumerable<BrandCardRow> brandRows = await connection.QueryAsync<BrandCardRow>(new CommandDefinition(
                 compactForByIds ? compactBrandSql : fullBrandSql,
-                new { Ids = brandIds });
+                new { Ids = brandIds }, cancellationToken: cancellationToken));
             brands = brandRows.ToDictionary(x => x.Id);
         }
 
@@ -226,7 +228,7 @@ internal static class CatalogProductComposer
             FROM [catalog].ProductCategories
             WHERE ProductId IN @Ids
             """;
-        List<ProductCategoryRow> links = (await connection.QueryAsync<ProductCategoryRow>(linkSql, new { Ids = ids })).AsList();
+        List<ProductCategoryRow> links = (await connection.QueryAsync<ProductCategoryRow>(new CommandDefinition(linkSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
 
         const string fullCategorySql =
             """
@@ -238,8 +240,8 @@ internal static class CatalogProductComposer
             SELECT Id, Name, Slug, ParentId, ImagePath, 0 AS SortOrder, TaxRateId, IsActive
             FROM [catalog].Categories
             """;
-        List<CategoryCardRow> allCategories = (await connection.QueryAsync<CategoryCardRow>(
-            compactForByIds ? compactCategorySql : fullCategorySql)).AsList();
+        List<CategoryCardRow> allCategories = (await connection.QueryAsync<CategoryCardRow>(new CommandDefinition(
+            compactForByIds ? compactCategorySql : fullCategorySql, cancellationToken: cancellationToken))).AsList();
         var categoryMap = allCategories.ToDictionary(x => x.Id);
         var taxCategories = allCategories.ToDictionary(
             x => x.Id,
@@ -251,7 +253,7 @@ internal static class CatalogProductComposer
             FROM [catalog].TaxRates
             WHERE [IsActive] = 1
             """;
-        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(taxSql)).ToDictionary(x => x.Id);
+        var taxMap = (await connection.QueryAsync<TaxRateCandidate>(new CommandDefinition(taxSql, cancellationToken: cancellationToken))).ToDictionary(x => x.Id);
 
         const string fullImageSql =
             """
@@ -267,9 +269,9 @@ internal static class CatalogProductComposer
             WHERE [ProductId] IN @Ids AND [IsArchived] = 0
             ORDER BY image.[SortOrder] ASC
             """;
-        List<ImageCardRow> images = (await connection.QueryAsync<ImageCardRow>(
+        List<ImageCardRow> images = (await connection.QueryAsync<ImageCardRow>(new CommandDefinition(
             compactForByIds ? compactImageSql : fullImageSql,
-            new { Ids = ids })).AsList();
+            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
 
         HashSet<Guid> wished = [];
         if (userId != Guid.Empty)
@@ -280,7 +282,7 @@ internal static class CatalogProductComposer
                 FROM [catalog].WishlistItems
                 WHERE UserId = @UserId AND ProductId IN @Ids
                 """;
-            IEnumerable<Guid> wishRows = await connection.QueryAsync<Guid>(wishSql, new { UserId = userId, Ids = ids });
+            IEnumerable<Guid> wishRows = await connection.QueryAsync<Guid>(new CommandDefinition(wishSql, new { UserId = userId, Ids = ids }, cancellationToken: cancellationToken));
             wished = wishRows.ToHashSet();
         }
 

@@ -24,7 +24,7 @@ internal static class ProductDiscountFactsReader
             return Result.Failure<IReadOnlyList<ProductDiscountFactsResponse>>(ProductErrors.InvalidProductIds);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string productSql =
             """
             SELECT
@@ -127,6 +127,65 @@ internal static class ProductDiscountFactsReader
         }
 
         return responses;
+    }
+
+    /// <summary>
+    /// Lightweight bulk scope check: returns the subset of <paramref name="productIds"/>
+    /// (input order preserved) that exists, is active, and is permitted for the user
+    /// under the same <see cref="UserCategoryScope"/> policy as the full facts read.
+    /// Unlike <see cref="ReadManyAsync"/> it never fails the whole batch for one
+    /// ineligible product; identity/scope failures still fail closed.
+    /// </summary>
+    internal static async Task<Result<IReadOnlyList<Guid>>> ReadPermittedIdsAsync(
+        IDbConnectionFactory dbConnectionFactory,
+        IUserProductAccess productAccess,
+        IReadOnlyList<Guid> productIds,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = productIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
+        }
+
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        const string productSql =
+            """
+            SELECT p.[Id]
+            FROM [catalog].Products AS p
+            WHERE p.Id IN @Ids AND p.IsActive = 1;
+            """;
+        List<Guid> activeIds = (await connection.QueryAsync<Guid>(
+            new CommandDefinition(productSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        var active = activeIds.ToHashSet();
+
+        const string categoryLinkSql =
+            """
+            SELECT [ProductId], [CategoryId]
+            FROM [catalog].ProductCategories
+            WHERE [ProductId] IN @Ids
+            ORDER BY [ProductId], [CategoryId];
+            """;
+        List<CategoryLinkRow> links = (await connection.QueryAsync<CategoryLinkRow>(
+            new CommandDefinition(categoryLinkSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+        ILookup<Guid, Guid> categoriesByProduct = links.ToLookup(link => link.ProductId, link => link.CategoryId);
+
+        Result<HashSet<Guid>?> allowed = await UserCategoryScope.ExpandAsync(
+            productAccess,
+            connection,
+            userId,
+            cancellationToken);
+        if (allowed.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(allowed.Error);
+        }
+
+        return Result.Success<IReadOnlyList<Guid>>(
+        [
+            .. ids.Where(id => active.Contains(id)
+                && UserCategoryScope.Allows(allowed.Value, categoriesByProduct[id].ToArray()))
+        ]);
     }
 
     private static Guid[]? Intersect(

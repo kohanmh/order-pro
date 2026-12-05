@@ -15,7 +15,7 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string receiptSql =
             """
             SELECT
@@ -31,8 +31,7 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
             """;
 
         List<ReceiptRow> receipts = (await connection.QueryAsync<ReceiptRow>(
-            receiptSql,
-            new { request.ReturnRequestId })).AsList();
+            new CommandDefinition(receiptSql, new { request.ReturnRequestId }, cancellationToken: cancellationToken))).AsList();
         if (receipts.Count == 0)
         {
             return Array.Empty<ReturnReceiptResponse>();
@@ -56,7 +55,7 @@ internal sealed class GetReturnReceiptsQueryHandler(IDbConnectionFactory dbConne
             """;
 
         List<LineRow> lines =
-            (await connection.QueryAsync<LineRow>(lineSql, new { ReceiptIds = receiptIds })).AsList();
+            (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { ReceiptIds = receiptIds }, cancellationToken: cancellationToken))).AsList();
         ILookup<Guid, LineRow> grouped = lines.ToLookup(x => x.ReturnReceiptId);
 
         return receipts.Select(receipt => new ReturnReceiptResponse(

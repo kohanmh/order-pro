@@ -38,7 +38,7 @@ internal sealed class GetWeeklyPlansQueryHandler(
         var todayLocal = DateOnly.FromDateTime(timeZone.ToLocal(clock.UtcNow));
         (DateOnly weekStart, DateOnly weekEnd) = IranWeek.Containing(todayLocal.AddDays(weekOffset * 7));
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

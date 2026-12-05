@@ -16,7 +16,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
             """
@@ -28,7 +28,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = request.SearchTerm });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -52,7 +52,7 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             PageSize = pageSize
         };
 
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(dataSql, parameters)).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<CustomerCategoryItemResponse> items =
         [
             .. rows.Select(x => new CustomerCategoryItemResponse(x.Id,x.Name,x.Slug,x.IsActive, x.Color))

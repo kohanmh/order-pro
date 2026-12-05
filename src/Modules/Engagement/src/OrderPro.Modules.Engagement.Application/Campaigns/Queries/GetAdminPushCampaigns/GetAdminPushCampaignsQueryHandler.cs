@@ -26,10 +26,10 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
             WHERE @Search IS NULL OR @Search = '' OR c.Title LIKE '%' + @Search + '%'
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -51,9 +51,9 @@ internal sealed class GetAdminPushCampaignsQueryHandler(IDbConnectionFactory dbC
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<PushCampaignAdminRow> rows = (await connection.QueryAsync<PushCampaignAdminRow>(
+        List<PushCampaignAdminRow> rows = (await connection.QueryAsync<PushCampaignAdminRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(PushCampaignAdminMapping.ToResponse).ToList();
         return new PaginatedResult<PushCampaignAdminResponse>(items, page, pageSize, totalCount);
     }

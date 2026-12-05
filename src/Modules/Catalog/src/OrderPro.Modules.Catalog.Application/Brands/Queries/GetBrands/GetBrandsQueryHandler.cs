@@ -22,7 +22,7 @@ internal sealed class GetBrandsQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].Brands AS b
@@ -39,9 +39,9 @@ internal sealed class GetBrandsQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             countSql,
-            new { Search = term, Normalized = normalized });
+            new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""

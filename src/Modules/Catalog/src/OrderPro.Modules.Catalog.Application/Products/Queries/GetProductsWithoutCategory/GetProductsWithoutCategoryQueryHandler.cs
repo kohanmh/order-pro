@@ -14,7 +14,7 @@ internal sealed class GetProductsWithoutCategoryQueryHandler(IDbConnectionFactor
         GetProductsWithoutCategoryQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT p.Id
@@ -28,7 +28,7 @@ internal sealed class GetProductsWithoutCategoryQueryHandler(IDbConnectionFactor
             ORDER BY p.Id;
             """;
 
-        Guid[] ids = (await connection.QueryAsync<Guid>(sql)).AsList().ToArray();
+        Guid[] ids = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList().ToArray();
         return new ProductCategoryAuditResponse(
             ids.Length,
             ids.Take(100).ToArray(),

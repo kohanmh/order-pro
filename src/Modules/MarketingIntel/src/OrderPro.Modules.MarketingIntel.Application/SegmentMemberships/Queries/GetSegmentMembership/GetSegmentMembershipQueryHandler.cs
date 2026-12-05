@@ -14,7 +14,7 @@ internal sealed class GetSegmentMembershipQueryHandler(IDbConnectionFactory dbCo
         GetSegmentMembershipQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

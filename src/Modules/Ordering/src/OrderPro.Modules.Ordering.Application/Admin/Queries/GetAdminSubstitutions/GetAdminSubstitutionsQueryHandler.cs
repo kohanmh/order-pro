@@ -19,9 +19,9 @@ internal sealed class GetAdminSubstitutionsQueryHandler(IDbConnectionFactory dbC
     {
         cancellationToken.ThrowIfCancellationRequested();
         (int page, int pageSize,_) = PagingNormalizer.Normalize(request.Page, request.PageSize,"");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM [ordering].ProductSubstitutions;");
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM [ordering].ProductSubstitutions;", cancellationToken: cancellationToken));
         const string sql =
             """
             SELECT
@@ -38,9 +38,9 @@ internal sealed class GetAdminSubstitutionsQueryHandler(IDbConnectionFactory dbC
             FETCH NEXT @PageSize ROWS ONLY;
             """;
         List<ProductSubstitutionResponse> rows =
-            (await connection.QueryAsync<ProductSubstitutionResponse>(
+            (await connection.QueryAsync<ProductSubstitutionResponse>(new CommandDefinition(
                 sql,
-                new { Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+                new { Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         List<ProductSubstitutionResponse> items =
         [
             .. rows.Select(row => row with { Status = OrderingStatusDisplay.Substitution(row.Status) })

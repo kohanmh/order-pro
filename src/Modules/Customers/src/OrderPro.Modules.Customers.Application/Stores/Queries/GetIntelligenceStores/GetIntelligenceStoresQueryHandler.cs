@@ -14,7 +14,7 @@ internal sealed class GetIntelligenceStoresQueryHandler(IDbConnectionFactory dbC
         GetIntelligenceStoresQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -31,7 +31,7 @@ internal sealed class GetIntelligenceStoresQueryHandler(IDbConnectionFactory dbC
             """;
 
         List<IntelligenceStoreResponse> items =
-            (await connection.QueryAsync<IntelligenceStoreResponse>(sql, new { request.CustomerId })).AsList();
+            (await connection.QueryAsync<IntelligenceStoreResponse>(new CommandDefinition(sql, new { request.CustomerId }, cancellationToken: cancellationToken))).AsList();
 
         return items;
     }
@@ -44,7 +44,7 @@ internal sealed class GetIntelligenceStoreQueryHandler(IDbConnectionFactory dbCo
         GetIntelligenceStoreQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
             """
@@ -54,7 +54,7 @@ internal sealed class GetIntelligenceStoreQueryHandler(IDbConnectionFactory dbCo
             """;
 
         IntelligenceStoreResponse? item =
-            await connection.QuerySingleOrDefaultAsync<IntelligenceStoreResponse>(sql, new { request.StoreId });
+            await connection.QuerySingleOrDefaultAsync<IntelligenceStoreResponse>(new CommandDefinition(sql, new { request.StoreId }, cancellationToken: cancellationToken));
 
         return item is null
             ? Result.Failure<IntelligenceStoreResponse>(StoreErrors.NotFound(request.StoreId))

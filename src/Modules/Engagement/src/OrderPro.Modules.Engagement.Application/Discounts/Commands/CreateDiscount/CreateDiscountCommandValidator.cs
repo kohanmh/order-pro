@@ -1,4 +1,6 @@
 using FluentValidation;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 
@@ -10,7 +12,12 @@ internal sealed class CreateDiscountCommandValidator : AbstractValidator<CreateD
         RuleFor(x => x.Code).NotEmpty().MaximumLength(50);
         RuleFor(x => x.Category).NotEmpty().MaximumLength(20);
         RuleFor(x => x.ValueKind).NotEmpty().MaximumLength(20);
-        RuleFor(x => x.QuantityUnit).Equal("Piece").MaximumLength(10);
+        RuleFor(x => x.QuantityUnit)
+            .Must(unit => DiscountQuantityUnits.TryParse(unit, out _))
+            .MaximumLength(10);
+        RuleForEach(x => x.Tiers)
+            .Must((command, tier) => DiscountTierInputRules.IsValid(command.QuantityUnit, tier))
+            .WithMessage("Discount tier bounds are invalid for the quantity unit");
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
         RuleForEach(x => x.CategoryIds).NotEmpty();
         RuleForEach(x => x.ProductIds).NotEmpty();

@@ -30,7 +30,7 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(search ?? string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

@@ -7,5 +7,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Engagement.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Engagement.IntegrationTests" />
   </ItemGroup>
 </Project>

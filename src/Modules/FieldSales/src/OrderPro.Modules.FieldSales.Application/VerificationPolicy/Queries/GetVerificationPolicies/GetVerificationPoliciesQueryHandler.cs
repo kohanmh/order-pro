@@ -14,7 +14,7 @@ internal sealed class GetVerificationPoliciesQueryHandler(IDbConnectionFactory d
         GetVerificationPoliciesQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT p.Id, p.Name, p.IsDefault, p.GpsEnabled, p.GpsMaxDistanceMeters, p.NfcEnabled, p.QrEnabled,
@@ -24,7 +24,7 @@ internal sealed class GetVerificationPoliciesQueryHandler(IDbConnectionFactory d
             """;
 
         List<VerificationPolicyMapper.PolicyRow> rows =
-            (await connection.QueryAsync<VerificationPolicyMapper.PolicyRow>(sql)).AsList();
+            (await connection.QueryAsync<VerificationPolicyMapper.PolicyRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
         return rows.Select(row => VerificationPolicyMapper.Map(row)).ToList();
     }
 }

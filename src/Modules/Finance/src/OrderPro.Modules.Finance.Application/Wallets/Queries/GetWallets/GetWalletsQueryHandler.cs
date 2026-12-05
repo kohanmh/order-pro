@@ -22,7 +22,7 @@ internal sealed class GetWalletsQueryHandler(
 
         Guid? customerId = request.CustomerId is Guid id && id != Guid.Empty ? id : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [finance].Wallets AS w
@@ -36,9 +36,9 @@ internal sealed class GetWalletsQueryHandler(
                 )
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { CustomerId = customerId, Search = term });
+            new { CustomerId = customerId, Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -53,7 +53,7 @@ internal sealed class GetWalletsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<WalletRow> rows = (await connection.QueryAsync<WalletRow>(
+        List<WalletRow> rows = (await connection.QueryAsync<WalletRow>(new CommandDefinition(
             dataSql,
             new
             {
@@ -61,7 +61,7 @@ internal sealed class GetWalletsQueryHandler(
                 Search = term,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {

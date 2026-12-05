@@ -24,7 +24,8 @@ public enum DiscountCategory
 
 public enum DiscountQuantityUnit
 {
-    Piece
+    Piece,
+    Carton
 }
 
 public static class DiscountQuantityUnits
@@ -35,6 +36,12 @@ public static class DiscountQuantityUnits
         if (text.Equals(nameof(DiscountQuantityUnit.Piece), StringComparison.OrdinalIgnoreCase))
         {
             unit = DiscountQuantityUnit.Piece;
+            return true;
+        }
+
+        if (text.Equals(nameof(DiscountQuantityUnit.Carton), StringComparison.OrdinalIgnoreCase))
+        {
+            unit = DiscountQuantityUnit.Carton;
             return true;
         }
 

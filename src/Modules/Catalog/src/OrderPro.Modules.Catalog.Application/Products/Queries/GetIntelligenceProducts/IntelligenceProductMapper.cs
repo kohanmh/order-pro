@@ -30,7 +30,8 @@ internal static class IntelligenceProductMapper
 {
     public static async Task<List<IntelligenceProductResponse>> MapAsync(
         DbConnection connection,
-        IReadOnlyList<ProductAdminRow> rows)
+        IReadOnlyList<ProductAdminRow> rows,
+        CancellationToken cancellationToken = default)
     {
         if (rows.Count == 0)
         {
@@ -45,7 +46,7 @@ internal static class IntelligenceProductMapper
             WHERE ProductId IN @Ids
             """;
         List<ProductCategoryLink> categories =
-            (await connection.QueryAsync<ProductCategoryLink>(categorySql, new { Ids = ids })).AsList();
+            (await connection.QueryAsync<ProductCategoryLink>(new CommandDefinition(categorySql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
 
         const string audienceSql =
             """
@@ -54,7 +55,7 @@ internal static class IntelligenceProductMapper
             WHERE ProductId IN @Ids
             """;
         List<AudienceLink> audiences =
-            (await connection.QueryAsync<AudienceLink>(audienceSql, new { Ids = ids })).AsList();
+            (await connection.QueryAsync<AudienceLink>(new CommandDefinition(audienceSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
 
         return rows.Select(x => new IntelligenceProductResponse(
             x.Id,

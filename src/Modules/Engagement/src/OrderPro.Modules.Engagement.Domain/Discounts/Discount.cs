@@ -531,13 +531,13 @@ public sealed class Discount : AggregateRoot
     public Result ReplaceTiers(IReadOnlyList<DiscountTier> tiers)
     {
         DiscountTier[] incoming = [.. tiers
-            .OrderBy(x => x.MinQuantity)
+            .OrderBy(x => x.EffectiveMinimum)
             .ThenBy(x => x.MinAmount)
             .ThenBy(x => x.MaxQuantity)
             .ThenBy(x => x.MaxAmount)
             .ThenBy(x => x.Value)];
         DiscountTier[] current = [.. _tiers
-            .OrderBy(x => x.MinQuantity)
+            .OrderBy(x => x.EffectiveMinimum)
             .ThenBy(x => x.MinAmount)
             .ThenBy(x => x.MaxQuantity)
             .ThenBy(x => x.MaxAmount)
@@ -559,7 +559,11 @@ public sealed class Discount : AggregateRoot
                     next.MaxQuantity,
                     next.MinAmount,
                     next.MaxAmount,
-                    next.Value);
+                    next.Value,
+                    next.MinQuantityNumerator,
+                    next.MinQuantityDenominator,
+                    next.MaxQuantityNumerator,
+                    next.MaxQuantityDenominator);
             }
 
             return Result.Success();

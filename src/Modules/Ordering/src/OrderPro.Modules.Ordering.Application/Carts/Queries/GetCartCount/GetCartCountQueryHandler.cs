@@ -20,7 +20,7 @@ internal sealed class GetCartCountQueryHandler(IDbConnectionFactory dbConnection
             return Result.Failure<CartCountResponse>(OrderingErrors.ActorRequired);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string existsSql =
             """

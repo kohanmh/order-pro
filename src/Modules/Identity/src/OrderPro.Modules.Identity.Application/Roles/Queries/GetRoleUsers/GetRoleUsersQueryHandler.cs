@@ -15,7 +15,7 @@ internal sealed class GetRoleUserQueryHandler(IDbConnectionFactory dbConnectionF
             request.PageSize,
             string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string fromAndWhere =
             """

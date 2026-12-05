@@ -25,7 +25,7 @@ internal sealed class GetVisitorLocationHistoryQueryHandler(IDbConnectionFactory
                 VisitorErrors.InvalidLocationHistoryRange);
         }
 
-        await using DbConnection connection = await connections.OpenConnectionAsync();
+        await using DbConnection connection = await connections.OpenConnectionAsync(cancellationToken);
         const string visitorSql =
             "SELECT COUNT(1) FROM [fieldsales].VisitorProfiles WHERE Id = @VisitorId;";
         int visitorExists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(

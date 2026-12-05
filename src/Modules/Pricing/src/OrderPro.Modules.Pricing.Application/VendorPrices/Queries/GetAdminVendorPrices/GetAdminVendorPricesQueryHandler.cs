@@ -61,11 +61,11 @@ internal sealed class GetAdminVendorPricesQueryHandler(
             PageSize = pageSize
         };
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {FromAndWhere};",
-            parameters);
+            parameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -93,7 +93,7 @@ internal sealed class GetAdminVendorPricesQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<PriceRow> rows = (await connection.QueryAsync<PriceRow>(dataSql, parameters)).AsList();
+        List<PriceRow> rows = (await connection.QueryAsync<PriceRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         Guid[] customerIds =
         [

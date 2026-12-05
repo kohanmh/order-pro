@@ -16,7 +16,7 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [identity].Users AS u
@@ -31,7 +31,7 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -56,7 +56,7 @@ internal sealed class GetUsersQueryHandler(IDbConnectionFactory dbConnectionFact
 
         var parameters = new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize };
 
-        List<UserItemResponse> items = (await connection.QueryAsync<UserItemResponse>(dataSql, parameters)).AsList();
+        List<UserItemResponse> items = (await connection.QueryAsync<UserItemResponse>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<UserItemResponse>(items, page, pageSize, totalCount);
     }

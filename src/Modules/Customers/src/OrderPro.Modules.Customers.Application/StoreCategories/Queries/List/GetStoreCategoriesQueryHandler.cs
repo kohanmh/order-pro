@@ -16,7 +16,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string whereClause =
         """
             WHERE (@Search IS NULL OR @Search = '' OR LOWER(sc.Name) LIKE '%' + LOWER(@Search) + '%')
@@ -28,9 +28,9 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
         {whereClause};
         """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
         countSql,
-        new { Search = request.SearchTerm });
+        new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
 
 
         string dataSql =
@@ -55,7 +55,7 @@ internal sealed class GetStoreCategoriesQueryHandler(IDbConnectionFactory dbConn
         };
 
         List<StoreCategoryItemResponse> items =
-            (await connection.QueryAsync<StoreCategoryItemResponse>(dataSql, parameters))
+            (await connection.QueryAsync<StoreCategoryItemResponse>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))
             .AsList();
 
         var pagedData = new PaginatedResult<StoreCategoryItemResponse>(

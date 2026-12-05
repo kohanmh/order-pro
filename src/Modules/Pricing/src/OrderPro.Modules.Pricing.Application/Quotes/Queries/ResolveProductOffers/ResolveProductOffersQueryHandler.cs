@@ -115,12 +115,12 @@ internal sealed class ResolveProductOffersQueryHandler(
 
         DateTime atUtc = dateTimeProvider.UtcNow;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         List<OfferRow> offers = [];
         OfferScopePair[] pairs = [.. scopeByProduct.Values.OrderBy(pair => pair.ProductId)];
         if (pairs.Length > 0)
         {
-            offers = (await connection.QueryAsync<OfferRow>(
+            offers = (await connection.QueryAsync<OfferRow>(new CommandDefinition(
                 """
                 SELECT
                     vp.Id,
@@ -147,19 +147,19 @@ internal sealed class ResolveProductOffersQueryHandler(
                   AND vb.IsActive = 1
                   AND v.IsActive = 1
                 """,
-                new { Pairs = JsonSerializer.Serialize(pairs) })).AsList();
+                new { Pairs = JsonSerializer.Serialize(pairs) }, cancellationToken: cancellationToken))).AsList();
         }
 
         List<RestrictionRow> restrictions = [];
         if (offers.Count > 0)
         {
-            restrictions = (await connection.QueryAsync<RestrictionRow>(
+            restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
                 """
                 SELECT VendorBranchId, Kind, MethodId
                 FROM [pricing].VendorBranchMethodRestrictions
                 WHERE VendorBranchId IN @Ids
                 """,
-                new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() })).AsList();
+                new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() }, cancellationToken: cancellationToken))).AsList();
         }
 
         EffectivePriceRequest[] priceRequests = [.. request.Lines
@@ -178,7 +178,8 @@ internal sealed class ResolveProductOffersQueryHandler(
             priceRequests,
             request.CustomerId,
             request.StoreId,
-            atUtc);
+            atUtc,
+            cancellationToken);
         var priceByRequest = matchedPrices
             .GroupBy(price => new EffectivePriceRequest(price.VendorProductId, price.Quantity))
             .ToDictionary(group => group.Key, group => group.First());

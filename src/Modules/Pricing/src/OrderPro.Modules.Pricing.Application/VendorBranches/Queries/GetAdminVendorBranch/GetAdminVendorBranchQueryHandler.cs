@@ -12,7 +12,7 @@ internal sealed class GetAdminVendorBranchQueryHandler(
         GetAdminVendorBranchQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             $"""
             SELECT
@@ -37,7 +37,7 @@ internal sealed class GetAdminVendorBranchQueryHandler(
             WHERE VendorBranchId = @Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         BranchRow? vendorBranch = await grid.ReadSingleOrDefaultAsync<BranchRow>();
         if (vendorBranch is null)
         {

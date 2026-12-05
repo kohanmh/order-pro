@@ -24,7 +24,7 @@ internal sealed class GetVendorOrderQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -91,7 +91,7 @@ internal sealed class GetVendorOrderQueryHandler(
             ORDER BY l.Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         VendorOrderRow? row = await grid.ReadSingleOrDefaultAsync<VendorOrderRow>();
         List<LineRow> lines = (await grid.ReadAsync<LineRow>()).AsList();
         if (row is null)

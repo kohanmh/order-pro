@@ -82,7 +82,7 @@ public sealed class FilteredProductCountSqlTests
             {
                 HasSearch = 0, SkuPrefix = "", BarcodePrefix = "", Normalized = "", RawTerm = "",
                 UseContains = 0, HasCategory = 1, CategoryIds = JsonSerializer.Serialize(new[] { root, child }),
-                HasBrand = 0, BrandSlug = "", HasVendor = 0, VendorProductIds = "[]",
+                HasBrand = 0, BrandSlugs = "[]", HasVendor = 0, VendorProductIds = "[]",
                 HasStoreBranchProducts = 0, StoreBranchProductIds = "[]",
                 HasVisitorProducts = 0, VisitorProductIds = "[]", ApplyAudience = 1,
                 CustomerCategoryIds = JsonSerializer.Serialize(new[] { customerCategory }),
@@ -123,6 +123,165 @@ public sealed class FilteredProductCountSqlTests
             scoped.Add("HasCategory", 1);
             scoped.Add("CategoryIds", "[]");
             Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, scoped));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await master.ExecuteAsync($"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+            await master.ExecuteAsync($"DROP DATABASE [{databaseName}]");
+        }
+    }
+
+    [Fact]
+    public async Task Brand_filter_matches_one_or_many_active_brands_within_the_category()
+    {
+        string? configured = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return;
+        }
+
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var masterBuilder = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master" };
+        string databaseName = $"OrderPro_Catalog_Brand_Test_{Guid.NewGuid():N}";
+        var testBuilder = new SqlConnectionStringBuilder(masterBuilder.ConnectionString)
+        {
+            InitialCatalog = databaseName
+        };
+        await using var master = new SqlConnection(masterBuilder.ConnectionString);
+        await master.OpenAsync(cancellationToken);
+        await master.ExecuteAsync($"CREATE DATABASE [{databaseName}]");
+        try
+        {
+            await using var db = new SqlConnection(testBuilder.ConnectionString);
+            await db.OpenAsync(cancellationToken);
+            await db.ExecuteAsync("CREATE SCHEMA [catalog]");
+            await db.ExecuteAsync(
+                """
+                CREATE TABLE [catalog].Products (
+                    Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
+                    Sku nvarchar(40) NOT NULL, Barcode nvarchar(40) NOT NULL,
+                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL,
+                    BasePrice decimal(18,2) NOT NULL, IsActive bit NOT NULL);
+                CREATE TABLE [catalog].Brands (
+                    Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
+                    SearchName nvarchar(100) NOT NULL, Slug nvarchar(100) NOT NULL, IsActive bit NOT NULL);
+                CREATE TABLE [catalog].Categories (
+                    Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
+                    SearchName nvarchar(100) NOT NULL, IsActive bit NOT NULL);
+                CREATE TABLE [catalog].ProductCategories (
+                    ProductId uniqueidentifier NOT NULL, CategoryId uniqueidentifier NOT NULL);
+                CREATE TABLE [catalog].ProductAudienceRestrictions (
+                    ProductId uniqueidentifier NOT NULL, Kind nvarchar(40) NOT NULL,
+                    AudienceId uniqueidentifier NOT NULL);
+                """);
+
+            var brandA = Guid.NewGuid();
+            var brandB = Guid.NewGuid();
+            var brandOff = Guid.NewGuid();
+            var category = Guid.NewGuid();
+            var otherCategory = Guid.NewGuid();
+            var inCatA = Guid.NewGuid();
+            var inCatB = Guid.NewGuid();
+            var inCatOff = Guid.NewGuid();
+            var inCatNoBrand = Guid.NewGuid();
+            var otherCatA = Guid.NewGuid();
+            var inactiveA = Guid.NewGuid();
+            await db.ExecuteAsync(
+                "INSERT INTO [catalog].Brands (Id, Name, SearchName, Slug, IsActive) VALUES (@Id, @Name, @Name, @Slug, @Active)",
+                new[]
+                {
+                    new { Id = brandA, Name = "Brand A", Slug = "brand-a", Active = true },
+                    new { Id = brandB, Name = "Brand B", Slug = "brand-b", Active = true },
+                    new { Id = brandOff, Name = "Brand Off", Slug = "brand-off", Active = false }
+                });
+            await db.ExecuteAsync(
+                "INSERT INTO [catalog].Categories (Id, Name, SearchName, IsActive) VALUES (@Id, 'Category', 'category', 1)",
+                new[] { new { Id = category }, new { Id = otherCategory } });
+            var products = new[]
+            {
+                new { Id = inCatA, BrandId = (Guid?)brandA, CategoryId = category, Active = true },
+                new { Id = inCatB, BrandId = (Guid?)brandB, CategoryId = category, Active = true },
+                new { Id = inCatOff, BrandId = (Guid?)brandOff, CategoryId = category, Active = true },
+                new { Id = inCatNoBrand, BrandId = (Guid?)null, CategoryId = category, Active = true },
+                new { Id = otherCatA, BrandId = (Guid?)brandA, CategoryId = otherCategory, Active = true },
+                new { Id = inactiveA, BrandId = (Guid?)brandA, CategoryId = category, Active = false }
+            };
+            foreach (var product in products)
+            {
+                await db.ExecuteAsync(
+                    "INSERT INTO [catalog].Products (Id, Name, Sku, Barcode, SearchName, BrandId, BasePrice, IsActive) VALUES (@Id, 'P', 'S', '', 'p', @BrandId, 100, @Active)",
+                    product);
+                await db.ExecuteAsync(
+                    "INSERT INTO [catalog].ProductCategories (ProductId, CategoryId) VALUES (@Id, @CategoryId)",
+                    product);
+            }
+
+            string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
+                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
+                .GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
+                .GetRawConstantValue() as string ?? throw new InvalidOperationException("Catalog query SQL was not found");
+
+            DynamicParameters Parameters(string[] slugs, bool withCategory = true) => new(new
+            {
+                HasSearch = 0,
+                SkuPrefix = "",
+                BarcodePrefix = "",
+                Normalized = "",
+                RawTerm = "",
+                UseContains = 0,
+                HasCategory = withCategory ? 1 : 0,
+                CategoryIds = JsonSerializer.Serialize(new[] { category }),
+                HasBrand = slugs.Length > 0 ? 1 : 0,
+                BrandSlugs = JsonSerializer.Serialize(slugs),
+                HasVendor = 0,
+                VendorProductIds = "[]",
+                HasStoreBranchProducts = 0,
+                StoreBranchProductIds = "[]",
+                HasVisitorProducts = 0,
+                VisitorProductIds = "[]",
+                ApplyAudience = 0,
+                CustomerCategoryIds = "[]",
+                StoreCategoryIds = "[]"
+            });
+
+            async Task<Guid[]> FilteredIds(string[] slugs)
+            {
+                DynamicParameters parameters = Parameters(slugs);
+                parameters.Add("Offset", 0);
+                parameters.Add("PageSize", 25);
+                return (await db.QueryAsync<Guid>(
+                    "SELECT p.Id " + baseSql + " ORDER BY p.Id ASC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
+                    parameters)).ToArray();
+            }
+
+            // Single brand keeps the legacy behavior.
+            Assert.Equal([inCatA], await FilteredIds(["brand-a"]));
+            // Multiple brands: brand A OR brand B inside the same category.
+            Assert.Equal(
+                new[] { inCatA, inCatB }.Order().ToArray(),
+                (await FilteredIds(["brand-a", "brand-b"])).Order().ToArray());
+            // An unknown slug does not disable the known brand filter.
+            Assert.Equal([inCatA], await FilteredIds(["brand-a", "no-such-brand"]));
+            // Inactive brand and fully unknown selection return an empty filter.
+            Assert.Empty(await FilteredIds(["brand-off"]));
+            Assert.Empty(await FilteredIds(["no-such-brand"]));
+            // Without a brand filter, brand does not restrict the category.
+            Assert.Equal(
+                new[] { inCatA, inCatB, inCatOff, inCatNoBrand }.Order().ToArray(),
+                (await FilteredIds([])).Order().ToArray());
+
+            // totalCount and paging agree with the multi-brand filtered set.
+            DynamicParameters multi = Parameters(["brand-a", "brand-b"]);
+            int totalCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, multi);
+            Assert.Equal(2, totalCount);
+            multi.Add("Offset", 1);
+            multi.Add("PageSize", 1);
+            Guid[] secondPage = (await db.QueryAsync<Guid>(
+                "SELECT p.Id " + baseSql + " ORDER BY p.Id ASC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
+                multi)).ToArray();
+            Assert.Single(secondPage);
+            Assert.Contains(secondPage[0], new[] { inCatA, inCatB });
         }
         finally
         {

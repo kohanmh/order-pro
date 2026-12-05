@@ -9,7 +9,7 @@ internal sealed class GetVendorProductIdsQueryHandler(IDbConnectionFactory dbCon
         GetVendorProductIdsQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string vendorSql =
             """
             SELECT CASE WHEN EXISTS (

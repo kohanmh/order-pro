@@ -62,7 +62,7 @@ internal sealed class GetAdminProductsQueryHandler(
         Guid? categoryId = request.CategoryId is { } category && category != Guid.Empty ? category : null;
         Guid? brandId = request.BrandId is { } brand && brand != Guid.Empty ? brand : null;
         Guid? taxRateId = request.TaxRateId is { } taxRate && taxRate != Guid.Empty ? taxRate : null;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
             connection,
             AdminProductListSql.ParseCategoryIds(request.CategoryIds),
@@ -80,7 +80,7 @@ internal sealed class GetAdminProductsQueryHandler(
             taxRateId,
             request.IsActive,
             unit);
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, countParameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, countParameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -150,7 +150,7 @@ internal sealed class GetAdminProductsQueryHandler(
         parameters.Add("Offset", (page - 1) * pageSize);
         parameters.Add("PageSize", pageSize);
 
-        List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(dataSql, parameters)).AsList();
+        List<ProductAdminRow> rows = (await connection.QueryAsync<ProductAdminRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<ProductAdminResponse> items = await ProductAdminComposer.ComposeAsync(rows, storage);
 
         return new PaginatedResult<ProductAdminResponse>(items, page, pageSize, totalCount);

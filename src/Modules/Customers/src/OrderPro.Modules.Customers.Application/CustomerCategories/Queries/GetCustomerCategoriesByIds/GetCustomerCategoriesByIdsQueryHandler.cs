@@ -19,7 +19,7 @@ internal sealed class GetCustomerCategoriesByIdsQueryHandler(IDbConnectionFactor
             return Array.Empty<CategoryNameResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT cc.Id, cc.Name

@@ -17,7 +17,7 @@ internal sealed class GetRouteStoresQueryHandler(
         GetRouteStoresQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -35,9 +35,9 @@ internal sealed class GetRouteStoresQueryHandler(
             ORDER BY s.Sequence, s.Id;
             """;
 
-        List<RouteStoreListRow> rows = (await connection.QueryAsync<RouteStoreListRow>(
+        List<RouteStoreListRow> rows = (await connection.QueryAsync<RouteStoreListRow>(new CommandDefinition(
             sql,
-            new { request.RouteId })).AsList();
+            new { request.RouteId }, cancellationToken: cancellationToken))).AsList();
         if (rows.Count == 0)
         {
             return Array.Empty<RouteStoreListItemResponse>();

@@ -105,7 +105,7 @@ internal sealed class RecordDriverLiabilityCommandHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (1) 1
@@ -116,14 +116,14 @@ internal sealed class RecordDriverLiabilityCommandHandler(
               AND l.UnitPriceMinorUnits = @UnitPriceMinorUnits;
             """;
 
-        int? exists = await connection.QuerySingleOrDefaultAsync<int?>(
+        int? exists = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
             sql,
             new
             {
                 request.OrderLineId,
                 request.ProductId,
                 request.UnitPriceMinorUnits
-            });
+            }, cancellationToken: cancellationToken));
 
         return exists.HasValue;
     }

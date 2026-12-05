@@ -18,7 +18,7 @@ internal sealed class GetConsentQueryHandler(
 {
     public async Task<Result<ConsentResponse>> Handle(GetConsentQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

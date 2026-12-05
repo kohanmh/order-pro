@@ -19,8 +19,8 @@ internal sealed class GetDeliveryRouteQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        Result<DeliveryRouteResponse> loaded = await RoutingQueries.LoadRouteAsync(connection, request.Id, false);
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        Result<DeliveryRouteResponse> loaded = await RoutingQueries.LoadRouteAsync(connection, request.Id, false, cancellationToken);
         if (loaded.IsFailure)
         {
             return loaded;

@@ -21,7 +21,7 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
            request.Page,
            request.PageSize,
            "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var filter = new { request.Status, request.WarehouseId };
         const string fromSql =
             """
@@ -31,8 +31,8 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
               AND (@WarehouseId IS NULL OR c.WarehouseId = @WarehouseId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
-        List<CountRow> rows = (await connection.QueryAsync<CountRow>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql}", filter, cancellationToken: cancellationToken));
+        List<CountRow> rows = (await connection.QueryAsync<CountRow>(new CommandDefinition(
             $"""
             SELECT
                 c.Id, c.CountNumber, c.WarehouseId, c.Status, c.CountedAtUtc, c.PostedAtUtc,
@@ -43,7 +43,7 @@ internal sealed class GetCycleCountsQueryHandler(IDbConnectionFactory dbConnecti
             ORDER BY c.CountedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """,
-            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<CycleCountResponse>([.. rows.Select(x => Map(x))], page, pageSize, totalCount);
     }

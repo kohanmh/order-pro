@@ -17,7 +17,7 @@ internal sealed class GetInvoiceQueryHandler(
         GetInvoiceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -31,7 +31,7 @@ internal sealed class GetInvoiceQueryHandler(
             FROM [finance].Invoices
             WHERE Id = @Id
             """;
-        HeaderRow? row = await connection.QuerySingleOrDefaultAsync<HeaderRow>(sql, new { request.Id });
+        HeaderRow? row = await connection.QuerySingleOrDefaultAsync<HeaderRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<InvoiceResponse>(InvoiceErrors.NotFound(request.Id));
@@ -47,7 +47,7 @@ internal sealed class GetInvoiceQueryHandler(
             WHERE InvoiceId = @Id
             ORDER BY Id
             """;
-        IReadOnlyList<LineRow> lineRows = (await connection.QueryAsync<LineRow>(lineSql, new { request.Id })).AsList();
+        IReadOnlyList<LineRow> lineRows = (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
 
         const string paymentSql =
             """
@@ -58,7 +58,7 @@ internal sealed class GetInvoiceQueryHandler(
             ORDER BY OccurredAtUtc, Id
             """;
         IReadOnlyList<PaymentRow> paymentRows =
-            (await connection.QueryAsync<PaymentRow>(paymentSql, new { request.Id })).AsList();
+            (await connection.QueryAsync<PaymentRow>(new CommandDefinition(paymentSql, new { request.Id }, cancellationToken: cancellationToken))).AsList();
 
         var today = DateOnly.FromDateTime(clock.UtcNow);
         DateOnly? dueDate = row.DueDate is DateTime due ? DateOnly.FromDateTime(due) : null;

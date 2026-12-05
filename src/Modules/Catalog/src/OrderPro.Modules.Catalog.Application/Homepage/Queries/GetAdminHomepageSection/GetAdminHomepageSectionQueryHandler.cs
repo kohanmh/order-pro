@@ -17,7 +17,7 @@ internal sealed class GetAdminHomepageSectionQueryHandler(
         GetAdminHomepageSectionQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -51,7 +51,7 @@ internal sealed class GetAdminHomepageSectionQueryHandler(
             WHERE SectionId = @Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(sql, new { request.Id });
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         SectionRow? row = await grid.ReadSingleOrDefaultAsync<SectionRow>();
         List<HomepageSectionNamedRef> products =
             (await grid.ReadAsync<HomepageSectionNamedRef>()).AsList();

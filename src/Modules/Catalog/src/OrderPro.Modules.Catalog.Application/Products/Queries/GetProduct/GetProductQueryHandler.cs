@@ -62,21 +62,21 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
+            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
         if (rows.Count == 0)
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value))
+        if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
         IReadOnlyList<ProductCardResponse> composed =
-            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
         composed = await storefrontPricing.ApplyAsync(
             composed,
             storefront.Value,

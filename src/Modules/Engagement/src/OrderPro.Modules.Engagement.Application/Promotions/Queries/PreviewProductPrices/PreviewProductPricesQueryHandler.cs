@@ -18,11 +18,13 @@ internal sealed class PreviewProductPricesQueryHandler(
         CancellationToken cancellationToken)
     {
         IReadOnlyList<PreviewProductPriceItem> items = request.Items ?? [];
+        // PiecesPerCarton = 0 means "packaging unknown": previews still price the line,
+        // and carton-unit schemes simply never qualify that product.
         if (items.Count > 100
             || items.Any(item => item.ProductId == Guid.Empty
                 || item.UnitPriceMinorUnits < 0
                 || item.Quantity <= 0
-                || item.PiecesPerCarton <= 0))
+                || item.PiecesPerCarton < 0))
         {
             return Result.Failure<IReadOnlyList<ProductPricePreviewItemResponse>>(DiscountErrors.InvalidPreview);
         }
@@ -33,7 +35,7 @@ internal sealed class PreviewProductPricesQueryHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         IReadOnlyList<DiscountCandidate> loadedCandidates =
             await DiscountSchemeLoader.LoadRunningAsync(

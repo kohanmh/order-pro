@@ -64,9 +64,9 @@ internal sealed class GetProductSubstitutesQueryHandler(
             return Array.Empty<ProductCardResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> sourceRows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id]);
+            await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
         if (sourceRows.Count == 0)
         {
             return Result.Failure<IReadOnlyList<ProductCardResponse>>(ProductErrors.NotFound(request.Id));
@@ -79,7 +79,7 @@ internal sealed class GetProductSubstitutesQueryHandler(
             FROM [catalog].ProductCategories
             WHERE ProductId = @Id
             """;
-        Guid[] categoryIds = (await connection.QueryAsync<Guid>(categorySql, new { request.Id })).AsList().ToArray();
+        Guid[] categoryIds = (await connection.QueryAsync<Guid>(new CommandDefinition(categorySql, new { request.Id }, cancellationToken: cancellationToken))).AsList().ToArray();
 
         bool hasCategories = categoryIds.Length > 0;
         string sql =
@@ -159,14 +159,14 @@ internal sealed class GetProductSubstitutesQueryHandler(
             parameters.Add("Offset", offset);
             parameters.Add("CandidateLimit", candidateBatchSize);
             List<ProductCardRow> rows =
-                (await connection.QueryAsync<ProductCardRow>(sql, parameters)).AsList();
+                (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
             if (rows.Count == 0)
             {
                 break;
             }
 
             IReadOnlyList<ProductCardResponse> composed =
-                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage);
+                await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
             composed = await storefrontPricing.ApplyAsync(
                 composed,
                 storefront.Value,

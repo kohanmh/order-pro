@@ -16,7 +16,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [customers].Customers AS c
@@ -62,7 +62,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         };
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -104,7 +104,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
-        List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(dataSql, parameters)).AsList();
+        List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
 
         var items = rows.Select(x =>

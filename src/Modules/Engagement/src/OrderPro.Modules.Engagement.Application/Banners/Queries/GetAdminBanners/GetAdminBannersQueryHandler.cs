@@ -28,10 +28,10 @@ internal sealed class GetAdminBannersQueryHandler(
             WHERE @Search IS NULL OR @Search = '' OR b.Title LIKE '%' + @Search + '%'
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             $"SELECT COUNT(*) {baseSql};",
-            new { Search = term });
+            new { Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -49,9 +49,9 @@ internal sealed class GetAdminBannersQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<BannerAdminListRow> rows = (await connection.QueryAsync<BannerAdminListRow>(
+        List<BannerAdminListRow> rows = (await connection.QueryAsync<BannerAdminListRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         var items = rows.Select(row => BannerAdminMapping.ToListResponse(row, storage)).ToList();
         return new PaginatedResult<BannerAdminListItemResponse>(items, page, pageSize, totalCount);
     }

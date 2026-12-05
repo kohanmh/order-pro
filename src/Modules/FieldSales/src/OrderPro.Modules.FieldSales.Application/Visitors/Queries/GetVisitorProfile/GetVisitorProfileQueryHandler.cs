@@ -29,7 +29,7 @@ internal sealed class GetVisitorProfileQueryHandler(
             return Result.Failure<VisitorMeResponse>(visitor.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

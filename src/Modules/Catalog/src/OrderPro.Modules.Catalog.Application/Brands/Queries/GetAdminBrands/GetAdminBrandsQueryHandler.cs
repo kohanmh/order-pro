@@ -25,7 +25,7 @@ internal sealed class GetAdminBrandsQueryHandler(
 
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].Brands AS b
@@ -39,7 +39,7 @@ internal sealed class GetAdminBrandsQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = term, Normalized = normalized });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = term, Normalized = normalized }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -67,7 +67,7 @@ internal sealed class GetAdminBrandsQueryHandler(
             PageSize = pageSize
         };
 
-        List<BrandListRow> rows = (await connection.QueryAsync<BrandListRow>(dataSql, parameters)).AsList();
+        List<BrandListRow> rows = (await connection.QueryAsync<BrandListRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
         List<BrandAdminListItemResponse> items =
         [
             .. rows.Select(x => new BrandAdminListItemResponse(

@@ -23,7 +23,7 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [customers].StoreVendorBranches AS svb
@@ -46,7 +46,7 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
             request.VendorId
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -65,7 +65,7 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
             """;
 
         List<StoreVendorBranchSqlRow> rows =
-            (await connection.QueryAsync<StoreVendorBranchSqlRow>(
+            (await connection.QueryAsync<StoreVendorBranchSqlRow>(new CommandDefinition(
                 dataSql,
                 new
                 {
@@ -74,7 +74,7 @@ internal sealed class GetAdminStoreVendorBranchesQueryHandler(
                     filter.VendorId,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
-                })).AsList();
+                }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookup> names = await StoreVendorBranchNameComposer.LoadAsync(
             pricingClient,

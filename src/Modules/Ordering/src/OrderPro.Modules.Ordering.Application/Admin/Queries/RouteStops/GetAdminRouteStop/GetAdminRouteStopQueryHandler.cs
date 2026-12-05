@@ -22,7 +22,7 @@ internal sealed class GetAdminRouteStopQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -53,9 +53,9 @@ internal sealed class GetAdminRouteStopQueryHandler(
             WHERE s.Id = @Id;
             """;
 
-        StopDetailRow? row = await connection.QuerySingleOrDefaultAsync<StopDetailRow>(
+        StopDetailRow? row = await connection.QuerySingleOrDefaultAsync<StopDetailRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<AdminRouteStopDetailResponse>(RoutingErrors.StopNotFound(request.Id));

@@ -29,20 +29,21 @@ internal sealed class GetProofOfDeliveryByStopQueryHandler(
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
-        ProofStopAccessRow? row = await connection.QuerySingleOrDefaultAsync<ProofStopAccessRow>(
-            """
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        string sql =
+        """
             SELECT
-                s.ProofSignatureObjectKey,
-                s.ProofPhotoObjectKey,
-                r.DriverId,
-                o.UserId AS OwnerId
+                s.[ProofSignatureObjectKey],
+                s.[ProofPhotoObjectKey],
+                r.[DriverId],
+                o.[UserId] AS OwnerId
             FROM [ordering].RouteStops AS s
             INNER JOIN [ordering].DeliveryRoutes AS r ON r.Id = s.RouteId
             INNER JOIN [ordering].Orders AS o ON o.Id = s.OrderId
-            WHERE s.Id = @StopId
-            """,
-            new { request.StopId });
+            WHERE s.[Id] = @StopId
+        """;
+        ProofStopAccessRow? row = await connection.QuerySingleOrDefaultAsync<ProofStopAccessRow>(
+            new CommandDefinition(sql, new { request.StopId }, cancellationToken: cancellationToken));
         if (row is null || !ProofAccessPolicy.CanRead(request.UserId, request.IsAdmin, row.DriverId, row.OwnerId))
         {
             return Result.Failure<ProofDownload>(ProofErrors.NotFound);

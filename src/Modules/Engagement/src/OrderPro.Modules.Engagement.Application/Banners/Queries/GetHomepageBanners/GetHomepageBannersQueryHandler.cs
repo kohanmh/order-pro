@@ -17,7 +17,7 @@ internal sealed class GetHomepageBannersQueryHandler(
         GetHomepageBannersQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid customerId = request.CustomerId ?? Guid.Empty;
         Guid[] customerCategoryIds = request.CustomerCategoryIds?
             .Where(x => x != Guid.Empty)
@@ -52,7 +52,7 @@ internal sealed class GetHomepageBannersQueryHandler(
             ORDER BY b.SortOrder ASC, b.CreatedAtUtc DESC;
             """;
 
-        List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(
+        List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(new CommandDefinition(
             sql,
             new
             {
@@ -61,7 +61,7 @@ internal sealed class GetHomepageBannersQueryHandler(
                 HasAudienceContext = customerId != Guid.Empty || customerCategoryIds.Length > 0 ? 1 : 0,
                 HasCustomerCategories = customerCategoryIds.Length > 0 ? 1 : 0,
                 CustomerCategoryIds = customerCategoryIds.Length > 0 ? customerCategoryIds : [Guid.Empty]
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         HomepageBannerResponse[] items = rows
             .Select(x => new HomepageBannerResponse(

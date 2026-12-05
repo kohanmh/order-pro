@@ -9,6 +9,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -73,7 +74,8 @@ internal sealed class GetProductsQueryHandler(
                 OR EXISTS (
                     SELECT 1
                     FROM [catalog].Brands AS b
-                    WHERE b.Id = p.BrandId AND b.IsActive = 1 AND b.Slug = @BrandSlug
+                    WHERE b.Id = p.BrandId AND b.IsActive = 1
+                        AND b.Slug IN (SELECT [value] FROM OPENJSON(@BrandSlugs))
                 )
             )
             AND (
@@ -186,7 +188,7 @@ internal sealed class GetProductsQueryHandler(
             && !await customerApi.IsVendorAssignedToStoreAsync(
                 storefront.Value.StoreId, selectedVendorId, cancellationToken);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[]? categoryIds = null;
         IReadOnlyList<CategoryTreeRow>? categoryTree = null;
@@ -228,9 +230,15 @@ internal sealed class GetProductsQueryHandler(
             }
         }
 
-        string? brandSlug = string.IsNullOrWhiteSpace(request.BrandSlug)
-            ? null
-            : request.BrandSlug.Trim().ToLowerInvariant();
+        // `brand` stays a single query parameter for existing callers and is
+        // extended to a comma-separated slug list for multi-brand filters.
+        string[] brandSlugs =
+        [
+            .. (request.BrandSlug ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(slug => slug.ToLowerInvariant())
+                .Distinct()
+        ];
 
         Guid[] vendorProductIds = [Guid.Empty];
         if (vendorProductsTask is not null)
@@ -260,8 +268,8 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("UseContains", contains ? 1 : 0);
         parameters.Add("HasCategory", categoryIds is not null ? 1 : 0);
         parameters.Add("CategoryIds", ToJsonIds(categoryIds));
-        parameters.Add("HasBrand", brandSlug is not null ? 1 : 0);
-        parameters.Add("BrandSlug", brandSlug ?? string.Empty);
+        parameters.Add("HasBrand", brandSlugs.Length > 0 ? 1 : 0);
+        parameters.Add("BrandSlugs", JsonSerializer.Serialize(brandSlugs));
         parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
         parameters.Add("VendorProductIds", ToJsonIds(vendorProductIds));
         parameters.Add("HasStoreBranchProducts", 0);
@@ -277,12 +285,13 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("StoreCategoryIds", ToJsonIds(storefront.Value?.StoreCategoryIds));
 
         int? candidateTotalCount = null;
+        Guid[]? eligibleProductIds = null;
         if (storefront.Value is not null && !previewUnassignedVendor)
         {
             var eligibilityTimer = Stopwatch.StartNew();
             Guid[]? candidateProductIds = null;
             long candidateElapsedMs = 0;
-            if (categoryIds is not null || hasSearch || brandSlug is not null
+            if (categoryIds is not null || hasSearch || brandSlugs.Length > 0
                 || vendorId is not null || request.VisitorProductIds is not null)
             {
                 string candidateSql = "SELECT p.Id " + BaseSql + ";";
@@ -301,7 +310,7 @@ internal sealed class GetProductsQueryHandler(
                 }
             }
 
-            Guid[] eligibleProductIds = await storefrontPricing.EligibleProductIdsAsync(
+            eligibleProductIds = await storefrontPricing.EligibleProductIdsAsync(
                 storefront.Value.StoreId,
                 vendorId,
                 request.VisitorVendorBranchId,
@@ -332,19 +341,19 @@ internal sealed class GetProductsQueryHandler(
             parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
         }
 
-        bool rankByStock = !sortByPrice && storefront.Value is not null && !previewUnassignedVendor;
-        if (rankByStock)
+        if (eligibleProductIds is not null)
         {
-            return await RankStorefrontPageAsync(
+            // The storefront list is ordered globally (stock group, then the
+            // selected sort, then ProductId) over the whole eligible set
+            // before paging, for every sort including price.
+            return await OrderedStorefrontPageAsync(
                 connection,
-                request.UserId,
+                request,
                 storefront.Value!,
-                request.CustomerId,
-                request.VendorId,
-                request.VisitorVendorBranchId,
-                request.VisitorProductIds,
+                eligibleProductIds,
                 parameters,
-                candidateTotalCount,
+                sortByPrice,
+                sortPriceDescending,
                 page,
                 pageSize,
                 cancellationToken);
@@ -382,7 +391,7 @@ internal sealed class GetProductsQueryHandler(
                 [.. rows.Select(row => row.Id)], request.VisitorProductIds, cancellationToken);
         long scopeMs = detailTimer.ElapsedMilliseconds;
         IReadOnlyList<ProductCardResponse> cards =
-            await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage);
+            await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
         long composeMs = detailTimer.ElapsedMilliseconds - scopeMs;
         if (previewUnassignedVendor)
         {
@@ -439,31 +448,62 @@ internal sealed class GetProductsQueryHandler(
             isOrderable: storefront.Value is not null && !previewUnassignedVendor);
     }
 
-    private async Task<Result<PaginatedResult<GetProductsItemResponse>>> RankStorefrontPageAsync(
+    /// <summary>
+    /// Storefront category page with the global stock-first ordering: the whole
+    /// eligible set is ordered (stock group, selected sort, ProductId) before
+    /// paging; only the page slice is composed and priced.
+    /// </summary>
+    private async Task<Result<PaginatedResult<GetProductsItemResponse>>> OrderedStorefrontPageAsync(
         DbConnection connection,
-        Guid userId,
+        GetProductsQuery request,
         CatalogStorefrontContext storefront,
-        Guid customerId,
-        Guid? vendorId,
-        Guid? visitorVendorBranchId,
-        IReadOnlySet<Guid>? visitorProductIds,
+        Guid[] eligibleProductIds,
         DynamicParameters parameters,
-        int? candidateTotalCount,
+        bool sortByPrice,
+        bool sortPriceDescending,
         int page,
         int pageSize,
         CancellationToken cancellationToken)
     {
-        var countTimer = Stopwatch.StartNew();
-        const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
-        int totalCount = candidateTotalCount ?? await connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
-        long countElapsedMs = countTimer.ElapsedMilliseconds;
+        var orderTimer = Stopwatch.StartNew();
+        // Light sort keys for the whole eligible set; the shared BaseSql
+        // reapplies every catalog filter (category, brand, search, audience).
+        string lightSql =
+            $"""
+            SELECT p.[Id] AS {nameof(StorefrontOrderRow.Id)},
+                   p.[Name] AS {nameof(StorefrontOrderRow.Name)},
+                   p.[BasePrice] AS {nameof(StorefrontOrderRow.BasePrice)},
+                   p.[MinOrderQuantity] AS {nameof(StorefrontOrderRow.MinOrderQuantity)},
+                   p.[PackSize] AS {nameof(StorefrontOrderRow.PackSize)}
+            {BaseSql};
+            """;
+        List<StorefrontOrderRow> orderRows = (await connection.QueryAsync<StorefrontOrderRow>(
+            new CommandDefinition(lightSql, parameters, cancellationToken: cancellationToken))).AsList();
+        int totalCount = orderRows.Count;
         if (totalCount == 0)
         {
             return EmptyPage(page, pageSize);
         }
 
-        const string candidateSql =
+        StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
+            storefront.StoreId, request.VendorId, request.VisitorVendorBranchId,
+            eligibleProductIds, request.VisitorProductIds, cancellationToken);
+        IReadOnlyDictionary<Guid, int> stockGroups = await ResolveStockGroupsAsync(
+            scope, orderRows, request, storefront, cancellationToken);
+        Guid[] orderedIds = StorefrontOrdering.Order(
+            orderRows, stockGroups, sortByPrice, sortPriceDescending);
+        long orderMs = orderTimer.ElapsedMilliseconds;
+
+        Guid[] pageIds = [.. orderedIds.Skip((page - 1) * pageSize).Take(pageSize)];
+        if (pageIds.Length == 0)
+        {
+            return EmptyPage(page, pageSize, totalCount);
+        }
+
+        HashSet<Guid> pageIdSet = pageIds.ToHashSet();
+        parameters.Add("StoreBranchProductIds", ToJsonIds(pageIds));
+        parameters.Add("Offset", 0);
+        string dataSql =
             $"""
             SELECT
                 {ProductColumns}
@@ -472,64 +512,215 @@ internal sealed class GetProductsQueryHandler(
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-
-        var pageTimer = Stopwatch.StartNew();
-        List<GetProductsRow> candidates =
-            (await connection.QueryAsync<GetProductsRow>(new CommandDefinition(candidateSql, parameters, cancellationToken: cancellationToken))).AsList();
-        long pageElapsedMs = pageTimer.ElapsedMilliseconds;
-        if (candidates.Count == 0)
-        {
-            return EmptyPage(page, pageSize, totalCount);
-        }
-
         var detailTimer = Stopwatch.StartNew();
-        StoreProductScope storeBranchProducts = await storefrontPricing.ResolveScopeAsync(
-            storefront.StoreId, vendorId, visitorVendorBranchId,
-            [.. candidates.Select(row => row.Id)], visitorProductIds, cancellationToken);
-        long scopeMs = detailTimer.ElapsedMilliseconds;
-
-        IReadOnlyDictionary<Guid, bool> map = await LoadStockMapAsync(
-            storefront.StoreId,
-            storeBranchProducts,
-            candidates.Select(row => row.Id),
-            cancellationToken);
-        long stockMapMs = detailTimer.ElapsedMilliseconds - scopeMs;
-
-        IReadOnlyList<ProductCardResponse> composed =
-            await GetProductsComposer.ComposeAsync(connection, userId, candidates, storage);
-        long composeMs = detailTimer.ElapsedMilliseconds - scopeMs - stockMapMs;
-        composed = await storefrontPricing.ApplyAsync(
-            composed,
+        List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        StoreProductScope pageScope = ScopeForPage(scope, pageIds, pageIdSet);
+        IReadOnlyList<ProductCardResponse> cards =
+            await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
+        long composeMs = detailTimer.ElapsedMilliseconds;
+        cards = await storefrontPricing.ApplyAsync(
+            cards,
             storefront,
-            storeBranchProducts,
-            customerId,
-            storefront.StoreId,
-            vendorId,
+            pageScope,
+            request.CustomerId,
+            request.StoreId,
+            request.VendorId,
             quantities: null,
             cancellationToken);
-        long pricingMs = detailTimer.ElapsedMilliseconds - scopeMs - stockMapMs - composeMs;
+        long pricingMs = detailTimer.ElapsedMilliseconds - composeMs;
 
-        HashSet<Guid> ambiguousProductIds = AmbiguousProductIds(storeBranchProducts);
-        var cards = new List<ProductCardResponse>(composed.Count);
-        foreach (ProductCardResponse card in composed)
+        IReadOnlyDictionary<Guid, bool> stock = await LoadStockMapAsync(
+            storefront.StoreId,
+            pageScope,
+            cards.Select(card => card.Id),
+            cancellationToken);
+        HashSet<Guid> ambiguousProductIds = AmbiguousProductIds(pageScope);
+        var stocked = new List<ProductCardResponse>(cards.Count);
+        foreach (ProductCardResponse card in cards)
         {
-            bool? inStock = !ambiguousProductIds.Contains(card.Id) && !map.ContainsKey(card.Id)
+            bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
                 ? null
                 : await StorefrontStock.ForSelectedOfferAsync(
-                    inventoryApi, storefront.StoreId, card, map, ambiguousProductIds, cancellationToken);
-            cards.Add(card with { InStock = inStock });
+                    inventoryApi, storefront.StoreId, card, stock,
+                    ambiguousProductIds, cancellationToken);
+            stocked.Add(card with { InStock = available });
         }
+
+        // Rows come back in name order; the response must keep the global order.
+        var orderIndex = pageIds
+            .Select((id, index) => (id, index))
+            .ToDictionary(pair => pair.id, pair => pair.index);
+        stocked.Sort((left, right) => orderIndex.GetValueOrDefault(left.Id, int.MaxValue)
+            .CompareTo(orderIndex.GetValueOrDefault(right.Id, int.MaxValue)));
 
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Catalog product page: Rows={Rows}, CountSource={CountSource}, CountMs={CountMs}, PageMs={PageMs}, ScopeMs={ScopeMs}, ComposeMs={ComposeMs}, PricingMs={PricingMs}, InventoryMs={InventoryMs}",
-                candidates.Count, candidateTotalCount.HasValue ? "Candidates" : "Sql",
-                countElapsedMs, pageElapsedMs, scopeMs, composeMs, pricingMs,
-                detailTimer.ElapsedMilliseconds - scopeMs - composeMs - pricingMs + stockMapMs);
+                "Catalog product ordering: Eligible={Eligible}, InStock={InStock}, UnknownStock={UnknownStock}, OutOfStock={OutOfStock}, OrderMs={OrderMs}, PageRows={PageRows}, ComposeMs={ComposeMs}, PricingMs={PricingMs}",
+                totalCount,
+                stockGroups.Values.Count(group => group == StorefrontOrdering.InStockGroup),
+                stockGroups.Values.Count(group => group == StorefrontOrdering.UnknownStockGroup),
+                stockGroups.Values.Count(group => group == StorefrontOrdering.OutOfStockGroup),
+                orderMs,
+                stocked.Count,
+                composeMs,
+                pricingMs);
         }
-        return ToPage(StorefrontPageOrder.Rank(cards), page, pageSize, totalCount);
+
+        return ToPage(stocked, page, pageSize, totalCount, isOrderable: true);
     }
+
+    /// <summary>
+    /// Stock group per product with the same criterion the card uses: the
+    /// grouped availability of the offering branch inside the store scope.
+    /// Products offered by several branches follow the listed (priced) branch,
+    /// exactly like <see cref="StorefrontStock.ForSelectedOfferAsync"/>.
+    /// Availability is read once per branch scope — never per product.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, int>> ResolveStockGroupsAsync(
+        StoreProductScope scope,
+        List<StorefrontOrderRow> orderRows,
+        GetProductsQuery request,
+        CatalogStorefrontContext storefront,
+        CancellationToken cancellationToken)
+    {
+        Guid[] productIds = [.. orderRows.Select(row => row.Id)];
+        var branchStock = new Dictionary<Guid, IReadOnlyDictionary<Guid, bool>>();
+        foreach (InventoryBranchProductScope branchScope in
+            StoreBranchProductResolver.AvailabilityScopes(scope, productIds))
+        {
+            branchStock[branchScope.VendorBranchId] = await inventoryApi.GetPositiveStockMapAsync(
+                storefront.StoreId, [branchScope], cancellationToken);
+        }
+
+        var offersByProduct = scope.Offers
+            .GroupBy(offer => offer.ProductId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        Guid[] ambiguousIds =
+        [
+            .. offersByProduct
+                .Where(pair => pair.Value.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+                .Select(pair => pair.Key)
+        ];
+        IReadOnlyDictionary<Guid, Guid> listedBranches = ambiguousIds.Length == 0
+            ? new Dictionary<Guid, Guid>()
+            : await ResolveListedBranchesAsync(
+                ambiguousIds, scope, orderRows, request, cancellationToken);
+
+        var groups = new Dictionary<Guid, int>(orderRows.Count);
+        foreach (StorefrontOrderRow row in orderRows)
+        {
+            if (!offersByProduct.TryGetValue(row.Id, out StoreProductOffer[]? offers)
+                || offers.Length == 0)
+            {
+                groups[row.Id] = StorefrontOrdering.UnknownStockGroup;
+                continue;
+            }
+
+            Guid[] branches = [.. offers.Select(offer => offer.VendorBranchId).Distinct()];
+            bool ambiguous = branches.Length > 1;
+            Guid branchId = ambiguous
+                ? listedBranches.GetValueOrDefault(row.Id, branches[0])
+                : branches[0];
+            bool available = false;
+            bool tracked = branchStock.TryGetValue(branchId, out IReadOnlyDictionary<Guid, bool>? map)
+                && map.TryGetValue(row.Id, out available);
+            if (tracked)
+            {
+                groups[row.Id] = available
+                    ? StorefrontOrdering.InStockGroup
+                    : StorefrontOrdering.OutOfStockGroup;
+            }
+            else
+            {
+                // Multi-branch cards always resolve to a definitive state via
+                // the selected offer; single-branch gaps stay unknown.
+                groups[row.Id] = ambiguous
+                    ? StorefrontOrdering.OutOfStockGroup
+                    : StorefrontOrdering.UnknownStockGroup;
+            }
+        }
+
+        return groups;
+    }
+
+    /// <summary>
+    /// Listed branch for multi-branch products, mirroring the card pricing:
+    /// the bulk vendor list price over the allowed branches, with the
+    /// deterministic offer pick as fallback when no price row exists.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, Guid>> ResolveListedBranchesAsync(
+        Guid[] ambiguousIds,
+        StoreProductScope scope,
+        List<StorefrontOrderRow> orderRows,
+        GetProductsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var rowsById = orderRows.ToDictionary(row => row.Id);
+        Guid[] branchIds = [.. scope.Branches.Select(branch => branch.VendorBranchId).Distinct()];
+        PricingVendorListPriceItem[] items =
+        [
+            .. ambiguousIds
+                .Where(rowsById.ContainsKey)
+                .Select(id => new PricingVendorListPriceItem(
+                    id,
+                    Math.Max(1, Product.FirstPackMultiple(
+                        rowsById[id].MinOrderQuantity,
+                        rowsById[id].PackSize))))
+        ];
+        var prices = new List<PricingVendorListPrice>();
+        foreach (PricingVendorListPriceItem[] batch in items.Chunk(100))
+        {
+            prices.AddRange(await pricingApi.GetVendorListPricesAsync(
+                batch,
+                vendorId: null,
+                request.CustomerId,
+                request.StoreId,
+                branchIds,
+                cancellationToken));
+        }
+
+        var listed = prices
+            .Where(price => price.VendorBranchId != Guid.Empty)
+            .GroupBy(price => price.ProductId)
+            .ToDictionary(group => group.Key, group => group.First().VendorBranchId);
+        foreach (Guid productId in ambiguousIds)
+        {
+            if (listed.ContainsKey(productId) || !rowsById.TryGetValue(productId, out StorefrontOrderRow? row))
+            {
+                continue;
+            }
+
+            StoreProductOffer? fallback = scope.Offers
+                .Where(offer => offer.ProductId == productId)
+                .OrderBy(offer => offer.MinimumQuantity ?? row.MinOrderQuantity)
+                .ThenBy(offer => offer.VendorBranchId)
+                .ThenBy(offer => offer.VendorProductId)
+                .FirstOrDefault();
+            if (fallback is not null)
+            {
+                listed[productId] = fallback.VendorBranchId;
+            }
+        }
+
+        return listed;
+    }
+
+    private static StoreProductScope ScopeForPage(
+        StoreProductScope scope,
+        Guid[] pageIds,
+        HashSet<Guid> pageIdSet) =>
+        new(
+            pageIds,
+            [
+                .. scope.Branches
+                    .Select(branch => new StoreBranchProducts(
+                        branch.VendorBranchId,
+                        [.. branch.ProductIds.Where(pageIdSet.Contains)]))
+                    .Where(branch => branch.ProductIds.Count > 0)
+            ],
+            [.. scope.Offers.Where(offer => pageIdSet.Contains(offer.ProductId))]);
 
     private Task<IReadOnlyDictionary<Guid, bool>> LoadStockMapAsync(
         Guid storeId,

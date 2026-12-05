@@ -73,7 +73,7 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var filter = new { request.Status, request.WarehouseId };
         const string fromSql =
             """
@@ -83,8 +83,8 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
               AND (@WarehouseId IS NULL OR r.WarehouseId = @WarehouseId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
-        List<ReceiptRow> rows = (await connection.QueryAsync<ReceiptRow>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql}", filter, cancellationToken: cancellationToken));
+        List<ReceiptRow> rows = (await connection.QueryAsync<ReceiptRow>(new CommandDefinition(
             $"""
             SELECT
                 r.Id, r.ReceiptNumber, r.WarehouseId, r.VendorBranchId, r.Status, r.ReceivedAtUtc,
@@ -96,7 +96,7 @@ internal sealed class GetPurchaseReceiptsQueryHandler(
             ORDER BY r.CreatedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """,
-            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, string> branchNames = await vendorBranches.GetNamesAsync(
             [.. rows.Select(row => row.VendorBranchId).Where(id => id != Guid.Empty).Distinct()],
@@ -174,7 +174,7 @@ internal sealed class GetPurchaseReceiptQueryHandler(
         GetPurchaseReceiptQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string headerSql =
             """
             SELECT
@@ -189,9 +189,9 @@ internal sealed class GetPurchaseReceiptQueryHandler(
             """;
 
         GetPurchaseReceiptsQueryHandler.ReceiptRow? header =
-            await connection.QuerySingleOrDefaultAsync<GetPurchaseReceiptsQueryHandler.ReceiptRow>(
+            await connection.QuerySingleOrDefaultAsync<GetPurchaseReceiptsQueryHandler.ReceiptRow>(new CommandDefinition(
                 headerSql,
-                new { request.ReceiptId });
+                new { request.ReceiptId }, cancellationToken: cancellationToken));
 
         if (header is null)
         {
@@ -206,7 +206,7 @@ internal sealed class GetPurchaseReceiptQueryHandler(
             """;
 
         // SQL `date` maps to DateTime with Dapper; DateOnly on the response DTO throws.
-        List<LineRow> lineRows = (await connection.QueryAsync<LineRow>(lineSql, new { request.ReceiptId })).AsList();
+        List<LineRow> lineRows = (await connection.QueryAsync<LineRow>(new CommandDefinition(lineSql, new { request.ReceiptId }, cancellationToken: cancellationToken))).AsList();
         IReadOnlyDictionary<Guid, ProductLookupDto> products =
             await GetStocksQueryHandler.LoadProductsAsync(
                 catalog,

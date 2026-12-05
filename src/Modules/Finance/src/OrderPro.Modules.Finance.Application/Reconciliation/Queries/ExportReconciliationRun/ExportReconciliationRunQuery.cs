@@ -20,7 +20,7 @@ internal sealed class ExportReconciliationRunQueryHandler(IDbConnectionFactory d
         ExportReconciliationRunQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         bool exists = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(

@@ -19,12 +19,13 @@ internal sealed class GetDriverRoutesQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<DeliveryRouteResponse> routes = await RoutingQueries.LoadRoutesAsync(
             connection,
             null,
             request.DriverId,
-            null);
+            null,
+            cancellationToken);
         return Result.Success(await RoutingMaps.WithPartyNamesAsync(
             routes,
             vendorBranches,

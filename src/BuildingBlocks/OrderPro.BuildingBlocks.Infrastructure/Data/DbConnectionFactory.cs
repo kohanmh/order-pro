@@ -6,11 +6,11 @@ namespace OrderPro.BuildingBlocks.Infrastructure.Data;
 
 public sealed class DbConnectionFactory(string connectionString) : IDbConnectionFactory
 {
-    public async ValueTask<DbConnection> OpenConnectionAsync()
+    public async ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
         var connection = new SqlConnection(connectionString);
 
-        await connection.OpenAsync();
+        await connection.OpenAsync(cancellationToken);
 
         return connection;
     }

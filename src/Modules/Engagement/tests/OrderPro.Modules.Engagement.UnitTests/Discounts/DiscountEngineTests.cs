@@ -83,7 +83,10 @@ public sealed class DiscountEngineTests
 
         Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfBox]).DiscountMinorUnits);
         Assert.Equal(2_400, Evaluate(scheme, Audience(), [twoBoxes]).DiscountMinorUnits);
-        Assert.False(DiscountQuantityUnits.TryParse("Carton", out _));
+        // Legacy Box data keeps the historical base-unit meaning.
+        Assert.False(DiscountQuantityUnits.TryParse("Box", out _));
+        Assert.True(DiscountQuantityUnits.TryParse("Carton", out DiscountQuantityUnit carton));
+        Assert.Equal(DiscountQuantityUnit.Carton, carton);
         Assert.Equal(DiscountQuantityUnit.Piece, unit);
     }
 

@@ -15,7 +15,7 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
             request.Page,
             request.PageSize,
             request.SearchTerm);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
             """
@@ -48,7 +48,7 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -74,9 +74,9 @@ internal sealed class GetAdminSessionsQueryHandler(IDbConnectionFactory dbConnec
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<SessionAdminListRow> rows = (await connection.QueryAsync<SessionAdminListRow>(
+        List<SessionAdminListRow> rows = (await connection.QueryAsync<SessionAdminListRow>(new CommandDefinition(
             dataSql,
-            parameters)).AsList();
+            parameters, cancellationToken: cancellationToken))).AsList();
 
         List<SessionAdminItemResponse> items =
         [

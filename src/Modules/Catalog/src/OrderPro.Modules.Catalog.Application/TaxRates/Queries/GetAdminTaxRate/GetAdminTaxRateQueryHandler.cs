@@ -15,7 +15,7 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
         GetAdminTaxRateQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -29,7 +29,7 @@ internal sealed class GetAdminTaxRateQueryHandler(IDbConnectionFactory dbConnect
             WHERE t.[Id] = @Id;
             """;
 
-        TaxRateRow? row = await connection.QuerySingleOrDefaultAsync<TaxRateRow>(sql, new { request.Id });
+        TaxRateRow? row = await connection.QuerySingleOrDefaultAsync<TaxRateRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<TaxRateAdminResponse>(TaxRateErrors.NotFound(request.Id));

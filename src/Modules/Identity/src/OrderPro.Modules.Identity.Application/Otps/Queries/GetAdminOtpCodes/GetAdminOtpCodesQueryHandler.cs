@@ -15,7 +15,7 @@ internal sealed class GetAdminOtpCodesQueryHandler(IDbConnectionFactory dbConnec
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [identity].OtpCodes AS o
@@ -25,7 +25,7 @@ internal sealed class GetAdminOtpCodesQueryHandler(IDbConnectionFactory dbConnec
                 OR LOWER(o.Mobile) LIKE '%' + LOWER(@Search) + '%'
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { Search = term }, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT o.Id, o.Mobile, o.IsUsed, o.CreatedAtUtc, o.ExpiresAtUtc
@@ -34,9 +34,9 @@ internal sealed class GetAdminOtpCodesQueryHandler(IDbConnectionFactory dbConnec
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<OtpCodeAdminItemResponse> items = (await connection.QueryAsync<OtpCodeAdminItemResponse>(
+        List<OtpCodeAdminItemResponse> items = (await connection.QueryAsync<OtpCodeAdminItemResponse>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
         return new PaginatedResult<OtpCodeAdminItemResponse>(items, page, pageSize, totalCount);
     }
 }

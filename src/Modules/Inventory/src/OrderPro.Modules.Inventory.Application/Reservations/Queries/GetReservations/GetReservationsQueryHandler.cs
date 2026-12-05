@@ -19,7 +19,7 @@ internal sealed class GetReservationsQueryHandler(
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string fromSql =
             """
             FROM [inventory].StockReservations AS r
@@ -33,8 +33,8 @@ internal sealed class GetReservationsQueryHandler(
             WHERE (@Status IS NULL OR r.Status = @Status)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", new { request.Status });
-        List<ReservationRow> rows = (await connection.QueryAsync<ReservationRow>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql}", new { request.Status }, cancellationToken: cancellationToken));
+        List<ReservationRow> rows = (await connection.QueryAsync<ReservationRow>(new CommandDefinition(
             $"""
             SELECT r.Id, r.StockId, r.OrderItemId, r.Quantity, r.Status, r.ExpiresAtUtc,
                    s.ProductId, s.WarehouseId, w.Name AS WarehouseName
@@ -42,7 +42,7 @@ internal sealed class GetReservationsQueryHandler(
             ORDER BY r.ExpiresAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """,
-            new { request.Status, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { request.Status, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, ProductLookupDto> products =
             await GetStocksQueryHandler.LoadProductsAsync(

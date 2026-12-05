@@ -17,7 +17,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty, 20);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         if (request.CustomerId is Guid customerId)
         {
@@ -27,7 +27,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
                     SELECT 1 FROM [customers].Customers
                     WHERE Id = @CustomerId AND IsDeleted = 0) THEN 1 ELSE 0 END;
                 """;
-            bool exists = await connection.ExecuteScalarAsync<bool>(existsSql, new { CustomerId = customerId });
+            bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(existsSql, new { CustomerId = customerId }, cancellationToken: cancellationToken));
             if (!exists)
             {
                 return Result.Failure<PaginatedResult<CustomerCreditLedgerResponse>>(
@@ -66,7 +66,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
             request.ToUtc
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -91,7 +91,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
             """;
 
         List<CustomerCreditLedgerResponse> items =
-            (await connection.QueryAsync<CustomerCreditLedgerResponse>(
+            (await connection.QueryAsync<CustomerCreditLedgerResponse>(new CommandDefinition(
                 dataSql,
                 new
                 {
@@ -102,7 +102,7 @@ internal sealed class GetCustomerCreditLedgerQueryHandler(IDbConnectionFactory d
                     filter.ToUtc,
                     Offset = (page - 1) * pageSize,
                     PageSize = pageSize
-                })).AsList();
+                }, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<CustomerCreditLedgerResponse>(items, page, pageSize, totalCount);
     }

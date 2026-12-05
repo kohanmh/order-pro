@@ -14,7 +14,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
              $"""
@@ -25,7 +25,7 @@ internal sealed class GetRolesQueryHandler(IDbConnectionFactory dbConnectionFact
 
         string countSql = $"SELECT COUNT(DISTINCT r.Id) {baseSql};";
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = request.SearchTerm });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""

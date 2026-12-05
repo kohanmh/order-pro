@@ -40,7 +40,7 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
             }
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] vendorProductIds = [.. request.Items.Select(x => x.VendorProductId).Distinct()];
         Dictionary<Guid, Guid> productByOffer = await LoadProductIdsAsync(connection, vendorProductIds);
 
@@ -60,7 +60,8 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
                 [.. group.Select(entry => new EffectivePriceRequest(entry.Item.VendorProductId, entry.Item.Quantity))],
                 group.Key.CustomerId,
                 group.Key.StoreId,
-                group.Key.AtUtc);
+                group.Key.AtUtc,
+                cancellationToken);
             foreach (EffectivePriceMatch match in matches)
             {
                 priceByKey[(match.VendorProductId, match.Quantity, group.Key.CustomerId, group.Key.StoreId, group.Key.AtUtc)] = match;

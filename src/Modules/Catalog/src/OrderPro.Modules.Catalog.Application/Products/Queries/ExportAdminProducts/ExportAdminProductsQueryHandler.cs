@@ -24,7 +24,7 @@ internal sealed class ExportAdminProductsQueryHandler(IDbConnectionFactory dbCon
             return Result.Failure<IReadOnlyList<ProductExportResponse>>(ProductErrors.InvalidUnit);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] categoryIds = await AdminProductListSql.WithDescendantsAsync(
             connection,
             AdminProductListSql.ParseCategoryIds(request.CategoryIds),

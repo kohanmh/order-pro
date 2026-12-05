@@ -9,7 +9,7 @@ internal sealed class GetRoleQueryHandler(IDbConnectionFactory dbConnectionFacto
 {
     public async Task<Result<RoleDetailResponse>> Handle(GetRoleQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string roleSql =
             $"""

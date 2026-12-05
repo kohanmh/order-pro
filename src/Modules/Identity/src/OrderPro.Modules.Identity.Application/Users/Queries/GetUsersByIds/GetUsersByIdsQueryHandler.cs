@@ -19,7 +19,7 @@ internal sealed class GetUsersByIdsQueryHandler(IDbConnectionFactory dbConnectio
             return Array.Empty<UserLookupResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

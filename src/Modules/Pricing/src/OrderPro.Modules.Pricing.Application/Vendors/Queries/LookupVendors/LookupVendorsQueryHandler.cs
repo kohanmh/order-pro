@@ -9,21 +9,20 @@ internal sealed class LookupVendorsQueryHandler(IDbConnectionFactory dbConnectio
     {
         if (request.VendorIds is null || request.VendorIds.Count == 0)
         {
-            return Result.Success<IReadOnlyList<VendorLookupResponse>>(
-                Array.Empty<VendorLookupResponse>());
+            return Result.Success<IReadOnlyList<VendorLookupResponse>>([]);
         }
 
-        Guid[] distinctIds = request.VendorIds.Distinct().ToArray();
+        Guid[] distinctIds = [.. request.VendorIds.Distinct()];
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
-            """
+            $"""
             SELECT
-                v.[Id]    AS VendorId,
-                v.[Name]  AS VendorName,
-                vb.[Id]   AS BranchId,
-                vb.[Name] AS BranchName
+                v.[Id]    AS {nameof(VendorLookupResponse.VendorId)},
+                v.[Name]  AS {nameof(VendorLookupResponse.VendorName)},
+                vb.[Id]   AS {nameof(VendorLookupResponse.BranchId)},
+                vb.[Name] AS {nameof(VendorLookupResponse.BranchName)}
             FROM [pricing].[Vendors] AS v
             INNER JOIN [pricing].[VendorBranches] AS vb
                 ON vb.[VendorId] = v.[Id]
@@ -34,10 +33,7 @@ internal sealed class LookupVendorsQueryHandler(IDbConnectionFactory dbConnectio
             """;
 
         List<VendorLookupResponse> items = (await connection.QueryAsync<VendorLookupResponse>(
-            new CommandDefinition(
-                sql,
-                new { Ids = distinctIds },
-                cancellationToken: cancellationToken)))
+            new CommandDefinition(sql, new { Ids = distinctIds }, cancellationToken: cancellationToken)))
             .AsList();
 
         return Result.Success<IReadOnlyList<VendorLookupResponse>>(items);

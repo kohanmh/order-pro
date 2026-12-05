@@ -172,7 +172,7 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
 
     private sealed class ThrowingConnections : IDbConnectionFactory
     {
-        public ValueTask<DbConnection> OpenConnectionAsync() =>
+        public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("catalog-read");
     }
 

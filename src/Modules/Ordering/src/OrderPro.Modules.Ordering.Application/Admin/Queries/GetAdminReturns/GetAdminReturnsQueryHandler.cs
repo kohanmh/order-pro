@@ -21,7 +21,7 @@ internal sealed class GetAdminReturnsQueryHandler(IDbConnectionFactory dbConnect
         int limit = OrderingLimit.Clamp(request.Limit);
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (@Limit)
@@ -37,9 +37,9 @@ internal sealed class GetAdminReturnsQueryHandler(IDbConnectionFactory dbConnect
             ORDER BY r.CreatedAtUtc DESC, r.Id DESC;
             """;
 
-        List<AdminReturnListItemResponse> rows = (await connection.QueryAsync<AdminReturnListItemResponse>(
+        List<AdminReturnListItemResponse> rows = (await connection.QueryAsync<AdminReturnListItemResponse>(new CommandDefinition(
             sql,
-            new { Limit = limit, request.OrderId, Status = status })).AsList();
+            new { Limit = limit, request.OrderId, Status = status }, cancellationToken: cancellationToken))).AsList();
         return rows
             .Select(row => row with { Status = OrderingStatusDisplay.ReturnRequest(row.Status) })
             .ToArray();

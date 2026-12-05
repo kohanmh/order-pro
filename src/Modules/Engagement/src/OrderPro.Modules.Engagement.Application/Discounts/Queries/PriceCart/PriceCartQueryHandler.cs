@@ -24,18 +24,20 @@ internal sealed class PriceCartQueryHandler(
         CancellationToken cancellationToken)
     {
         IReadOnlyList<PreviewProductPriceItem> items = request.PreviewItems ?? [];
+        // PiecesPerCarton = 0 means "packaging unknown": previews still price the line,
+        // and carton-unit schemes simply never qualify that product.
         if (items.Count > 500
             || items.Any(item => item.ProductId == Guid.Empty
                 || item.UnitPriceMinorUnits < 0
                 || item.Quantity <= 0
-                || item.PiecesPerCarton <= 0))
+                || item.PiecesPerCarton < 0))
         {
             return Result.Failure<PriceCartResponse>(DiscountErrors.InvalidPreview);
         }
 
         DateTime now = dateTimeProvider.UtcNow;
         var connect = Stopwatch.StartNew();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         connect.Stop();
         var load = Stopwatch.StartNew();
         IReadOnlyList<DiscountCandidate> loaded =

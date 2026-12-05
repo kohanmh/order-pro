@@ -15,7 +15,7 @@ internal sealed class GetAdminPushCampaignQueryHandler(IDbConnectionFactory dbCo
         GetAdminPushCampaignQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -33,9 +33,9 @@ internal sealed class GetAdminPushCampaignQueryHandler(IDbConnectionFactory dbCo
             FROM [engagement].PushCampaigns AS c
             WHERE c.Id = @Id;
             """;
-        PushCampaignAdminRow? row = await connection.QuerySingleOrDefaultAsync<PushCampaignAdminRow>(
+        PushCampaignAdminRow? row = await connection.QuerySingleOrDefaultAsync<PushCampaignAdminRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         return row is null
             ? Result.Failure<PushCampaignAdminResponse>(CampaignErrors.NotFound(request.Id))
             : PushCampaignAdminMapping.ToResponse(row);

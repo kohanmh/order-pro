@@ -61,7 +61,7 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, "");
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         var filter = new { request.Status, request.WarehouseId };
         const string fromSql =
             """
@@ -74,8 +74,8 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
                    OR t.DestinationWarehouseId = @WarehouseId)
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromSql}", filter);
-        List<TransferRow> rows = (await connection.QueryAsync<TransferRow>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {fromSql}", filter, cancellationToken: cancellationToken));
+        List<TransferRow> rows = (await connection.QueryAsync<TransferRow>(new CommandDefinition(
             $"""
             SELECT
                 t.Id, t.TransferNumber, t.SourceWarehouseId, t.DestinationWarehouseId, t.Status,
@@ -88,7 +88,7 @@ internal sealed class GetStockTransfersQueryHandler(IDbConnectionFactory dbConne
             ORDER BY t.CreatedAtUtc DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """,
-            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { request.Status, request.WarehouseId, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<StockTransferResponse>([.. rows.Select(x => Map(x))], page, pageSize, totalCount);
     }
@@ -121,7 +121,7 @@ internal sealed class GetStockTransferQueryHandler(
         GetStockTransferQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string headerSql =
             """
             SELECT t.Id, t.TransferNumber, t.SourceWarehouseId, t.DestinationWarehouseId, t.Status,
@@ -137,20 +137,20 @@ internal sealed class GetStockTransferQueryHandler(
             """;
 
         GetStockTransfersQueryHandler.TransferRow? header =
-            await connection.QuerySingleOrDefaultAsync<GetStockTransfersQueryHandler.TransferRow>(
-                headerSql, new { request.TransferId });
+            await connection.QuerySingleOrDefaultAsync<GetStockTransfersQueryHandler.TransferRow>(new CommandDefinition(
+                headerSql, new { request.TransferId }, cancellationToken: cancellationToken));
         if (header is null)
         {
             return Result.Failure<StockTransferDetailResponse>(InventoryDocumentErrors.TransferNotFound(request.TransferId));
         }
 
-        List<TransferLineRow> lineRows = (await connection.QueryAsync<TransferLineRow>(
+        List<TransferLineRow> lineRows = (await connection.QueryAsync<TransferLineRow>(new CommandDefinition(
             """
             SELECT l.Id, l.ProductId, l.LotId, l.Quantity
             FROM [inventory].StockTransferLines AS l
             WHERE l.TransferId = @TransferId;
             """,
-            new { request.TransferId })).AsList();
+            new { request.TransferId }, cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, ProductLookupDto> products =
             await GetStocksQueryHandler.LoadProductsAsync(
@@ -169,7 +169,7 @@ internal sealed class GetStockTransferQueryHandler(
                     row.LotId,
                     row.Quantity,
                     new StockTransferNamedRef(row.ProductId, product?.Name ?? string.Empty));
-            }),
+            })
         ];
 
         return new StockTransferDetailResponse(GetStockTransfersQueryHandler.Map(header), lines);

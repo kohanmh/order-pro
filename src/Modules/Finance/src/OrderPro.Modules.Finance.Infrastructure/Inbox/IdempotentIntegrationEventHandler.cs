@@ -16,23 +16,24 @@ internal sealed class IdempotentIntegrationEventHandler<TIntegrationEvent>(
         TIntegrationEvent integrationEvent,
         CancellationToken cancellationToken = default)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         var inboxMessageConsumer = new InboxMessageConsumer(integrationEvent.Id, decorated.GetType().Name);
 
-        if (await InboxConsumerExistsAsync(connection, inboxMessageConsumer))
+        if (await InboxConsumerExistsAsync(connection, inboxMessageConsumer, cancellationToken))
         {
             return;
         }
 
         await decorated.Handle(integrationEvent, cancellationToken);
 
-        await InsertInboxConsumerAsync(connection, inboxMessageConsumer);
+        await InsertInboxConsumerAsync(connection, inboxMessageConsumer, cancellationToken);
     }
 
     private static async Task<bool> InboxConsumerExistsAsync(
         DbConnection dbConnection,
-        InboxMessageConsumer inboxMessageConsumer)
+        InboxMessageConsumer inboxMessageConsumer,
+        CancellationToken cancellationToken)
     {
         const string sql =
         """
@@ -47,10 +48,10 @@ internal sealed class IdempotentIntegrationEventHandler<TIntegrationEvent>(
             END
         """;
 
-        return await dbConnection.ExecuteScalarAsync<bool>(sql, inboxMessageConsumer);
+        return await dbConnection.ExecuteScalarAsync<bool>(new CommandDefinition(sql, inboxMessageConsumer, cancellationToken: cancellationToken));
     }
 
-    private static async Task InsertInboxConsumerAsync(DbConnection dbConnection, InboxMessageConsumer inboxMessageConsumer)
+    private static async Task InsertInboxConsumerAsync(DbConnection dbConnection, InboxMessageConsumer inboxMessageConsumer, CancellationToken cancellationToken)
     {
         const string sql =
         """
@@ -58,6 +59,6 @@ internal sealed class IdempotentIntegrationEventHandler<TIntegrationEvent>(
             VALUES (@InboxMessageId, @Name)
         """;
 
-        await dbConnection.ExecuteAsync(sql, inboxMessageConsumer);
+        await dbConnection.ExecuteAsync(new CommandDefinition(sql, inboxMessageConsumer, cancellationToken: cancellationToken));
     }
 }

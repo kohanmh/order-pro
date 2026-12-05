@@ -18,7 +18,7 @@ internal sealed class GetWarehouseQueryHandler(
         GetWarehouseQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -37,9 +37,9 @@ internal sealed class GetWarehouseQueryHandler(
             """;
 
         WarehouseResponseComposer.WarehouseRow? row =
-            await connection.QuerySingleOrDefaultAsync<WarehouseResponseComposer.WarehouseRow>(
+            await connection.QuerySingleOrDefaultAsync<WarehouseResponseComposer.WarehouseRow>(new CommandDefinition(
                 sql,
-                new { request.WarehouseId });
+                new { request.WarehouseId }, cancellationToken: cancellationToken));
 
         if (row is null)
         {

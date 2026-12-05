@@ -21,7 +21,7 @@ internal sealed class ListEventsQueryHandler(
         int take = request.Take < 1 ? 50 : Math.Min(request.Take, 200);
         string? eventType = string.IsNullOrWhiteSpace(request.EventType) ? null : request.EventType.Trim();
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT TOP (@Take)

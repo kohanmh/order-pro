@@ -15,7 +15,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
         Guid? vendorId = request.VendorId is Guid id && id != Guid.Empty ? id : null;
         Guid? branchId = request.BranchId is Guid branch && branch != Guid.Empty ? branch : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [pricing].VendorProducts AS p
@@ -41,12 +41,16 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             request.IsActive
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                p.[Id], p.[VendorBranchId], p.[ProductId], p.[VendorSku], p.[MinimumQuantity],
+                p.[Id], 
+                p.[VendorBranchId], 
+                p.[ProductId], 
+                p.[VendorSku], 
+                p.[MinimumQuantity],
                 p.[IsActive], p.[RowVersion],
                 b.[Name] AS VendorBranchName,
                 b.[VendorId] AS VendorId,
@@ -57,7 +61,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(
+        List<VendorProductListRow> rows = (await connection.QueryAsync<VendorProductListRow>(new CommandDefinition(
             dataSql,
             new
             {
@@ -67,7 +71,7 @@ internal sealed class GetAdminVendorProductsQueryHandler(IDbConnectionFactory db
                 parameters.IsActive,
                 Offset = (page - 1) * pageSize,
                 PageSize = pageSize
-            })).AsList();
+            }, cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {

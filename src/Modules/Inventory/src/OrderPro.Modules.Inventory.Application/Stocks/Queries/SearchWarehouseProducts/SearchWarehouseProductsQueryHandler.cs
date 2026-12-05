@@ -37,7 +37,7 @@ internal sealed class SearchWarehouseProductsQueryHandler(
 
         string? search = normalizedSearch.Length == 0 ? null : normalizedSearch;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         bool warehouseExists = await connection.QuerySingleOrDefaultAsync<bool>(
             new CommandDefinition(
                 """

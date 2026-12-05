@@ -68,7 +68,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             }
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string offerSql =
             """
             SELECT
@@ -88,9 +88,9 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
               AND v.IsActive = 1;
             """;
 
-        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(
+        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(new CommandDefinition(
             offerSql,
-            new { request.VendorProductId });
+            new { request.VendorProductId }, cancellationToken: cancellationToken));
 
         if (offer is null)
         {
@@ -136,7 +136,8 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             request.Quantity,
             request.CustomerId,
             request.StoreId,
-            atUtc);
+            atUtc,
+            cancellationToken);
 
         string pricingSource;
         string pricingReference;
@@ -178,13 +179,13 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             validUntilUtc = null;
         }
 
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
+        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
             """
             SELECT Kind, MethodId
             FROM [pricing].VendorBranchMethodRestrictions
             WHERE VendorBranchId = @VendorBranchId
             """,
-            new { offer.VendorBranchId })).AsList();
+            new { offer.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
         Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));

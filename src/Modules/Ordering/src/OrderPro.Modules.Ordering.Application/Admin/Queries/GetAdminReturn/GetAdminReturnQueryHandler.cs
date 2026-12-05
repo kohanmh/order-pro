@@ -17,7 +17,7 @@ internal sealed class GetAdminReturnQueryHandler(IDbConnectionFactory dbConnecti
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string returnSql =
             """
             SELECT
@@ -30,9 +30,9 @@ internal sealed class GetAdminReturnQueryHandler(IDbConnectionFactory dbConnecti
             WHERE r.Id = @ReturnId;
             """;
 
-        ReturnRow? value = await connection.QuerySingleOrDefaultAsync<ReturnRow>(
+        ReturnRow? value = await connection.QuerySingleOrDefaultAsync<ReturnRow>(new CommandDefinition(
             returnSql,
-            new { request.ReturnId });
+            new { request.ReturnId }, cancellationToken: cancellationToken));
         if (value is null)
         {
             return Result.Failure<AdminReturnDetailResponse>(ReturnErrors.NotFound(request.ReturnId));
@@ -53,9 +53,9 @@ internal sealed class GetAdminReturnQueryHandler(IDbConnectionFactory dbConnecti
             ORDER BY l.Id;
             """;
 
-        List<AdminReturnLineResponse> lines = (await connection.QueryAsync<AdminReturnLineResponse>(
+        List<AdminReturnLineResponse> lines = (await connection.QueryAsync<AdminReturnLineResponse>(new CommandDefinition(
             lineSql,
-            new { request.ReturnId })).AsList();
+            new { request.ReturnId }, cancellationToken: cancellationToken))).AsList();
 
         return new AdminReturnDetailResponse(
             value.Id,

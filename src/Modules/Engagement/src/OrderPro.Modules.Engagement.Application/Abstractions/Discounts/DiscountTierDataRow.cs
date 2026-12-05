@@ -9,4 +9,8 @@ internal sealed class DiscountTierDataRow
     public decimal MinAmount { get; init; }
     public decimal MaxAmount { get; init; }
     public decimal Value { get; init; }
+    public long? MinQuantityNumerator { get; init; }
+    public long? MinQuantityDenominator { get; init; }
+    public long? MaxQuantityNumerator { get; init; }
+    public long? MaxQuantityDenominator { get; init; }
 }

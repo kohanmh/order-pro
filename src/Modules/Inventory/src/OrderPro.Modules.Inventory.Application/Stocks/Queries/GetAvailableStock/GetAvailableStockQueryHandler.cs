@@ -14,7 +14,7 @@ internal sealed class GetAvailableStockQueryHandler(IDbConnectionFactory dbConne
         GetAvailableStockQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -33,9 +33,9 @@ internal sealed class GetAvailableStockQueryHandler(IDbConnectionFactory dbConne
               AND s.WarehouseId = @WarehouseId;
             """;
 
-        AvailableStockResponse? row = await connection.QuerySingleOrDefaultAsync<AvailableStockResponse>(
+        AvailableStockResponse? row = await connection.QuerySingleOrDefaultAsync<AvailableStockResponse>(new CommandDefinition(
             sql,
-            new { request.ProductId, request.WarehouseId });
+            new { request.ProductId, request.WarehouseId }, cancellationToken: cancellationToken));
 
         return row is null
             ? Result.Failure<AvailableStockResponse>(StockErrors.StockNotFound)

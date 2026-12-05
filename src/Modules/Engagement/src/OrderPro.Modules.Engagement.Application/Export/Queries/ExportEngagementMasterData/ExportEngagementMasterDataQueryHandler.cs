@@ -15,12 +15,12 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
         CancellationToken cancellationToken)
     {
         string resource = (request.Resource ?? string.Empty).Trim().ToLowerInvariant();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         (string name, IReadOnlyList<string> lines) = resource switch
         {
-            "discounts" => await ExportDiscounts(connection, request.ActiveOnly),
-            "banners" => await ExportBanners(connection, request.ActiveOnly),
+            "discounts" => await ExportDiscounts(connection, request.ActiveOnly, cancellationToken),
+            "banners" => await ExportBanners(connection, request.ActiveOnly, cancellationToken),
             _ => (string.Empty, Array.Empty<string>())
         };
 
@@ -42,7 +42,8 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
 
     private static async Task<(string, IReadOnlyList<string>)> ExportDiscounts(
         DbConnection connection,
-        bool activeOnly)
+        bool activeOnly,
+        CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -51,7 +52,7 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
             WHERE (@ActiveOnly = 0 OR d.IsActive = 1)
             ORDER BY d.Code;
             """;
-        List<DiscountRow> rows = (await connection.QueryAsync<DiscountRow>(sql, new { ActiveOnly = activeOnly ? 1 : 0 })).AsList();
+        List<DiscountRow> rows = (await connection.QueryAsync<DiscountRow>(new CommandDefinition(sql, new { ActiveOnly = activeOnly ? 1 : 0 }, cancellationToken: cancellationToken))).AsList();
         List<string> lines =
         [
             "code,name,category,valueKind,value,isActive,startsAtUtc,endsAtUtc",
@@ -63,7 +64,8 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
 
     private static async Task<(string, IReadOnlyList<string>)> ExportBanners(
         DbConnection connection,
-        bool activeOnly)
+        bool activeOnly,
+        CancellationToken cancellationToken = default)
     {
         const string sql =
             """
@@ -78,7 +80,7 @@ internal sealed class ExportEngagementMasterDataQueryHandler(IDbConnectionFactor
             WHERE (@ActiveOnly = 0 OR b.IsActive = 1)
             ORDER BY b.SortOrder, b.CreatedAtUtc DESC;
             """;
-        List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(sql, new { ActiveOnly = activeOnly ? 1 : 0 })).AsList();
+        List<BannerRow> rows = (await connection.QueryAsync<BannerRow>(new CommandDefinition(sql, new { ActiveOnly = activeOnly ? 1 : 0 }, cancellationToken: cancellationToken))).AsList();
         List<string> lines =
         [
             "title,mediaObjectKey,targetPath,sortOrder,isActive,startsAtUtc,endsAtUtc,customerIds,customerCategoryIds",

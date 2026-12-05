@@ -26,7 +26,7 @@ internal sealed class GetProductImagesQueryHandler(
             request.PageSize,
             request.SearchTerm);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string existsSql =
             """
@@ -35,7 +35,7 @@ internal sealed class GetProductImagesQueryHandler(
             ) THEN 1 ELSE 0 END;
             """;
 
-        bool exists = await connection.ExecuteScalarAsync<bool>(existsSql, new { request.ProductId });
+        bool exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(existsSql, new { request.ProductId }, cancellationToken: cancellationToken));
         if (!exists)
         {
             return Result.Failure<PaginatedResult<ProductImageAdminResponse>>(
@@ -57,9 +57,9 @@ internal sealed class GetProductImagesQueryHandler(
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             countSql,
-            new { request.ProductId, Search = term });
+            new { request.ProductId, Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -88,7 +88,7 @@ internal sealed class GetProductImagesQueryHandler(
         };
 
         List<ProductImageAdminRow> rows =
-            (await connection.QueryAsync<ProductImageAdminRow>(dataSql, parameters)).AsList();
+            (await connection.QueryAsync<ProductImageAdminRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         var items = rows.Select(row => ProductImageAdminMapping.Map(row, storage)).ToList();
 

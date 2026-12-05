@@ -26,7 +26,7 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
         Guid? userId = request.UserId is Guid uid && uid != Guid.Empty ? uid : null;
         Guid? productId = request.ProductId is Guid pid && pid != Guid.Empty ? pid : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [catalog].WishlistItems AS w
@@ -52,7 +52,7 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", filter);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -67,7 +67,7 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
             FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<WishlistItemRow> rows = (await connection.QueryAsync<WishlistItemRow>(dataSql, filter)).AsList();
+        List<WishlistItemRow> rows = (await connection.QueryAsync<WishlistItemRow>(new CommandDefinition(dataSql, filter, cancellationToken: cancellationToken))).AsList();
         if (rows.Count == 0)
         {
             return new PaginatedResult<WishlistItemAdminResponse>([], page, pageSize, totalCount);

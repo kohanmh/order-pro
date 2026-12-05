@@ -17,7 +17,7 @@ internal sealed class GetEventQueryHandler(
 {
     public async Task<Result<EventResponse>> Handle(GetEventQuery request, CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT

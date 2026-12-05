@@ -20,14 +20,14 @@ internal sealed class PreviewPushCampaignAudienceQueryHandler(
         PreviewPushCampaignAudienceQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT c.Id, c.AudienceKind, c.AudienceSpecification
             FROM [engagement].PushCampaigns AS c
             WHERE c.Id = @Id;
             """;
-        CampaignRow? row = await connection.QuerySingleOrDefaultAsync<CampaignRow>(sql, new { request.Id });
+        CampaignRow? row = await connection.QuerySingleOrDefaultAsync<CampaignRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<PushCampaignAudiencePreviewResponse>(CampaignErrors.NotFound(request.Id));

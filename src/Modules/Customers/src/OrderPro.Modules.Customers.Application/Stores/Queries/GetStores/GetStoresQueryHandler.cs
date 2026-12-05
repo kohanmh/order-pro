@@ -16,7 +16,7 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
     {
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string baseSql =
             """
@@ -41,7 +41,7 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(countSql, parameters);
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
@@ -62,7 +62,7 @@ internal sealed class GetStoresQueryHandler(IDbConnectionFactory dbConnectionFac
 
 
         List<StoreItemResponse> items =
-            (await connection.QueryAsync<StoreItemResponse>(dataSql, parameters)).AsList();
+            (await connection.QueryAsync<StoreItemResponse>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         return new PaginatedResult<StoreItemResponse>(items, page, pageSize, totalCount);
     }

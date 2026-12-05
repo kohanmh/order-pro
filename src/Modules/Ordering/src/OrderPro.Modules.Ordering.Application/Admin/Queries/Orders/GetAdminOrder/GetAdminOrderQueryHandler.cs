@@ -23,7 +23,7 @@ internal sealed class GetAdminOrderQueryHandler(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -88,9 +88,9 @@ internal sealed class GetAdminOrderQueryHandler(
             ORDER BY h.OccurredAtUtc, h.Id;
             """;
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
+        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(new CommandDefinition(
             sql,
-            new { request.OrderId });
+            new { request.OrderId }, cancellationToken: cancellationToken));
 
         OrderRow? order = await grid.ReadSingleOrDefaultAsync<OrderRow>();
         List<LineRow> lineRows = (await grid.ReadAsync<LineRow>()).AsList();

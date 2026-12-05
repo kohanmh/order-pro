@@ -18,7 +18,7 @@ internal sealed class GetAdminOrderItemDiscountQueryHandler(
         GetAdminOrderItemDiscountQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT
@@ -36,9 +36,9 @@ internal sealed class GetAdminOrderItemDiscountQueryHandler(
             WHERE oid.Id = @Id;
             """;
 
-        OrderItemDiscountRow? row = await connection.QuerySingleOrDefaultAsync<OrderItemDiscountRow>(
+        OrderItemDiscountRow? row = await connection.QuerySingleOrDefaultAsync<OrderItemDiscountRow>(new CommandDefinition(
             sql,
-            new { request.Id });
+            new { request.Id }, cancellationToken: cancellationToken));
         if (row is null)
         {
             return Result.Failure<OrderItemGetAdminDiscountsResponse>(DiscountErrors.NotFound(request.Id));

@@ -28,7 +28,7 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string baseSql =
             """
             FROM [identity].PushSubscriptions AS p
@@ -42,7 +42,7 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
                 OR LOWER(ISNULL(u.LastName, '')) LIKE '%' + LOWER(@Search) + '%'
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>($"SELECT COUNT(*) {baseSql};", new { Search = term });
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { Search = term }, cancellationToken: cancellationToken));
         string dataSql =
             $"""
             SELECT
@@ -59,9 +59,9 @@ internal sealed class GetAdminPushSubscriptionsQueryHandler(IDbConnectionFactory
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 
-        List<PushSubscriptionAdminRow> rows = (await connection.QueryAsync<PushSubscriptionAdminRow>(
+        List<PushSubscriptionAdminRow> rows = (await connection.QueryAsync<PushSubscriptionAdminRow>(new CommandDefinition(
             dataSql,
-            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize })).AsList();
+            new { Search = term, Offset = (page - 1) * pageSize, PageSize = pageSize }, cancellationToken: cancellationToken))).AsList();
 
         var items = rows.Select(row => new PushSubscriptionAdminItemResponse(
             row.Id,

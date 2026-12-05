@@ -15,7 +15,7 @@ internal sealed class GetActiveVendorOwnersQueryHandler(IDbConnectionFactory dbC
             return Array.Empty<ActiveVendorOwnerResponse>();
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
             """
             SELECT DISTINCT vp.ProductId, vb.VendorId
