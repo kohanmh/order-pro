@@ -116,7 +116,7 @@ public static class LadderProgressPolicy
             return null;
         }
 
-        if (VolumeQuantityPolicy.IsCarton(discount))
+        if (VolumeQuantityPolicy.IsBox(discount))
         {
             return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton);
         }
@@ -219,7 +219,7 @@ public static class LadderProgressPolicy
                 counted,
                 "عدد",
                 targetPieces > int.MaxValue ? null : targetPieces,
-                $"{discount.MinimumQuantity} کارتن",
+                $"{discount.MinimumQuantity} {VolumeQuantityPolicy.PersianUnit(discount)}",
                 flatRemaining > int.MaxValue ? int.MaxValue : flatRemaining,
                 flatActive ? 100 : flatPercent,
                 flatActive ? reward : string.Empty);
@@ -261,7 +261,7 @@ public static class LadderProgressPolicy
             counted,
             "عدد",
             targetPiecesValue,
-            $"از {min} کارتن",
+            $"از {min} {VolumeQuantityPolicy.PersianUnit(discount)}",
             remaining,
             Math.Min(99, (int)(counted * 100L / targetPiecesValue)),
             activeLabel);
@@ -568,7 +568,7 @@ public static class ProductPricePreviewPolicy
 
     private static int RequiredSchemePieces(Discount discount, int piecesPerCarton)
     {
-        if (!VolumeQuantityPolicy.IsCarton(discount))
+        if (!VolumeQuantityPolicy.IsBox(discount))
         {
             return discount.MinimumQuantity <= 0 ? 1 : discount.MinimumQuantity;
         }
