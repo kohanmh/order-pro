@@ -97,8 +97,8 @@ public static class VolumeQuantityPolicy
             .FirstOrDefault();
 
     /// <summary>
-    /// Unit-aware tier selection for one product. Carton tiers compare exact fractions
-    /// (highest minimum first), never floats; piece tiers keep the historical order.
+    /// Unit-aware tier selection for one product. Carton bounds use rounded piece
+    /// thresholds and the highest minimum wins.
     /// </summary>
     public static DiscountTier? SelectTierFor(
         Discount discount,
@@ -122,8 +122,8 @@ public static class VolumeQuantityPolicy
     /// </summary>
     public static int? FirstPiecesForTierMinimum(Discount discount, DiscountTier tier, int piecesPerCarton) =>
         IsCarton(discount)
-            ? (tier.MinQuantityFraction ?? FractionQuantity.Zero).FirstQualifyingQuantity(piecesPerCarton)
-            : tier.MinQuantity;
+            ? tier.FirstPiecesForMinimum(piecesPerCarton)
+            : (int?)(tier.MinQuantity ?? 0);
 
     /// <summary>No-tier carton gate: the scheme minimum counts whole cartons per product.</summary>
     public static bool MeetsSchemeMinimum(Discount discount, int quantity, int piecesPerCarton)
@@ -142,7 +142,7 @@ public static class VolumeQuantityPolicy
     public static DiscountTier? NextTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>
         tiers
             .Where(x => !x.Qualifies(quantity, amount) && (x.MinQuantity > quantity || x.MinAmount > amount))
-            .OrderBy(x => x.MinQuantity > quantity ? x.MinQuantity - quantity : int.MaxValue)
+            .OrderBy(x => x.MinQuantity > quantity ? x.MinQuantity.Value - quantity : decimal.MaxValue)
             .ThenBy(x => x.MinAmount > amount ? x.MinAmount - amount : decimal.MaxValue)
             .ThenBy(x => x.Id)
             .FirstOrDefault();
@@ -155,7 +155,7 @@ public static class VolumeQuantityPolicy
             return null;
         }
 
-        int missingQuantity = Math.Max(0, next.MinQuantity - quantity);
+        int missingQuantity = (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
         string reward = $"{next.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
         return missingQuantity > 0
             ? $"{missingQuantity} {PersianUnit(discount)} دیگر تا {reward} تخفیف"
@@ -218,13 +218,13 @@ public static class VolumeQuantityPolicy
     {
         if (IsCarton(discount))
         {
-            FractionQuantity min = tier.MinQuantityFraction ?? FractionQuantity.Zero;
-            return tier.MaxQuantityFraction is { } max
+            decimal min = tier.MinQuantity ?? 0;
+            return tier.MaxQuantity is { } max
                 ? $"{min} تا {max} {unit}"
                 : $"از {min} {unit} به بالا";
         }
 
-        return tier.MaxQuantity > 0
+        return tier.MaxQuantity is > 0
             ? $"{tier.MinQuantity} تا {tier.MaxQuantity} {unit}"
             : $"از {tier.MinQuantity} {unit} به بالا";
     }

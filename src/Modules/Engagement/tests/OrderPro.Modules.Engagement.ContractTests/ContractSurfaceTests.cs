@@ -1,10 +1,30 @@
 using FluentAssertions;
+using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using System.Reflection;
+using System.Text.Json;
 
 namespace OrderPro.Modules.Engagement.ContractTests;
 
 public sealed class ContractSurfaceTests
 {
+    [Fact]
+    public void Tier_input_uses_string_bounds_without_fraction_fields()
+    {
+        const string json = """
+            {"minQuantity":"۰٫۱۲۵","maxQuantity":"  ","minAmount":0,"maxAmount":0,"value":10}
+            """;
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        DiscountTierInput? input = JsonSerializer.Deserialize<DiscountTierInput>(json, options);
+
+        Assert.NotNull(input);
+        Assert.Equal("۰٫۱۲۵", input.MinQuantity);
+        Assert.Equal("  ", input.MaxQuantity);
+        string output = JsonSerializer.Serialize(input, options);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("۰٫۱۲۵", document.RootElement.GetProperty("minQuantity").GetString());
+        Assert.False(document.RootElement.TryGetProperty("minQuantityFraction", out _));
+    }
+
     [Fact]
     public void Presentation_exposes_versioned_contract_surface()
     {

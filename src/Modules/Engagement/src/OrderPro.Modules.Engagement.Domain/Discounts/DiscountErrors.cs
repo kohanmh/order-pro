@@ -28,7 +28,7 @@ public static class DiscountErrors
         Error.Problem("Discounts.QuantityCapacityProductOnly", "Discount quantity capacity is valid only for product discounts");
 
     public static readonly Error InvalidTier =
-        Error.Problem("Discounts.InvalidTier", "Discount tier is invalid");
+        Error.Problem("Discounts.InvalidTier", "قالب یا بازه تعداد پله تخفیف نامعتبر است");
 
     public static readonly Error InvalidUsageSource =
         Error.Problem("Discounts.InvalidUsageSource", "Exactly one discount source is required");

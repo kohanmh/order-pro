@@ -202,61 +202,20 @@ internal sealed class CreateDiscountCommandHandler(
         return discount.ReplaceTiers(created);
     }
 
-    private static Result<DiscountTier> CreatePieceTier(Guid discountId, DiscountTierInput tier)
+    private static Result<DiscountTier> CreatePieceTier(Guid discountId, DiscountTierInput tier) =>
+        CreateTier(discountId, tier, false);
+
+    private static Result<DiscountTier> CreateCartonTier(Guid discountId, DiscountTierInput tier) =>
+        CreateTier(discountId, tier, true);
+
+    private static Result<DiscountTier> CreateTier(Guid discountId, DiscountTierInput tier, bool carton)
     {
-        // Piece tiers keep the integer contract; fraction text belongs to carton tiers only.
-        if (!string.IsNullOrWhiteSpace(tier.MinQuantityFraction)
-            || !string.IsNullOrWhiteSpace(tier.MaxQuantityFraction))
+        if (!DiscountQuantityText.TryParse(tier.MinQuantity, carton, out decimal? min)
+            || !DiscountQuantityText.TryParse(tier.MaxQuantity, carton, out decimal? max))
         {
             return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
         }
 
-        return DiscountTier.Create(
-            discountId,
-            tier.MinQuantity,
-            tier.MaxQuantity,
-            tier.MinAmount,
-            tier.MaxAmount,
-            tier.Value);
-    }
-
-    private static Result<DiscountTier> CreateCartonTier(Guid discountId, DiscountTierInput tier)
-    {
-        // Carton bounds are exact fractions; stale integer bounds are rejected instead
-        // of being silently mixed with the fractional ones.
-        if (tier.MinQuantity != 0 || tier.MaxQuantity != 0)
-        {
-            return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
-        }
-
-        FractionQuantity? min = null;
-        if (!string.IsNullOrWhiteSpace(tier.MinQuantityFraction))
-        {
-            if (!FractionQuantity.TryParse(tier.MinQuantityFraction, out FractionQuantity parsedMin))
-            {
-                return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
-            }
-
-            min = parsedMin;
-        }
-
-        FractionQuantity? max = null;
-        if (!string.IsNullOrWhiteSpace(tier.MaxQuantityFraction))
-        {
-            if (!FractionQuantity.TryParse(tier.MaxQuantityFraction, out FractionQuantity parsedMax))
-            {
-                return Result.Failure<DiscountTier>(DiscountErrors.InvalidTier);
-            }
-
-            max = parsedMax;
-        }
-
-        return DiscountTier.CreateCarton(
-            discountId,
-            min,
-            max,
-            tier.MinAmount,
-            tier.MaxAmount,
-            tier.Value);
+        return DiscountTier.Create(discountId, min, max, tier.MinAmount, tier.MaxAmount, tier.Value);
     }
 }

@@ -56,7 +56,7 @@ internal sealed class GetDiscountHintsQueryHandler(
         DiscountTier? next = VolumeQuantityPolicy.NextTier(ladder, quantity, subtotal);
         int missingQuantity = next is null
             ? Math.Max(0, candidate.Scheme.MinimumQuantity - quantity)
-            : Math.Max(0, next.MinQuantity - quantity);
+            : (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
         string message = ladder.Length > 0
             ? VolumeQuantityPolicy.NextStepHint(candidate.Scheme, ladder, quantity, subtotal) ?? string.Empty
             : DiscoveryText.Hint(candidate.Scheme, subtotal, quantity);

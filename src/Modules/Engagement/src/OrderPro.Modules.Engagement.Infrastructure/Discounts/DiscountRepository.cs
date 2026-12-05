@@ -308,11 +308,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                 tier.MaxQuantity,
                 tier.MinAmount,
                 tier.MaxAmount,
-                tier.Value,
-                tier.MinQuantityNumerator,
-                tier.MinQuantityDenominator,
-                tier.MaxQuantityNumerator,
-                tier.MaxQuantityDenominator));
+                tier.Value));
         }
     }
 
