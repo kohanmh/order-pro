@@ -105,7 +105,7 @@ internal sealed class GetVendorBranchAccessRequestsQueryHandler(
             ORDER BY r.RequestedAtUtc DESC, r.Id DESC
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int totalCount;
         List<VendorBranchAccessRequestRow> rows;
         if (request.Page.HasValue)
