@@ -69,25 +69,36 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
-    public void Legacy_box_wire_value_is_normalized_to_base_units()
+    public void Quantity_unit_wire_values_are_piece_and_box()
     {
-        DiscountQuantityUnit unit = DiscountQuantityUnits.Parse("Box");
+        Assert.True(DiscountQuantityUnits.TryParse("Piece", out DiscountQuantityUnit piece));
+        Assert.Equal(DiscountQuantityUnit.Piece, piece);
+
+        Assert.True(DiscountQuantityUnits.TryParse("Box", out DiscountQuantityUnit box));
+        Assert.Equal(DiscountQuantityUnit.Box, box);
+
+        // Older stored "Carton" rows still load as Box.
+        Assert.True(DiscountQuantityUnits.TryParse("Carton", out DiscountQuantityUnit fromCarton));
+        Assert.Equal(DiscountQuantityUnit.Box, fromCarton);
+
+        Assert.False(DiscountQuantityUnits.TryParse("Bag", out _));
+        Assert.Equal(DiscountQuantityUnit.Piece, DiscountQuantityUnits.Parse(null));
+    }
+
+    [Fact]
+    public void Piece_volume_counts_base_units_not_packaging()
+    {
         Discount scheme = Scheme(
             "vol",
             DiscountCategory.Volume,
             10m,
             minQuantity: 12,
-            unit: unit);
-        DiscountLine shortOfBox = Line(quantity: 10, piecesPerCarton: 12);
-        DiscountLine twoBoxes = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+            unit: DiscountQuantityUnit.Piece);
+        DiscountLine shortOfMin = Line(quantity: 10, piecesPerCarton: 12);
+        DiscountLine meetsMin = Line(quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
 
-        Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfBox]).DiscountMinorUnits);
-        Assert.Equal(2_400, Evaluate(scheme, Audience(), [twoBoxes]).DiscountMinorUnits);
-        // Legacy Box data keeps the historical base-unit meaning.
-        Assert.False(DiscountQuantityUnits.TryParse("Box", out _));
-        Assert.True(DiscountQuantityUnits.TryParse("Carton", out DiscountQuantityUnit carton));
-        Assert.Equal(DiscountQuantityUnit.Carton, carton);
-        Assert.Equal(DiscountQuantityUnit.Piece, unit);
+        Assert.Equal(0, Evaluate(scheme, Audience(), [shortOfMin]).DiscountMinorUnits);
+        Assert.Equal(2_400, Evaluate(scheme, Audience(), [meetsMin]).DiscountMinorUnits);
     }
 
     [Fact]

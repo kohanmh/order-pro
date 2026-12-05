@@ -149,7 +149,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             row.Priority,
             row.UsageLimit,
             row.MaximumDiscountedQuantity,
-            row.QuantityUnit,
+            DiscountQuantityUnits.Parse(row.QuantityUnit).ToString(),
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
