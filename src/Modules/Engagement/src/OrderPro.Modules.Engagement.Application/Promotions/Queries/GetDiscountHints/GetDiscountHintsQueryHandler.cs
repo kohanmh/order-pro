@@ -43,7 +43,7 @@ internal sealed class GetDiscountHintsQueryHandler(
         // Carton tiers are judged per product; a cart-wide piece count cannot express
         // the remaining quantity, so only the scheme text is hinted.
         if (candidate.Scheme.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsCarton(candidate.Scheme))
+            && VolumeQuantityPolicy.IsBox(candidate.Scheme))
         {
             return new DiscountHintResponse(
                 candidate.Scheme.Id,

@@ -1,14 +1,8 @@
 using OrderPro.Modules.Identity.Domain;
 using OrderPro.Modules.Identity.Domain.Devices;
-using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
-using System.Data.Common;
-using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.AppClients;
-using OrderPro.Modules.Identity.Application.Devices;
 
 namespace OrderPro.Modules.Identity.Application.Devices.Queries.GetAdminDevices;
 
@@ -59,20 +53,20 @@ internal sealed class GetAdminDevicesQueryHandler(IDbConnectionFactory dbConnect
         string dataSql =
             $"""
             SELECT
-                d.Id,
-                d.UserId,
-                u.Mobile AS UserMobile,
-                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS UserName,
-                d.InstallationId,
-                d.DeviceName,
-                d.Platform,
-                d.AppClient,
-                d.DeviceModel,
-                d.IsActive,
-                d.LastSeenAt,
-                d.RegisteredAt
+                d.Id AS {nameof(DeviceAdminListRow.Id)},
+                d.UserId AS {nameof(DeviceAdminListRow.UserId)},
+                u.Mobile AS {nameof(DeviceAdminListRow.UserMobile)},
+                LTRIM(RTRIM(ISNULL(u.FirstName, '') + N' ' + ISNULL(u.LastName, ''))) AS {nameof(DeviceAdminListRow.UserName)},
+                d.InstallationId AS {nameof(DeviceAdminListRow.InstallationId)},
+                d.DeviceName AS {nameof(DeviceAdminListRow.DeviceName)},
+                d.Platform AS {nameof(DeviceAdminListRow.Platform)},
+                d.AppClient AS {nameof(DeviceAdminListRow.AppClient)},
+                d.DeviceModel AS {nameof(DeviceAdminListRow.DeviceModel)},
+                d.IsActive AS {nameof(DeviceAdminListRow.IsActive)},
+                d.LastSeenAt AS {nameof(DeviceAdminListRow.LastSeenAt)},
+                d.RegisteredAt AS {nameof(DeviceAdminListRow.RegisteredAt)}
             {baseSql}
-            ORDER BY d.LastSeenAt DESC
+            ORDER BY d.[LastSeenAt] DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
             """;
 

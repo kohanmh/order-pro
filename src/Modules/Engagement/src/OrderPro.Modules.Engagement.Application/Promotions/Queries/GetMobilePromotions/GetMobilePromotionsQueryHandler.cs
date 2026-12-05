@@ -5,48 +5,102 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
-using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 
 internal sealed class GetMobilePromotionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICatalogClient catalogClient)
+    ICatalogClient catalogClient,
+    ICustomerApi customerApi,
+    IPricingApi pricingApi)
     : IQueryHandler<GetMobilePromotionsQuery, PaginatedResult<MobilePromotionResponse>>
 {
     public async Task<Result<PaginatedResult<MobilePromotionResponse>>> Handle(
         GetMobilePromotionsQuery request,
         CancellationToken cancellationToken)
     {
+        if (request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
+        {
+            return Result.Failure<PaginatedResult<MobilePromotionResponse>>(DiscountErrors.StoreScopeRequired);
+        }
+
         (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, string.Empty);
+
+        CustomerStorefrontAudienceLookup audienceLookup = await customerApi.GetStorefrontAudienceAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken);
+
+        Result<CustomerStorefrontAudience> audienceResult = ResolveAudience(audienceLookup);
+        if (audienceResult.IsFailure)
+        {
+            return Result.Failure<PaginatedResult<MobilePromotionResponse>>(audienceResult.Error);
+        }
+
+        CustomerStorefrontAudience storefront = audienceResult.Value;
+        var discountAudience = new DiscountAudience(
+            storefront.CustomerId,
+            storefront.CustomerCategoryIds.ToHashSet(),
+            storefront.StoreCategoryIds.ToHashSet(),
+            PaymentMethodId: null,
+            CouponCodes: []);
 
         DateTime now = dateTimeProvider.UtcNow;
         DateTime soon = now.AddDays(3);
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+
+        // Requires-code schemes stay excluded: there is no discoverability flag on Discount.
+        // Public list must not invent a "show every coded scheme" exception.
         IReadOnlyList<DiscountCandidate> candidates =
-            await DiscountSchemeLoader.LoadRunningAsync(connection, now, excludeRequiresCode: true, cancellationToken: cancellationToken);
+            await DiscountSchemeLoader.LoadRunningAsync(
+                connection,
+                now,
+                excludeRequiresCode: true,
+                cancellationToken: cancellationToken);
 
-        var items = candidates
-            .Where(CanonicalTargeting.HasUniversalAudience)
-            .OrderBy(x => x.Scheme.Name)
-            .ThenBy(x => x.Scheme.Id)
-            .ToList();
+        List<DiscountCandidate> audienceMatched =
+        [
+            .. candidates.Where(candidate =>
+                DiscountEngine.AudienceMatches(candidate, discountAudience)
+                && candidate.Scheme.HasReservableCapacity(0))
+        ];
 
-        int totalCount = items.Count;
+        HashSet<Guid> offeredProductIds = await LoadOfferedProductIdsAsync(
+            request.StoreId,
+            audienceMatched,
+            cancellationToken);
+
+        HashSet<Guid> assignedVendors = await LoadAssignedVendorsAsync(
+            request.StoreId,
+            audienceMatched,
+            cancellationToken);
+
+        List<DiscountCandidate> eligible =
+        [
+            .. audienceMatched
+                .Where(candidate => IsOfferEligible(candidate, offeredProductIds, assignedVendors))
+                .OrderBy(candidate => candidate.Scheme.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(candidate => candidate.Scheme.Id)
+        ];
+
+        int totalCount = eligible.Count;
         int offset = (page - 1) * pageSize;
         List<DiscountCandidate> pageCandidates = offset >= totalCount
             ? []
-            : [.. items.Skip(offset).Take(pageSize)];
+            : [.. eligible.Skip(offset).Take(pageSize)];
 
         Guid[] productIds =
         [
             .. pageCandidates
                 .SelectMany(candidate => candidate.ProductIds)
-                .Where(productId => productId != Guid.Empty)
+                .Where(productId => productId != Guid.Empty && offeredProductIds.Contains(productId))
                 .Distinct()
         ];
         IReadOnlyList<ProductLookupDto> products =
@@ -59,17 +113,110 @@ internal sealed class GetMobilePromotionsQueryHandler(
         List<MobilePromotionResponse> pageItems =
         [
             .. pageCandidates.Select(candidate => ToMobileResponse(
+                candidate,
                 PromotionDiscoveryMapper.ToResponse(candidate, soon),
-                productNames))
+                productNames,
+                offeredProductIds))
         ];
 
         return new PaginatedResult<MobilePromotionResponse>(pageItems, page, pageSize, totalCount);
     }
 
-    private static MobilePromotionResponse ToMobileResponse(
+    internal static Result<CustomerStorefrontAudience> ResolveAudience(
+        CustomerStorefrontAudienceLookup lookup) =>
+        lookup.Status switch
+        {
+            CustomerStorefrontAudienceStatus.Accessible when lookup.Audience is not null =>
+                lookup.Audience,
+            CustomerStorefrontAudienceStatus.CustomerNotFound =>
+                Result.Failure<CustomerStorefrontAudience>(DiscountErrors.CustomerNotFound),
+            CustomerStorefrontAudienceStatus.StoreNotAllowed =>
+                Result.Failure<CustomerStorefrontAudience>(DiscountErrors.StoreNotAllowed),
+            _ => Result.Failure<CustomerStorefrontAudience>(DiscountErrors.AudienceUnavailable)
+        };
+
+    internal static bool IsOfferEligible(
+        DiscountCandidate candidate,
+        IReadOnlySet<Guid> offeredProductIds,
+        IReadOnlySet<Guid> assignedVendors)
+    {
+        if (candidate.ProductIds.Count > 0)
+        {
+            return candidate.ProductIds.Any(offeredProductIds.Contains);
+        }
+
+        if (candidate.VendorIds.Count > 0)
+        {
+            return candidate.VendorIds.Any(assignedVendors.Contains);
+        }
+
+        // Category-only or fully open schemes: no explicit product dump required.
+        return true;
+    }
+
+    private async Task<HashSet<Guid>> LoadOfferedProductIdsAsync(
+        Guid storeId,
+        IReadOnlyList<DiscountCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        Guid[] productIds =
+        [
+            .. candidates
+                .SelectMany(candidate => candidate.ProductIds)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+        if (productIds.Length == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
+            storeId,
+            cancellationToken);
+        if (branchIds.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<Guid> offered = await pricingApi.GetActiveProductIdsForBranchesAsync(
+            branchIds,
+            productIds,
+            cancellationToken);
+        return offered.ToHashSet();
+    }
+
+    private async Task<HashSet<Guid>> LoadAssignedVendorsAsync(
+        Guid storeId,
+        IReadOnlyList<DiscountCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        bool needsVendors = candidates.Any(candidate =>
+            candidate.ProductIds.Count == 0 && candidate.VendorIds.Count > 0);
+        if (!needsVendors)
+        {
+            return [];
+        }
+
+        IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
+            storeId,
+            cancellationToken);
+        return assigned.Where(id => id != Guid.Empty).ToHashSet();
+    }
+
+    internal static MobilePromotionResponse ToMobileResponse(
+        DiscountCandidate candidate,
         PromotionDiscoveryResponse promotion,
-        IReadOnlyDictionary<Guid, string> productNames) =>
-        new(
+        IReadOnlyDictionary<Guid, string> productNames,
+        IReadOnlySet<Guid> offeredProductIds)
+    {
+        // Multi-tier ladders must not surface one step as the whole-scheme value.
+        bool multiTier = candidate.Tiers.Count > 1;
+        decimal discountValue = multiTier ? 0m : promotion.DiscountValue;
+        decimal discountPercent = multiTier ? 0m : promotion.DiscountPercent;
+        decimal discountAmount = multiTier ? 0m : promotion.DiscountAmount;
+
+        return new(
             promotion.Id,
             promotion.Name,
             promotion.Category,
@@ -78,9 +225,9 @@ internal sealed class GetMobilePromotionsQueryHandler(
             promotion.EndingSoon,
             promotion.Progress,
             promotion.DiscountType,
-            promotion.DiscountValue,
-            promotion.DiscountPercent,
-            promotion.DiscountAmount,
+            discountValue,
+            discountPercent,
+            discountAmount,
             promotion.IsExclusive,
             promotion.MinimumPurchaseAmount,
             promotion.MinimumQuantity,
@@ -90,10 +237,13 @@ internal sealed class GetMobilePromotionsQueryHandler(
             promotion.AutoApply,
             promotion.AutoApplyNote,
             [
-                .. promotion.ProductIds.Select(productId =>
-                    new MobilePromotionProductResponse(
-                        productId,
-                        productNames.GetValueOrDefault(productId) ?? string.Empty))
+                .. promotion.ProductIds
+                    .Where(offeredProductIds.Contains)
+                    .Select(productId =>
+                        new MobilePromotionProductResponse(
+                            productId,
+                            productNames.GetValueOrDefault(productId) ?? string.Empty))
             ],
             promotion.CategoryIds);
+    }
 }

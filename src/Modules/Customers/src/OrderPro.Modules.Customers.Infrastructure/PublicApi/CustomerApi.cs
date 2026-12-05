@@ -12,6 +12,7 @@ using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCusto
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
+using OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIdsForStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
@@ -72,6 +73,33 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
             {
                 logger.LogError(
                     "CustomerApi GetStoreVendorBranchIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<Guid>> result =
+            await sender.Send(new GetAssignedVendorIdsForStoreQuery(storeId), cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetAssignedVendorIdsForStoreAsync failed: {ErrorCode} - {ErrorMessage}",
                     result.Error.Code,
                     result.Error.Description);
             }

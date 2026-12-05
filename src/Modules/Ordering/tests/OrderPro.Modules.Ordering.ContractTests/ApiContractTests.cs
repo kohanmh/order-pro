@@ -379,7 +379,7 @@ public sealed class ApiContractTests
     public void ReorderAcceptsOnlyStoreAndIdempotencyContext()
     {
         string json = JsonSerializer.Serialize(
-            new ReorderOrder.Request { StoreId = Guid.NewGuid(), IdempotencyKey = "reorder-1" },
+            new ReorderOrder.Request(Guid.NewGuid(), "reorder-1"),
             SerializerOptions);
         Assert.Contains("\"storeId\":", json, StringComparison.Ordinal);
         Assert.Contains("\"idempotencyKey\":\"reorder-1\"", json, StringComparison.Ordinal);

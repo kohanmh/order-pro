@@ -25,7 +25,7 @@ public enum DiscountCategory
 public enum DiscountQuantityUnit
 {
     Piece,
-    Carton
+    Box
 }
 
 public static class DiscountQuantityUnits
@@ -39,9 +39,12 @@ public static class DiscountQuantityUnits
             return true;
         }
 
-        if (text.Equals(nameof(DiscountQuantityUnit.Carton), StringComparison.OrdinalIgnoreCase))
+        // Canonical wire/storage value is Box. "Carton" remains accepted when reading
+        // older rows that were written before the rename.
+        if (text.Equals(nameof(DiscountQuantityUnit.Box), StringComparison.OrdinalIgnoreCase)
+            || text.Equals("Carton", StringComparison.OrdinalIgnoreCase))
         {
-            unit = DiscountQuantityUnit.Carton;
+            unit = DiscountQuantityUnit.Box;
             return true;
         }
 
