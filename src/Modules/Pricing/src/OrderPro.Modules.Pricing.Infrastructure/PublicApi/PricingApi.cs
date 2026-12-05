@@ -151,10 +151,26 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         CancellationToken cancellationToken = default) =>
         await LoadActiveBranchProductsAsync(vendorBranchIds, productIds, cancellationToken);
 
+    public async Task<PricingActiveBranchProduct?> GetActiveBranchProductAsync(
+        Guid vendorProductId,
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (vendorProductId == Guid.Empty)
+        {
+            return null;
+        }
+
+        IReadOnlyList<PricingActiveBranchProduct> products = await LoadActiveBranchProductsAsync(
+            vendorBranchIds, productIds: null, cancellationToken, vendorProductId);
+        return products.SingleOrDefault();
+    }
+
     private async Task<IReadOnlyList<PricingActiveBranchProduct>> LoadActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid>? productIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken,
+        Guid? vendorProductId = null)
     {
         if (vendorBranchIds is null || vendorBranchIds.Count == 0)
         {
@@ -164,7 +180,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Result<IReadOnlyList<ActiveBranchProductResponse>> result = await sender.Send(
             new GetActiveBranchProductsQuery(
                 [.. vendorBranchIds],
-                productIds is null ? null : [.. productIds]),
+                productIds is null ? null : [.. productIds],
+                vendorProductId),
             cancellationToken);
         if (result.IsFailure)
         {

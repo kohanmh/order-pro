@@ -17,7 +17,8 @@ public sealed class PersistenceBoundaryTests
             .Options;
         using var context = new CatalogDbContext(options);
         string sql = context.GetService<IMigrator>().GenerateScript(
-            "20261205085156_AddProductStockAlerts");
+            fromMigration: "20261129055414_AddRetryAndDeadLetterFieldsToOutboxInbox",
+            toMigration: "20261205085156_AddProductStockAlerts");
 
         Assert.Contains("CREATE TABLE [catalog].[ProductStockAlerts]", sql, StringComparison.Ordinal);
         Assert.Contains(

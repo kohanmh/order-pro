@@ -22,7 +22,7 @@ internal sealed class GetLatestVendorBranchAccessRequestStatusQueryHandler(IDbCo
             ORDER BY [RequestedAtUtc] DESC, [Id] DESC;
             """;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int? status = await connection.QuerySingleOrDefaultAsync<int?>(
             new CommandDefinition(sql, request, cancellationToken: cancellationToken));
 

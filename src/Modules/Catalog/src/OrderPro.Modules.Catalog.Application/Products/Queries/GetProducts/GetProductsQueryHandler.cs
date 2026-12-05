@@ -208,7 +208,7 @@ internal sealed class GetProductsQueryHandler(
             ? pricingApi.GetActiveProductIdsForVendorAsync(assignedVendor, cancellationToken)
             : null;
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync();
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[]? categoryIds = null;
         IReadOnlyList<CategoryTreeRow>? categoryTree = null;
@@ -585,7 +585,7 @@ internal sealed class GetProductsQueryHandler(
                 pricingMs);
         }
 
-        return ToPage(stocked, page, pageSize, totalCount, isOrderable: true);
+        return ToPage(stocked, page, pageSize, totalCount, ProductAccessRequestState.Active);
     }
 
     /// <summary>
@@ -720,7 +720,7 @@ internal sealed class GetProductsQueryHandler(
                 listed[productId] = fallback.VendorBranchId;
             }
         }
-        return ToPage(StorefrontPageOrder.Rank(cards), page, pageSize, totalCount);
+        return listed;
     }
 
     private static StoreProductScope ScopeForPage(

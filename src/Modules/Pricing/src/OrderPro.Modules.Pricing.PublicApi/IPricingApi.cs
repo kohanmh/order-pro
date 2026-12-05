@@ -124,6 +124,12 @@ public interface IPricingApi
         IReadOnlyCollection<Guid> vendorBranchIds,
         CancellationToken cancellationToken = default);
 
+    Task<PricingActiveBranchProduct?> GetActiveBranchProductAsync(
+        Guid vendorProductId,
+        IReadOnlyCollection<Guid> vendorBranchIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
         IReadOnlyCollection<Guid> vendorBranchIds,
         IReadOnlyCollection<Guid> productIds,

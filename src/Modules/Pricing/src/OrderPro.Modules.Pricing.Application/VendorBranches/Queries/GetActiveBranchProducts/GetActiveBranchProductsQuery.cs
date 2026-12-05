@@ -2,5 +2,6 @@ namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveB
 
 public sealed record GetActiveBranchProductsQuery(
     IReadOnlyList<Guid> VendorBranchIds,
-    IReadOnlyList<Guid>? ProductIds = null)
+    IReadOnlyList<Guid>? ProductIds = null,
+    Guid? VendorProductId = null)
     : IQuery<IReadOnlyList<ActiveBranchProductResponse>>;
