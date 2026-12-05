@@ -13,10 +13,10 @@ public sealed class PricingApiVendorTests
     [Fact]
     public async Task GetVendorsAsyncMapsActiveAndInactiveVendorsInQueryOrder()
     {
-        VendorDirectoryItem active = new(Guid.NewGuid(), "001", "Alpha", true);
-        VendorDirectoryItem inactive = new(Guid.NewGuid(), "V-02", "Beta", false);
+        VendorDirectoryResponse active = new(Guid.NewGuid(), "001", "Alpha", true);
+        VendorDirectoryResponse inactive = new(Guid.NewGuid(), "V-02", "Beta", false);
         using ServiceProvider services = CreateServices(
-            Result.Success<IReadOnlyList<VendorDirectoryItem>>([active, inactive]));
+            Result.Success<IReadOnlyList<VendorDirectoryResponse>>([active, inactive]));
         var api = new PricingApi(new Mediator(services), NullLogger<PricingApi>.Instance);
 
         IReadOnlyList<VendorLookup> vendors = await api.GetVendorsAsync(TestContext.Current.CancellationToken);
@@ -30,7 +30,7 @@ public sealed class PricingApiVendorTests
     [Fact]
     public async Task GetVendorsAsyncReturnsEmptyListWhenQueryIsEmpty()
     {
-        using ServiceProvider services = CreateServices(Result.Success<IReadOnlyList<VendorDirectoryItem>>([]));
+        using ServiceProvider services = CreateServices(Result.Success<IReadOnlyList<VendorDirectoryResponse>>([]));
         var api = new PricingApi(new Mediator(services), NullLogger<PricingApi>.Instance);
 
         IReadOnlyList<VendorLookup> vendors = await api.GetVendorsAsync(TestContext.Current.CancellationToken);
@@ -42,7 +42,7 @@ public sealed class PricingApiVendorTests
     public async Task GetVendorsAsyncThrowsWithQueryErrorCode()
     {
         var error = Error.Problem("Vendors.LookupFailed", "Vendor lookup failed.");
-        using ServiceProvider services = CreateServices(Result.Failure<IReadOnlyList<VendorDirectoryItem>>(error));
+        using ServiceProvider services = CreateServices(Result.Failure<IReadOnlyList<VendorDirectoryResponse>>(error));
         var api = new PricingApi(new Mediator(services), NullLogger<PricingApi>.Instance);
 
         InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -51,16 +51,16 @@ public sealed class PricingApiVendorTests
         Assert.Equal(error.Code, exception.Message);
     }
 
-    private static ServiceProvider CreateServices(Result<IReadOnlyList<VendorDirectoryItem>> result) =>
+    private static ServiceProvider CreateServices(Result<IReadOnlyList<VendorDirectoryResponse>> result) =>
         new ServiceCollection()
-            .AddSingleton<IRequestHandler<GetVendorDirectoryQuery, Result<IReadOnlyList<VendorDirectoryItem>>>>(
+            .AddSingleton<IRequestHandler<GetVendorDirectoryQuery, Result<IReadOnlyList<VendorDirectoryResponse>>>>(
                 new VendorDirectoryHandler(result))
             .BuildServiceProvider();
 
-    private sealed class VendorDirectoryHandler(Result<IReadOnlyList<VendorDirectoryItem>> result)
-        : IRequestHandler<GetVendorDirectoryQuery, Result<IReadOnlyList<VendorDirectoryItem>>>
+    private sealed class VendorDirectoryHandler(Result<IReadOnlyList<VendorDirectoryResponse>> result)
+        : IRequestHandler<GetVendorDirectoryQuery, Result<IReadOnlyList<VendorDirectoryResponse>>>
     {
-        public Task<Result<IReadOnlyList<VendorDirectoryItem>>> Handle(
+        public Task<Result<IReadOnlyList<VendorDirectoryResponse>>> Handle(
             GetVendorDirectoryQuery request,
             CancellationToken cancellationToken)
         {
