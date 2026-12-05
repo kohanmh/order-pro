@@ -1,10 +1,4 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Checkout;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetTypicalBasket;
 
@@ -25,9 +19,9 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
         const string sql =
             """
             SELECT TOP (10000)
-                l.ProductId,
-                l.Quantity,
-                o.CreatedAtUtc
+                l.[ProductId],
+                l.[Quantity],
+                o.[CreatedAtUtc]
             FROM [ordering].Orders AS o
             INNER JOIN [ordering].OrderLines AS l ON l.OrderId = o.Id
             WHERE o.UserId = @ActorUserId
@@ -36,8 +30,7 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             """;
 
         List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(
-            new CommandDefinition(sql,
-            new { request.ActorUserId, request.CustomerId, request.StoreId }, cancellationToken: cancellationToken))).AsList();
+            new CommandDefinition(sql, new { request.ActorUserId, request.CustomerId, request.StoreId }, cancellationToken: cancellationToken))).AsList();
 
         Result<IReadOnlyList<TypicalBasketLine>> calculated = TypicalBasketCalculator.Calculate(
             history.Select(x => new HistoricalOrderLine(

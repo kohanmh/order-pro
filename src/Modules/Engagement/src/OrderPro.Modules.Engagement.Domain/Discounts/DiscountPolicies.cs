@@ -72,10 +72,10 @@ public static class VolumeQuantityPolicy
         lines.Sum(x => x.Quantity);
 
     public static string PersianUnit(Discount discount) =>
-        discount.QuantityUnit == DiscountQuantityUnit.Box ? "جعبه" : "قوطی";
+        discount.QuantityUnit == DiscountQuantityUnit.Carton ? "کارتن" : "قوطی";
 
-    public static bool IsBox(Discount discount) =>
-        discount.QuantityUnit == DiscountQuantityUnit.Box;
+    public static bool IsCarton(Discount discount) =>
+        discount.QuantityUnit == DiscountQuantityUnit.Carton;
 
     /// <summary>Unit-aware tier qualification for one product's counted quantity.</summary>
     public static bool QualifiesTier(
@@ -84,7 +84,7 @@ public static class VolumeQuantityPolicy
         int quantity,
         int piecesPerCarton,
         decimal amount) =>
-        IsBox(discount)
+        IsCarton(discount)
             ? tier.QualifiesCarton(quantity, piecesPerCarton, amount)
             : tier.Qualifies(quantity, amount);
 
@@ -106,7 +106,7 @@ public static class VolumeQuantityPolicy
         int quantity,
         int piecesPerCarton,
         decimal amount) =>
-        IsBox(discount)
+        IsCarton(discount)
             ? tiers
                 .Where(x => x.QualifiesCarton(quantity, piecesPerCarton, amount))
                 .OrderByDescending(x => x.EffectiveMinimum)
@@ -121,7 +121,7 @@ public static class VolumeQuantityPolicy
     /// unreachable; callers must still verify the tier maximum before suggesting it.
     /// </summary>
     public static int? FirstPiecesForTierMinimum(Discount discount, DiscountTier tier, int piecesPerCarton) =>
-        IsBox(discount)
+        IsCarton(discount)
             ? (tier.MinQuantityFraction ?? FractionQuantity.Zero).FirstQualifyingQuantity(piecesPerCarton)
             : tier.MinQuantity;
 
@@ -133,7 +133,7 @@ public static class VolumeQuantityPolicy
             return true;
         }
 
-        return IsBox(discount)
+        return IsCarton(discount)
             ? piecesPerCarton > 0
                 && (Int128)quantity >= (Int128)discount.MinimumQuantity * piecesPerCarton
             : quantity >= discount.MinimumQuantity;
@@ -170,7 +170,7 @@ public static class VolumeQuantityPolicy
         int piecesPerCarton,
         decimal amount)
     {
-        if (!IsBox(discount))
+        if (!IsCarton(discount))
         {
             return NextStepHint(discount, tiers, quantity, amount);
         }
@@ -216,7 +216,7 @@ public static class VolumeQuantityPolicy
 
     private static string DescribeTierCondition(Discount discount, DiscountTier tier, string unit)
     {
-        if (IsBox(discount))
+        if (IsCarton(discount))
         {
             FractionQuantity min = tier.MinQuantityFraction ?? FractionQuantity.Zero;
             return tier.MaxQuantityFraction is { } max

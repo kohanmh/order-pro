@@ -234,7 +234,7 @@ public sealed class CartonVolumeDiscountTests
             null,
             At);
         Assert.True(capped.IsSuccess);
-        capped.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Box);
+        capped.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         Assert.True(FractionQuantity.TryParse("1/1", out FractionQuantity one));
         Assert.True(FractionQuantity.TryParse("2/1", out FractionQuantity two));
         Result<DiscountTier> tier10 = DiscountTier.CreateCarton(capped.Value.Id, one, one, 0, 0, 10m);
@@ -277,7 +277,7 @@ public sealed class CartonVolumeDiscountTests
             null,
             At);
         Assert.True(carton.IsSuccess);
-        carton.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Box);
+        carton.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         Assert.True(FractionQuantity.TryParse("1/1", out FractionQuantity one));
         Assert.True(FractionQuantity.TryParse("2/1", out FractionQuantity two));
         Result<DiscountTier> tier10 = DiscountTier.CreateCarton(carton.Value.Id, one, one, 0, 0, 10m);
@@ -454,7 +454,7 @@ public sealed class CartonVolumeDiscountTests
         Assert.Equal(2, below.CountedQuantity);
         Assert.Equal(3, below.TargetQuantity);
         Assert.Equal(1, below.RemainingQuantity);
-        Assert.Equal("از 1/5 جعبه", below.TargetLabel);
+        Assert.Equal("از 1/5 کارتن", below.TargetLabel);
 
         LadderProgress? reached = DiscountProgressPolicy.Calculate(candidate, 3, 12, 0, new HashSet<Guid>());
         Assert.NotNull(reached);
@@ -463,14 +463,13 @@ public sealed class CartonVolumeDiscountTests
 
     [Theory]
     [InlineData("Piece", "1/4", null, 0, 0, false)]
-    [InlineData("Box", "1/0", null, 0, 0, false)]
-    [InlineData("Box", "1/2", "1/5", 0, 0, false)]
-    [InlineData("Box", "1/4", null, 3, 0, false)]
-    [InlineData("Box", "0.25", null, 0, 0, true)]
-    [InlineData("Box", "۱/۴", "1/2", 0, 0, true)]
-    [InlineData("Box", null, null, 0, 0, false)]
-    [InlineData("Piece", null, null, 5, 0, true)]
+    [InlineData("Carton", "1/0", null, 0, 0, false)]
+    [InlineData("Carton", "1/2", "1/5", 0, 0, false)]
+    [InlineData("Carton", "1/4", null, 3, 0, false)]
     [InlineData("Carton", "0.25", null, 0, 0, true)]
+    [InlineData("Carton", "۱/۴", "1/2", 0, 0, true)]
+    [InlineData("Carton", null, null, 0, 0, false)]
+    [InlineData("Piece", null, null, 5, 0, true)]
     public void Admin_tier_rules_match_the_unit_contract(
         string unit,
         string? minFraction,
@@ -511,7 +510,7 @@ public sealed class CartonVolumeDiscountTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Box);
+        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
 
         var built = new List<DiscountTier>();
         foreach ((string? tierMin, string? tierMax, decimal tierValue) in tiers)

@@ -188,7 +188,7 @@ internal sealed class CreateDiscountCommandHandler(
         var created = new List<DiscountTier>();
         foreach (DiscountTierInput tier in tiers)
         {
-            Result<DiscountTier> value = unit == DiscountQuantityUnit.Box
+            Result<DiscountTier> value = unit == DiscountQuantityUnit.Carton
                 ? CreateCartonTier(discount.Id, tier)
                 : CreatePieceTier(discount.Id, tier);
             if (value.IsFailure)

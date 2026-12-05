@@ -1,9 +1,4 @@
 using OrderPro.Modules.Ordering.Domain.Methods;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.GetAllOrderMethods;
 
@@ -38,7 +33,7 @@ internal sealed class GetAllOrderMethodsQueryHandler(IDbConnectionFactory dbConn
         }
 
         const string deliverySql =
-            """
+            $"""
             SELECT
                 m.[Id],
                 m.[Name]

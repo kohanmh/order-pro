@@ -69,17 +69,15 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
-    public void Quantity_unit_wire_values_are_piece_and_box()
+    public void Quantity_unit_wire_values_are_piece_and_carton()
     {
         Assert.True(DiscountQuantityUnits.TryParse("Piece", out DiscountQuantityUnit piece));
         Assert.Equal(DiscountQuantityUnit.Piece, piece);
 
-        Assert.True(DiscountQuantityUnits.TryParse("Box", out DiscountQuantityUnit box));
-        Assert.Equal(DiscountQuantityUnit.Box, box);
-
-        // Older stored "Carton" rows still load as Box.
-        Assert.True(DiscountQuantityUnits.TryParse("Carton", out DiscountQuantityUnit fromCarton));
-        Assert.Equal(DiscountQuantityUnit.Box, fromCarton);
+        Assert.True(DiscountQuantityUnits.TryParse("Carton", out DiscountQuantityUnit carton));
+        Assert.Equal(DiscountQuantityUnit.Carton, carton);
+        Assert.False(DiscountQuantityUnits.TryParse("Box", out _));
+        Assert.Throws<FormatException>(() => DiscountQuantityUnits.Parse("Box"));
 
         Assert.False(DiscountQuantityUnits.TryParse("Bag", out _));
         Assert.Equal(DiscountQuantityUnit.Piece, DiscountQuantityUnits.Parse(null));

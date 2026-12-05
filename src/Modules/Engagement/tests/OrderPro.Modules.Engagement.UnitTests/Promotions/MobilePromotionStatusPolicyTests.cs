@@ -160,7 +160,7 @@ public sealed class MobilePromotionStatusPolicyTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Box);
+        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
         Assert.True(FractionQuantity.TryParse("1/5", out FractionQuantity min));
         Result<DiscountTier> tier = DiscountTier.CreateCarton(
             created.Value.Id,
@@ -203,7 +203,7 @@ public sealed class MobilePromotionStatusPolicyTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        created.Value.ConfigureMethodAndUnit(paymentMethodId, DiscountQuantityUnit.Box);
+        created.Value.ConfigureMethodAndUnit(paymentMethodId, DiscountQuantityUnit.Carton);
         return created.Value;
     }
 

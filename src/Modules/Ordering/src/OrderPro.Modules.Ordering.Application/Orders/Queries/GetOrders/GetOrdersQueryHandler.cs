@@ -1,10 +1,5 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using System.Data;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
@@ -166,7 +161,7 @@ internal sealed class GetOrdersQueryHandler(
         const string sql =
             """
             SELECT
-                o.Status,
+                o.[Status],
                 COUNT(*) AS Total
             FROM [ordering].Orders AS o
             WHERE (@FilterByCreator = 0 OR (
@@ -176,35 +171,34 @@ internal sealed class GetOrdersQueryHandler(
                         AND (o.UserId = @ActorUserId OR o.UserId = @SessionActorUserId)
                     )
                   ))
-              AND o.CustomerId = @CustomerId
-              AND o.StoreId = @StoreId
+              AND o.[CustomerId] = @CustomerId
+              AND o.[StoreId] = @StoreId
               AND (
                     @Search IS NULL
                     OR CONVERT(nvarchar(36), o.Id) LIKE N'%' + @Search + N'%'
-                    OR o.StoreNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.VendorNameSnapshot LIKE N'%' + @Search + N'%'
-                    OR o.CustomerNameSnapshot LIKE N'%' + @Search + N'%'
+                    OR o.[StoreNameSnapshot] LIKE N'%' + @Search + N'%'
+                    OR o.[VendorNameSnapshot] LIKE N'%' + @Search + N'%'
+                    OR o.[CustomerNameSnapshot] LIKE N'%' + @Search + N'%'
                     OR (
                         N'ORD-' + CONVERT(char(8), o.CreatedAtUtc, 112) + N'-'
                         + UPPER(LEFT(REPLACE(CONVERT(nvarchar(36), o.Id), N'-', N''), 8))
                     ) LIKE N'%' + @Search + N'%'
                   )
-            GROUP BY o.Status;
+            GROUP BY o.[Status];
             """;
 
+        var parameters = new
+        {
+            request.ActorUserId,
+            request.SessionActorUserId,
+            request.CustomerId,
+            request.StoreId,
+            FilterByCreator = request.FilterByCreator ? 1 : 0,
+            Search = search
+        };
+
         List<StatusCountRow> rows = (await connection.QueryAsync<StatusCountRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    request.ActorUserId,
-                    request.SessionActorUserId,
-                    request.CustomerId,
-                    request.StoreId,
-                    FilterByCreator = request.FilterByCreator ? 1 : 0,
-                    Search = search
-                },
-                cancellationToken: cancellationToken))).AsList();
+            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
 
         return rows
             .Select(row => new OrderStatusCountResponse(

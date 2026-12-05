@@ -521,7 +521,7 @@ public static class DiscountEngine
         int reservedQuantity = discount.Category == DiscountCategory.Product ? eligible.Sum(x => x.Quantity) : 0;
 
         if (discount.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsBox(discount)
+            && VolumeQuantityPolicy.IsCarton(discount)
             && discount.ValueKind == PromotionValueKind.Percent)
         {
             long[] intendedByLine = CartonPercentIntendedByLine(discount, tiers, all, eligible);
@@ -552,7 +552,7 @@ public static class DiscountEngine
 
         decimal nominal;
         HashSet<Guid> weightItemIds;
-        if (discount.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsBox(discount))
+        if (discount.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsCarton(discount))
         {
             (nominal, weightItemIds) = CartonFixedAmount(discount, tiers, eligible);
         }
