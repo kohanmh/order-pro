@@ -14,11 +14,11 @@ internal sealed class ListActiveVendorsQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         const string sql =
-            """
+            $"""
             SELECT
-                v.[Id],
-                v.[Name],
-                v.[ImagePath]
+                v.[Id] AS {nameof(VendorRow.Id)},
+                v.[Name] AS {nameof(VendorRow.Name)},
+                v.[ImagePath] AS {nameof(VendorRow.ImagePath)}
             FROM [pricing].Vendors AS v
             WHERE v.[IsActive] = 1
             ORDER BY v.[Name] ASC, v.[Id] ASC;

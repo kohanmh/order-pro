@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 public sealed class DiscountTier : Entity

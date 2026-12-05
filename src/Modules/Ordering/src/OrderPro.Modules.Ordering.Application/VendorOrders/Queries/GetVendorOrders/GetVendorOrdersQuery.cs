@@ -1,9 +1,11 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
 
 public sealed record GetVendorOrdersQuery(
+    int Page,
+    int PageSize,
     Guid? OrderId,
     Guid? VendorBranchId,
     string? Status,
-    string AccessToken) : IQuery<IReadOnlyList<VendorOrderListItemResponse>>;
+    string AccessToken) : IQuery<PaginatedResult<VendorOrderListItemResponse>>;

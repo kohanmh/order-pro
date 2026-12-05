@@ -18,7 +18,7 @@ internal sealed class GetAdminVendorProduct : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<VendorProductAdminResponse> result =
+            Result<VendorProductAdminResponse?> result =
                 await sender.Send(new GetAdminVendorProductQuery(id), cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

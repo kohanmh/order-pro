@@ -14,15 +14,25 @@ internal sealed class GetAdminVendorQueryHandler(
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                v.Id, v.Name, v.Code, v.Phone, v.Address, v.EconomicCode,
-                v.ImagePath, v.IsActive, v.CreatedAtUtc, v.RowVersion
+                v.[Id] AS {nameof(VendorDetailRow.Id)},
+                v.[Name] AS {nameof(VendorDetailRow.Name)},
+                v.[Code] AS {nameof(VendorDetailRow.Code)},
+                v.[Phone] AS {nameof(VendorDetailRow.Phone)},
+                v.[Address] AS {nameof(VendorDetailRow.Address)},
+                v.[EconomicCode] AS {nameof(VendorDetailRow.EconomicCode)},
+                v.[ImagePath] AS {nameof(VendorDetailRow.ImagePath)},
+                v.[IsActive] AS {nameof(VendorDetailRow.IsActive)}, 
+                v.[CreatedAtUtc] AS {nameof(VendorDetailRow.CreatedAtUtc)}, 
+                v.[RowVersion] AS {nameof(VendorDetailRow.RowVersion)}
             FROM [pricing].Vendors AS v
-            WHERE v.Id = @Id;
+            WHERE v.[Id] = @Id;
             """;
 
-        VendorDetailRow? row = await connection.QuerySingleOrDefaultAsync<VendorDetailRow>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        VendorDetailRow? row = await connection.QuerySingleOrDefaultAsync<VendorDetailRow>(
+            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+
         if (row is null)
         {
             return Result.Failure<VendorAdminDetailResponse>(VendorErrors.NotFound(request.Id));
@@ -32,17 +42,14 @@ internal sealed class GetAdminVendorQueryHandler(
             row.Id,
             row.Name,
             row.Code,
-            NullIfEmpty(row.Phone),
-            NullIfEmpty(row.Address),
-            NullIfEmpty(row.EconomicCode),
+            string.IsNullOrEmpty(row.Phone) ? null : row.Phone,
+            string.IsNullOrEmpty(row.Address) ? null : row.Address,
+            string.IsNullOrEmpty(row.EconomicCode) ? null : row.EconomicCode,
             string.IsNullOrEmpty(row.ImagePath) ? null : storage.ToPublicPath(row.ImagePath),
             row.IsActive,
             row.CreatedAtUtc,
             Convert.ToBase64String(row.RowVersion));
     }
-
-    private static string? NullIfEmpty(string? value) =>
-        string.IsNullOrEmpty(value) ? null : value;
 
     private sealed record VendorDetailRow(
         Guid Id,

@@ -1,8 +1,6 @@
-using System.Text.Json.Serialization;
-
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrice;
 
-public sealed record VendorPriceDetailNamedRef(Guid Id, string Name);
+public sealed record NamedRef(Guid Id, string Name);
 
 public sealed record VendorPriceAdminDetailResponse(
     Guid Id,
@@ -16,12 +14,8 @@ public sealed record VendorPriceAdminDetailResponse(
     DateTime CreatedAtUtc,
     string RowVersion,
     string ScopeKind,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceDetailNamedRef? Customer,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceDetailNamedRef? Store,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceDetailNamedRef? Vendor,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    VendorPriceDetailNamedRef? VendorBranch,
-    VendorPriceDetailNamedRef VendorProduct);
+    NamedRef? Customer,
+    NamedRef? Store,
+    NamedRef? Vendor,
+    NamedRef? VendorBranch,
+    NamedRef VendorProduct);

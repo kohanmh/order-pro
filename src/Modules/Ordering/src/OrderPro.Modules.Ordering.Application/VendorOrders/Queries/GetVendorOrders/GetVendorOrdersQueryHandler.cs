@@ -4,7 +4,7 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 
@@ -13,13 +13,15 @@ namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOr
 internal sealed class GetVendorOrdersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IVendorBranchLookupClient vendorBranchLookup)
-    : IQueryHandler<GetVendorOrdersQuery, IReadOnlyList<VendorOrderListItemResponse>>
+    : IQueryHandler<GetVendorOrdersQuery, PaginatedResult<VendorOrderListItemResponse>>
 {
-    public async Task<Result<IReadOnlyList<VendorOrderListItemResponse>>> Handle(
+    public async Task<Result<PaginatedResult<VendorOrderListItemResponse>>> Handle(
         GetVendorOrdersQuery request,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        (int page, int pageSize, _) = PagingNormalizer.Normalize(request.Page, request.PageSize, null, defaultPageSize: 25);
+
         string? status = null;
         if (!string.IsNullOrWhiteSpace(request.Status)
             && Enum.TryParse(request.Status, true, out VendorOrderStatus parsed))
@@ -28,10 +30,33 @@ internal sealed class GetVendorOrdersQueryHandler(
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        const string sql =
+        const string baseSql =
             """
-            SELECT TOP (500)
-                v.Id,
+            FROM [ordering].VendorOrders AS v
+            LEFT JOIN [ordering].PaymentMethods AS pm ON pm.Id = v.PaymentMethodId
+            LEFT JOIN [ordering].DeliveryMethods AS dm ON dm.Id = v.DeliveryMethodId
+            LEFT JOIN [ordering].Orders AS o ON o.Id = v.OrderId
+            WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
+              AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
+              AND (@Status IS NULL OR v.Status = @Status)
+            """;
+
+        var filter = new
+        {
+            request.OrderId,
+            request.VendorBranchId,
+            Status = status
+        };
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            $"SELECT COUNT(*) {baseSql};",
+            filter,
+            cancellationToken: cancellationToken));
+
+        string dataSql =
+            $"""
+            SELECT
+                v.Id AS {nameof(Row.Id)},
                 v.OrderId,
                 v.VendorBranchId,
                 v.Status,
@@ -47,26 +72,33 @@ internal sealed class GetVendorOrdersQueryHandler(
                 o.StoreId,
                 o.CustomerNameSnapshot AS CustomerName,
                 o.StoreNameSnapshot AS StoreName
-            FROM [ordering].VendorOrders AS v
-            LEFT JOIN [ordering].PaymentMethods AS pm ON pm.Id = v.PaymentMethodId
-            LEFT JOIN [ordering].DeliveryMethods AS dm ON dm.Id = v.DeliveryMethodId
-            LEFT JOIN [ordering].Orders AS o ON o.Id = v.OrderId
-            WHERE (@OrderId IS NULL OR v.OrderId = @OrderId)
-              AND (@VendorBranchId IS NULL OR v.VendorBranchId = @VendorBranchId)
-              AND (@Status IS NULL OR v.Status = @Status)
-            ORDER BY v.CreatedAtUtc DESC, v.Id DESC;
+            {baseSql}
+            ORDER BY v.CreatedAtUtc DESC, v.Id DESC
+            OFFSET @Offset ROWS
+            FETCH NEXT @PageSize ROWS ONLY;
             """;
 
+        var parameters = new
+        {
+            request.OrderId,
+            request.VendorBranchId,
+            Status = status,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
         List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
-            sql,
-            new { request.OrderId, request.VendorBranchId, Status = status }, cancellationToken: cancellationToken))).AsList();
+            dataSql,
+            parameters,
+            cancellationToken: cancellationToken))).AsList();
 
         IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
             rows.Select(row => row.VendorBranchId).Distinct().ToArray(),
             request.AccessToken,
             cancellationToken);
 
-        return rows.Select(row => Map(row, branches)).ToArray();
+        List<VendorOrderListItemResponse> items = [.. rows.Select(row => Map(row, branches))];
+        return new PaginatedResult<VendorOrderListItemResponse>(items, page, pageSize, totalCount);
     }
 
     private static VendorOrderListItemResponse Map(

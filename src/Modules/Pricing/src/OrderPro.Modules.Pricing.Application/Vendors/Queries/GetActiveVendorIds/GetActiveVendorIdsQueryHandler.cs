@@ -25,9 +25,10 @@ internal sealed class GetActiveVendorIdsQueryHandler(IDbConnectionFactory dbConn
             """;
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+
         IEnumerable<Guid> active = await connection.QueryAsync<Guid>(
-            new CommandDefinition(sql, new { VendorIdsJson = JsonSerializer.Serialize(ids) },
-                cancellationToken: cancellationToken));
+            new CommandDefinition(sql, new { VendorIdsJson = JsonSerializer.Serialize(ids) }, cancellationToken: cancellationToken));
+
         return Result.Success<IReadOnlyList<Guid>>([.. active]);
     }
 }
