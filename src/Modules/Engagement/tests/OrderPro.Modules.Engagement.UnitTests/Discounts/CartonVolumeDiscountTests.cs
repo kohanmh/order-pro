@@ -172,6 +172,168 @@ public sealed class CartonVolumeDiscountTests
     }
 
     [Fact]
+    public void Percent_carton_keeps_each_product_tier_amount_on_its_own_lines()
+    {
+        // Regression: equal line bases must not average different carton tiers.
+        // A: 12 pcs / 12 ppc @ 2_000 → 24_000 base → 10% = 2_400
+        // B: 24 pcs / 12 ppc @ 1_000 → 24_000 base → 20% = 4_800
+        Discount scheme = CartonScheme(tiers:
+        [
+            ("1/1", "1/1", 10m),
+            ("2/1", null, 20m)
+        ]);
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+        DiscountLine lineA = Line(productId: productA, quantity: 12, unitPrice: 2_000, piecesPerCarton: 12);
+        DiscountLine lineB = Line(productId: productB, quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+
+        DiscountEvaluation evaluation = EvaluateDetailed(scheme, [lineA, lineB]);
+        AppliedDiscount applied = Assert.Single(evaluation.Applied);
+
+        Assert.Equal(7_200, evaluation.DiscountMinorUnits);
+        Assert.Equal(7_200, applied.AmountMinorUnits);
+        Assert.Equal(7_200, applied.Allocations.Sum(x => x.AmountMinorUnits));
+        Assert.Equal(2_400, applied.Allocations.Single(x => x.ItemId == lineA.ItemId).AmountMinorUnits);
+        Assert.Equal(4_800, applied.Allocations.Single(x => x.ItemId == lineB.ItemId).AmountMinorUnits);
+    }
+
+    [Fact]
+    public void Percent_carton_splits_one_product_amount_only_across_its_own_lines()
+    {
+        Discount scheme = CartonScheme(tierValue: 10m, min: "1/1");
+        var productId = Guid.NewGuid();
+        DiscountLine first = Line(productId: productId, quantity: 6, unitPrice: 2_000, piecesPerCarton: 12);
+        DiscountLine second = Line(productId: productId, quantity: 6, unitPrice: 2_000, piecesPerCarton: 12);
+
+        DiscountEvaluation evaluation = EvaluateDetailed(scheme, [first, second]);
+        AppliedDiscount applied = Assert.Single(evaluation.Applied);
+
+        Assert.Equal(2_400, evaluation.DiscountMinorUnits);
+        Assert.Equal(1_200, applied.Allocations.Single(x => x.ItemId == first.ItemId).AmountMinorUnits);
+        Assert.Equal(1_200, applied.Allocations.Single(x => x.ItemId == second.ItemId).AmountMinorUnits);
+    }
+
+    [Fact]
+    public void Percent_carton_scheme_cap_scales_products_without_crossing_tiers()
+    {
+        // MaximumDiscountAmount = 3_600 → scale intended 2400:4800 → 1200:2400
+        Result<Discount> capped = Discount.Create(
+            "carton-cap",
+            "CARTONCAP",
+            DiscountCategory.Volume,
+            PromotionValueKind.Percent,
+            50m,
+            0,
+            3_600m,
+            0,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(capped.IsSuccess);
+        capped.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        Assert.True(FractionQuantity.TryParse("1/1", out FractionQuantity one));
+        Assert.True(FractionQuantity.TryParse("2/1", out FractionQuantity two));
+        Result<DiscountTier> tier10 = DiscountTier.CreateCarton(capped.Value.Id, one, one, 0, 0, 10m);
+        Result<DiscountTier> tier20 = DiscountTier.CreateCarton(capped.Value.Id, two, null, 0, 0, 20m);
+        Assert.True(tier10.IsSuccess);
+        Assert.True(tier20.IsSuccess);
+        Assert.True(capped.Value.ReplaceTiers([tier10.Value, tier20.Value]).IsSuccess);
+
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+        DiscountLine lineA = Line(productId: productA, quantity: 12, unitPrice: 2_000, piecesPerCarton: 12);
+        DiscountLine lineB = Line(productId: productB, quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+
+        DiscountEvaluation evaluation = EvaluateDetailed(capped.Value, [lineA, lineB]);
+        AppliedDiscount applied = Assert.Single(evaluation.Applied);
+
+        Assert.Equal(3_600, evaluation.DiscountMinorUnits);
+        Assert.Equal(3_600, applied.Allocations.Sum(x => x.AmountMinorUnits));
+        Assert.Equal(1_200, applied.Allocations.Single(x => x.ItemId == lineA.ItemId).AmountMinorUnits);
+        Assert.Equal(2_400, applied.Allocations.Single(x => x.ItemId == lineB.ItemId).AmountMinorUnits);
+    }
+
+    [Fact]
+    public void Prior_discount_does_not_move_unused_carton_share_to_another_product_tier()
+    {
+        Result<Discount> carton = Discount.Create(
+            "carton-second",
+            "CARTON2",
+            DiscountCategory.Volume,
+            PromotionValueKind.Percent,
+            50m,
+            0,
+            0,
+            0,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(carton.IsSuccess);
+        carton.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        Assert.True(FractionQuantity.TryParse("1/1", out FractionQuantity one));
+        Assert.True(FractionQuantity.TryParse("2/1", out FractionQuantity two));
+        Result<DiscountTier> tier10 = DiscountTier.CreateCarton(carton.Value.Id, one, one, 0, 0, 10m);
+        Result<DiscountTier> tier20 = DiscountTier.CreateCarton(carton.Value.Id, two, null, 0, 0, 20m);
+        Assert.True(tier10.IsSuccess && tier20.IsSuccess);
+        Assert.True(carton.Value.ReplaceTiers([tier10.Value, tier20.Value]).IsSuccess);
+
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+        DiscountLine lineA = Line(productId: productA, quantity: 12, unitPrice: 2_000, piecesPerCarton: 12);
+        DiscountLine lineB = Line(productId: productB, quantity: 24, unitPrice: 1_000, piecesPerCarton: 12);
+
+        // Product fixed is per unit: 2_000 × 12 = 24_000 exhausts A completely.
+        Result<Discount> exhaustA = Discount.Create(
+            "exhaust-a",
+            "EXHAUSTA",
+            DiscountCategory.Product,
+            PromotionValueKind.Fixed,
+            2_000m,
+            0,
+            0,
+            0,
+            false,
+            false,
+            20,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(exhaustA.IsSuccess);
+
+        DiscountCandidate exhaustCandidate = new(
+            exhaustA.Value,
+            new HashSet<Guid> { productA },
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            new HashSet<Guid>(),
+            []);
+        DiscountEvaluation evaluation = EvaluateDetailed(
+            [exhaustCandidate, Candidate(carton.Value)],
+            [lineA, lineB]);
+
+        AppliedDiscount cartonApplied = Assert.Single(evaluation.Applied, x => x.DiscountId == carton.Value.Id);
+        long aShare = cartonApplied.Allocations.Single(x => x.ItemId == lineA.ItemId).AmountMinorUnits;
+        long bShare = cartonApplied.Allocations.Single(x => x.ItemId == lineB.ItemId).AmountMinorUnits;
+
+        // A has no remaining capacity; intended A share must not spill onto B's 20% tier.
+        Assert.Equal(0, aShare);
+        Assert.Equal(4_800, bShare);
+        Assert.Equal(4_800, cartonApplied.AmountMinorUnits);
+        Assert.Equal(cartonApplied.AmountMinorUnits, cartonApplied.Allocations.Sum(x => x.AmountMinorUnits));
+    }
+
+    [Fact]
     public void Highest_reached_fraction_wins_tier_selection()
     {
         Discount scheme = CartonScheme(tiers:

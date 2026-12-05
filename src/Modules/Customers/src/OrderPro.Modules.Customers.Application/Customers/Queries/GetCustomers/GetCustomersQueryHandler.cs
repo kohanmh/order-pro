@@ -115,12 +115,32 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
     }
 
-    private static Result<(string SortKey, bool SortDescending)> ResolveSort(string? sortBy, string? sortDirection)
+    /// <summary>
+    /// Empty sortBy → CreatedAt descending (newest first). Non-empty sortDirection is always
+    /// validated; invalid values fail even when sortBy is omitted. Supported sortBy: name.
+    /// </summary>
+    internal static Result<(string SortKey, bool SortDescending)> ResolveSort(string? sortBy, string? sortDirection)
     {
+        string direction = (sortDirection ?? string.Empty).Trim();
+        bool? descending = null;
+        if (direction.Length > 0)
+        {
+            descending = direction.ToUpperInvariant() switch
+            {
+                "ASC" => false,
+                "DESC" => true,
+                _ => null
+            };
+            if (descending is null)
+            {
+                return Result.Failure<(string, bool)>(CustomerErrors.InvalidSortDirection);
+            }
+        }
+
         string key = (sortBy ?? string.Empty).Trim();
         if (key.Length == 0)
         {
-            return ("createdAt", true);
+            return ("createdAt", descending ?? true);
         }
 
         string? resolvedKey = key.ToUpperInvariant() switch
@@ -133,24 +153,7 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
             return Result.Failure<(string, bool)>(CustomerErrors.InvalidSortField);
         }
 
-        string direction = (sortDirection ?? string.Empty).Trim();
-        if (direction.Length == 0)
-        {
-            return (resolvedKey, false);
-        }
-
-        bool? descending = direction.ToUpperInvariant() switch
-        {
-            "ASC" => false,
-            "DESC" => true,
-            _ => null
-        };
-        if (descending is null)
-        {
-            return Result.Failure<(string, bool)>(CustomerErrors.InvalidSortDirection);
-        }
-
-        return (resolvedKey, descending.Value);
+        return (resolvedKey, descending ?? false);
     }
 
     private sealed record CustomerRow(Guid Id, string Code, string Name);
