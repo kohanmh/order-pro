@@ -132,6 +132,43 @@ internal static class DiscountSchemeLoader
         return await AttachCandidatesAsync(connection, rows, cancellationToken);
     }
 
+    public static async Task<DiscountCandidate?> LoadByIdAsync(
+        DbConnection connection,
+        Guid discountId,
+        CancellationToken cancellationToken = default)
+    {
+        if (discountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        const string sql =
+            """
+            SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
+                   d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity,
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
+            FROM [engagement].Discounts AS d
+            WHERE d.Id = @DiscountId;
+            """;
+
+        DiscountDataRow? row = await connection.QuerySingleOrDefaultAsync<DiscountDataRow>(
+            new CommandDefinition(
+                sql,
+                new { DiscountId = discountId },
+                cancellationToken: cancellationToken));
+        if (row is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<DiscountCandidate> attached =
+            await AttachCandidatesAsync(connection, [row], cancellationToken);
+        return attached.Count > 0 ? attached[0] : null;
+    }
+
     /// <summary>
     /// Conservative pre-filter: a discount survives when every targeting
     /// dimension is either unrestricted or intersects the cart scope.
