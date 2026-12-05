@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
@@ -234,6 +235,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
             new FakePricing(),
             new FakeStorefrontPricing(),
             new FakeInventory(),
+            new FakeProductStockAlerts(),
             new FakeStorage(),
             NullLogger<GetProductsQueryHandler>.Instance);
 
@@ -503,6 +505,27 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? vendorBranchId = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success(0m));
+    }
+
+    private sealed class FakeProductStockAlerts : IProductStockAlertRepository
+    {
+        public Task<bool> ExistsPendingAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            Guid vendorProductId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyCollection<Guid> vendorProductIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class FakeStorage : IStorageProvider

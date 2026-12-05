@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پوشش و محدودیت‌ها · ORDERPRO-ARCH-AUDIT-001</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#172734;font:16px/1.85 Tahoma,Arial,sans-serif}header,main{max-width:1220px;margin:auto;padding:1.5rem clamp(1rem,4vw,3rem)}header{display:flex;flex-wrap:wrap;gap:.45rem 1.25rem}main{background:white;border:1px solid #d5e0e5;border-radius:14px;margin-bottom:2rem}h1{border-bottom:3px solid #175963;padding-bottom:.75rem}h2{margin-top:2rem}a{color:#175963;text-underline-offset:.2em}[aria-current=page]{font-weight:bold}.overflow,.diagram,pre{overflow:auto}table{width:100%;border-collapse:collapse;line-height:1.65}th,td{text-align:start;border:1px solid #d5e0e5;padding:.55rem .75rem;vertical-align:top;overflow-wrap:anywhere}thead{background:#e8f1f2}tbody tr:nth-child(even){background:#f8fafb}pre{direction:ltr;text-align:left;background:#edf3f5;padding:1rem;border-radius:.5rem}summary{cursor:pointer}.diagram{direction:ltr}.diagram svg{max-width:none!important}@media print{body{background:white}header{display:none}main{border:0;padding:0}}</style>
+</head>
+<body>
+<header aria-label="گزارش‌های HTML"><a href="00-Executive-Summary.html">خلاصه مدیریتی</a> <a href="01-Solution-Architecture.html">معماری Solution</a> <a href="13-Findings-Register.html">ثبت یافته‌ها</a> <a href="14-Remediation-Roadmap.html">نقشه راه اصلاح</a> <a href="16-Audit-Coverage-and-Limitations.html" aria-current="page">پوشش و محدودیت‌ها</a></header>
+<main>
+<h1 id="section">پوشش و محدودیت ممیزی</h1>
+<p>شاخه kohan/access-request-state، commit 36521b81ed8990ede907a2ce86cf3a1a3187adae، ۵ دسامبر ۲۰۲۶. در شروع یک تغییر کاری در Catalog.IntegrationTests/StorefrontGlobalOrderingSqlTests.cs وجود داشت. ارزیابی روی working tree انجام شد.</p>
+<ul>
+<li>5458 فایل tracked در inventory.</li>
+<li>5140 فایل با پسوندهای cs، csproj، slnx، props، sql و mdc در اسکن محتوایی خوانده شدند. 318 فایل tracked خارج از این اسکن گروهی قرار داشتند. چند فایل Markdown شامل ADR و runbook به صورت هدفمند خوانده شدند و در شمارش گروهی منظور نشده‌اند.</li>
+<li>تعداد فایل‌هایی که تک‌به‌تک تحلیل معنایی شدند ثبت شمارشی نشده است. خواندن برنامه‌ای معادل مرور دستی line-by-line نیست. هیچ ماژول بدون inventory و گزارش موضوعی نمانده است. مرور کامل handlerها، مدل دامنه و تست‌های هر ماژول در این مرحله باز است.</li>
+<li>محدوده، مخزن backend و OrderPro.slnx است. workspace جداگانه Frontend در scope Solution backend ارزیابی نشده است.</li>
+<li>اتصال به محیط production، اجرای migration، broker live، Keycloak live، plans واقعی SQL، داده عملیاتی و بررسی خروجی production انجام نشد. وابستگی NuGet transitive، پیکربندی محیطی، شروط MSBuild runtime و SQL تولیدشده به طور exhaustively بررسی نشده‌اند.</li>
+</ul>
+<h2 id="section-1">پوشش هر ماژول</h2>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>ماژول</th>
+<th style="text-align: right;">پروژه</th>
+<th style="text-align: right;">C#</th>
+<th style="text-align: right;">handler</th>
+<th style="text-align: right;">تست پروژه</th>
+<th>عمق بررسی</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="modules/Assistant.md">Assistant</a></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">188</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Catalog.md">Catalog</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Customers.md">Customers</a></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">472</td>
+<td style="text-align: right;">86</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/DataImport.md">DataImport</a></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">91</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Engagement.md">Engagement</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">357</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/FieldSales.md">FieldSales</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">337</td>
+<td style="text-align: right;">57</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Finance.md">Finance</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">273</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Identity.md">Identity</a></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">383</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Inventory.md">Inventory</a></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">261</td>
+<td style="text-align: right;">43</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/MarketingIntel.md">MarketingIntel</a></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">589</td>
+<td style="text-align: right;">108</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Notification.md">Notification</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">88</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Ordering.md">Ordering</a></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">756</td>
+<td style="text-align: right;">102</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/Pricing.md">Pricing</a></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">299</td>
+<td style="text-align: right;">47</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+<tr>
+<td><a href="modules/SalesAi.md">SalesAi</a></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">285</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">4</td>
+<td>اسکن و بررسی نمونه، مرور کامل باقی است</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="section-2">اجرای اعتبارسنجی</h2>
+<p>Build با SDK 10.0.400 و دستور dotnet build OrderPro.slnx --no-restore --nologo -v:q با کد ۰، صفر خطا و صفر هشدار پایان یافت. اجرای dotnet test OrderPro.slnx --no-build --no-restore -- --filter-not-trait &quot;Category=LocalDb&quot; در دو نوبت ۱۵۲۴ مورد گزارش کرد، ۱۵۱۲ موفق، ۱ ناموفق و ۱۱ skipped. شکست مربوط به Catalog.UnitTests و Public_brands_sql_orders_by_name_then_id_and_keeps_active_only است. مرحله list-tests فقط discovery بود و صفر تست اجرا کرد.</p>
+<p>Category=LocalDb از اجرای کاربردی فیلتر شد. تعداد reported skipped مستقل از شمار موارد خارج‌شده توسط فیلتر است.</p>
+
+</main>
+
+</body>
+</html>

@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ثبت یافته‌ها · ORDERPRO-ARCH-AUDIT-001</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#172734;font:16px/1.85 Tahoma,Arial,sans-serif}header,main{max-width:1220px;margin:auto;padding:1.5rem clamp(1rem,4vw,3rem)}header{display:flex;flex-wrap:wrap;gap:.45rem 1.25rem}main{background:white;border:1px solid #d5e0e5;border-radius:14px;margin-bottom:2rem}h1{border-bottom:3px solid #175963;padding-bottom:.75rem}h2{margin-top:2rem}a{color:#175963;text-underline-offset:.2em}[aria-current=page]{font-weight:bold}.overflow,.diagram,pre{overflow:auto}table{width:100%;border-collapse:collapse;line-height:1.65}th,td{text-align:start;border:1px solid #d5e0e5;padding:.55rem .75rem;vertical-align:top;overflow-wrap:anywhere}thead{background:#e8f1f2}tbody tr:nth-child(even){background:#f8fafb}pre{direction:ltr;text-align:left;background:#edf3f5;padding:1rem;border-radius:.5rem}summary{cursor:pointer}.diagram{direction:ltr}.diagram svg{max-width:none!important}@media print{body{background:white}header{display:none}main{border:0;padding:0}}</style>
+</head>
+<body>
+<header aria-label="گزارش‌های HTML"><a href="00-Executive-Summary.html">خلاصه مدیریتی</a> <a href="01-Solution-Architecture.html">معماری Solution</a> <a href="13-Findings-Register.html" aria-current="page">ثبت یافته‌ها</a> <a href="14-Remediation-Roadmap.html">نقشه راه اصلاح</a> <a href="16-Audit-Coverage-and-Limitations.html">پوشش و محدودیت‌ها</a></header>
+<main>
+<h1 id="section">ثبت یافته‌ها</h1>
+<h2 id="op-arch-001">OP-ARCH-001</h2>
+<p><strong>عملیات تشخیصی رمزنگاری در انتشار API</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>High / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Identity</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Identity.Presentation</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>06-api</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/Auth/TestEncryption.cs#L9">TestEncryption.cs L9</a> · 9–21 · src/Modules/Identity/src/OrderPro.Modules.Identity.Presentation/Auth/TestEncryption.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>IEndpoint بدون شرط محیطی ثبت می‌شود و عملیات برگشت‌پذیر و خروجی تشخیصی را با AllowAnonymous ارائه می‌کند. مسیر و مقادیر حساس در گزارش درج نشده‌اند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>عملیات تشخیصی رمزنگاری در انتشار API؛ 06-api، مجوز پیش‌فرض و مسئولیت Presentation</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>عملیات تشخیصی عمومی خارج از گردش کار احراز هویت</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>سطح در معرض دسترس سرویس رمزنگاری افزایش می‌یابد. دسترسی عملی در محیط عملیاتی بررسی نشده است.</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>کد تشخیصی در اسکن عمومی IEndpoint قرار دارد</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>حذف آن از کاتالوگ endpointهای منتشرشده</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>انتقال به تست داخلی جدا از host</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>کم؛ کم، مصرف‌کننده داخلی احتمالی بررسی شود</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>فهرست endpointهای host در پیکربندی انتشار فاقد عملیات تشخیصی باشد.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-002">OP-ARCH-002</h2>
+<p><strong>علامت‌گذاری پیام شکست‌خورده به عنوان پردازش‌شده</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>High / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Finance؛ Identity، Pricing، Inventory، Finance Outbox و نمونه‌های Inbox در Customers، Finance، Inventory، Catalog، Notification و Ordering. هر مسیر با ثبت DI خودش ارزیابی شود.</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Finance.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>08-integration-events و ADR 0001</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/Outbox/ProcessOutboxJob.cs#L50">ProcessOutboxJob.cs L50</a> · 50–73، 88، 105–120 · src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/Outbox/ProcessOutboxJob.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>catch خطا را ثبت می‌کند و Update پیام ProcessedOnUtc را مقداردهی می‌کند. query فقط ProcessedOnUtc IS NULL را برمی‌گرداند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>علامت‌گذاری پیام شکست‌خورده به عنوان پردازش‌شده؛ 08-integration-events و ADR 0001، تحویل قابل بازیابی</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>شکست موقت می‌تواند واکنش مورد انتظار ماژول مقصد را متوقف کند</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>پیام در تکرار عادی job بازیابی نمی‌شود</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>مدل وضعیت خطا و موفقیت در مسیرهای قدیمی یکسان است</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>تعریف retry محدود، زمان تلاش بعدی و وضعیت قرنطینه قابل replay</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>الگوی retry موجود در Ordering Outbox را پس از تطبیق semantics استفاده کنید</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>زیاد؛ زیاد، replay تاریخی ممکن است اثر تکراری داشته باشد</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-005</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>شکست گذرا دوباره پردازش شود و شکست پایدار با دلیل در وضعیت قابل مشاهده قرار گیرد.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-003">OP-ARCH-003</h2>
+<p><strong>خواندن جداول مالک ماژول دیگر در FieldSales</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>High / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>FieldSales؛ <a href="../../../src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/SalesLineProducts/Queries/GetSalesLineProductsQueryHandler.cs#L29">GetSalesLineProductsQueryHandler.cs L29</a></td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.FieldSales.Application</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>02-modules</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/Visits/Queries/GetVisitActivities/GetVisitActivitiesQueryHandler.cs#L44">GetVisitActivitiesQueryHandler.cs L44</a> · 44–60 · src/Modules/FieldSales/src/OrderPro.Modules.FieldSales.Application/Visits/Queries/GetVisitActivities/GetVisitActivitiesQueryHandler.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>FROM [ordering].Orders و FROM [pricing].VendorProducts در handler دیگر همین ماژول.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>خواندن جداول مالک ماژول دیگر در FieldSales؛ 02-modules، 07-database و ADR 0001</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>فعالیت ویزیت و نمایش محصولات به تغییرات جداول خارجی حساس‌اند</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>قرارداد خواندن و مجوز DB از schema مالک عبور می‌کند</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>ترکیب داده در SQL مصرف‌کننده</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>واکشی دسته‌ای با قرارداد مالک یا projection محلی با مالکیت و تازگی تعریف‌شده</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>استثنای read-only مصوب با قرارداد schema و تست سازگاری</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ متوسط، ترتیب، تازگی و فیلترها باید ثابت بمانند</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-004</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>تست قرارداد خروجی و کنترل SQL مرز schema هر دو مسیر را پوشش دهد.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-004">OP-ARCH-004</h2>
+<p><strong>اختلاف قواعد معماری با قراردادهای PublicApi</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Catalog؛ همه مصرف‌کنندگان PublicApi در ماتریس ثبت شده‌اند.</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Catalog.Application</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>00-core و 02-modules</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/OrderPro.Modules.Catalog.Application.csproj#L5">OrderPro.Modules.Catalog.Application.csproj L5</a> · 5–9 · src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/OrderPro.Modules.Catalog.Application.csproj</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>ProjectReferenceهای PublicApi مجزا، پیاده‌سازی در Infrastructure مالک و پذیرش PublicApi در ModuleTests قابل مشاهده‌اند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>اختلاف قواعد معماری با قراردادهای PublicApi؛ 00-core و 02-modules، فهرست کانال‌ها فقط HTTP و Integration Events را تعریف کرده است</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>معیار بازبینی تغییرات بین ماژول‌ها برای تیم نامنسجم است</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>خطر تکثیر قراردادهای بدون قاعده برای عملیات و authorization</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>تکامل پیاده‌سازی و تست معماری بدون به‌روزرسانی قواعد</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>تصویب ADR برای قراردادهای درون‌پردازه‌ای با مالک، سطح دسترسی و سیاست تراکنش</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>انتقال فقط وابستگی‌های فاقد توجیه به API مالک</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ متوسط، رفتار و latency قراردادهای پرترافیک</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>ADR، قواعد و آزمون معماری بر سر مجاز بودن هر نوع قرارداد هم‌نظر شوند.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-005">OP-ARCH-005</h2>
+<p><strong>فاصله تراکنشی میان اثر handler و ثبت رسید</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>High / Suspected</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>متوسط درباره اثر عملیاتی</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Inventory</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Inventory.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>08-integration-events</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/Outbox/IdempotentDomainEventHandler.cs#L16">IdempotentDomainEventHandler.cs L16</a> · 16–30 · src/Modules/Inventory/src/OrderPro.Modules.Inventory.Infrastructure/Outbox/IdempotentDomainEventHandler.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>فراخوانی decorated.Handle پیش از درج رسید انجام می‌شود. از کد این decorator اتمیک بودن این دو اثر اثبات نمی‌شود.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>فاصله تراکنشی میان اثر handler و ثبت رسید؛ 08-integration-events، پردازش at-least-once</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>در صورت اثر غیر idempotent امکان اجرای دوباره وجود دارد</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>race و crash window به نوع اثر و قید DB وابسته است</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>رسید بعد از اثر در مسیر مستقل ثبت می‌شود</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>برای اثر محلی از transaction مشترک و برای اثر broker از شناسه ثابت و dedup مقصد استفاده شود</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>idempotency در خود عملیات دامنه با کلید پایدار</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>زیاد؛ زیاد، اصلاح باید با retry هماهنگ شود</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>تست قطع پردازش قبل و بعد از رسید و تحویل تکراری، اثر کسب‌وکار تکراری نداشته باشد.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-006">OP-ARCH-006</h2>
+<p><strong>SQL مربوط به Identity در decorator ماژول Customers</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Customers؛ <a href="../../../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/CustomersModule.cs#L150">CustomersModule.cs L150</a></td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Customers.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>02-modules و 08-integration-events</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Outbox/IdempotentDomainEventHandler.cs#L16">IdempotentDomainEventHandler.cs L16</a> · 16–29، 41، 60 · src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Outbox/IdempotentDomainEventHandler.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>SELECT و INSERT روی identity.OutboxMessageConsumers. در composition بررسی‌شده ثبت decorator فقط برای Integration Event handler دیده شد.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>SQL مربوط به Identity در decorator ماژول Customers؛ 02-modules و 08-integration-events، مالکیت schema</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>اثر عملی فعلی اثبات نشده و فعال‌سازی کد می‌تواند رسید را در مالک اشتباه بنویسد</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>وابستگی persistence در کد موجود حتی با مسیر اجرایی احرازنشده</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>پیاده‌سازی schema-qualified با schema غیرمالک</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>تعیین وضعیت کد Outbox Customers و حذف مسیر متروک یا اصلاح schema پیش از استفاده</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>تست wiring برای مسیرهایی که باید فعال بمانند</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>کم؛ کم تا متوسط بسته به استفاده بیرونی</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-002</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>هیچ SQL برون‌ماژولی از decorator Customers عبور نکند.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-007">OP-ARCH-007</h2>
+<p><strong>پوشش ناقص و فیلتر در سطح type در آزمون مرز ماژول</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>سراسری</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.ArchitectureTests</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>09-testing و ADR 0001</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../tests/OrderPro.ArchitectureTests/Layers/ModuleTests.cs#L39">ModuleTests.cs L39</a> · 39–آخر فایل · tests/OrderPro.ArchitectureTests/Layers/ModuleTests.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>DataImport در آزمون سراسری حاضر نیست. فیلتر DoNotHaveDependencyOnAny ابتدا typeهای دارای قرارداد مجاز را کنار می‌گذارد و assertion مرز روی بقیه اعمال می‌شود.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>پوشش ناقص و فیلتر در سطح type در آزمون مرز ماژول؛ 09-testing و ADR 0001، enforce کردن مرزها</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>وابستگی غیرمجاز ممکن است از بازبینی خودکار عبور کند</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>هم‌زمانی یک dependency مجاز و غیرمجاز در همان type از قلم می‌افتد</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>فهرست دستی module و allowlist روی کل type</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>استخراج فهرست از project graph و ارزیابی هر edge</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>تست fixture با یک dependency مجاز و یک dependency ممنوع در یک type</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ کم</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-004</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>fixture ناسازگار fail شود و DataImport در مرز سراسری لحاظ شود.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-008">OP-ARCH-008</h2>
+<p><strong>چند مرحله سازگاری در یک handler طولانی Checkout</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Ordering</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Ordering.Application</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>04-application</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/Carts/Commands/CheckoutCart/CheckoutCartCommandHandler.cs#L57">CheckoutCartCommandHandler.cs L57</a> · 57–155، 214–329 · src/Modules/Ordering/src/OrderPro.Modules.Ordering.Application/Carts/Commands/CheckoutCart/CheckoutCartCommandHandler.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>Idempotency، بررسی مالکیت و branch، reservation، local serializable transaction، release و commit بیرونی در یک handler قرار دارند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>چند مرحله سازگاری در یک handler طولانی Checkout؛ 04-application، تمرکز handler بر orchestration قابل آزمون</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>تغییر مرحله پرداخت یا تخفیف نیازمند حفظ رفتار شاخه‌های بازیابی است</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>استدلال درباره مرز commit و retry دشوارتر می‌شود. سازوکار reconciliation موجود است.</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>مراحل آماده‌سازی، commit و compensation در یک use case انباشته شده‌اند</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>حفظ Checkout به‌عنوان مالک flow و جداسازی مراحل با نتایج مشخص با استفاده از CheckoutWorkflow موجود</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>ثبت transitionها با جدول تصمیم و پوشش تست پیش از تغییر ساختار</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ زیاد، سازگاری replay و تخفیف</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>آزمون replay، شکست رزرو، شکست commit و بازیابی در مرزهای قبلی عبور کند.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-009">OP-ARCH-009</h2>
+<p><strong>نوع OrderSagaDbContext بدون مدل یا DbContext</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Low / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Ordering</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Ordering.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>01-architecture</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/Database/OrderSagaDbContext.cs#L1">OrderSagaDbContext.cs L1</a> · 1–5 · src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/Database/OrderSagaDbContext.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>تعریف کلاس تهی است و جست‌وجوی شناسه فقط همان تعریف را برگرداند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>نوع OrderSagaDbContext بدون مدل یا DbContext؛ 01-architecture، DbContext و مالکیت روشن</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>هزینه فهم وضعیت طراحی سفارش</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>نام کلاس به اشتباه به عنوان DbContext دوم در discovery شمرده می‌شود</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>باقی‌مانده اسکلت کد</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>حذف پس از بررسی هر مصرف‌کننده خارج solution</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>اگر توسعه مصوب دارد، تصمیم را در backlog نگه دارید</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>کم؛ کم</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>جست‌وجوی مرجع و build تأیید کند که کد قابل حذف است.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-010">OP-ARCH-010</h2>
+<p><strong>شکست قرارداد SQL فهرست عمومی برند</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Catalog</td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Catalog.UnitTests</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>09-testing</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Catalog/tests/OrderPro.Modules.Catalog.UnitTests/Brands/GetBrandsOrderingContractTests.cs#L7">GetBrandsOrderingContractTests.cs L7</a> · 7–19 · src/Modules/Catalog/tests/OrderPro.Modules.Catalog.UnitTests/Brands/GetBrandsOrderingContractTests.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>تست در خط ۱۰ ترتیب Name و سپس Id را انتظار دارد. SQL فعلی در خط ۵۶ ابتدا IsFavourite، سپس Priority و Name را مرتب می‌کند و فیلتر IsActive در خط ۲۹ حاضر است. Assert.Contains برای ترتیب شکست خورد.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>شکست قرارداد SQL فهرست عمومی برند؛ 09-testing، قراردادهای فعال</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>انتشار با suite ناموفق؛ اثر بر ترتیب یا فیلتر کاربران باید جداگانه احراز شود</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>قرارداد متنی تست و SQL مورد انتظار همگام نیستند</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>عدم تطابق assertion و متن بررسی‌شده؛ دلیل نهایی رفتار نیازمند تحلیل قرارداد است</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>مقایسه تست و SQL با تصمیم Product و افزودن assertion رفتاری</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>حفظ smoke test متنی در کنار آزمون نتیجه</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>کم؛ متوسط، ترتیب خروجی API ممکن است قرارداد کلاینت باشد</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>تست ترتیب و active-only رفتار مصوب را پوشش دهد و suite سبز شود.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-011">OP-ARCH-011</h2>
+<p><strong>پوشش محدود migration در host</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>سراسری؛ <a href="../../../docs/field-sales-migration-upgrade.md">docs/field-sales-migration-upgrade.md</a></td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Api</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>07-database و فرایند استقرار ثبت‌شده در runbook</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/API/OrderPro.Api/Extensions/MigrationExtensions.cs#L11">MigrationExtensions.cs L11</a> · 11–26 · src/API/OrderPro.Api/Extensions/MigrationExtensions.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>ApplyMigrations در Program تنها در Development/Local فراخوانی می‌شود و extension فقط Customers، Identity و Assistant را پوشش می‌دهد. Runbook نیاز به اجرای مستقل Stage/Production را ذکر می‌کند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>پوشش محدود migration در host؛ 07-database و فرایند استقرار ثبت‌شده در runbook</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>اگر مرحله مستقل اجرا نشود، کارهای وابسته به schema جدید ممکن است شروع نشوند</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>یکپارچگی نسخه schema و image وابسته به فرایند استقرار است؛ وضعیت محیط‌ها بررسی نشده</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>مالکیت migration محلی و rollout بازبینی‌شده خارج از startup</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>ثبت و گیت کردن مرحله مستقل migration در شواهد استقرار</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>preflight فقط‌خواندنی برای نسخه‌های مورد نیاز پیش از پذیرش ترافیک</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ زیاد، migrationهای حذف جدول نیازمند بررسی داده‌اند</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>—</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>pipeline شاهد اجرای migrationهای مصوب و تاریخچه مطابق نسخه را ارائه کند.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-012">OP-ARCH-012</h2>
+<p><strong>ابهام در قاعده جهت وابستگی composition ماژول</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Low / Confirmed</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>بالا درباره رفتار مشاهده‌شده</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>Customers؛ این ساختار در گزارش معماری قبلی هم ثبت شده و در کد جاری تأیید شد. <a href="../../../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/CustomersModule.cs#L50">CustomersModule.cs L50</a></td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.Customers.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>01-architecture جهت وابستگی لایه‌ها را به داخل تعریف می‌کند و 05-infrastructure ثبت Presentation در composition ماژول را مقرر کرده است.</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj#L5">OrderPro.Modules.Customers.Infrastructure.csproj L5</a> · 5 · src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/OrderPro.Modules.Customers.Infrastructure.csproj</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>۱۳ پروژه Infrastructure به Presentation خودشان مرجع دارند. CustomersModule در خط ۵۰ assembly لایه Presentation را ثبت می‌کند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>ابهام در قاعده جهت وابستگی composition ماژول؛ 01-architecture جهت وابستگی لایه‌ها را به داخل تعریف می‌کند و 05-infrastructure ثبت Presentation در composition ماژول را مقرر کرده است.</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>گسترش الگوی composition بدون معیار مشترک برای بازبینی</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>وابستگی compile-time بین adapterهای همان ماژول؛ مرز خارجی درگیر نیست</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>composition root ماژول و adapter persistence در یک assembly قرار دارند</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>تفکیک قواعد composition مجاز از dependencyهای business و enforce کردن آن در CI</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>انتقال composition به host فقط اگر coupling عملی فراتر از ثبت مشاهده شد</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>کم؛ کم در صورت مستندسازی</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-007</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>قواعد و تست‌ها ثبت endpoint را مجاز بدانند و فراخوانی business از adapterهای بیرونی را محدود کنند.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="op-arch-013">OP-ARCH-013</h2>
+<p><strong>بازیابی claim واردات پس از ثبت اثر در ماژول مقصد</strong></p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>مشخصه</th>
+<th>نتیجه</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>شدت و وضعیت</td>
+<td>Medium / Suspected</td>
+</tr>
+<tr>
+<td>اطمینان</td>
+<td>متوسط درباره اثر عملیاتی</td>
+</tr>
+<tr>
+<td>ماژول و ماژول‌های متأثر</td>
+<td>DataImport؛ <a href="../../../src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/ImportRecords/ImportRecordRepository.cs#L46">ImportRecordRepository.cs L46</a></td>
+</tr>
+<tr>
+<td>پروژه و لایه</td>
+<td>OrderPro.Modules.DataImport.Infrastructure</td>
+</tr>
+<tr>
+<td>دسته</td>
+<td>02-modules</td>
+</tr>
+<tr>
+<td>فایل دقیق و خطوط</td>
+<td><a href="../../../src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/Apply/ApplyImportJob.cs#L51">ApplyImportJob.cs L51</a> · 51–70، 87–146 · src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/Apply/ApplyImportJob.cs</td>
+</tr>
+<tr>
+<td>شاهد و رفتار فعلی</td>
+<td>claim محلی پیش از ApplyManyAsync ذخیره می‌شود. نتیجه پس از اجرای applicator محلی ذخیره می‌شود. selector در صورت ظرفیت باقی‌مانده رکورد Processing را دوباره انتخاب می‌کند.</td>
+</tr>
+<tr>
+<td>مسئله معماری و مبنا</td>
+<td>بازیابی claim واردات پس از ثبت اثر در ماژول مقصد؛ 02-modules، تراکنش مستقل و idempotency لازم در handoff</td>
+</tr>
+<tr>
+<td>اثر کسب‌وکار</td>
+<td>اگر applicator تکرارپذیر نباشد، بازیابی می‌تواند اثر مقصد را دوباره اعمال کند</td>
+</tr>
+<tr>
+<td>اثر فنی</td>
+<td>تراکنش محلی claim و commit مقصد یک مرز مشترک ندارند. عدم idempotency همه applicatorها اثبات نشده است.</td>
+</tr>
+<tr>
+<td>علت</td>
+<td>استقلال commitها و تشخیص بازیابی بر اساس Processing</td>
+</tr>
+<tr>
+<td>اصلاح پیشنهادی</td>
+<td>مستند کردن کلید idempotency هر applicator و کنترل آن در مقصد</td>
+</tr>
+<tr>
+<td>راه جایگزین</td>
+<td>ارسال کار معوق با قرارداد مالک و receipt پایدار</td>
+</tr>
+<tr>
+<td>تلاش و ریسک</td>
+<td>متوسط؛ متوسط، replay ممکن است با داده قدیمی برخورد کند</td>
+</tr>
+<tr>
+<td>وابستگی</td>
+<td>OP-ARCH-005</td>
+</tr>
+<tr>
+<td>معیار پذیرش</td>
+<td>تست قطع پردازش پس از commit مقصد و قبل از ثبت نتیجه، اثر را بدون تکرار مخرب بازیابی کند.</td>
+</tr>
+</tbody>
+</table></div>
+
+</main>
+
+</body>
+</html>

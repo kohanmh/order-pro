@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خلاصه مدیریتی · ORDERPRO-ARCH-AUDIT-001</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#172734;font:16px/1.85 Tahoma,Arial,sans-serif}header,main{max-width:1220px;margin:auto;padding:1.5rem clamp(1rem,4vw,3rem)}header{display:flex;flex-wrap:wrap;gap:.45rem 1.25rem}main{background:white;border:1px solid #d5e0e5;border-radius:14px;margin-bottom:2rem}h1{border-bottom:3px solid #175963;padding-bottom:.75rem}h2{margin-top:2rem}a{color:#175963;text-underline-offset:.2em}[aria-current=page]{font-weight:bold}.overflow,.diagram,pre{overflow:auto}table{width:100%;border-collapse:collapse;line-height:1.65}th,td{text-align:start;border:1px solid #d5e0e5;padding:.55rem .75rem;vertical-align:top;overflow-wrap:anywhere}thead{background:#e8f1f2}tbody tr:nth-child(even){background:#f8fafb}pre{direction:ltr;text-align:left;background:#edf3f5;padding:1rem;border-radius:.5rem}summary{cursor:pointer}.diagram{direction:ltr}.diagram svg{max-width:none!important}@media print{body{background:white}header{display:none}main{border:0;padding:0}}</style>
+</head>
+<body>
+<header aria-label="گزارش‌های HTML"><a href="00-Executive-Summary.html" aria-current="page">خلاصه مدیریتی</a> <a href="01-Solution-Architecture.html">معماری Solution</a> <a href="13-Findings-Register.html">ثبت یافته‌ها</a> <a href="14-Remediation-Roadmap.html">نقشه راه اصلاح</a> <a href="16-Audit-Coverage-and-Limitations.html">پوشش و محدودیت‌ها</a></header>
+<main>
+<h1 id="orderpro-arch-audit-001">خلاصه مدیریتی ORDERPRO-ARCH-AUDIT-001</h1>
+<p>OrderPro یک <strong>Modular Monolith</strong> با یک host Minimal API، 14 ماژول و 127 پروژه است. graph صریح کامپایل چرخه ندارد. استقلال معماری به دلیل SQL برون‌ماژولی، تفاوت ثبت PublicApi با سیاست نوشته‌شده و مدل‌های متفاوت retry نیازمند تقویت است. مسیر Checkout دارای کنترل مالکیت، idempotency و تراکنش محلی است و مرزهای بازیابی آن نیازمند پوشش رفتاری است.</p>
+<h2 id="section">یافته‌ها و ترتیب اصلاح</h2>
+<ul>
+<li><p>High/Confirmed · 3</p>
+</li>
+<li><p>Medium/Confirmed · 6</p>
+</li>
+<li><p>High/Suspected · 1</p>
+</li>
+<li><p>Low/Confirmed · 2</p>
+</li>
+<li><p>Medium/Suspected · 1</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-001">OP-ARCH-001</a> · عملیات تشخیصی رمزنگاری در انتشار API</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-002">OP-ARCH-002</a> · علامت‌گذاری پیام شکست‌خورده به عنوان پردازش‌شده</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-003">OP-ARCH-003</a> · خواندن جداول مالک ماژول دیگر در FieldSales</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-004">OP-ARCH-004</a> · اختلاف قواعد معماری با قراردادهای PublicApi</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-006">OP-ARCH-006</a> · SQL مربوط به Identity در decorator ماژول Customers</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-007">OP-ARCH-007</a> · پوشش ناقص و فیلتر در سطح type در آزمون مرز ماژول</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-008">OP-ARCH-008</a> · چند مرحله سازگاری در یک handler طولانی Checkout</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-010">OP-ARCH-010</a> · شکست قرارداد SQL فهرست عمومی برند</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-011">OP-ARCH-011</a> · پوشش محدود migration در host</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-009">OP-ARCH-009</a> · نوع OrderSagaDbContext بدون مدل یا DbContext</p>
+</li>
+<li><p><a href="13-Findings-Register.html#op-arch-012">OP-ARCH-012</a> · ابهام در قاعده جهت وابستگی composition ماژول</p>
+</li>
+</ul>
+<p>ابتدا endpoint تشخیصی و رفتار terminal پیام شکست‌خورده، سپس تست و قواعد مرز، بعد اصلاح SQL FieldSales و در نهایت بهبود workflow و حذف بدهی کم‌ریسک. Customers، DataImport، Engagement، FieldSales، Finance، Identity، Inventory، Ordering برای تصمیم‌های کسب‌وکار تحلیل عمیق‌تر می‌خواهند.</p>
+<h2 id="build">Build، تست و پوشش</h2>
+<p>Build با SDK 10.0.400 و دستور dotnet build OrderPro.slnx --no-restore --nologo -v:q با کد ۰، صفر خطا و صفر هشدار پایان یافت. اجرای dotnet test OrderPro.slnx --no-build --no-restore -- --filter-not-trait &quot;Category=LocalDb&quot; در دو نوبت ۱۵۲۴ مورد گزارش کرد، ۱۵۱۲ موفق، ۱ ناموفق و ۱۱ skipped. شکست مربوط به Catalog.UnitTests و Public_brands_sql_orders_by_name_then_id_and_keeps_active_only است. مرحله list-tests فقط discovery بود و صفر تست اجرا کرد.</p>
+<p>از 5458 فایل tracked، 5140 فایل وارد اسکن گروهی شدند و 318 فایل خارج از آن بودند. برای هر ماژول گزارش جدا و وضعیت مرور موجود است. مرور تک‌به‌تک همه فایل‌ها و جریان‌های معماری تکمیل نشده است. 11 یافته Confirmed با شواهد موجود احراز شد. محدودیت‌های runtime و روش شمارش در گزارش پوشش آمده‌اند.</p>
+<h2 id="section-1">مسیر گزارش‌ها</h2>
+<ul>
+<li><p><a href="01-Solution-Architecture.html">01-Solution-Architecture</a></p>
+</li>
+<li><p><a href="02-Layering-Audit.md">02-Layering-Audit</a></p>
+</li>
+<li><p><a href="03-Module-Boundaries.md">03-Module-Boundaries</a></p>
+</li>
+<li><p><a href="04-Domain-Model-Audit.md">04-Domain-Model-Audit</a></p>
+</li>
+<li><p><a href="05-Application-CQRS-Audit.md">05-Application-CQRS-Audit</a></p>
+</li>
+<li><p><a href="06-Persistence-Audit.md">06-Persistence-Audit</a></p>
+</li>
+<li><p><a href="07-Shared-Infrastructure-Audit.md">07-Shared-Infrastructure-Audit</a></p>
+</li>
+<li><p><a href="08-Messaging-Consistency-Audit.md">08-Messaging-Consistency-Audit</a></p>
+</li>
+<li><p><a href="09-Security-Authorization-Audit.md">09-Security-Authorization-Audit</a></p>
+</li>
+<li><p><a href="10-Duplicate-Code-Technical-Debt.md">10-Duplicate-Code-Technical-Debt</a></p>
+</li>
+<li><p><a href="11-Testing-Architecture-Audit.md">11-Testing-Architecture-Audit</a></p>
+</li>
+<li><p><a href="12-Business-Ambiguities.md">12-Business-Ambiguities</a></p>
+</li>
+<li><p><a href="13-Findings-Register.html">13-Findings-Register</a></p>
+</li>
+<li><p><a href="14-Remediation-Roadmap.html">14-Remediation-Roadmap</a></p>
+</li>
+<li><p><a href="15-Module-Scorecard.md">15-Module-Scorecard</a></p>
+</li>
+<li><p><a href="16-Audit-Coverage-and-Limitations.html">16-Audit-Coverage-and-Limitations</a></p>
+</li>
+<li><p><a href="modules/Assistant.md">Assistant</a></p>
+</li>
+<li><p><a href="modules/Catalog.md">Catalog</a></p>
+</li>
+<li><p><a href="modules/Customers.md">Customers</a></p>
+</li>
+<li><p><a href="modules/DataImport.md">DataImport</a></p>
+</li>
+<li><p><a href="modules/Engagement.md">Engagement</a></p>
+</li>
+<li><p><a href="modules/FieldSales.md">FieldSales</a></p>
+</li>
+<li><p><a href="modules/Finance.md">Finance</a></p>
+</li>
+<li><p><a href="modules/Identity.md">Identity</a></p>
+</li>
+<li><p><a href="modules/Inventory.md">Inventory</a></p>
+</li>
+<li><p><a href="modules/MarketingIntel.md">MarketingIntel</a></p>
+</li>
+<li><p><a href="modules/Notification.md">Notification</a></p>
+</li>
+<li><p><a href="modules/Ordering.md">Ordering</a></p>
+</li>
+<li><p><a href="modules/Pricing.md">Pricing</a></p>
+</li>
+<li><p><a href="modules/SalesAi.md">SalesAi</a></p>
+</li>
+</ul>
+
+</main>
+
+</body>
+</html>
