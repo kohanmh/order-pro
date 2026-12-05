@@ -65,11 +65,7 @@ internal static class DiscountSchemeLoader
             row.MaxQuantity,
             row.MinAmount,
             row.MaxAmount,
-            row.Value,
-            row.MinQuantityNumerator,
-            row.MinQuantityDenominator,
-            row.MaxQuantityNumerator,
-            row.MaxQuantityDenominator);
+            row.Value);
 
     public static async Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(
         DbConnection connection,
@@ -276,8 +272,7 @@ internal static class DiscountSchemeLoader
     {
         const string sql =
             """
-            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value,
-                   t.MinQuantityNumerator, t.MinQuantityDenominator, t.MaxQuantityNumerator, t.MaxQuantityDenominator
+            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
             ORDER BY t.MinQuantity, t.MinAmount, t.Id;

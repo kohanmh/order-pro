@@ -128,7 +128,8 @@ internal static class GetProductsComposer
                 assignedCategoryIds,
                 taxCategories,
                 taxMap)?.Rate.Percent ?? 0m;
-            int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, row.PackSize);
+            int packSize = Math.Max(1, row.PackSize);
+            int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, packSize);
             ProductDisplayPrices prices = ProductDisplayPricing.Compute(row.BasePrice, taxPercent, 0m);
 
             BrandCardResponse? brand = null;
@@ -157,7 +158,7 @@ internal static class GetProductsComposer
                 DisplayUnit = ProductUnitDisplay.ToFa(row.Unit),
                 MinOrderQuantity = row.MinOrderQuantity,
                 MaxOrderQuantity = row.MaxOrderQuantity,
-                PackSize = row.PackSize,
+                PackSize = packSize,
                 PiecesPerCarton = row.PiecesPerCarton,
                 FirstValidOrderQuantity = firstValid,
                 Price = prices.Price,
@@ -165,7 +166,7 @@ internal static class GetProductsComposer
                 BasePrice = prices.BasePrice,
                 DiscountPrice = prices.DiscountPrice,
                 FinalPrice = prices.FinalPrice,
-                PackPrice = prices.BasePrice * row.PackSize,
+                PackPrice = prices.BasePrice * packSize,
                 TaxPercent = taxPercent,
                 DiscountPercent = 0m,
                 IsActive = row.IsActive,

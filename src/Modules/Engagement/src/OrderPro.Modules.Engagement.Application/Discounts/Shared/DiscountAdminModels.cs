@@ -3,13 +3,11 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 public sealed record DiscountTierInput(
-    int MinQuantity,
-    int MaxQuantity,
+    string? MinQuantity,
+    string? MaxQuantity,
     decimal MinAmount,
     decimal MaxAmount,
-    decimal Value,
-    string? MinQuantityFraction = null,
-    string? MaxQuantityFraction = null);
+    decimal Value);
 
 public sealed record DiscountProductRequirementInput(Guid ProductId, int Quantity);
 
@@ -25,18 +23,7 @@ public static class DiscountProductRequirementInputs
                 .ToArray();
 }
 
-public sealed record DiscountTierAdminResponse(
-    int MinQuantity,
-    int MaxQuantity,
-    decimal MinAmount,
-    decimal MaxAmount,
-    decimal Value,
-    string? MinQuantityFraction = null,
-    string? MaxQuantityFraction = null,
-    long? MinQuantityNumerator = null,
-    long? MinQuantityDenominator = null,
-    long? MaxQuantityNumerator = null,
-    long? MaxQuantityDenominator = null);
+public sealed record DiscountTierAdminResponse(decimal? MinQuantity, decimal? MaxQuantity, decimal MinAmount, decimal MaxAmount, decimal Value);
 
 /// <summary>
 /// Form-facing tier bound rules shared by the create/update validators. The domain
@@ -51,42 +38,11 @@ public static class DiscountTierInputRules
             return true;
         }
 
-        if (unit == DiscountQuantityUnit.Piece)
-        {
-            return string.IsNullOrWhiteSpace(tier.MinQuantityFraction)
-                && string.IsNullOrWhiteSpace(tier.MaxQuantityFraction);
-        }
-
-        if (tier.MinQuantity != 0 || tier.MaxQuantity != 0)
-        {
-            return false;
-        }
-
-        FractionQuantity? min = null;
-        if (!string.IsNullOrWhiteSpace(tier.MinQuantityFraction))
-        {
-            if (!FractionQuantity.TryParse(tier.MinQuantityFraction, out FractionQuantity parsedMin))
-            {
-                return false;
-            }
-
-            min = parsedMin;
-        }
-
-        FractionQuantity? max = null;
-        if (!string.IsNullOrWhiteSpace(tier.MaxQuantityFraction))
-        {
-            if (!FractionQuantity.TryParse(tier.MaxQuantityFraction, out FractionQuantity parsedMax))
-            {
-                return false;
-            }
-
-            max = parsedMax;
-        }
-
-        // Same "some bound must exist" rule the domain enforces in DiscountTier.CreateCarton.
-        bool hasBound = min is { IsZero: false } || max is not null || tier.MinAmount + tier.MaxAmount != 0;
-        return hasBound && (min is null || max is null || max.Value.CompareTo(min.Value) >= 0);
+        bool carton = unit == DiscountQuantityUnit.Carton;
+        return DiscountQuantityText.TryParse(tier.MinQuantity, carton, out decimal? min)
+            && DiscountQuantityText.TryParse(tier.MaxQuantity, carton, out decimal? max)
+            && (max is null || max >= (min ?? 0))
+            && ((min ?? 0) > 0 || max is not null || tier.MinAmount + tier.MaxAmount != 0);
     }
 }
 

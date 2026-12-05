@@ -236,8 +236,11 @@ public sealed class Product : Entity
         && (MaxOrderQuantity == 0 || quantity <= MaxOrderQuantity)
         && quantity % PackSize == 0;
 
-    public static int FirstPackMultiple(int minimum, int packSize) =>
-        (minimum + packSize - 1) / packSize * packSize;
+    public static int FirstPackMultiple(int minimum, int packSize)
+    {
+        int effectivePackSize = Math.Max(1, packSize);
+        return (minimum + effectivePackSize - 1) / effectivePackSize * effectivePackSize;
+    }
 
     public Result AddImage(string imagePath, string? altText, bool isPrimary, int sortOrder)
     {

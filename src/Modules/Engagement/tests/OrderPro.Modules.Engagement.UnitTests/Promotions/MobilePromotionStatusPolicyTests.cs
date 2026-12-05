@@ -161,18 +161,17 @@ public sealed class MobilePromotionStatusPolicyTests
             At);
         Assert.True(created.IsSuccess);
         created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
-        Assert.True(FractionQuantity.TryParse("1/5", out FractionQuantity min));
-        Result<DiscountTier> tier = DiscountTier.CreateCarton(
+        Result<DiscountTier> tier = DiscountTier.Create(
             created.Value.Id,
-            min,
+            0.20m,
             null,
             0m,
             0m,
             3m);
         Assert.True(tier.IsSuccess);
 
-        LadderProgress below12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 2, 12)!;
-        LadderProgress reach12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 3, 12)!;
+        LadderProgress below12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 1, 12)!;
+        LadderProgress reach12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 2, 12)!;
         LadderProgress below24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 4, 24)!;
         LadderProgress reach24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 5, 24)!;
 

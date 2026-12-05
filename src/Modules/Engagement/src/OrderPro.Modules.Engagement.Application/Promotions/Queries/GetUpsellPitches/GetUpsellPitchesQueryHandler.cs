@@ -45,7 +45,7 @@ internal sealed class GetUpsellPitchesQueryHandler(
                 checked((long)x.Scheme.MaximumDiscountAmount),
                 x.Scheme.MinimumQuantity,
                 x.ProductIds,
-                x.Tiers.Select(t => new UpsellTier(t.MinQuantity, t.Value)).ToArray(),
+                x.Tiers.Select(t => new UpsellTier((int)(t.MinQuantity ?? 0), t.Value)).ToArray(),
                 x.Scheme.EndsAtUtc))
             .ToArray();
         UpsellPitch[] pitches = UpsellPitchCalculator.Calculate(

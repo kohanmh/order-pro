@@ -7,15 +7,15 @@ using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 namespace OrderPro.Modules.Engagement.IntegrationTests;
 
 /// <summary>
-/// Real-SQL check that the scheme loader carries fractional carton tier bounds and
+/// Real-SQL check that the scheme loader carries decimal carton tier bounds and
 /// the quantity unit end to end. Runs only when ORDERPRO_ENGAGEMENT_TEST_SQLSERVER
 /// points at a disposable SQL Server; the database it creates is dropped afterwards.
-/// The DDL mirrors the AddCartonVolumeDiscountTierFractions migration columns.
+/// The DDL mirrors the intended decimal tier columns.
 /// </summary>
 public sealed class CartonTierLoadingSqlTests
 {
     [Fact]
-    public async Task Loader_reads_fraction_bounds_and_carton_and_piece_units()
+    public async Task Loader_reads_decimal_bounds_and_carton_and_piece_units()
     {
         string? server = Environment.GetEnvironmentVariable("ORDERPRO_ENGAGEMENT_TEST_SQLSERVER");
         if (string.IsNullOrWhiteSpace(server))
@@ -42,13 +42,13 @@ public sealed class CartonTierLoadingSqlTests
             var pieceId = Guid.NewGuid();
             await InsertDiscountAsync(connection, cartonId, "CARTON10", "Carton");
             await InsertDiscountAsync(connection, pieceId, "PIECE10", "Piece");
-            // Carton tier: 1/5 to 1/2 at 10%; integers stay 0.
+            // Carton tier: 0.125 to 0.125 at 10%.
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value, MinQuantityNumerator, MinQuantityDenominator, MaxQuantityNumerator, MaxQuantityDenominator) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0, 0, 0, 0, 10, 1, 5, 1, 2);");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0.125, 0.125, 0, 0, 10);");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value, MinQuantityNumerator, MinQuantityDenominator, MaxQuantityNumerator, MaxQuantityDenominator) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, 0, 0, 0, 10, NULL, NULL, NULL, NULL);");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, NULL, 0, 0, 10);");
 
             IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
@@ -59,25 +59,23 @@ public sealed class CartonTierLoadingSqlTests
             DiscountCandidate carton = Assert.Single(candidates, x => x.Scheme.Id == cartonId);
             Assert.Equal(DiscountQuantityUnit.Carton, carton.Scheme.QuantityUnit);
             DiscountTier tier = Assert.Single(carton.Tiers);
-            Assert.Equal(1, tier.MinQuantityFraction!.Value.Numerator);
-            Assert.Equal(5, tier.MinQuantityFraction.Value.Denominator);
-            Assert.Equal(1, tier.MaxQuantityFraction!.Value.Numerator);
-            Assert.Equal(2, tier.MaxQuantityFraction.Value.Denominator);
+            Assert.Equal(0.125m, tier.MinQuantity);
+            Assert.Equal(0.125m, tier.MaxQuantity);
 
             DiscountCandidate piece = Assert.Single(candidates, x => x.Scheme.Id == pieceId);
             Assert.Equal(DiscountQuantityUnit.Piece, piece.Scheme.QuantityUnit);
-            Assert.Null(Assert.Single(piece.Tiers).MinQuantityFraction);
+            Assert.Equal(5m, Assert.Single(piece.Tiers).MinQuantity);
 
             // The loaded carton candidate evaluates with the exact fractional rule.
             var audience = new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
+            Result<DiscountEvaluation> one = DiscountEngine.Evaluate(
+                [Line(1, 12)], audience, [carton], DateTime.UtcNow);
             Result<DiscountEvaluation> two = DiscountEngine.Evaluate(
                 [Line(2, 12)], audience, [carton], DateTime.UtcNow);
-            Result<DiscountEvaluation> three = DiscountEngine.Evaluate(
-                [Line(3, 12)], audience, [carton], DateTime.UtcNow);
+            Assert.True(one.IsSuccess);
             Assert.True(two.IsSuccess);
-            Assert.True(three.IsSuccess);
-            Assert.Equal(0, two.Value.DiscountMinorUnits);
-            Assert.Equal(3_000, three.Value.DiscountMinorUnits);
+            Assert.Equal(0, one.Value.DiscountMinorUnits);
+            Assert.Equal(2_000, two.Value.DiscountMinorUnits);
         }
         finally
         {
@@ -129,15 +127,11 @@ public sealed class CartonTierLoadingSqlTests
             CREATE TABLE [engagement].DiscountTiers (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
-                MinQuantity int NOT NULL,
-                MaxQuantity int NOT NULL,
+                MinQuantity decimal(18,6) NULL,
+                MaxQuantity decimal(18,6) NULL,
                 MinAmount decimal(18,2) NOT NULL,
                 MaxAmount decimal(18,2) NOT NULL,
-                Value decimal(18,2) NOT NULL,
-                MinQuantityNumerator bigint NULL,
-                MinQuantityDenominator bigint NULL,
-                MaxQuantityNumerator bigint NULL,
-                MaxQuantityDenominator bigint NULL);
+                Value decimal(18,2) NOT NULL);
             CREATE TABLE [engagement].DiscountProducts (
                 Id uniqueidentifier NOT NULL, DiscountId uniqueidentifier NOT NULL, ProductId uniqueidentifier NOT NULL, Quantity int NOT NULL);
             CREATE TABLE [engagement].DiscountCatalogCategories (

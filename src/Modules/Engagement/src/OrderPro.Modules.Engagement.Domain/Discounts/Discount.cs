@@ -559,11 +559,7 @@ public sealed class Discount : AggregateRoot
                     next.MaxQuantity,
                     next.MinAmount,
                     next.MaxAmount,
-                    next.Value,
-                    next.MinQuantityNumerator,
-                    next.MinQuantityDenominator,
-                    next.MaxQuantityNumerator,
-                    next.MaxQuantityDenominator);
+                    next.Value);
             }
 
             return Result.Success();

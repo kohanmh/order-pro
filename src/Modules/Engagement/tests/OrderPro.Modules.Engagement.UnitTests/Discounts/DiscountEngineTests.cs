@@ -575,7 +575,7 @@ public sealed class DiscountEngineTests
         Result<DiscountTier> tier = DiscountTier.Create(
             created.Value.Id,
             minQty,
-            maxQty,
+            maxQty == 0 ? null : maxQty,
             minAmount,
             maxAmount,
             tierValue);

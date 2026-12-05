@@ -147,10 +147,7 @@ public static class LadderProgressPolicy
         }
 
         DiscountTier[] ordered = tiers.OrderBy(x => x.MinQuantity).ThenBy(x => x.Id).ToArray();
-        DiscountTier? activeTier = ordered
-            .Where(x => x.MinQuantity <= counted && (x.MaxQuantity == 0 || counted <= x.MaxQuantity))
-            .OrderByDescending(x => x.MinQuantity)
-            .FirstOrDefault();
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(discount, ordered, counted, piecesPerCarton, 0);
         DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted);
         if (target is null)
         {
@@ -160,30 +157,30 @@ public static class LadderProgressPolicy
                 DiscountProgressMetrics.Quantity,
                 counted,
                 unit,
-                activeTier?.MinQuantity,
+                (int?)activeTier?.MinQuantity,
                 string.Empty,
                 0,
                 100,
                 activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
         }
 
-        int remaining = Math.Max(0, target.MinQuantity - counted);
+        int remaining = (int)Math.Max(0, (target.MinQuantity ?? 0) - counted);
         return new LadderProgress(
             true,
             activeTier is not null,
             DiscountProgressMetrics.Quantity,
             counted,
             unit,
-            target.MinQuantity,
+            (int?)target.MinQuantity,
             Reward(discount, target.Value),
             remaining,
-            Math.Min(99, counted * 100 / target.MinQuantity),
+            (int)Math.Min(99, counted * 100 / (target.MinQuantity ?? 1)),
             activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
     }
 
     /// <summary>
     /// Carton progress for one product, expressed in orderable pieces: the counted and
-    /// target quantities are pieces, the target label keeps the exact carton fraction.
+    /// target quantities are pieces, and the target label shows the decimal carton bound.
     /// Unknown packaging cannot be measured, so no progress is shown for that product.
     /// </summary>
     private static LadderProgress? CalculateCarton(
@@ -253,7 +250,7 @@ public static class LadderProgressPolicy
 
         int targetPiecesValue = target.Pieces;
         int remaining = Math.Max(0, targetPiecesValue - counted);
-        FractionQuantity min = target.Tier.MinQuantityFraction ?? FractionQuantity.Zero;
+        decimal min = target.Tier.MinQuantity ?? 0;
         return new LadderProgress(
             true,
             activeTier is not null,
