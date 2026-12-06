@@ -57,11 +57,6 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(access.Error);
         }
 
-        if (!llm.IsConfigured)
-        {
-            return Result.Failure<AssistantTurnOutcome>(AssistantErrors.ProviderUnavailable);
-        }
-
         Result budget = await rateLimiter.ReserveTurnAsync(request.UserId, request.CustomerId, cancellationToken);
         if (budget.IsFailure)
         {
@@ -214,6 +209,22 @@ internal sealed class AssistantTurnRunner(
 
         try
         {
+            if (request.CartLines is { Count: > 0 and <= 500 }
+                && request.CartLines.All(line => line.ProductId != Guid.Empty && line.Quantity > 0))
+            {
+                return await RunStructuredCartAddAsync(
+                    request,
+                    conversation,
+                    turn,
+                    token,
+                    cancellationToken);
+            }
+
+            if (!llm.IsConfigured)
+            {
+                return Result.Failure<AssistantTurnOutcome>(AssistantErrors.ProviderUnavailable);
+            }
+
             Result providerBudget = await rateLimiter.ReserveProviderAsync(cancellationToken);
             if (providerBudget.IsFailure)
             {
@@ -275,6 +286,7 @@ internal sealed class AssistantTurnRunner(
             string? financeJson = null;
             string? searchJson = null;
             string? providerTrace = null;
+            var llmRounds = new List<LlmCallTrace>();
             DateTime deadline = clock.UtcNow.AddSeconds(turnDeadlineSeconds);
             string reply = string.Empty;
             bool stopLoop = false;
@@ -306,6 +318,7 @@ internal sealed class AssistantTurnRunner(
                     tools.Schemas,
                     callTimeout,
                     cancellationToken);
+                llmRounds.Add(llm.LastTrace);
                 if (completion.IsFailure)
                 {
                     LlmCallTrace trace = llm.LastTrace;
@@ -319,7 +332,7 @@ internal sealed class AssistantTurnRunner(
                                 + trace.Attempts.ToString(System.Globalization.CultureInfo.InvariantCulture)
                                 + " durationMs="
                                 + trace.DurationMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                    providerTrace = ProviderObservation.From(trace, turn.Id, fallback: true);
+                    providerTrace = ProviderObservation.From(trace, turn.Id, fallback: true, rounds: llmRounds);
                     break;
                 }
 
@@ -339,6 +352,90 @@ internal sealed class AssistantTurnRunner(
                 }
 
                 messages.Add(new LlmChatMessage("assistant", model.Content ?? string.Empty, ToolCalls: model.ToolCalls));
+                if (model.ToolCalls.Count > 1
+                    && model.ToolCalls.All(call => string.Equals(call.Name, "add_to_cart", StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (toolCalls + model.ToolCalls.Count > runtime.MaxToolCalls)
+                    {
+                        turn.Fail("tool_budget", "Tool call budget exceeded for this turn.", 429, clock.UtcNow);
+                        break;
+                    }
+
+                    Result scopeAgain = conversation.EnsureScope(request.UserId, request.CustomerId, request.StoreId);
+                    if (scopeAgain.IsFailure)
+                    {
+                        turn.Fail("scope_denied", scopeAgain.Error.Description, 403, clock.UtcNow);
+                        break;
+                    }
+
+                    Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
+                        [.. model.ToolCalls.Select(call => call.ArgumentsJson)],
+                        new AssistantToolScope(
+                            request.UserId,
+                            request.CustomerId,
+                            request.StoreId,
+                            turn.Id,
+                            request.Bearer),
+                        cancellationToken);
+                    string batchJson = batch.IsSuccess
+                        ? batch.Value.ResultJson
+                        : JsonSerializer.Serialize(new
+                        {
+                            success = false,
+                            error = batch.Error.Code,
+                            detail = batch.Error.Description
+                        });
+
+                    foreach (LlmToolCall call in model.ToolCalls)
+                    {
+                        Result<ConversationMessage> toolMessage = ConversationMessage.WriteTool(
+                            conversation.Id,
+                            turn.Id,
+                            call.Id,
+                            call.Name,
+                            call.ArgumentsJson,
+                            batchJson,
+                            clock.UtcNow);
+                        if (toolMessage.IsSuccess)
+                        {
+                            store.AddMessage(toolMessage.Value);
+                        }
+
+                        await analytics.RecordToolAsync(
+                            call.Name,
+                            call.ArgumentsJson,
+                            batchJson,
+                            request.UserId,
+                            request.CustomerId,
+                            request.StoreId,
+                            request.Bearer,
+                            cancellationToken);
+                    }
+
+                    if (batch.IsSuccess)
+                    {
+                        evidence = AccumulateEvidence(evidence, batch.Value);
+                    }
+
+                    addAttempted = true;
+                    bool batchSucceeded = batch.IsSuccess && batch.Value.Success;
+                    cartAttempts.Add(new CartToolAttempt(
+                        batchSucceeded,
+                        CartBusinessAction.IsReplay(batchJson),
+                        batchJson));
+                    if (!batchSucceeded)
+                    {
+                        addFailure = CartFailureText(batchJson);
+                    }
+
+                    reply = CartBatchReply(batchJson);
+                    turn.Complete(
+                        reply,
+                        clock.UtcNow,
+                        cartAttempts.Count == 0 ? null : CartBusinessAction.Resolve(cartAttempts));
+                    break;
+                }
+
                 foreach (LlmToolCall call in model.ToolCalls)
                 {
                     if (++toolCalls > runtime.MaxToolCalls)
@@ -481,7 +578,11 @@ internal sealed class AssistantTurnRunner(
                         request.Bearer,
                         cancellationToken);
 
-                    messages.Add(new LlmChatMessage("tool", resultJson, call.Id, call.Name));
+                    messages.Add(new LlmChatMessage(
+                        "tool",
+                        ToolResultModelProjection.Compact(call.Name, call.ArgumentsJson, resultJson),
+                        call.Id,
+                        call.Name));
                     conversation.RenewLease(token, clock.UtcNow);
                     await unitOfWork.SaveChangesAsync(cancellationToken);
                 }
@@ -499,6 +600,7 @@ internal sealed class AssistantTurnRunner(
                             ? remaining
                             : TimeSpan.FromSeconds(llmTimeoutSeconds),
                         cancellationToken);
+                    llmRounds.Add(llm.LastTrace);
                     if (closing.IsSuccess)
                     {
                         reply = closing.Value.Content ?? string.Empty;
@@ -560,7 +662,7 @@ internal sealed class AssistantTurnRunner(
 
             conversation.Touch(clock.UtcNow);
             conversation.ReleaseLease(token);
-            providerTrace ??= ProviderObservation.From(llm.LastTrace, turn.Id, fallback: false);
+            providerTrace ??= ProviderObservation.From(llm.LastTrace, turn.Id, fallback: false, rounds: llmRounds);
             turn.RecordProvider(providerTrace);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -614,6 +716,87 @@ internal sealed class AssistantTurnRunner(
             turn.RetryAfterSeconds,
             turn.BusinessAction,
             turn.ProviderTrace);
+
+    private async Task<Result<AssistantTurnOutcome>> RunStructuredCartAddAsync(
+        AssistantTurnRequest request,
+        Conversation conversation,
+        AgentTurn turn,
+        Guid leaseToken,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> arguments = request.CartLines!
+            .Select(line => JsonSerializer.Serialize(new
+            {
+                product_id = line.ProductId,
+                quantity = line.Quantity
+            }))
+            .ToArray();
+        Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
+            arguments,
+            new AssistantToolScope(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                turn.Id,
+                request.Bearer),
+            cancellationToken);
+        string resultJson = batch.IsSuccess
+            ? batch.Value.ResultJson
+            : JsonSerializer.Serialize(new
+            {
+                success = false,
+                error = batch.Error.Code,
+                detail = batch.Error.Description
+            });
+        Result<ConversationMessage> toolMessage = ConversationMessage.WriteTool(
+            conversation.Id,
+            turn.Id,
+            $"structured-add-{turn.Id:N}",
+            "add_to_cart",
+            JsonSerializer.Serialize(new { lines = request.CartLines }),
+            resultJson,
+            clock.UtcNow);
+        if (toolMessage.IsSuccess)
+        {
+            store.AddMessage(toolMessage.Value);
+        }
+
+        await analytics.RecordToolAsync(
+            "add_to_cart",
+            JsonSerializer.Serialize(new { lines = request.CartLines }),
+            resultJson,
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            request.Bearer,
+            cancellationToken);
+
+        bool succeeded = batch.IsSuccess && batch.Value.Success;
+        string reply = CartBatchReply(resultJson);
+        turn.Complete(
+            reply,
+            clock.UtcNow,
+            CartBusinessAction.Resolve(
+            [new CartToolAttempt(
+                succeeded,
+                CartBusinessAction.IsReplay(resultJson),
+                resultJson)]));
+        Result<ConversationMessage> assistantMessage = ConversationMessage.Write(
+            conversation.Id,
+            MessageRole.Assistant,
+            reply,
+            clock.UtcNow,
+            turn.Id);
+        if (assistantMessage.IsSuccess)
+        {
+            store.AddMessage(assistantMessage.Value);
+        }
+
+        conversation.Touch(clock.UtcNow);
+        conversation.ReleaseLease(leaseToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Completed(turn, conversation, replayed: false);
+    }
 
     private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)
     {
@@ -684,4 +867,102 @@ internal sealed class AssistantTurnRunner(
 
         return "افزودن محصول به سبد انجام نشد. سبد تغییر نکرد و جمع آن صفر ماند.";
     }
+
+    private static string CartBatchReply(string resultJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(resultJson);
+            JsonElement root = document.RootElement;
+            if (root.TryGetProperty("result", out JsonElement nested)
+                && nested.ValueKind == JsonValueKind.Object)
+            {
+                root = nested;
+            }
+
+            var added = ReadCartLines(root, "added")
+                .Select(line => $"{line.Quantity} عدد از {line.Name} اضافه شد.")
+                .ToList();
+            var skipped = ReadCartLines(root, "skipped")
+                .Select(line => $"{line.Name} به\u200cدلیل {CartReason(line.Reason)} اضافه نشد.")
+                .ToList();
+            string[] lines = [.. added, .. skipped];
+            if (lines.Length > 0)
+            {
+                return string.Join(" ", lines);
+            }
+
+            if (document.RootElement.TryGetProperty("message", out JsonElement message)
+                && message.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(message.GetString()))
+            {
+                return message.GetString()!;
+            }
+        }
+        catch (JsonException)
+        {
+            return "نتیجه افزودن کالا به سبد قابل تأیید نیست.";
+        }
+
+        return "نتیجه افزودن کالا به سبد قابل تأیید نیست.";
+    }
+
+    private static List<(string Name, int Quantity, string Reason)> ReadCartLines(
+        JsonElement root,
+        string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out JsonElement values)
+            || values.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var result = new List<(string Name, int Quantity, string Reason)>();
+        foreach (JsonElement item in values.EnumerateArray())
+        {
+            string name = ReadJsonText(item, "name")
+                ?? ReadJsonText(item, "productName")
+                ?? ReadJsonText(item, "productId")
+                ?? "کالای انتخاب\u200cشده";
+            int quantity = ReadJsonInt(item, "confirmedQuantity")
+                ?? ReadJsonInt(item, "quantity")
+                ?? ReadJsonInt(item, "requestedQuantity")
+                ?? 0;
+            string reason = ReadJsonText(item, "reasonCode")
+                ?? ReadJsonText(item, "reason")
+                ?? "نامشخص";
+            result.Add((name, quantity, reason));
+        }
+
+        return result;
+    }
+
+    private static string CartReason(string value)
+    {
+        if (value.Contains("InsufficientStock", StringComparison.OrdinalIgnoreCase))
+        {
+            return "کمبود موجودی";
+        }
+
+        if (value.Contains("Price", StringComparison.OrdinalIgnoreCase))
+        {
+            return "تغییر یا نامعتبر بودن قیمت";
+        }
+
+        return value.Contains("Offer", StringComparison.OrdinalIgnoreCase)
+            ? "نامعتبر بودن عرضه"
+            : value;
+    }
+
+    private static string? ReadJsonText(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static int? ReadJsonInt(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out JsonElement value)
+        && value.TryGetInt32(out int number)
+            ? number
+            : null;
 }

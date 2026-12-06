@@ -29,7 +29,8 @@ internal sealed class SendMobileTurn : IEndpoint
                     body.StoreId,
                     MobileAssistantHttp.Bearer(httpContext),
                     body.Message,
-                    idempotency),
+                    idempotency,
+                    body.Lines),
                 cancellationToken);
             if (result.IsFailure && result.Error.Code.Contains("RateLimited", StringComparison.Ordinal))
             {
@@ -69,5 +70,6 @@ internal sealed class SendMobileTurn : IEndpoint
         public Guid StoreId { get; init; }
         public string Message { get; init; } = string.Empty;
         public string? IdempotencyKey { get; init; }
+        public IReadOnlyList<AssistantCartLine>? Lines { get; init; }
     }
 }

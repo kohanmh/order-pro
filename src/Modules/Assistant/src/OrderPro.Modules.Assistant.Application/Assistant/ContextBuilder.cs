@@ -49,7 +49,11 @@ internal static class ContextBuilder
             }
             else if (message.Role == MessageRole.Tool && !string.IsNullOrWhiteSpace(message.ToolName))
             {
-                messages.Add(new("tool", message.ToolResultJson ?? "{}", message.ToolCallId, message.ToolName));
+                messages.Add(new(
+                    "tool",
+                    ToolResultModelProjection.Compact(message.ToolName, message.ToolArgumentsJson, message.ToolResultJson),
+                    message.ToolCallId,
+                    message.ToolName));
             }
         }
 
