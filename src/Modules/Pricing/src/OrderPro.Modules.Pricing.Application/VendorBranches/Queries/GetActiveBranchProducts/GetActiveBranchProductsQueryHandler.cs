@@ -76,8 +76,13 @@ internal sealed class GetActiveBranchProductsQueryHandler(
         // Catalog.Product.VendorId owns the product: offers under another
         // vendor (or without a valid owner) are not orderable/display-eligible.
         Guid[] distinctProductIds = [.. products.Select(product => product.ProductId).Distinct()];
-        IReadOnlyList<CatalogProductLookupItem> lookups =
-            await catalogApi.LookupProductsAsync(distinctProductIds, cancellationToken);
+        var lookups = new List<CatalogProductLookupItem>(distinctProductIds.Length);
+        foreach (Guid[] batch in distinctProductIds.Chunk(500))
+        {
+            IReadOnlyList<CatalogProductLookupItem> batchLookups =
+                await catalogApi.LookupProductsAsync(batch, cancellationToken);
+            lookups.AddRange(batchLookups);
+        }
         var ownerByProduct = lookups
             .Where(item => item.Id != Guid.Empty && item.IsActive)
             .GroupBy(item => item.Id)
