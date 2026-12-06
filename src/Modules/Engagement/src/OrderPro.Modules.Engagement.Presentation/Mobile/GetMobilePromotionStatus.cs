@@ -20,6 +20,7 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
             Guid promotionId,
             GetMobilePromotionStatusHttpRequest? body,
             ClaimsPrincipal claims,
+            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -44,6 +45,27 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
                 return Results.Forbid();
             }
 
+            if (body.CartId is Guid && string.IsNullOrWhiteSpace(body.CartRowVersion))
+            {
+                return ApiResults.Problem(Result.Failure(DiscountErrors.InvalidRowVersion));
+            }
+
+            string bearer = string.Empty;
+            if (body.CartId is Guid)
+            {
+                string authorization = httpRequest.Headers.Authorization.ToString();
+                if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Results.Unauthorized();
+                }
+
+                bearer = authorization["Bearer ".Length..].Trim();
+                if (bearer.Length == 0)
+                {
+                    return Results.Unauthorized();
+                }
+            }
+
             var query = new GetMobilePromotionStatusQuery(
                 userId,
                 customerId,
@@ -51,19 +73,7 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
                 promotionId,
                 body.CartId,
                 body.CartRowVersion,
-                body.PaymentMethodId,
-                body.CouponCodes ?? [],
-                [
-                    .. (body.Lines ?? []).Select(line => new MobilePromotionStatusLineRequest(
-                        line.ItemId,
-                        line.ProductId,
-                        line.VendorId,
-                        line.Quantity,
-                        line.UnitPriceMinorUnits,
-                        line.PiecesPerCarton,
-                        line.CategoryIds ?? [],
-                        line.VendorBranchId))
-                ]);
+                bearer);
 
             Result<MobilePromotionStatusResponse> result = await sender.Send(query, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -81,19 +91,4 @@ internal sealed class GetMobilePromotionStatusHttpRequest
     public Guid? StoreId { get; init; }
     public Guid? CartId { get; init; }
     public string? CartRowVersion { get; init; }
-    public Guid? PaymentMethodId { get; init; }
-    public IReadOnlyList<string>? CouponCodes { get; init; }
-    public IReadOnlyList<GetMobilePromotionStatusLineHttpRequest>? Lines { get; init; }
-}
-
-internal sealed class GetMobilePromotionStatusLineHttpRequest
-{
-    public Guid ItemId { get; init; }
-    public Guid ProductId { get; init; }
-    public Guid? VendorId { get; init; }
-    public int Quantity { get; init; }
-    public long UnitPriceMinorUnits { get; init; }
-    public int PiecesPerCarton { get; init; }
-    public IReadOnlyList<Guid>? CategoryIds { get; init; }
-    public Guid? VendorBranchId { get; init; }
 }

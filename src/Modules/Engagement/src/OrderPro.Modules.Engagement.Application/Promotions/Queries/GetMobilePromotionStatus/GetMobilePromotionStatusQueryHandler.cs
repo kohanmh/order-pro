@@ -6,12 +6,12 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
-using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
-using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Pricing.PublicApi;
+using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
@@ -20,7 +20,9 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
     IDateTimeProvider dateTimeProvider,
     ICatalogClient catalogClient,
     ICustomerApi customerApi,
-    IPricingApi pricingApi)
+    IPricingApi pricingApi,
+    IOrderingPromotionCartApi orderingCartApi,
+    ICatalogApi catalogApi)
     : IQueryHandler<GetMobilePromotionStatusQuery, MobilePromotionStatusResponse>
 {
     public async Task<Result<MobilePromotionStatusResponse>> Handle(
@@ -63,8 +65,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             storefront.CustomerId,
             storefront.CustomerCategoryIds.ToHashSet(),
             storefront.StoreCategoryIds.ToHashSet(),
-            request.PaymentMethodId,
-            request.CouponCodes ?? []);
+            null,
+            []);
 
         if (!DiscountEngine.AudienceMatches(candidate, discountAudience)
             || !candidate.Scheme.HasReservableCapacity(0))
@@ -85,20 +87,51 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
         }
 
-        IReadOnlyList<MobilePromotionStatusLineRequest> lines = request.Lines ?? [];
-        var linesByProduct = lines
-            .Where(line => line.ProductId != Guid.Empty && line.Quantity > 0)
-            .GroupBy(line => line.ProductId)
-            .ToDictionary(
-                group => group.Key,
-                group => AggregateLine(group.ToArray()));
+        PromotionCartSnapshot? cart = null;
+        if (request.CartId is Guid cartId)
+        {
+            if (string.IsNullOrWhiteSpace(request.CartRowVersion))
+            {
+                return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.InvalidRowVersion);
+            }
 
-        long cartSubtotal = linesByProduct.Values.Sum(line =>
-            checked(line.UnitPriceMinorUnits * Math.Max(0, line.Quantity)));
-        var cartProductIds = linesByProduct.Keys.ToHashSet();
+            Result<PromotionCartSnapshot> cartResult = await orderingCartApi.GetAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cartId,
+                request.CartRowVersion,
+                request.BearerToken,
+                cancellationToken);
+            if (cartResult.IsFailure)
+            {
+                return Result.Failure<MobilePromotionStatusResponse>(cartResult.Error);
+            }
+
+            cart = cartResult.Value;
+        }
+
+        IReadOnlyList<PromotionCartLine> lines = cart?.Lines ?? [];
+        PromotionCartLine[] vendorLines = PromotionStatusCartScope.VendorLines(candidate, lines);
+        PromotionCartLine[] eligibleLines = PromotionStatusCartScope.EligibleLines(candidate, vendorLines);
+        Dictionary<Guid, CatalogProductDiscountFacts> productFacts = [];
+        Guid[] offeredIds = [.. candidate.ProductIds.Where(offeredProductIds.Contains)];
+        if (offeredIds.Length > 0)
+        {
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> factsResult =
+                await catalogApi.GetProductDiscountFactsManyAsync(
+                    offeredIds, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
+            if (factsResult.IsFailure)
+            {
+                return Result.Failure<MobilePromotionStatusResponse>(factsResult.Error);
+            }
+            productFacts = factsResult.Value.ToDictionary(fact => fact.ProductId);
+        }
+        long cartSubtotal = PromotionStatusCartScope.Subtotal(vendorLines);
+        var cartProductIds = vendorLines.Select(line => line.ProductId).ToHashSet();
 
         List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> rawProgress =
-            BuildProgress(candidate, linesByProduct, cartSubtotal, cartProductIds);
+            BuildProgress(candidate, vendorLines, eligibleLines, productFacts, cartSubtotal, cartProductIds);
 
         Guid[] nameIds =
         [
@@ -137,66 +170,26 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             })
         ];
 
-        bool applied = false;
-        long? appliedAmount = null;
-        if (linesByProduct.Count > 0)
-        {
-            QuoteDiscountsInput quote = new(
-                storefront.CustomerId,
-                storefront.CustomerCategoryIds,
-                storefront.StoreCategoryIds,
-                request.PaymentMethodId,
-                request.CouponCodes ?? [],
-                [
-                    .. linesByProduct.Values.Select(line => new QuoteDiscountLine(
-                        line.ItemId == Guid.Empty ? line.ProductId : line.ItemId,
-                        line.ProductId,
-                        line.VendorId,
-                        line.Quantity,
-                        line.UnitPriceMinorUnits,
-                        Math.Max(0, line.PiecesPerCarton),
-                        line.CategoryIds ?? [],
-                        line.VendorBranchId))
-                ]);
-
-            Result<DiscountEvaluation> evaluation = await DiscountQuoteEvaluator.EvaluateAsync(
-                dbConnectionFactory,
-                now,
-                quote,
-                cancellationToken);
-            if (evaluation.IsSuccess)
-            {
-                AppliedDiscount? match = evaluation.Value.Applied
-                    .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id);
-                if (match is not null)
-                {
-                    applied = true;
-                    appliedAmount = match.AmountMinorUnits;
-                }
-            }
-        }
+        PromotionCartAppliedDiscount? match = cart?.AppliedDiscounts
+            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id
+                && entry.AmountMinorUnits > 0);
+        bool applied = match is not null;
+        long? appliedAmount = match?.AmountMinorUnits;
 
         string statusCode = MobilePromotionStatusPolicy.ResolveStatusCode(
             candidate,
             [.. rawProgress.Select(item => (item.ProductId, item.Progress))],
             applied,
-            request.PaymentMethodId,
-            request.CouponCodes ?? []);
-
-        // Prefer cart appliedDiscounts only when quote confirms — already done above.
-        // If quote could not run but client claimed applied, keep Unknown rather than Applied.
-        if (!applied && statusCode == MobilePromotionStatusCodes.ConditionsMetNotApplied)
-        {
-            // keep
-        }
+            null,
+            cart?.CouponCodes ?? []);
 
         bool multiTier = candidate.Tiers.Count > 1;
         PromotionDiscoveryResponse discovery = PromotionDiscoveryMapper.ToResponse(candidate, now.AddDays(3));
 
         return new MobilePromotionStatusResponse(
             candidate.Scheme.Id,
-            request.CartId,
-            request.CartRowVersion,
+            cart?.CartId,
+            cart?.CartRowVersion,
             statusCode,
             progressItems.Any(item =>
                 item.Progress is { ShowProgress: true }
@@ -227,49 +220,78 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             [.. candidate.CategoryIds]);
     }
 
-    private static MobilePromotionStatusLineRequest AggregateLine(
-        MobilePromotionStatusLineRequest[] lines)
+    private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
+
+    private static ProgressCartLine AggregateLine(
+        PromotionCartLine[] lines)
     {
-        MobilePromotionStatusLineRequest first = lines[0];
         int quantity = lines.Sum(line => Math.Max(0, line.Quantity));
         int pieces = lines
             .Select(line => line.PiecesPerCarton)
             .Where(value => value > 0)
             .DefaultIfEmpty(0)
             .Min();
-        long unit = first.UnitPriceMinorUnits;
-        return first with
-        {
-            Quantity = quantity,
-            PiecesPerCarton = pieces,
-            UnitPriceMinorUnits = unit,
-            CategoryIds = [.. lines.SelectMany(line => line.CategoryIds ?? []).Distinct()]
-        };
+        int[] packaging = [.. lines.Select(line => line.PiecesPerCarton).Distinct()];
+        return new ProgressCartLine(
+            quantity,
+            packaging.Length == 1 ? pieces : 0,
+            lines.Select(line => line.PackStep).Where(value => value > 0).DefaultIfEmpty(0).Min());
     }
 
-    private static List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> BuildProgress(
+    internal static List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> BuildProgress(
         DiscountCandidate candidate,
-        Dictionary<Guid, MobilePromotionStatusLineRequest> linesByProduct,
+        PromotionCartLine[] vendorLines,
+        PromotionCartLine[] eligibleLines,
+        Dictionary<Guid, CatalogProductDiscountFacts> productFacts,
         long cartSubtotal,
         IReadOnlySet<Guid> cartProductIds)
     {
         var items = new List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)>();
         Discount scheme = candidate.Scheme;
 
+        IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine>[] groups =
+        [
+            .. eligibleLines
+                .Where(line => line.ProductId != Guid.Empty && line.Quantity > 0)
+                .GroupBy(line => (line.ProductId, line.VendorBranchId))
+        ];
+
+        void AddGroup(IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group)
+        {
+            ProgressCartLine line = AggregateLine(group.ToArray());
+            PromotionCartLine[] branchLines =
+            [
+                .. vendorLines.Where(other => other.VendorBranchId == group.Key.VendorBranchId)
+            ];
+            LadderProgress? progress = DiscountProgressPolicy.Calculate(
+                candidate,
+                line.Quantity,
+                line.PiecesPerCarton,
+                PromotionStatusCartScope.Subtotal(branchLines),
+                branchLines.Select(other => other.ProductId).ToHashSet());
+            items.Add((group.Key.ProductId, string.Empty, progress, line.PiecesPerCarton, line.PackStep));
+        }
+
         if (scheme.Category == DiscountCategory.Volume && candidate.ProductIds.Count > 0)
         {
             foreach (Guid productId in candidate.ProductIds.OrderBy(id => id))
             {
-                linesByProduct.TryGetValue(productId, out MobilePromotionStatusLineRequest? line);
-                int quantity = line?.Quantity ?? 0;
-                int pieces = Math.Max(0, line?.PiecesPerCarton ?? 0);
-                LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                    candidate,
-                    quantity,
-                    pieces,
-                    cartSubtotal,
-                    cartProductIds);
-                items.Add((productId, string.Empty, progress, pieces, 0));
+                IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine>[] matching =
+                [.. groups.Where(group => group.Key.ProductId == productId)];
+                if (matching.Length > 0)
+                {
+                    foreach (IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group in matching)
+                    {
+                        AddGroup(group);
+                    }
+                    continue;
+                }
+
+                productFacts.TryGetValue(productId, out CatalogProductDiscountFacts? fact);
+                int pieces = Math.Max(0, fact?.PiecesPerCarton ?? 0);
+                LadderProgress? empty = DiscountProgressPolicy.Calculate(
+                    candidate, 0, pieces, 0, new HashSet<Guid>());
+                items.Add((productId, string.Empty, EmptyVolumeProgress(empty), pieces, Math.Max(0, fact?.PackSize ?? 0)));
             }
 
             return items;
@@ -278,7 +300,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         if (scheme.Category == DiscountCategory.Volume)
         {
             // Open/category volume: progress per cart line that participates.
-            if (linesByProduct.Count == 0)
+            if (groups.Length == 0)
             {
                 LadderProgress? empty = DiscountProgressPolicy.Calculate(
                     candidate,
@@ -286,21 +308,73 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                     0,
                     cartSubtotal,
                     cartProductIds);
-                items.Add((null, string.Empty, empty, 0, 0));
+                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
                 return items;
             }
 
-            foreach ((Guid productId, MobilePromotionStatusLineRequest line) in linesByProduct.OrderBy(entry => entry.Key))
+            foreach (IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group in
+                groups.OrderBy(group => group.Key.ProductId))
             {
-                LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                    candidate,
-                    line.Quantity,
-                    Math.Max(0, line.PiecesPerCarton),
-                    cartSubtotal,
-                    cartProductIds);
-                items.Add((productId, string.Empty, progress, Math.Max(0, line.PiecesPerCarton), 0));
+                AddGroup(group);
             }
 
+            return items;
+        }
+
+        if (scheme.Category == DiscountCategory.Product)
+        {
+            bool met = eligibleLines.Length > 0;
+            items.Add((null, string.Empty, new LadderProgress(
+                true, met, DiscountProgressMetrics.Items,
+                met ? 1 : 0, "کالا", 1, string.Empty,
+                met ? 0 : 1, met ? 100 : 0, string.Empty), 0, 0));
+        }
+
+        if (scheme.Category == DiscountCategory.Combo && candidate.ProductIds.Count > 0)
+        {
+            foreach (Guid productId in candidate.ProductIds.OrderBy(id => id))
+            {
+                int actual = vendorLines.Where(line => line.ProductId == productId)
+                    .Sum(line => Math.Max(0, line.Quantity));
+                int required = candidate.ProductQuantities?.GetValueOrDefault(productId) ?? 0;
+                int target = Math.Max(1, required);
+                bool met = eligibleLines.Length > 0
+                    && actual > 0 && (required == 0 || actual == required);
+                int percent = actual > target ? 0 : actual * 100 / target;
+                if (met)
+                {
+                    percent = 100;
+                }
+                LadderProgress progress = new(
+                    true, met, DiscountProgressMetrics.Quantity,
+                    actual, "عدد", target, string.Empty,
+                    Math.Max(0, target - actual), Math.Min(99, percent), string.Empty);
+                items.Add((productId, string.Empty, progress, 0, 0));
+            }
+        }
+
+        if (scheme.Category is DiscountCategory.Cart or DiscountCategory.Combo
+            && scheme.MinimumCartAmount > 0)
+        {
+            long target = decimal.ToInt64(decimal.Ceiling(scheme.MinimumCartAmount));
+            bool met = cartSubtotal >= target;
+            int percent = met ? 100 : (int)Math.Min(99, cartSubtotal * 100m / target);
+            items.Add((null, string.Empty, new LadderProgress(
+                true, met, DiscountProgressMetrics.Amount,
+                cartSubtotal, "ریال", target, string.Empty,
+                Math.Max(0, target - cartSubtotal), percent, string.Empty), 0, 0));
+        }
+
+        if (items.Count > 0)
+        {
+            return items;
+        }
+
+        if (vendorLines.Length == 0)
+        {
+            items.Add((null, string.Empty, new LadderProgress(
+                true, false, DiscountProgressMetrics.Items,
+                0, "کالا", 1, string.Empty, 1, 0, string.Empty), 0, 0));
             return items;
         }
 
@@ -313,6 +387,20 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         items.Add((null, string.Empty, cartOrCombo, 0, 0));
         return items;
     }
+
+    private static LadderProgress? EmptyVolumeProgress(LadderProgress? progress) =>
+        progress is { IsActive: true }
+            ? progress with
+            {
+                ShowProgress = true,
+                IsActive = false,
+                Metric = DiscountProgressMetrics.Quantity,
+                CountedQuantity = 0,
+                TargetQuantity = 1,
+                RemainingQuantity = 1,
+                ProgressPercent = 0
+            }
+            : progress;
 
     private static LadderProgressResponse? ToProgressResponse(LadderProgress? progress) =>
         progress is null
