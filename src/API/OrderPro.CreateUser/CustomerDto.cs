@@ -1,6 +1,6 @@
 ﻿namespace OrderPro.CreateUser;
 
-internal sealed class UserDto
+internal sealed class CustomerDto
 {
     public Guid Id { get; set; }
 
@@ -9,6 +9,4 @@ internal sealed class UserDto
     public string LastName { get; set; } = string.Empty;
 
     public string Mobile { get; set; } = string.Empty;
-
-    public Guid? IdentityId { get; set; } 
 }
