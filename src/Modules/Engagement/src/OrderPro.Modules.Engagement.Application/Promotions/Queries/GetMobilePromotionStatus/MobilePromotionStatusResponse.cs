@@ -7,7 +7,8 @@ public sealed record MobilePromotionProgressItemResponse(
     Guid? ProductId,
     string ProductName,
     LadderProgressResponse? Progress,
-    string? OrderableRemainingNote);
+    string? OrderableRemainingNote,
+    int? RequiredQuantity);
 
 public sealed record MobilePromotionStatusResponse(
     Guid PromotionId,
@@ -30,4 +31,7 @@ public sealed record MobilePromotionStatusResponse(
     DateTime? EndsAtUtc,
     IReadOnlyList<MobilePromotionProgressItemResponse> ProgressItems,
     IReadOnlyList<MobilePromotionProductResponse> Products,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    string Name,
+    string Category,
+    string QuantityUnit);

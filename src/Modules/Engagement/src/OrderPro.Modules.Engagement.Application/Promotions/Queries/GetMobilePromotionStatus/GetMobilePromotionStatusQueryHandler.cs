@@ -9,6 +9,7 @@ using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -74,15 +75,24 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
         }
 
-        HashSet<Guid> offeredProductIds = await LoadOfferedProductIdsAsync(
-            request.StoreId,
-            candidate,
-            cancellationToken);
+        Result<HashSet<Guid>> offeredResult = await LoadOfferedProductIdsAsync(
+            request, candidate, cancellationToken);
+        if (offeredResult.IsFailure)
+        {
+            return Result.Failure<MobilePromotionStatusResponse>(offeredResult.Error);
+        }
+        HashSet<Guid> offeredProductIds = offeredResult.Value;
         HashSet<Guid> assignedVendors = await LoadAssignedVendorsAsync(
             request.StoreId,
             candidate,
             cancellationToken);
         if (!GetMobilePromotionsQueryHandler.IsOfferEligible(candidate, offeredProductIds, assignedVendors))
+        {
+            return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
+        }
+        if (candidate.Scheme.Category == DiscountCategory.Combo
+            && candidate.ProductIds.Count > 0
+            && candidate.ProductIds.Any(id => !offeredProductIds.Contains(id)))
         {
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
         }
@@ -115,23 +125,32 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         PromotionCartLine[] vendorLines = PromotionStatusCartScope.VendorLines(candidate, lines);
         PromotionCartLine[] eligibleLines = PromotionStatusCartScope.EligibleLines(candidate, vendorLines);
         Dictionary<Guid, CatalogProductDiscountFacts> productFacts = [];
-        Guid[] offeredIds = [.. candidate.ProductIds.Where(offeredProductIds.Contains)];
-        if (offeredIds.Length > 0)
+        Guid[] offeredIds = candidate.Scheme.Category == DiscountCategory.Volume
+            && VolumeQuantityPolicy.IsCarton(candidate.Scheme)
+            && candidate.ProductIds.Count > 0
+            ? [.. offeredProductIds]
+            : [];
+        foreach (Guid[] batch in offeredIds.Chunk(100))
         {
             Result<IReadOnlyList<CatalogProductDiscountFacts>> factsResult =
                 await catalogApi.GetProductDiscountFactsManyAsync(
-                    offeredIds, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
+                    batch, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
             if (factsResult.IsFailure)
             {
                 return Result.Failure<MobilePromotionStatusResponse>(factsResult.Error);
             }
-            productFacts = factsResult.Value.ToDictionary(fact => fact.ProductId);
+            foreach (CatalogProductDiscountFacts fact in factsResult.Value)
+            {
+                productFacts[fact.ProductId] = fact;
+            }
         }
         long cartSubtotal = PromotionStatusCartScope.Subtotal(vendorLines);
         var cartProductIds = vendorLines.Select(line => line.ProductId).ToHashSet();
 
         List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> rawProgress =
             BuildProgress(candidate, vendorLines, eligibleLines, productFacts, cartSubtotal, cartProductIds);
+        rawProgress.RemoveAll(item => item.ProductId is Guid id
+            && !offeredProductIds.Contains(id));
 
         Guid[] nameIds =
         [
@@ -139,7 +158,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 .Select(item => item.ProductId)
                 .Where(id => id is Guid productId && productId != Guid.Empty)
                 .Cast<Guid>()
-                .Concat(candidate.ProductIds.Where(offeredProductIds.Contains))
+                .Concat(offeredProductIds)
                 .Distinct()
         ];
         IReadOnlyDictionary<Guid, string> productNames =
@@ -166,7 +185,10 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                     item.ProductId,
                     name,
                     progressResponse,
-                    orderable);
+                    orderable,
+                    candidate.Scheme.Category == DiscountCategory.Combo && item.ProductId is Guid comboProductId
+                        ? candidate.ProductQuantities?.GetValueOrDefault(comboProductId) ?? 0
+                        : null);
             })
         ];
 
@@ -211,13 +233,15 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             candidate.Scheme.EndsAtUtc,
             progressItems,
             [
-                .. candidate.ProductIds
-                    .Where(offeredProductIds.Contains)
+                .. offeredProductIds
                     .Select(productId => new MobilePromotionProductResponse(
                         productId,
                         productNames.GetValueOrDefault(productId) ?? string.Empty))
             ],
-            [.. candidate.CategoryIds]);
+            [.. candidate.CategoryIds],
+            candidate.Scheme.Name,
+            candidate.Scheme.Category.ToString(),
+            candidate.Scheme.QuantityUnit.ToString());
     }
 
     private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
@@ -259,17 +283,60 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         void AddGroup(IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine> group)
         {
             ProgressCartLine line = AggregateLine(group.ToArray());
-            PromotionCartLine[] branchLines =
-            [
-                .. vendorLines.Where(other => other.VendorBranchId == group.Key.VendorBranchId)
-            ];
+            PromotionCartLine[] productLines = [.. group];
             LadderProgress? progress = DiscountProgressPolicy.Calculate(
                 candidate,
                 line.Quantity,
                 line.PiecesPerCarton,
-                PromotionStatusCartScope.Subtotal(branchLines),
-                branchLines.Select(other => other.ProductId).ToHashSet());
+                PromotionStatusCartScope.Subtotal(productLines),
+                productLines.Select(other => other.ProductId).ToHashSet());
             items.Add((group.Key.ProductId, string.Empty, progress, line.PiecesPerCarton, line.PackStep));
+        }
+
+        if (scheme.Category == DiscountCategory.Volume && !VolumeQuantityPolicy.IsCarton(scheme))
+        {
+            // A quantity ladder evaluates all eligible products together inside each
+            // independent branch scope. Carton ladders remain per product below.
+            foreach (IGrouping<Guid?, PromotionCartLine> branch in eligibleLines
+                .Where(line => line.Quantity > 0)
+                .GroupBy(line => line.VendorBranchId))
+            {
+                PromotionCartLine[] branchLines = [.. branch];
+                int quantity = branchLines.Sum(line => line.Quantity);
+                long eligibleAmount = PromotionStatusCartScope.Subtotal(branchLines);
+                LadderProgress? progress = DiscountProgressPolicy.Calculate(
+                    candidate, quantity, 0, eligibleAmount,
+                    branchLines.Select(line => line.ProductId).ToHashSet());
+                if (candidate.Tiers.Count > 0 && progress is { IsActive: true }
+                    && VolumeQuantityPolicy.SelectTier(candidate.Tiers, quantity, eligibleAmount) is null)
+                {
+                    progress = progress with { IsActive = false, ActiveLabel = string.Empty };
+                }
+                items.Add((null, string.Empty, progress, 0, 0));
+                DiscountTier? amountTier = candidate.Tiers
+                    .Where(tier => tier.MinAmount > 0 && quantity >= (tier.MinQuantity ?? 0))
+                    .OrderBy(tier => tier.MinAmount)
+                    .FirstOrDefault();
+                if (amountTier is not null)
+                {
+                    long target = decimal.ToInt64(decimal.Ceiling(amountTier.MinAmount));
+                    items.Add((null, string.Empty, new LadderProgress(
+                        true, eligibleAmount >= target && progress?.IsActive == true, DiscountProgressMetrics.Amount,
+                        eligibleAmount, "ریال", target, string.Empty,
+                        Math.Max(0, target - eligibleAmount),
+                        eligibleAmount >= target ? 100 : (int)Math.Min(99, eligibleAmount * 100m / target),
+                        string.Empty), 0, 0));
+                }
+            }
+
+            if (items.Count == 0)
+            {
+                LadderProgress? empty = DiscountProgressPolicy.Calculate(
+                    candidate, 0, 0, 0, new HashSet<Guid>());
+                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
+            }
+
+            return items;
         }
 
         if (scheme.Category == DiscountCategory.Volume && candidate.ProductIds.Count > 0)
@@ -340,7 +407,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 int target = Math.Max(1, required);
                 bool met = eligibleLines.Length > 0
                     && actual > 0 && (required == 0 || actual == required);
-                int percent = actual > target ? 0 : actual * 100 / target;
+                int percent = actual > target ? 0 : Math.Min(99, actual * 100 / target);
                 if (met)
                 {
                     percent = 100;
@@ -348,12 +415,12 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 LadderProgress progress = new(
                     true, met, DiscountProgressMetrics.Quantity,
                     actual, "عدد", target, string.Empty,
-                    Math.Max(0, target - actual), Math.Min(99, percent), string.Empty);
+                    Math.Max(0, target - actual), percent, string.Empty);
                 items.Add((productId, string.Empty, progress, 0, 0));
             }
         }
 
-        if (scheme.Category is DiscountCategory.Cart or DiscountCategory.Combo
+        if (scheme.Category is DiscountCategory.Cart or DiscountCategory.Combo or DiscountCategory.Product
             && scheme.MinimumCartAmount > 0)
         {
             long target = decimal.ToInt64(decimal.Ceiling(scheme.MinimumCartAmount));
@@ -417,30 +484,81 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 progress.ProgressPercent,
                 progress.ActiveLabel);
 
-    private async Task<HashSet<Guid>> LoadOfferedProductIdsAsync(
-        Guid storeId,
+    private async Task<Result<HashSet<Guid>>> LoadOfferedProductIdsAsync(
+        GetMobilePromotionStatusQuery request,
         DiscountCandidate candidate,
         CancellationToken cancellationToken)
     {
         Guid[] productIds = [.. candidate.ProductIds.Where(id => id != Guid.Empty)];
-        if (productIds.Length == 0)
+        if (productIds.Length > 0)
         {
-            return [];
+            Result<IReadOnlyList<Guid>> scoped = await catalogApi.GetPromotionScopedProductIdsAsync(
+                productIds, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
+            if (scoped.IsFailure)
+            {
+                return Result.Failure<HashSet<Guid>>(scoped.Error);
+            }
+            productIds = [.. scoped.Value];
+        }
+        if (candidate.ProductIds.Count == 0 && candidate.CategoryIds.Count > 0)
+        {
+            Result<IReadOnlyList<Guid>> categoryProducts =
+                await catalogApi.GetPromotionCategoryProductIdsAsync(
+                    [.. candidate.CategoryIds], request.CustomerId, request.StoreId,
+                    request.UserId, cancellationToken);
+            if (categoryProducts.IsFailure)
+            {
+                return Result.Failure<HashSet<Guid>>(categoryProducts.Error);
+            }
+            productIds = [.. categoryProducts.Value];
+        }
+        if (productIds.Length == 0 && candidate.VendorIds.Count == 0)
+        {
+            return Result.Success(new HashSet<Guid>());
         }
 
         IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
-            storeId,
+            request.StoreId,
             cancellationToken);
         if (branchIds.Count == 0)
         {
-            return [];
+            return Result.Success(new HashSet<Guid>());
         }
 
-        IReadOnlyList<Guid> offered = await pricingApi.GetActiveProductIdsForBranchesAsync(
-            branchIds,
-            productIds,
-            cancellationToken);
-        return offered.ToHashSet();
+        if (productIds.Length == 0)
+        {
+            IReadOnlyList<PricingActiveBranchProduct> vendorProducts =
+                await pricingApi.GetActiveBranchProductsAsync(branchIds, cancellationToken);
+            Guid[] vendorProductIds =
+            [
+                .. vendorProducts.Where(product => candidate.VendorIds.Contains(product.VendorId))
+                    .Select(product => product.ProductId).Distinct()
+            ];
+            HashSet<Guid> scopedIds = [];
+            foreach (Guid[] batch in vendorProductIds.Chunk(500))
+            {
+                Result<IReadOnlyList<Guid>> scoped = await catalogApi.GetPromotionScopedProductIdsAsync(
+                    batch, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
+                if (scoped.IsFailure)
+                {
+                    return Result.Failure<HashSet<Guid>>(scoped.Error);
+                }
+                scopedIds.UnionWith(scoped.Value);
+            }
+            return scopedIds;
+        }
+
+        HashSet<Guid> offered = [];
+        foreach (Guid[] batch in productIds.Chunk(500))
+        {
+            IReadOnlyList<PricingActiveBranchProduct> products =
+                await pricingApi.GetActiveBranchProductsAsync(branchIds, batch, cancellationToken);
+            offered.UnionWith(products
+                .Where(product => candidate.VendorIds.Count == 0
+                    || candidate.VendorIds.Contains(product.VendorId))
+                .Select(product => product.ProductId));
+        }
+        return offered;
     }
 
     private async Task<HashSet<Guid>> LoadAssignedVendorsAsync(

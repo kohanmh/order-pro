@@ -36,7 +36,8 @@ public static class DiscountProgressPolicy
                 candidate.Scheme,
                 candidate.Tiers,
                 productQuantity,
-                piecesPerCarton),
+                piecesPerCarton,
+                cartSubtotalMinorUnits),
             DiscountCategory.Cart => Cart(candidate.Scheme, cartSubtotalMinorUnits),
             DiscountCategory.Combo => Combo(candidate.Scheme, candidate.ProductIds, cartProductIds),
             _ => null
@@ -109,7 +110,8 @@ public static class LadderProgressPolicy
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int piecesPerCarton)
+        int piecesPerCarton,
+        long eligibleAmountMinorUnits = 0)
     {
         if (discount.Category != DiscountCategory.Volume)
         {
@@ -118,7 +120,7 @@ public static class LadderProgressPolicy
 
         if (VolumeQuantityPolicy.IsCarton(discount))
         {
-            return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton);
+            return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton, eligibleAmountMinorUnits);
         }
 
         int counted = cartPieces;
@@ -147,8 +149,10 @@ public static class LadderProgressPolicy
         }
 
         DiscountTier[] ordered = tiers.OrderBy(x => x.MinQuantity).ThenBy(x => x.Id).ToArray();
-        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(discount, ordered, counted, piecesPerCarton, 0);
-        DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted);
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(
+            discount, ordered, counted, piecesPerCarton, eligibleAmountMinorUnits);
+        DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted
+            || x.MinAmount > eligibleAmountMinorUnits);
         if (target is null)
         {
             return new LadderProgress(
@@ -174,7 +178,9 @@ public static class LadderProgressPolicy
             (int?)target.MinQuantity,
             Reward(discount, target.Value),
             remaining,
-            (int)Math.Min(99, counted * 100 / (target.MinQuantity ?? 1)),
+            target.MinQuantity is decimal targetMinimum && counted >= targetMinimum
+                ? 100
+                : (int)Math.Min(99, counted * 100 / Math.Max(1, target.MinQuantity ?? 1)),
             activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
     }
 
@@ -187,7 +193,8 @@ public static class LadderProgressPolicy
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int piecesPerCarton)
+        int piecesPerCarton,
+        long eligibleAmountMinorUnits)
     {
         int counted = Math.Max(0, cartPieces);
         if (piecesPerCarton <= 0)
@@ -222,11 +229,13 @@ public static class LadderProgressPolicy
                 flatActive ? reward : string.Empty);
         }
 
-        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(discount, tiers, counted, piecesPerCarton, 0);
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(
+            discount, tiers, counted, piecesPerCarton, eligibleAmountMinorUnits);
         (DiscountTier Tier, int Pieces)[] reachable = tiers
             .Select(tier => (Tier: tier, Pieces: VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton)))
             .Where(x => x.Pieces is > 0
-                && x.Tier.QualifiesCarton(x.Pieces.GetValueOrDefault(), piecesPerCarton, 0))
+                && x.Tier.QualifiesCarton(x.Pieces.GetValueOrDefault(), piecesPerCarton,
+                    Math.Max(eligibleAmountMinorUnits, x.Tier.MinAmount)))
             .Select(x => (x.Tier, Pieces: x.Pieces.GetValueOrDefault()))
             .OrderBy(x => x.Pieces)
             .ThenBy(x => x.Tier.Id)

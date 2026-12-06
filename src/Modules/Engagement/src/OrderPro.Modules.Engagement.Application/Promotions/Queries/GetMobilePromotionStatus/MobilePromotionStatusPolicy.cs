@@ -90,6 +90,12 @@ internal static class MobilePromotionStatusPolicy
             return measurable.Any(item => item.Progress?.IsActive == true);
         }
 
+        if (scheme.Category == DiscountCategory.Volume)
+        {
+            return progressItems.Any(item => item.Progress is { IsActive: true } progress
+                && progress.Metric is DiscountProgressMetrics.Quantity or DiscountProgressMetrics.None);
+        }
+
         return progressItems.All(item =>
             item.Progress is null
             || item.Progress is { ShowProgress: false, IsActive: true }
