@@ -240,6 +240,35 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     }
 
     [Fact]
+    public async Task Branch_request_reads_only_cart_items_from_requested_branch()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 1)]);
+        await harness.AddCartItemAsync(cartId, BlockedProduct, 1, OtherBranchId);
+        var catalog = new FakeCatalog(
+            permitted: [ExistingProduct, BlockedProduct, ValidProduct],
+            factsFor: [ExistingProduct, BlockedProduct, ValidProduct]);
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            catalog,
+            new FakeEngagement(candidates: [ValidProduct], combos: []),
+            new FakePricing(),
+            new FakeInventory());
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(BlockedProduct, catalog.PermittedCalls.SelectMany(ids => ids));
+        Assert.DoesNotContain(BlockedProduct, catalog.FactsRequestIds.SelectMany(ids => ids));
+    }
+
+    [Fact]
     public async Task Candidate_pricing_failure_is_unavailable_not_an_empty_success()
     {
         await using Harness? harness = await Harness.CreateAsync();
@@ -369,6 +398,26 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             await connection.ExecuteAsync(
                 "DELETE FROM [ordering].CartItems WHERE Id = @Id",
                 new { Id = cartItemId });
+        }
+
+        public async Task AddCartItemAsync(Guid cartId, Guid productId, int quantity, Guid vendorBranchId)
+        {
+            await using var connection = new SqlConnection(_connectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO [ordering].CartItems (Id, CartId, ProductId, VendorProductId, VendorBranchId, Quantity)
+                VALUES (@Id, @CartId, @ProductId, @VendorProductId, @VendorBranchId, @Quantity);
+                """,
+                new
+                {
+                    Id = Guid.NewGuid(),
+                    CartId = cartId,
+                    ProductId = productId,
+                    VendorProductId = VendorProductId(productId),
+                    VendorBranchId = vendorBranchId,
+                    Quantity = quantity
+                });
         }
 
         public GetCartDiscountSuggestionsQueryHandler CreateHandler(

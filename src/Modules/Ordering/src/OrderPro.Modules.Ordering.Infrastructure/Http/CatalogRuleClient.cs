@@ -24,6 +24,39 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
                 OrderingErrors.CatalogStoreRequired);
         }
 
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                new Dictionary<Guid, CatalogDiscountFacts>());
+        }
+
+        var allFacts = new Dictionary<Guid, CatalogDiscountFacts>(ids.Length);
+        foreach (Guid[] batch in ids.Chunk(100))
+        {
+            Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> result =
+                await GetManyBatchAsync(batch, customerId, storeId.Value, bearer, cancellationToken);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+
+            foreach ((Guid productId, CatalogDiscountFacts facts) in result.Value)
+            {
+                allFacts[productId] = facts;
+            }
+        }
+
+        return allFacts;
+    }
+
+    private async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyBatchAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
         try
         {
             using var request = new HttpRequestMessage(
@@ -34,7 +67,7 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
             {
                 ProductIds = productIds,
                 CustomerId = customerId,
-                StoreId = storeId.Value
+                StoreId = storeId
             }, options: Json);
             using HttpResponseMessage response = await http.SendAsync(
                 request,
@@ -48,10 +81,21 @@ internal sealed class CatalogRuleClient(HttpClient http) : ICatalogRuleClient
 
             CatalogDiscountFacts[]? facts =
                 await response.Content.ReadFromJsonAsync<CatalogDiscountFacts[]>(Json, cancellationToken);
-            return facts is null
-                ? Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
-                    OrderingErrors.CatalogFactsFailed)
-                : facts.GroupBy(item => item.ProductId).ToDictionary(group => group.Key, group => group.First());
+            if (facts is null)
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                    OrderingErrors.CatalogFactsFailed);
+            }
+
+            var indexed = facts
+                .GroupBy(item => item.ProductId)
+                .ToDictionary(group => group.Key, group => group.First());
+            if (productIds.Any(id => !indexed.ContainsKey(id)))
+            {
+                return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                    OrderingErrors.CatalogFactsFailed);
+            }
+            return Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(indexed);
         }
         catch (HttpRequestException)
         {
