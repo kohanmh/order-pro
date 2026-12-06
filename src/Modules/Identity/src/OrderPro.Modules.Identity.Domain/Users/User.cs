@@ -134,6 +134,13 @@ public sealed class User : AggregateRoot
         PasswordHash = passwordHash;
         SecurityStamp = Guid.NewGuid();
         UpdatedAt = now;
+    }   
+    
+    public void SetIdentity(string identityId, DateTime now)
+    {
+        IdentityId = identityId;
+        SecurityStamp = Guid.NewGuid();
+        UpdatedAt = now;
     }
 
     public void UpdatePosition(string? position, DateTime now)
