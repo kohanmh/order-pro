@@ -45,14 +45,14 @@ internal sealed class SearchProductsQueryHandler(
             return Result.Success(new SearchProductsResponse([], null, false));
         }
 
-        const string sql = """
+        const string sql = $"""
             SELECT
                 p.[Id],
                 p.[Name],
                 p.[CreatedAtUtc]
             FROM [catalog].Products AS p
-            WHERE
-                (@Search IS NULL OR p.Name LIKE '%' + @Search + '%')
+            WHERE {CatalogStorefrontScope.HasActiveCategorySql}
+            AND (@Search IS NULL OR p.Name LIKE '%' + @Search + '%')
             AND
                 (
                     @CreatedAt IS NULL

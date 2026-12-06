@@ -157,6 +157,7 @@ internal static class CatalogProductComposer
         DbConnection connection,
         IReadOnlyCollection<Guid> ids,
         bool compactForByIds = false,
+        bool requireActiveCategory = true,
         CancellationToken cancellationToken = default)
     {
         if (ids.Count == 0)
@@ -164,24 +165,26 @@ internal static class CatalogProductComposer
             return [];
         }
 
+        const string whereSql = "WHERE p.IsActive = 1 AND p.Id IN @Ids AND (@RequireActiveCategory = 0 OR "
+            + CatalogStorefrontScope.HasActiveCategorySql + ")";
         const string fullSql =
             $"""
             SELECT
                 {CardColumns}
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND p.Id IN @Ids
+            {whereSql}
             """;
         const string compactSql =
             $"""
             SELECT
                 {ByIdsCardColumns}
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND p.Id IN @Ids
+            {whereSql}
             """;
 
         return (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(
             compactForByIds ? compactSql : fullSql,
-            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+            new { Ids = ids, RequireActiveCategory = requireActiveCategory }, cancellationToken: cancellationToken))).AsList();
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(

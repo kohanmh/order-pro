@@ -33,9 +33,10 @@ internal sealed class GetProductsQueryHandler(
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
 {
     private const string BaseSqlWithoutCategory =
-        """
+        $"""
         FROM [catalog].Products AS p
         WHERE p.IsActive = 1
+            AND {CatalogStorefrontScope.HasActiveCategorySql}
             AND (
                 @HasSearch = 0
                 OR p.Sku LIKE @SkuPrefix + '%'

@@ -19,6 +19,17 @@ internal sealed record CatalogStorefrontContext(
 /// </summary>
 internal static class CatalogStorefrontScope
 {
+    internal const string HasActiveCategorySql =
+        """
+        EXISTS (
+            SELECT 1
+            FROM [catalog].ProductCategories AS activeLink
+            INNER JOIN [catalog].Categories AS activeCategory
+                ON activeCategory.Id = activeLink.CategoryId AND activeCategory.IsActive = 1
+            WHERE activeLink.ProductId = p.Id
+        )
+        """;
+
     internal const string AudienceSql =
         """
         AND (

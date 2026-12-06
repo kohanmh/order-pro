@@ -80,7 +80,11 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, compactForByIds: true, cancellationToken: cancellationToken);
+            await CatalogProductComposer.LoadActiveByIdsAsync(
+                connection, ids, compactForByIds: true,
+                requireActiveCategory: request.CustomerId != Guid.Empty || storefront.Value is not null
+                    || request.VisitorVendorBranchId.HasValue || request.VisitorProductIds is not null,
+                cancellationToken: cancellationToken);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);
 

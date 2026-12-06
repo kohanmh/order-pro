@@ -50,14 +50,15 @@ internal sealed class GetPromotionCategoryProductIdsQueryHandler(
             SELECT DISTINCT p.Id
             FROM [catalog].Products AS p
             INNER JOIN [catalog].ProductCategories AS pc ON pc.ProductId = p.Id
+            INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId AND c.IsActive = 1
             WHERE p.IsActive = 1 AND pc.CategoryId IN @CategoryIds 
             """ + CatalogStorefrontScope.AudienceSql;
         const string productSql =
             """
             SELECT p.Id
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND p.Id IN @ProductIds 
-            """ + CatalogStorefrontScope.AudienceSql;
+            WHERE p.IsActive = 1 AND p.Id IN @ProductIds
+            """ + " AND " + CatalogStorefrontScope.HasActiveCategorySql + " " + CatalogStorefrontScope.AudienceSql;
         DynamicParameters parameters = new(CatalogStorefrontScope.AudienceParameters(scope.Value));
         List<Guid> ids = [];
         if (categories.Length > 0)
