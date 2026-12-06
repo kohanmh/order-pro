@@ -9,6 +9,8 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.HomepageSections;
+using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
@@ -81,6 +83,10 @@ internal sealed class GetProductsQueryHandler(
             AND (
                 @HasVisitorProducts = 0
                 OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@VisitorProductIds))
+            )
+            AND (
+                @HasSection = 0
+                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@SectionProductIds))
             )
             AND (
                 @ApplyAudience = 0
@@ -256,11 +262,87 @@ internal sealed class GetProductsQueryHandler(
         }
 
         bool previewUnassignedVendor = previewVendorId.HasValue;
+        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        Guid[]? sectionProductIds = null;
+        if (request.SectionId is Guid sectionId)
+        {
+            const string sectionSql =
+                """
+                SELECT Id, Title, DisplayType, CategoryId, SortOrder, MaxProducts, StartsAtUtc, EndsAtUtc
+                FROM [catalog].HomepageSections
+                WHERE Id = @SectionId
+                    AND IsActive = 1
+                    AND (StartsAtUtc IS NULL OR StartsAtUtc <= @Now)
+                    AND (EndsAtUtc IS NULL OR EndsAtUtc >= @Now);
+                SELECT SectionId, Kind, AudienceId
+                FROM [catalog].HomepageAudienceRestrictions
+                WHERE SectionId = @SectionId;
+                """;
+            using SqlMapper.GridReader sectionReader = await connection.QueryMultipleAsync(
+                new CommandDefinition(sectionSql, new { SectionId = sectionId, Now = DateTime.UtcNow }, cancellationToken: cancellationToken));
+            SectionRow? section = await sectionReader.ReadFirstOrDefaultAsync<SectionRow>();
+            if (section is null)
+            {
+                return EmptyPage(page, pageSize);
+            }
+
+            RestrictionRow[] sectionRestrictions = (await sectionReader.ReadAsync<RestrictionRow>()).ToArray();
+            if (!HomepageDashboardPolicy.AudienceMatches(
+                    section.Id,
+                    sectionRestrictions.Select(row => HomepageAudienceRestriction.Create(
+                        row.SectionId,
+                        Enum.Parse<HomepageAudienceKind>(row.Kind, true),
+                        row.AudienceId)).ToArray(),
+                    request.CustomerId,
+                    storefront.Value?.CustomerCategoryIds ?? [],
+                    storefront.Value?.StoreCategoryIds ?? []))
+            {
+                return EmptyPage(page, pageSize);
+            }
+
+            const string sectionProductsSql =
+                """
+                SELECT ProductId
+                FROM [catalog].HomepageSectionProducts
+                WHERE SectionId = @SectionId
+                ORDER BY SortOrder ASC, ProductId ASC;
+                """;
+            sectionProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+                sectionProductsSql, new { SectionId = sectionId }, cancellationToken: cancellationToken))).ToArray();
+
+            if (sectionProductIds.Length == 0 && section.CategoryId is Guid categoryId)
+            {
+                const string categorySql = "SELECT Id, ParentId, Slug, IsActive FROM [catalog].Categories";
+                List<CategoryTreeRow> sectionTree = (await connection.QueryAsync<CategoryTreeRow>(
+                    new CommandDefinition(categorySql, cancellationToken: cancellationToken))).AsList();
+                CategoryTreeRow? category = sectionTree.FirstOrDefault(row => row.Id == categoryId && row.IsActive);
+                if (category is null)
+                {
+                    return EmptyPage(page, pageSize);
+                }
+
+                HashSet<Guid> descendants = CatalogProductComposer.Descendants(
+                    [.. sectionTree.Where(row => row.IsActive)], category.Slug);
+                if (descendants.Count > 0)
+                {
+                    const string sectionCategoryProductsSql =
+                        "SELECT DISTINCT ProductId FROM [catalog].ProductCategories WHERE CategoryId IN @Ids";
+                    sectionProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+                        sectionCategoryProductsSql,
+                        new { Ids = descendants.ToArray() },
+                        cancellationToken: cancellationToken))).ToArray();
+                }
+            }
+
+            sectionProductIds ??= [];
+            if (sectionProductIds.Length == 0)
+            {
+                return EmptyPage(page, pageSize);
+            }
+        }
         Task<IReadOnlyList<Guid>>? vendorProductsTask = vendorId is Guid assignedVendor && !previewUnassignedVendor
             ? pricingApi.GetActiveProductIdsForVendorAsync(assignedVendor, cancellationToken)
             : null;
-
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
         Guid[]? categoryIds = null;
         IReadOnlyList<CategoryTreeRow>? categoryTree = null;
@@ -348,6 +430,8 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("StoreBranchProductIds", ToJsonIds(null));
         parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
         parameters.Add("VisitorProductIds", ToJsonIds(request.VisitorProductIds));
+        parameters.Add("HasSection", sectionProductIds is null ? 0 : 1);
+        parameters.Add("SectionProductIds", ToJsonIds(sectionProductIds));
         parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
         parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
         parameters.Add("Offset", (page - 1) * pageSize);
@@ -365,7 +449,8 @@ internal sealed class GetProductsQueryHandler(
             Guid[]? candidateProductIds = null;
             long candidateElapsedMs = 0;
             if (categoryIds is not null || hasSearch || brandSlugs.Length > 0
-                || vendorId is not null || request.VisitorProductIds is not null)
+                || vendorId is not null || request.VisitorProductIds is not null
+                || request.SectionId is not null)
             {
                 string candidateSql = categoryIds is not null
                     ? "SELECT p.Id " + BaseSqlWithoutCategory + " AND p.Id IN (SELECT pc.ProductId FROM [catalog].ProductCategories AS pc INNER JOIN OPENJSON(@CategoryIds) WITH (Id uniqueidentifier '$') AS allowed ON allowed.Id = pc.CategoryId);"
@@ -898,6 +983,18 @@ internal sealed class GetProductsQueryHandler(
 
     private static string ToJsonIds(IEnumerable<Guid>? ids) =>
         JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());
+
+    private sealed record SectionRow(
+        Guid Id,
+        string Title,
+        string DisplayType,
+        Guid? CategoryId,
+        int SortOrder,
+        int MaxProducts,
+        DateTime? StartsAtUtc,
+        DateTime? EndsAtUtc);
+
+    private sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
 }
 
 internal static class CatalogCandidateIntersection
