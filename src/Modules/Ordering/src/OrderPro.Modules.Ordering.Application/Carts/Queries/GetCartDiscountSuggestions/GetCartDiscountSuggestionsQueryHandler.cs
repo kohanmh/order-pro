@@ -594,7 +594,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         target.Candidate.CurrentQuantity,
                         target.TargetQuantity,
                         target.TargetQuantity - target.Candidate.CurrentQuantity))
-                    .ToArray());
+                    .ToArray(),
+                item.Reasons);
         }).ToArray();
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -1128,6 +1129,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long IncrementalSavingsMinorUnits,
         long FinalPriceMinorUnits,
         long AdditionalSpendMinorUnits,
+        Guid? ReasonDiscountId,
+        string? ReasonDiscountName,
+        IReadOnlyList<CartDiscountSuggestionReasonResponse> Reasons,
         IReadOnlyList<CandidateBenefit> Benefits)
     {
         internal decimal SavingsRate => AdditionalSpendMinorUnits <= 0
@@ -1163,6 +1167,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 0,
                 checked(targetSubtotal - targetSaving),
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
+                null,
+                null,
+                [],
                 []);
         }
 
@@ -1196,6 +1203,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 0,
                 primarySubtotal,
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
+                combo.Key,
+                combo.Name,
+                [],
                 []);
         }
 
@@ -1214,6 +1224,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     Target.UnitPriceMinorUnits,
                     Candidate.Facts.TaxPercent)
                 * TargetQuantity);
+            CandidateBenefit[] benefits = BuildBenefits(targetQuote, baselineQuote, currentCandidates);
             return this with
             {
                 DiscountPercent = targetSubtotal <= 0
@@ -1225,9 +1236,70 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 IncrementalSavingsMinorUnits = benefit.IncrementalSavingsMinorUnits,
                 AdditionalSpendMinorUnits = benefit.AdditionalPayableMinorUnits,
                 FinalPriceMinorUnits = Math.Max(0, targetSubtotal - targetLineDiscount),
-                Benefits = BuildBenefits(targetQuote, baselineQuote, currentCandidates)
+                Reasons = BuildReasons(targetQuote, benefits),
+                Benefits = benefits
             };
         }
+
+        private CartDiscountSuggestionReasonResponse[] BuildReasons(
+            CheckoutDiscountQuote targetQuote,
+            IReadOnlyList<CandidateBenefit> benefits)
+        {
+            CandidateTarget[] changedTargets = Targets
+                .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
+                .ToArray();
+            Guid? appliedDiscountId = targetQuote.Applied
+                .Select(discount => (Guid?)discount.DiscountId)
+                .FirstOrDefault();
+            string? appliedDiscountName = targetQuote.Applied
+                .Select(discount => discount.Name)
+                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name));
+
+            CartDiscountSuggestionReasonProductResponse[] existingProducts = Targets
+                .Where(target => target.Candidate.CurrentQuantity > 0)
+                .Select(ToReasonProduct)
+                .ToArray();
+            CartDiscountSuggestionReasonProductResponse[] requiredProducts = changedTargets
+                .Select(ToReasonProduct)
+                .ToArray();
+            Guid[] benefitProductIds = benefits
+                .Select(benefit => benefit.ProductId)
+                .Distinct()
+                .ToArray();
+
+            if (ReasonDiscountId is Guid comboDiscountId)
+            {
+                return
+                [
+                    new CartDiscountSuggestionReasonResponse(
+                        CartDiscountSuggestionReasonTypes.BasketCombo,
+                        comboDiscountId,
+                        ReasonDiscountName,
+                        existingProducts,
+                        requiredProducts,
+                        benefitProductIds)
+                ];
+            }
+
+            return
+            [
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.Unknown,
+                    appliedDiscountId,
+                    appliedDiscountName,
+                    existingProducts,
+                    requiredProducts,
+                    benefitProductIds)
+            ];
+        }
+
+        private static CartDiscountSuggestionReasonProductResponse ToReasonProduct(
+            CandidateTarget target) =>
+            new(
+                target.Offer.ProductId,
+                target.Candidate.Facts.ProductName,
+                target.Candidate.CurrentQuantity,
+                target.TargetQuantity);
 
         private CandidateBenefit[] BuildBenefits(
             CheckoutDiscountQuote targetQuote,
