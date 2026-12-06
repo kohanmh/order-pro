@@ -37,8 +37,8 @@ internal sealed class GetPromotionStoreProductIdsQueryHandler(
         }
 
         const string sql =
-            "SELECT p.Id FROM [catalog].Products AS p WHERE p.IsActive = 1 "
-            + CatalogStorefrontScope.AudienceSql;
+            "SELECT p.Id FROM [catalog].Products AS p WHERE p.IsActive = 1 AND "
+            + CatalogStorefrontScope.HasActiveCategorySql + " " + CatalogStorefrontScope.AudienceSql;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[] catalogIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
             sql,

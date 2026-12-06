@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -40,7 +41,10 @@ internal sealed class GetProductsByIdsQueryHandler(
             return Result.Failure<IReadOnlyList<GetProductsByIdsResponse>>(storefront.Error);
         }
 
-        if (request.StoreId != Guid.Empty && storefront.Value is null)
+        HashSet<Guid> selectedVendorIds = [.. (request.VendorIds ?? []).Where(id => id != Guid.Empty)];
+        bool includeCatalogPreview = CatalogVendorPreview.CanShow(
+            selectedVendorIds.Count, request.VisitorVendorBranchId, request.VisitorProductIds);
+        if (storefront.Value is null && (request.StoreId != Guid.Empty || selectedVendorIds.Count > 0))
         {
             return Array.Empty<GetProductsByIdsResponse>();
         }
@@ -65,10 +69,14 @@ internal sealed class GetProductsByIdsQueryHandler(
                 ids,
                 request.VisitorProductIds,
                 cancellationToken);
-            ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
-            if (ids.Length == 0)
+            storeProducts = storeProducts.RestrictToVendors(selectedVendorIds);
+            if (!includeCatalogPreview)
             {
-                return Array.Empty<GetProductsByIdsResponse>();
+                ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
+                if (ids.Length == 0)
+                {
+                    return Array.Empty<GetProductsByIdsResponse>();
+                }
             }
         }
 
@@ -80,7 +88,11 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         IReadOnlyList<ProductCardRow> rows =
-            await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, compactForByIds: true, cancellationToken: cancellationToken);
+            await CatalogProductComposer.LoadActiveByIdsAsync(
+                connection, ids, compactForByIds: true,
+                requireActiveCategory: request.CustomerId != Guid.Empty || storefront.Value is not null
+                    || request.VisitorVendorBranchId.HasValue || request.VisitorProductIds is not null,
+                cancellationToken: cancellationToken);
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);
 
@@ -121,9 +133,27 @@ internal sealed class GetProductsByIdsQueryHandler(
             priced = stocked;
         }
 
-        var map = priced.ToDictionary(x => x.Id);
+        var map = priced.ToDictionary(card => card.Id,
+            card => GetProductsByIdsResponse.FromCard(card, storefront.Value is not null));
+        if (includeCatalogPreview && storefront.Value is { } previewStorefront)
+        {
+            IReadOnlyDictionary<Guid, Guid> owners = await CatalogVendorPreview.LoadOwnersAsync(
+                connection, [.. composed.Where(card => !map.ContainsKey(card.Id)).Select(card => card.Id)],
+                selectedVendorIds, cancellationToken);
+            IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
+                customerApi, previewStorefront, owners.Values, cancellationToken);
+            foreach (ProductCardResponse card in composed)
+            {
+                if (owners.TryGetValue(card.Id, out Guid owner))
+                {
+                    map.Add(card.Id, GetProductsByIdsResponse.FromCard(CatalogVendorPreview.Card(card, owner))
+                        with { AccessRequestState = states[owner] });
+                }
+            }
+        }
+
         return ids.Where(map.ContainsKey)
-            .Select(x => GetProductsByIdsResponse.FromCard(map[x], storefront.Value is not null))
+            .Select(id => map[id])
             .ToArray();
     }
 

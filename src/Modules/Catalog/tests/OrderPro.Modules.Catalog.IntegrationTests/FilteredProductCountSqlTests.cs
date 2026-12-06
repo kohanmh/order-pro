@@ -55,7 +55,7 @@ public sealed class FilteredProductCountSqlTests
                 CREATE TABLE [catalog].Products (
                     Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
                     Sku nvarchar(40) NOT NULL, Barcode nvarchar(40) NOT NULL,
-                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL,
+                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL, VendorID uniqueidentifier NULL,
                     BasePrice decimal(18,2) NOT NULL, IsActive bit NOT NULL);
                 CREATE TABLE [catalog].Brands (
                     Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
@@ -105,7 +105,8 @@ public sealed class FilteredProductCountSqlTests
             {
                 HasSearch = 0, SkuPrefix = "", BarcodePrefix = "", Normalized = "", RawTerm = "",
                 UseContains = 0, HasCategory = 1, CategoryIds = JsonSerializer.Serialize(new[] { root, child }),
-                HasBrand = 0, BrandSlugs = "[]", HasVendor = 0, VendorProductIds = "[]",
+                HasBrandIds = 0, BrandIds = "[]", HasVendorIds = 0, VendorIds = "[]",
+                HasSection = 0, SectionProductIds = "[]",
                 HasStoreBranchProducts = 0, StoreBranchProductIds = "[]",
                 HasVisitorProducts = 0, VisitorProductIds = "[]", ApplyAudience = 1,
                 CustomerCategoryIds = JsonSerializer.Serialize(new[] { customerCategory }),
@@ -181,7 +182,7 @@ public sealed class FilteredProductCountSqlTests
                 CREATE TABLE [catalog].Products (
                     Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
                     Sku nvarchar(40) NOT NULL, Barcode nvarchar(40) NOT NULL,
-                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL,
+                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL, VendorID uniqueidentifier NULL,
                     BasePrice decimal(18,2) NOT NULL, IsActive bit NOT NULL);
                 CREATE TABLE [catalog].Brands (
                     Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
@@ -199,6 +200,9 @@ public sealed class FilteredProductCountSqlTests
             var brandA = Guid.NewGuid();
             var brandB = Guid.NewGuid();
             var brandOff = Guid.NewGuid();
+            var vendorA = Guid.NewGuid();
+            var vendorB = Guid.NewGuid();
+            var vendorC = Guid.NewGuid();
             var category = Guid.NewGuid();
             var otherCategory = Guid.NewGuid();
             var inCatA = Guid.NewGuid();
@@ -236,13 +240,21 @@ public sealed class FilteredProductCountSqlTests
                     "INSERT INTO [catalog].ProductCategories (ProductId, CategoryId) VALUES (@Id, @CategoryId)",
                     product);
             }
+            await db.ExecuteAsync(
+                "UPDATE [catalog].Products SET VendorID = @VendorId WHERE Id IN @ProductIds",
+                new[]
+                {
+                    new { VendorId = vendorA, ProductIds = new[] { inCatA, inCatNoBrand } },
+                    new { VendorId = vendorB, ProductIds = new[] { inCatB, inCatOff } },
+                    new { VendorId = vendorC, ProductIds = new[] { otherCatA } }
+                });
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
                 .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
                 .GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
                 .GetRawConstantValue() as string ?? throw new InvalidOperationException("Catalog query SQL was not found");
 
-            DynamicParameters Parameters(string[] slugs, bool withCategory = true) => new(new
+            DynamicParameters Parameters(Guid[] brandIds, bool withCategory = true) => new(new
             {
                 HasSearch = 0,
                 SkuPrefix = "",
@@ -252,10 +264,12 @@ public sealed class FilteredProductCountSqlTests
                 UseContains = 0,
                 HasCategory = withCategory ? 1 : 0,
                 CategoryIds = JsonSerializer.Serialize(new[] { category }),
-                HasBrand = slugs.Length > 0 ? 1 : 0,
-                BrandSlugs = JsonSerializer.Serialize(slugs),
-                HasVendor = 0,
-                VendorProductIds = "[]",
+                HasBrandIds = brandIds.Length > 0 ? 1 : 0,
+                BrandIds = JsonSerializer.Serialize(brandIds),
+                HasVendorIds = 0,
+                VendorIds = "[]",
+                HasSection = 0,
+                SectionProductIds = "[]",
                 HasStoreBranchProducts = 0,
                 StoreBranchProductIds = "[]",
                 HasVisitorProducts = 0,
@@ -265,9 +279,9 @@ public sealed class FilteredProductCountSqlTests
                 StoreCategoryIds = "[]"
             });
 
-            async Task<Guid[]> FilteredIds(string[] slugs)
+            async Task<Guid[]> FilteredIds(Guid[] brandIds)
             {
-                DynamicParameters parameters = Parameters(slugs);
+                DynamicParameters parameters = Parameters(brandIds);
                 parameters.Add("Offset", 0);
                 parameters.Add("PageSize", 25);
                 return (await db.QueryAsync<Guid>(
@@ -275,24 +289,32 @@ public sealed class FilteredProductCountSqlTests
                     parameters)).ToArray();
             }
 
-            // Single brand keeps the legacy behavior.
-            Assert.Equal([inCatA], await FilteredIds(["brand-a"]));
+            Assert.Equal([inCatA], await FilteredIds([brandA]));
             // Multiple brands: brand A OR brand B inside the same category.
             Assert.Equal(
                 new[] { inCatA, inCatB }.Order().ToArray(),
-                (await FilteredIds(["brand-a", "brand-b"])).Order().ToArray());
-            // An unknown slug does not disable the known brand filter.
-            Assert.Equal([inCatA], await FilteredIds(["brand-a", "no-such-brand"]));
+                (await FilteredIds([brandA, brandB])).Order().ToArray());
+            // An unknown ID does not disable the known brand filter.
+            Assert.Equal([inCatA], await FilteredIds([brandA, Guid.NewGuid()]));
             // Inactive brand and fully unknown selection return an empty filter.
-            Assert.Empty(await FilteredIds(["brand-off"]));
-            Assert.Empty(await FilteredIds(["no-such-brand"]));
+            Assert.Empty(await FilteredIds([brandOff]));
+            Assert.Empty(await FilteredIds([Guid.NewGuid()]));
             // Without a brand filter, brand does not restrict the category.
             Assert.Equal(
                 new[] { inCatA, inCatB, inCatOff, inCatNoBrand }.Order().ToArray(),
                 (await FilteredIds([])).Order().ToArray());
 
+            DynamicParameters section = Parameters([brandA, brandB], withCategory: false);
+            section.Add("HasVendorIds", 1);
+            section.Add("VendorIds", JsonSerializer.Serialize(new[] { vendorA, vendorB }));
+            section.Add("HasSection", 1);
+            section.Add("SectionProductIds", JsonSerializer.Serialize(new[] { inCatA, inCatB, inCatNoBrand, otherCatA }));
+            Guid[] sectionIds = (await db.QueryAsync<Guid>("SELECT p.Id " + baseSql, section)).ToArray();
+            Assert.Equal(new[] { inCatA, inCatB }.Order(), sectionIds.Order());
+            Assert.Equal(2, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, section));
+
             // totalCount and paging agree with the multi-brand filtered set.
-            DynamicParameters multi = Parameters(["brand-a", "brand-b"]);
+            DynamicParameters multi = Parameters([brandA, brandB]);
             int totalCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, multi);
             Assert.Equal(2, totalCount);
             multi.Add("Offset", 1);

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
+using Microsoft.AspNetCore.Mvc;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.BuildingBlocks.Application.Authentication;
@@ -18,8 +19,8 @@ internal sealed class GetProducts : IEndpoint
             int pageSize,
             string? searchTerm,
             string? category,
-            string? brand,
-            Guid? vendorId,
+            [FromQuery] Guid[]? brandIds,
+            [FromQuery] Guid[]? vendorIds,
             string? sortBy,
             string? sortDirection,
             Guid? customerId,
@@ -57,8 +58,6 @@ internal sealed class GetProducts : IEndpoint
                 PageSize: pageSize,
                 SearchTerm: searchTerm ?? string.Empty,
                 CategorySlug: category,
-                BrandSlug: brand,
-                VendorId: vendorId,
                 SortBy: sortBy,
                 SortDirection: sortDirection,
                 CustomerId: customerId ?? Guid.Empty,
@@ -68,7 +67,9 @@ internal sealed class GetProducts : IEndpoint
                     ? restricted.ProductIds
                     : null,
                 VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
-                SectionId: sectionId);
+                SectionId: sectionId,
+                BrandIds: brandIds,
+                VendorIds: vendorIds);
 
             Result<PaginatedResult<GetProductsItemResponse>> result =
                 await sender.Send(query, cancellationToken);

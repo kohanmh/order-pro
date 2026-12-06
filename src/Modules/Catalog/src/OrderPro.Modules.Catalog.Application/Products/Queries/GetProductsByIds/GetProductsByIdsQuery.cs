@@ -8,4 +8,5 @@ public sealed record GetProductsByIdsQuery(
     Guid StoreId,
     Guid UserId,
     Guid? VisitorVendorBranchId = null,
-    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<GetProductsByIdsResponse>>;
+    IReadOnlySet<Guid>? VisitorProductIds = null,
+    Guid[]? VendorIds = null) : IQuery<IReadOnlyList<GetProductsByIdsResponse>>;

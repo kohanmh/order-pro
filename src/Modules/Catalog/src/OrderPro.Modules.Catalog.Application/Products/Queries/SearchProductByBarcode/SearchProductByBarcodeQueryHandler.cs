@@ -59,7 +59,8 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             SELECT
                 {CatalogProductComposer.CardColumns}
             FROM [catalog].Products AS p
-            WHERE p.Barcode = @Key OR p.Sku = @Sku;
+            WHERE (p.Barcode = @Key OR p.Sku = @Sku)
+                AND {CatalogStorefrontScope.HasActiveCategorySql};
             """;
 
         List<ProductCardRow> rows = (await connection.QueryAsync<ProductCardRow>(
