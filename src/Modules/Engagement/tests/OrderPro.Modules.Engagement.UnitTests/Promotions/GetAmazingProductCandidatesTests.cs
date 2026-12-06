@@ -131,6 +131,48 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal([eligibleProductId], response.ProductIds);
     }
 
+    [Fact]
+    public void Branch_filter_keeps_product_ranked_after_one_hundred_other_branch_products()
+    {
+        var branchProduct = Guid.NewGuid();
+        AmazingDiscountCandidate[] candidates =
+        [
+            .. Enumerable.Range(1, 110).Select(index => Candidate(
+                Guid.NewGuid(), DiscountCategory.Product, 1000 - index, [],
+                new Dictionary<Guid, int> { [Guid.NewGuid()] = 0 })),
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 1, [],
+                new Dictionary<Guid, int> { [branchProduct] = 0 })
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates, new HashSet<Guid> { branchProduct }, page: 1, pageSize: 100);
+
+        Assert.Equal([branchProduct], response.ProductIds);
+        Assert.Equal(1, response.TotalCount);
+    }
+
+    [Fact]
+    public void Branch_filter_keeps_combo_with_existing_prerequisite_in_another_store_branch()
+    {
+        var currentBranchProduct = Guid.NewGuid();
+        var otherBranchProduct = Guid.NewGuid();
+        AmazingDiscountCandidate combo = Candidate(Guid.NewGuid(), DiscountCategory.Combo, 15, [],
+            new Dictionary<Guid, int>
+            {
+                [currentBranchProduct] = 2,
+                [otherBranchProduct] = 1
+            });
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                [combo], new HashSet<Guid> { currentBranchProduct },
+                comboEligibleProductIds: new HashSet<Guid> { currentBranchProduct, otherBranchProduct });
+
+        Assert.Equal([currentBranchProduct], response.ProductIds);
+        Assert.Single(response.ComboCandidates);
+    }
+
     private static AmazingDiscountCandidate Candidate(
         Guid discountId,
         DiscountCategory category,

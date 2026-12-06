@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.PreviewProductPrices;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
+using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
 
@@ -15,7 +16,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
     ICustomerApi customerApi,
-    IPricingApi pricingApi)
+    IPricingApi pricingApi,
+    ILogger<GetAmazingProductCandidatesQueryHandler> logger)
     : IQueryHandler<GetAmazingProductCandidatesQuery, AmazingProductCandidatesResponse>
 {
     public async Task<Result<AmazingProductCandidatesResponse>> Handle(
@@ -23,6 +25,10 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         CancellationToken cancellationToken)
     {
         if (request.CustomerId == Guid.Empty)
+        {
+            return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.InvalidPreview);
+        }
+        if (request.VendorBranchId == Guid.Empty || request.VendorBranchId.HasValue && !request.StoreId.HasValue)
         {
             return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.InvalidPreview);
         }
@@ -59,18 +65,47 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         {
             return new AmazingProductCandidatesResponse([], [], page, pageSize, 0, false);
         }
+        if (request.VendorBranchId is Guid requestedBranch && !branchIds.Contains(requestedBranch))
+        {
+            return Result.Failure<AmazingProductCandidatesResponse>(DiscountErrors.StoreNotAllowed);
+        }
 
         Guid[] candidateIds = [.. candidates.SelectMany(candidate => candidate.ProductQuantities.Keys).Distinct()];
         IReadOnlyList<Guid> eligibleIds = await pricingApi.GetActiveProductIdsForBranchesAsync(
-            branchIds, candidateIds, cancellationToken);
-        return BuildResponse(candidates, eligibleIds.ToHashSet(), page, pageSize);
+            request.VendorBranchId is Guid branch ? [branch] : branchIds,
+            candidateIds, cancellationToken);
+        if (request.VendorBranchId is null)
+        {
+            return BuildResponse(candidates, eligibleIds.ToHashSet(), page, pageSize);
+        }
+        Guid[] comboProductIds =
+        [
+            .. candidates.Where(candidate => candidate.Category == DiscountCategory.Combo)
+                .SelectMany(candidate => candidate.ProductQuantities.Keys)
+                .Distinct()
+        ];
+        IReadOnlyList<Guid> storeEligibleIds = comboProductIds.Length == 0
+            ? []
+            : await pricingApi.GetActiveProductIdsForBranchesAsync(
+                branchIds, comboProductIds, cancellationToken);
+        AmazingProductCandidatesResponse response = BuildResponse(candidates, eligibleIds.ToHashSet(), page, pageSize,
+            storeEligibleIds.ToHashSet());
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Branch discount candidates: StoreId={StoreId}, BranchId={BranchId}, BeforeBranch={BeforeBranch}, ActiveBranchOffers={ActiveBranchOffers}, AfterPaging={AfterPaging}, ComboCandidates={ComboCandidates}",
+                storeId, request.VendorBranchId, candidateIds.Length, eligibleIds.Count,
+                response.ProductIds.Count, response.ComboCandidates.Count);
+        }
+        return response;
     }
 
     internal static AmazingProductCandidatesResponse BuildResponse(
         IReadOnlyList<AmazingDiscountCandidate> candidates,
         IReadOnlySet<Guid>? eligibleProductIds = null,
         int page = 1,
-        int pageSize = 100)
+        int pageSize = 100,
+        IReadOnlySet<Guid>? comboEligibleProductIds = null)
     {
         ScoredCandidate[] scored =
         [
@@ -117,7 +152,12 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         ];
         AmazingComboCandidateResponse[] comboCandidates = candidates
             .Where(candidate => candidate.Category == DiscountCategory.Combo)
-            .Where(candidate => eligibleProductIds is null || candidate.ProductQuantities.Keys.All(eligibleProductIds.Contains))
+            .Where(candidate => eligibleProductIds is null
+                || candidate.ProductQuantities.Keys.Any(eligibleProductIds.Contains))
+            .Where(candidate => comboEligibleProductIds is not null
+                ? candidate.ProductQuantities.Keys.All(comboEligibleProductIds.Contains)
+                : eligibleProductIds is null
+                    || candidate.ProductQuantities.Keys.All(eligibleProductIds.Contains))
             .Select(candidate => new AmazingComboCandidateResponse(
                 candidate.DiscountId,
                 candidate.Name,
