@@ -9,6 +9,25 @@ namespace OrderPro.Modules.Catalog.IntegrationTests;
 public sealed class FilteredProductCountSqlTests
 {
     [Fact]
+    public void Storefront_sql_requires_membership_without_changing_shared_filters()
+    {
+        Type handler = Assembly.Load("OrderPro.Modules.Catalog.Application")
+            .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")
+            ?? throw new InvalidOperationException("Catalog handler was not found");
+        string publicSql = (string)handler.GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetRawConstantValue()!;
+        string storefrontSql = (string)handler.GetField("ScopedBaseSql", BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetRawConstantValue()!;
+
+        Assert.StartsWith(publicSql, storefrontSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@StoreBranchProductIds", publicSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@HasStoreBranchProducts", storefrontSql, StringComparison.Ordinal);
+        Assert.Contains("WITH (Id uniqueidentifier '$')", storefrontSql, StringComparison.Ordinal);
+        Assert.Contains("@ApplyAudience", storefrontSql, StringComparison.Ordinal);
+        Assert.Contains("@HasVisitorProducts", storefrontSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Candidate_count_matches_filtered_sql_pages_with_duplicate_names_and_audience()
     {
         string? configured = Environment.GetEnvironmentVariable("ORDERPRO_CATALOG_COUNT_TEST_SQLSERVER");
@@ -78,6 +97,10 @@ public sealed class FilteredProductCountSqlTests
                 .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
                 .GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
                 .GetRawConstantValue() as string ?? throw new InvalidOperationException("Catalog query SQL was not found");
+            string scopedSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
+                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
+                .GetField("ScopedBaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
+                .GetRawConstantValue() as string ?? throw new InvalidOperationException("Scoped catalog SQL was not found");
             var parameters = new
             {
                 HasSearch = 0, SkuPrefix = "", BarcodePrefix = "", Normalized = "", RawTerm = "",
@@ -96,14 +119,13 @@ public sealed class FilteredProductCountSqlTests
                 .Where(candidateSet.Contains).Distinct()];
             Assert.Equal(3, eligible.Length);
             var scoped = new DynamicParameters(parameters);
-            scoped.Add("HasStoreBranchProducts", 1);
             scoped.Add("StoreBranchProductIds", JsonSerializer.Serialize(eligible));
-            int sqlCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, scoped);
+            int sqlCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + scopedSql, scoped);
             Assert.Equal(sqlCount, eligible.Length);
 
-            string pageSql = "SELECT p.Id " + baseSql +
+            string pageSql = "SELECT p.Id " + scopedSql +
                 " ORDER BY p.Name ASC, p.Id ASC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
-            Guid[] all = (await db.QueryAsync<Guid>("SELECT p.Id " + baseSql + " ORDER BY p.Name ASC, p.Id ASC", scoped)).ToArray();
+            Guid[] all = (await db.QueryAsync<Guid>("SELECT p.Id " + scopedSql + " ORDER BY p.Name ASC, p.Id ASC", scoped)).ToArray();
             for (int page = 0; page < 4; page++)
             {
                 scoped.Add("Offset", page * 2);
@@ -113,13 +135,11 @@ public sealed class FilteredProductCountSqlTests
             }
 
             Guid[] byPrice = (await db.QueryAsync<Guid>(
-                "SELECT p.Id " + baseSql + " ORDER BY p.BasePrice DESC, p.Name ASC, p.Id ASC", scoped)).ToArray();
+                "SELECT p.Id " + scopedSql + " ORDER BY p.BasePrice DESC, p.Name ASC, p.Id ASC", scoped)).ToArray();
             Assert.Equal([ids[3], ids[1], ids[0]], byPrice);
 
-            scoped.Add("HasStoreBranchProducts", 1);
             scoped.Add("StoreBranchProductIds", "[]");
-            Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, scoped));
-            scoped.Add("HasStoreBranchProducts", 0);
+            Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + scopedSql, scoped));
             scoped.Add("HasCategory", 1);
             scoped.Add("CategoryIds", "[]");
             Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) " + baseSql, scoped));

@@ -88,10 +88,6 @@ internal sealed class GetProductsQueryHandler(
                 ))
             )
             AND (
-                @HasStoreBranchProducts = 0
-                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@StoreBranchProductIds))
-            )
-            AND (
                 @HasVisitorProducts = 0
                 OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@VisitorProductIds))
             )
@@ -129,6 +125,17 @@ internal sealed class GetProductsQueryHandler(
                 )
             )
         """;
+
+    private const string StoreBranchProductsSql =
+        """
+            AND p.Id IN (
+                SELECT allowed.Id
+                FROM OPENJSON(@StoreBranchProductIds)
+                    WITH (Id uniqueidentifier '$') AS allowed
+            )
+        """;
+
+    private const string ScopedBaseSql = BaseSql + StoreBranchProductsSql;
 
     private const string ProductColumns =
         $"""
@@ -295,7 +302,6 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("HasVendor", vendorId is not null ? 1 : 0);
         parameters.Add("PreviewVendorId", previewVendorId, dbType: System.Data.DbType.Guid);
         parameters.Add("VendorProductIds", ToJsonIds(vendorProductIds));
-        parameters.Add("HasStoreBranchProducts", 0);
         parameters.Add("StoreBranchProductIds", ToJsonIds(null));
         parameters.Add("HasVisitorProducts", request.VisitorProductIds is null ? 0 : 1);
         parameters.Add("VisitorProductIds", ToJsonIds(request.VisitorProductIds));
@@ -360,7 +366,6 @@ internal sealed class GetProductsQueryHandler(
                 return EmptyPage(page, pageSize);
             }
 
-            parameters.Add("HasStoreBranchProducts", 1);
             parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
         }
 
@@ -489,8 +494,7 @@ internal sealed class GetProductsQueryHandler(
         CancellationToken cancellationToken)
     {
         var orderTimer = Stopwatch.StartNew();
-        // Light sort keys for the whole eligible set; the shared BaseSql
-        // reapplies every catalog filter (category, brand, search, audience).
+        // Both reads use the same mandatory store offer filter and catalog filters.
         string lightSql =
             $"""
             SELECT p.[Id] AS {nameof(StorefrontOrderRow.Id)},
@@ -498,10 +502,11 @@ internal sealed class GetProductsQueryHandler(
                    p.[BasePrice] AS {nameof(StorefrontOrderRow.BasePrice)},
                    p.[MinOrderQuantity] AS {nameof(StorefrontOrderRow.MinOrderQuantity)},
                    p.[PackSize] AS {nameof(StorefrontOrderRow.PackSize)}
-            {BaseSql};
+            {ScopedBaseSql};
             """;
         List<StorefrontOrderRow> orderRows = (await connection.QueryAsync<StorefrontOrderRow>(
             new CommandDefinition(lightSql, parameters, cancellationToken: cancellationToken))).AsList();
+        long lightMs = orderTimer.ElapsedMilliseconds;
         int totalCount = orderRows.Count;
         if (totalCount == 0)
         {
@@ -511,11 +516,13 @@ internal sealed class GetProductsQueryHandler(
         StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
             storefront.StoreId, request.VendorId, request.VisitorVendorBranchId,
             eligibleProductIds, request.VisitorProductIds, cancellationToken);
+        long scopeMs = orderTimer.ElapsedMilliseconds - lightMs;
         IReadOnlyDictionary<Guid, int> stockGroups = await ResolveStockGroupsAsync(
             scope, orderRows, request, storefront, cancellationToken);
+        long stockMs = orderTimer.ElapsedMilliseconds - lightMs - scopeMs;
         Guid[] orderedIds = StorefrontOrdering.Order(
             orderRows, stockGroups, sortByPrice, sortPriceDescending);
-        long orderMs = orderTimer.ElapsedMilliseconds;
+        long sortMs = orderTimer.ElapsedMilliseconds - lightMs - scopeMs - stockMs;
 
         Guid[] pageIds = [.. orderedIds.Skip((page - 1) * pageSize).Take(pageSize)];
         if (pageIds.Length == 0)
@@ -530,7 +537,7 @@ internal sealed class GetProductsQueryHandler(
             $"""
             SELECT
                 {ProductColumns}
-            {BaseSql}
+            {ScopedBaseSql}
             ORDER BY p.[Name] ASC, p.[Id] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
@@ -538,10 +545,12 @@ internal sealed class GetProductsQueryHandler(
         var detailTimer = Stopwatch.StartNew();
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        long pageReadMs = detailTimer.ElapsedMilliseconds;
+        long orderMs = orderTimer.ElapsedMilliseconds;
         StoreProductScope pageScope = ScopeForPage(scope, pageIds, pageIdSet);
         IReadOnlyList<ProductCardResponse> cards =
             await GetProductsComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken);
-        long composeMs = detailTimer.ElapsedMilliseconds;
+        long composeMs = detailTimer.ElapsedMilliseconds - pageReadMs;
         cards = await storefrontPricing.ApplyAsync(
             cards,
             storefront,
@@ -551,7 +560,7 @@ internal sealed class GetProductsQueryHandler(
             request.VendorId,
             quantities: null,
             cancellationToken);
-        long pricingMs = detailTimer.ElapsedMilliseconds - composeMs;
+        long pricingMs = detailTimer.ElapsedMilliseconds - pageReadMs - composeMs;
 
         IReadOnlyDictionary<Guid, bool> stock = await LoadStockMapAsync(
             storefront.StoreId,
@@ -580,12 +589,17 @@ internal sealed class GetProductsQueryHandler(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Catalog product ordering: Eligible={Eligible}, InStock={InStock}, UnknownStock={UnknownStock}, OutOfStock={OutOfStock}, OrderMs={OrderMs}, PageRows={PageRows}, ComposeMs={ComposeMs}, PricingMs={PricingMs}",
+                "Catalog product ordering: Eligible={Eligible}, InStock={InStock}, UnknownStock={UnknownStock}, OutOfStock={OutOfStock}, OrderMs={OrderMs}, LightSqlMs={LightSqlMs}, ScopeMs={ScopeMs}, StockMs={StockMs}, SortMs={SortMs}, PageSqlMs={PageSqlMs}, PageRows={PageRows}, ComposeMs={ComposeMs}, PricingMs={PricingMs}",
                 totalCount,
                 stockGroups.Values.Count(group => group == StorefrontOrdering.InStockGroup),
                 stockGroups.Values.Count(group => group == StorefrontOrdering.UnknownStockGroup),
                 stockGroups.Values.Count(group => group == StorefrontOrdering.OutOfStockGroup),
                 orderMs,
+                lightMs,
+                scopeMs,
+                stockMs,
+                sortMs,
+                pageReadMs,
                 stocked.Count,
                 composeMs,
                 pricingMs);
