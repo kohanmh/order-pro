@@ -25,7 +25,6 @@ internal sealed class GetProductDiscountFactsBatch : IEndpoint
             Guid[] productIds = (request.ProductIds ?? [])
                 .Where(id => id != Guid.Empty)
                 .Distinct()
-                .Take(101)
                 .ToArray();
             if (productIds.Length is 0 or > 100)
             {

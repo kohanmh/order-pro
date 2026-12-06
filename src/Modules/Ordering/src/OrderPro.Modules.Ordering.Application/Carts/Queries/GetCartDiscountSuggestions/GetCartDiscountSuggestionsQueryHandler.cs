@@ -86,6 +86,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return Result.Failure<CartDiscountSuggestionsPageResponse>(
                 CartErrors.NotFound(request.CartId));
         }
+        if (request.VendorBranchId is null
+            && currentItems.Length > 0
+            && currentItems.All(item => item.VendorBranchId.HasValue))
+        {
+            Guid[] branchIds = [.. currentItems
+                .Select(item => item.VendorBranchId!.Value)
+                .Distinct()];
+            if (branchIds.Length > 1)
+            {
+                return await BuildSuggestionsPerBranchAsync(
+                    request,
+                    branchIds,
+                    cancellationToken);
+            }
+        }
         if (request.VendorBranchId is Guid requestedBranch)
         {
             if (requestedBranch == Guid.Empty || customers is null)
@@ -612,6 +627,46 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         return CartDiscountSuggestionsPageResponse.Ok(response);
     }
 
+    private async Task<Result<CartDiscountSuggestionsPageResponse>> BuildSuggestionsPerBranchAsync(
+        GetCartDiscountSuggestionsQuery request,
+        IReadOnlyList<Guid> branchIds,
+        CancellationToken cancellationToken)
+    {
+        Result<CartDiscountSuggestionsPageResponse>[] results = await Task.WhenAll(
+            branchIds.Select(branchId => BuildSuggestionsAsync(
+                request with { VendorBranchId = branchId },
+                cancellationToken)));
+        if (results.Any(result => result.IsFailure))
+        {
+            return results.First(result => result.IsFailure);
+        }
+
+        if (results.Any(result => result.Value.Status == CartDiscountSuggestionsPageResponse.StatusUnavailable))
+        {
+            return CartDiscountSuggestionsPageResponse.Unavailable();
+        }
+
+        CartDiscountSuggestionResponse[] suggestions =
+        [
+            .. results.SelectMany(result => result.Value.Suggestions)
+        ];
+        CartDiscountSuggestionBlockedItemResponse[] blockedItems =
+        [
+            .. results.SelectMany(result => result.Value.BlockedItems)
+        ];
+        if (suggestions.Length > 0)
+        {
+            return new CartDiscountSuggestionsPageResponse(
+                CartDiscountSuggestionsPageResponse.StatusOk,
+                suggestions,
+                blockedItems);
+        }
+
+        return blockedItems.Length > 0
+            ? CartDiscountSuggestionsPageResponse.Blocked(blockedItems)
+            : CartDiscountSuggestionsPageResponse.Ok([]);
+    }
+
     private CartDiscountSuggestionsPageResponse Empty(
         GetCartDiscountSuggestionsQuery request,
         string stage,
@@ -661,12 +716,13 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
             SELECT i.Id, i.ProductId, i.VendorProductId, i.VendorBranchId, i.Quantity
             FROM [ordering].CartItems AS i
-            WHERE i.CartId = @CartId;
+            WHERE i.CartId = @CartId
+                AND (@VendorBranchId IS NULL OR i.VendorBranchId = @VendorBranchId);
             """;
         await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(
             new CommandDefinition(
                 sql,
-                new { request.CartId, request.ActorUserId },
+                new { request.CartId, request.ActorUserId, request.VendorBranchId },
                 cancellationToken: cancellationToken));
         CartScope? scope = await grid.ReadSingleOrDefaultAsync<CartScope>();
         CurrentCartItem[] items = scope is null ? [] : (await grid.ReadAsync<CurrentCartItem>()).ToArray();
