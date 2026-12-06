@@ -111,27 +111,28 @@ internal sealed class GetVendorListPricesQueryHandler(
         {
             // EffectiveQuantity is only set for preselected offers. The SQL branch
             // returns NULL so Dapper can bind the same OfferRow constructor.
-            offers.AddRange(await connection.QueryAsync<OfferRow>(new CommandDefinition(
-            """
-            SELECT
-                vp.Id,
-                vp.ProductId,
-                vp.MinimumQuantity,
-                vp.VendorBranchId,
-                v.Id AS VendorId,
-                CAST(NULL AS int) AS EffectiveQuantity
-            FROM [pricing].VendorProducts AS vp
-            INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-            INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-            WHERE vp.IsActive = 1
-              AND vb.IsActive = 1
-              AND v.IsActive = 1
-              AND vp.ProductId IN @ProductIds
-              AND (@HasVendor = 0 OR v.Id = @VendorId)
-              AND (@HasVisitorBranch = 0 OR vp.VendorBranchId = @VisitorVendorBranchId)
-              AND (@HasAllowedBranches = 0 OR vp.VendorBranchId IN @AllowedVendorBranchIds)
-            """,
-            new
+            string sql =
+                $"""
+                    SELECT
+                        vp.[Id]              AS {nameof(OfferRow.Id)},
+                        vp.[ProductId]       AS {nameof(OfferRow.ProductId)},
+                        vp.[MinimumQuantity] AS {nameof(OfferRow.MinimumQuantity)},
+                        vp.[VendorBranchId]  AS {nameof(OfferRow.VendorBranchId)},
+                        v.[Id]               AS {nameof(OfferRow.VendorId)},
+                        CAST(NULL AS int)    AS {nameof(OfferRow.EffectiveQuantity)}
+                    FROM [pricing].VendorProducts AS vp
+                    INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
+                    INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
+                    WHERE vp.[IsActive] = 1
+                    AND vb.[IsActive] = 1
+                    AND v.[IsActive] = 1
+                    AND vp.[ProductId] IN @ProductIds
+                    AND (@HasVendor = 0 OR v.[Id] = @VendorId)
+                    AND (@HasVisitorBranch = 0 OR vp.[VendorBranchId] = @VisitorVendorBranchId)
+                    AND (@HasAllowedBranches = 0 OR vp.[VendorBranchId] IN @AllowedVendorBranchIds)
+                """;
+
+            var parameters = new
             {
                 ProductIds = productIds,
                 HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
@@ -139,14 +140,22 @@ internal sealed class GetVendorListPricesQueryHandler(
                 HasVisitorBranch = request.VisitorVendorBranchId.HasValue ? 1 : 0,
                 VisitorVendorBranchId = request.VisitorVendorBranchId ?? Guid.Empty,
                 HasAllowedBranches = allowedBranchScope is null ? 0 : 1,
-                AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0
-                    ? [Guid.Empty]
-                    : allowedVendorBranchIds
-            }, cancellationToken: cancellationToken)));
+                AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0 ? [Guid.Empty] : allowedVendorBranchIds
+            };
+
+            List<OfferRow> newOffers = (await connection.QueryAsync<OfferRow>(
+                new CommandDefinition(
+                    sql,
+                    parameters,
+                    cancellationToken: cancellationToken))).AsList();
+
+            offers.AddRange(newOffers);
         }
 
         Guid? effectiveCustomerId = request.CustomerId is { } customer && customer != Guid.Empty ? customer : null;
+
         Guid? effectiveStoreId = request.StoreId is { } store && store != Guid.Empty ? store : null;
+
         var lookups = new List<EffectivePriceRequest>();
         foreach (VendorListPriceItem item in items)
         {
@@ -170,6 +179,7 @@ internal sealed class GetVendorListPricesQueryHandler(
             effectiveStoreId,
             atUtc,
             cancellationToken);
+
         var byOfferQuantity = resolved
             .GroupBy(row => (row.VendorProductId, row.Quantity))
             .ToDictionary(group => group.Key, group => group.First());
@@ -238,6 +248,10 @@ internal sealed class GetVendorListPricesQueryHandler(
     }
 
     private sealed record OfferRow(
-        Guid Id, Guid ProductId, int? MinimumQuantity, Guid VendorBranchId, Guid VendorId,
+        Guid Id,
+        Guid ProductId,
+        int? MinimumQuantity,
+        Guid VendorBranchId,
+        Guid VendorId,
         int? EffectiveQuantity = null);
 }

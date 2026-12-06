@@ -30,7 +30,7 @@ internal sealed class GetProductsQueryHandler(
     ILogger<GetProductsQueryHandler> logger)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
 {
-    private const string BaseSql =
+    private const string BaseSqlWithoutCategory =
         """
         FROM [catalog].Products AS p
         WHERE p.IsActive = 1
@@ -60,15 +60,6 @@ internal sealed class GetProductsQueryHandler(
                             c.Name LIKE @RawTerm + '%'
                             OR c.SearchName LIKE @Normalized + '%'
                         )
-                )
-            )
-            AND (
-                @HasCategory = 0
-                OR EXISTS (
-                    SELECT 1
-                    FROM [catalog].ProductCategories AS pc
-                    WHERE pc.ProductId = p.Id
-                        AND pc.CategoryId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CategoryIds))
                 )
             )
             AND (
@@ -126,6 +117,32 @@ internal sealed class GetProductsQueryHandler(
             )
         """;
 
+    private const string CategoryFilterSql =
+        """
+            AND (
+                @HasCategory = 0
+                OR EXISTS (
+                    SELECT 1
+                    FROM [catalog].ProductCategories AS pc
+                    WHERE pc.ProductId = p.Id
+                        AND pc.CategoryId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CategoryIds))
+                )
+            )
+        """;
+
+    private const string BaseSql = BaseSqlWithoutCategory + CategoryFilterSql;
+
+    private const string VerifiedIdsBaseSql =
+        """
+        FROM [catalog].Products AS p
+        WHERE p.IsActive = 1
+            AND p.Id IN (
+                SELECT allowed.Id
+                FROM OPENJSON(@StoreBranchProductIds)
+                    WITH (Id uniqueidentifier '$') AS allowed
+            )
+        """;
+
     private const string StoreBranchProductsSql =
         """
             AND p.Id IN (
@@ -154,6 +171,32 @@ internal sealed class GetProductsQueryHandler(
         p.[SortOrder] AS {nameof(GetProductsRow.SortOrder)},
         p.[UpdatedAtUtc] AS {nameof(GetProductsRow.UpdatedAtUtc)}
         """;
+
+    private const string ScopedLightSql =
+        "SELECT p.[Id] AS " + nameof(StorefrontOrderRow.Id)
+        + ", p.[Name] AS " + nameof(StorefrontOrderRow.Name)
+        + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
+        + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
+        + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
+        + " " + ScopedBaseSql + ";";
+
+    private const string VerifiedLightSql =
+        "SELECT p.[Id] AS " + nameof(StorefrontOrderRow.Id)
+        + ", p.[Name] AS " + nameof(StorefrontOrderRow.Name)
+        + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
+        + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
+        + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
+        + " " + VerifiedIdsBaseSql + ";";
+
+    private const string ScopedDataSql =
+        "SELECT " + ProductColumns + " " + ScopedBaseSql
+        + " ORDER BY p.[Name] ASC, p.[Id] ASC"
+        + " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
+
+    private const string VerifiedDataSql =
+        "SELECT " + ProductColumns + " " + VerifiedIdsBaseSql
+        + " ORDER BY p.[Name] ASC, p.[Id] ASC"
+        + " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
 
     public async Task<Result<PaginatedResult<GetProductsItemResponse>>> Handle(
         GetProductsQuery request,
@@ -315,6 +358,7 @@ internal sealed class GetProductsQueryHandler(
 
         int? candidateTotalCount = null;
         Guid[]? eligibleProductIds = null;
+        bool verifiedCatalogFilterIds = false;
         if (storefront.Value is not null && !previewUnassignedVendor)
         {
             var eligibilityTimer = Stopwatch.StartNew();
@@ -323,9 +367,12 @@ internal sealed class GetProductsQueryHandler(
             if (categoryIds is not null || hasSearch || brandSlugs.Length > 0
                 || vendorId is not null || request.VisitorProductIds is not null)
             {
-                string candidateSql = "SELECT p.Id " + BaseSql + ";";
+                string candidateSql = categoryIds is not null
+                    ? "SELECT p.Id " + BaseSqlWithoutCategory + " AND p.Id IN (SELECT pc.ProductId FROM [catalog].ProductCategories AS pc INNER JOIN OPENJSON(@CategoryIds) WITH (Id uniqueidentifier '$') AS allowed ON allowed.Id = pc.CategoryId);"
+                    : "SELECT p.Id " + BaseSql + ";";
                 candidateProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
                     candidateSql, parameters, cancellationToken: cancellationToken))).ToArray();
+                verifiedCatalogFilterIds = true;
                 candidateElapsedMs = eligibilityTimer.ElapsedMilliseconds;
                 if (candidateProductIds.Length == 0)
                 {
@@ -384,6 +431,7 @@ internal sealed class GetProductsQueryHandler(
                 sortPriceDescending,
                 page,
                 pageSize,
+                verifiedCatalogFilterIds,
                 cancellationToken);
         }
 
@@ -491,19 +539,14 @@ internal sealed class GetProductsQueryHandler(
         bool sortPriceDescending,
         int page,
         int pageSize,
+        bool verifiedCatalogFilterIds,
         CancellationToken cancellationToken)
     {
         var orderTimer = Stopwatch.StartNew();
-        // Both reads use the same mandatory store offer filter and catalog filters.
-        string lightSql =
-            $"""
-            SELECT p.[Id] AS {nameof(StorefrontOrderRow.Id)},
-                   p.[Name] AS {nameof(StorefrontOrderRow.Name)},
-                   p.[BasePrice] AS {nameof(StorefrontOrderRow.BasePrice)},
-                   p.[MinOrderQuantity] AS {nameof(StorefrontOrderRow.MinOrderQuantity)},
-                   p.[PackSize] AS {nameof(StorefrontOrderRow.PackSize)}
-            {ScopedBaseSql};
-            """;
+        // Once candidateSql has applied the complete Catalog filter set, the
+        // server-owned intersection is the filter for both reads. This avoids
+        // evaluating ProductCategories again in lightSql and dataSql.
+        string lightSql = verifiedCatalogFilterIds ? VerifiedLightSql : ScopedLightSql;
         List<StorefrontOrderRow> orderRows = (await connection.QueryAsync<StorefrontOrderRow>(
             new CommandDefinition(lightSql, parameters, cancellationToken: cancellationToken))).AsList();
         long lightMs = orderTimer.ElapsedMilliseconds;
@@ -533,15 +576,7 @@ internal sealed class GetProductsQueryHandler(
         HashSet<Guid> pageIdSet = pageIds.ToHashSet();
         parameters.Add("StoreBranchProductIds", ToJsonIds(pageIds));
         parameters.Add("Offset", 0);
-        string dataSql =
-            $"""
-            SELECT
-                {ProductColumns}
-            {ScopedBaseSql}
-            ORDER BY p.[Name] ASC, p.[Id] ASC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
+        string dataSql = verifiedCatalogFilterIds ? VerifiedDataSql : ScopedDataSql;
         var detailTimer = Stopwatch.StartNew();
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();

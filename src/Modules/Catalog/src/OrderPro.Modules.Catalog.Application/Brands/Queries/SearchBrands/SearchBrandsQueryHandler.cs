@@ -32,12 +32,12 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                b.[Id],
-                b.[Name],
-                b.[Slug],
-                b.[CreatedAtUtc]
+                b.[Id] AS {nameof(BrandRow.Id)},
+                b.[Name] AS {nameof(BrandRow.Name)},
+                b.[Slug] AS {nameof(BrandRow.Slug)},
+                b.[CreatedAtUtc] AS {nameof(BrandRow.CreatedAtUtc)}
             FROM [catalog].Brands AS b
             WHERE b.[IsActive] = 1
               AND (
@@ -61,19 +61,17 @@ internal sealed class SearchBrandsQueryHandler(IDbConnectionFactory dbConnection
             OFFSET 0 ROWS
             FETCH NEXT @Take ROWS ONLY;
             """;
+        var parameters = new
+        {
+            Search = search,
+            Normalized = normalized,
+            CreatedAt = request.All ? null : cursor?.CreatedAt,
+            Id = request.All ? null : cursor?.Id,
+            Take = request.All ? MaxLimit : limit + 1
+        };
 
         List<BrandRow> items = (await connection.QueryAsync<BrandRow>(
-            new CommandDefinition(
-                sql,
-                new
-                {
-                    Search = search,
-                    Normalized = normalized,
-                    CreatedAt = request.All ? null : cursor?.CreatedAt,
-                    Id = request.All ? null : cursor?.Id,
-                    Take = request.All ? MaxLimit : limit + 1
-                },
-                cancellationToken: cancellationToken)))
+            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken)))
             .AsList();
 
         return Page(items, request.All, limit);
