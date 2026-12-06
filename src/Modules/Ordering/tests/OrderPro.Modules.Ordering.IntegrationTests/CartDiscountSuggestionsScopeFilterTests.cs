@@ -10,6 +10,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
 
@@ -27,6 +28,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     private static readonly Guid StoreId = Guid.Parse("10000000-0000-0000-0000-000000000003");
     private static readonly Guid VendorId = Guid.Parse("10000000-0000-0000-0000-000000000004");
     private static readonly Guid BranchId = Guid.Parse("10000000-0000-0000-0000-000000000005");
+    private static readonly Guid OtherBranchId = Guid.Parse("10000000-0000-0000-0000-000000000006");
     private static readonly Guid ExistingProduct = Guid.Parse("20000000-0000-0000-0000-000000000001");
     private static readonly Guid DeniedProduct = Guid.Parse("20000000-0000-0000-0000-000000000002");
     private static readonly Guid ValidProduct = Guid.Parse("20000000-0000-0000-0000-000000000003");
@@ -189,6 +191,79 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         Assert.DoesNotContain(DeniedProduct, catalog.FactsRequestIds.SelectMany(ids => ids));
     }
 
+    [Fact]
+    public async Task Invalid_branch_is_rejected_before_loading_discount_candidates()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 1)]);
+        var engagement = new FakeEngagement(candidates: [ValidProduct], combos: []);
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            new FakeCatalog([ExistingProduct, ValidProduct], [ExistingProduct, ValidProduct]),
+            engagement, new FakePricing(), new FakeInventory());
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: OtherBranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(0, engagement.CandidateCalls);
+    }
+
+    [Fact]
+    public async Task Branch_request_passes_store_and_branch_to_candidates_and_keeps_scope()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 1)]);
+        var engagement = new FakeEngagement(candidates: [ValidProduct], combos: []);
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            new FakeCatalog([ExistingProduct, ValidProduct], [ExistingProduct, ValidProduct]),
+            engagement, new FakePricing(), new FakeInventory());
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(StoreId, engagement.LastStoreId);
+        Assert.Equal(BranchId, engagement.LastBranchId);
+        Assert.All(result.Value.Suggestions, item => Assert.Equal(BranchId, item.VendorBranchId));
+    }
+
+    [Fact]
+    public async Task Candidate_pricing_failure_is_unavailable_not_an_empty_success()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 1)]);
+        var pricing = new FakePricing { FailProductOffers = true };
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(
+            new FakeCatalog([ExistingProduct, ValidProduct], [ExistingProduct, ValidProduct]),
+            new FakeEngagement(candidates: [ValidProduct], combos: []),
+            pricing, new FakeInventory());
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusUnavailable, result.Value.Status);
+        Assert.Empty(result.Value.Suggestions);
+    }
+
     private sealed class Harness : IAsyncDisposable
     {
         private readonly string _connectionString;
@@ -239,6 +314,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                         CartId uniqueidentifier NOT NULL,
                         ProductId uniqueidentifier NOT NULL,
                         VendorProductId uniqueidentifier NOT NULL,
+                        VendorBranchId uniqueidentifier NULL,
                         Quantity int NOT NULL);
                     """);
             }
@@ -269,8 +345,8 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             {
                 await connection.ExecuteAsync(
                     """
-                    INSERT INTO [ordering].CartItems (Id, CartId, ProductId, VendorProductId, Quantity)
-                    VALUES (@Id, @CartId, @ProductId, @VendorProductId, @Quantity);
+                    INSERT INTO [ordering].CartItems (Id, CartId, ProductId, VendorProductId, VendorBranchId, Quantity)
+                    VALUES (@Id, @CartId, @ProductId, @VendorProductId, @VendorBranchId, @Quantity);
                     """,
                     new
                     {
@@ -278,6 +354,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                         CartId = cartId,
                         items[index].ProductId,
                         VendorProductId = VendorProductId(items[index].ProductId),
+                        VendorBranchId = BranchId,
                         items[index].Quantity
                     });
             }
@@ -307,7 +384,8 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                 pricing,
                 engagement,
                 inventory,
-                NullLogger<GetCartDiscountSuggestionsQueryHandler>.Instance);
+                NullLogger<GetCartDiscountSuggestionsQueryHandler>.Instance,
+                new FakeCustomerApi());
 
         public async ValueTask DisposeAsync()
         {
@@ -354,6 +432,57 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                 string.Empty,
                 string.Empty,
                 string.Empty)));
+    }
+
+    private sealed class FakeCustomerApi : ICustomerApi
+    {
+        public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+            Guid storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>(storeId == StoreId ? [BranchId] : []);
+
+        public Task<ImportCustomersResponse> ImportCustomersAsync(
+            ImportCustomersRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportStoresResponse> ImportStoresAsync(
+            ImportStoresRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
+            ImportStoreVendorBranchesRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsVendorAssignedToStoreAsync(
+            Guid storeId, Guid vendorId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsStoreAccessibleAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
+            Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+            Guid customerId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+            Guid storeId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+            IReadOnlyList<Guid> customerIds, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+            IReadOnlyList<Guid> customerCategoryIds, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+            IReadOnlyList<Guid> storeCategoryIds, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeCatalog(
@@ -425,6 +554,22 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         public bool SuggestTargets { get; set; } = true;
         public int CandidateCalls { get; private set; }
         public Guid? LastStoreId { get; private set; }
+        public Guid? LastBranchId { get; private set; }
+
+        public Task<Result<DiscountProductCandidates>> GetProductCandidatesForBranchAsync(
+            Guid customerId,
+            IReadOnlyList<Guid> customerCategories,
+            IReadOnlyList<Guid> storeCategories,
+            string bearer,
+            Guid storeId,
+            Guid vendorBranchId,
+            CancellationToken cancellationToken,
+            IReadOnlyList<string>? couponCodes = null)
+        {
+            LastBranchId = vendorBranchId;
+            return GetProductCandidatesAsync(customerId, customerCategories, storeCategories,
+                bearer, cancellationToken, couponCodes, storeId);
+        }
 
         public Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
             Guid customerId,
@@ -532,6 +677,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     private sealed class FakePricing : IPricingQuoteClient
     {
         public List<Guid[]> ResolveProductsRequestIds { get; } = [];
+        public bool FailProductOffers { get; set; }
 
         public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
             Guid customerId,
@@ -541,6 +687,11 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             CancellationToken cancellationToken)
         {
             ResolveProductsRequestIds.Add([.. lines.Select(line => line.ProductId)]);
+            if (FailProductOffers)
+            {
+                return Task.FromResult(Result.Failure<IReadOnlyList<ResolvedProductOffer>>(
+                    Error.Problem("Pricing.Unavailable", "Pricing unavailable.")));
+            }
             return Task.FromResult(Result.Success<IReadOnlyList<ResolvedProductOffer>>(
             [
                 .. lines.Select(line => new ResolvedProductOffer(

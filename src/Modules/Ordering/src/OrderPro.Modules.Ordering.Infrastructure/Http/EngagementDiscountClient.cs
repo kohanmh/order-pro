@@ -18,7 +18,31 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         string bearer,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? couponCodes = null,
-        Guid? storeId = null)
+        Guid? storeId = null) =>
+        await LoadProductCandidatesAsync(customerId, customerCategories, storeCategories,
+            bearer, couponCodes, storeId, vendorBranchId: null, cancellationToken);
+
+    public Task<Result<DiscountProductCandidates>> GetProductCandidatesForBranchAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        Guid storeId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null) =>
+        LoadProductCandidatesAsync(customerId, customerCategories, storeCategories,
+            bearer, couponCodes, storeId, vendorBranchId, cancellationToken);
+
+    private async Task<Result<DiscountProductCandidates>> LoadProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        IReadOnlyList<string>? couponCodes,
+        Guid? storeId,
+        Guid? vendorBranchId,
+        CancellationToken cancellationToken)
     {
         if (customerId == Guid.Empty || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
@@ -39,6 +63,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
             {
                 CustomerId = customerId,
                 StoreId = storeId,
+                VendorBranchId = vendorBranchId,
                 CustomerCategoryIds = customerCategories,
                 StoreCategoryIds = storeCategories,
                 CouponCodes = couponCodes ?? [],

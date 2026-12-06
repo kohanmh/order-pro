@@ -39,6 +39,24 @@ public sealed class EngagementDiscountClientPagingTests
         Assert.Equal(2, combo.Products.Count);
     }
 
+    [Fact]
+    public async Task Branch_candidate_request_passes_branch_before_server_paging()
+    {
+        var branchId = Guid.NewGuid();
+        using var handler = new BulkHandler([Guid.NewGuid(), Guid.NewGuid()], Guid.NewGuid());
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
+        var client = new EngagementDiscountClient(http);
+
+        Result<DiscountProductCandidates> result = await client.GetProductCandidatesForBranchAsync(
+            Guid.NewGuid(), [], [], "token", Guid.NewGuid(), branchId,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(branchId, handler.LastVendorBranchId);
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(100, handler.LastPageSize);
+    }
+
     private sealed class BulkHandler(Guid[] allIds, Guid comboId) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
@@ -48,6 +66,7 @@ public sealed class EngagementDiscountClientPagingTests
         public int LastPage { get; private set; }
 
         public int LastPageSize { get; private set; }
+        public Guid? LastVendorBranchId { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -59,6 +78,9 @@ public sealed class EngagementDiscountClientPagingTests
                 : await request.Content.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(payload);
             LastStoreId = document.RootElement.GetProperty("storeId").GetGuid();
+            LastVendorBranchId = document.RootElement.GetProperty("vendorBranchId").ValueKind == JsonValueKind.Null
+                ? null
+                : document.RootElement.GetProperty("vendorBranchId").GetGuid();
             LastPage = document.RootElement.GetProperty("page").GetInt32();
             LastPageSize = document.RootElement.GetProperty("pageSize").GetInt32();
 

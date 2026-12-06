@@ -86,6 +86,19 @@ public interface IEngagementDiscountClient
         IReadOnlyList<string>? couponCodes = null,
         Guid? storeId = null);
 
+    Task<Result<DiscountProductCandidates>> GetProductCandidatesForBranchAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        Guid storeId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null) =>
+        Task.FromResult(Result.Failure<DiscountProductCandidates>(
+            Error.Problem("Ordering.BranchDiscountCandidatesUnavailable",
+                "Branch-scoped discount candidates are not available.")));
+
     Task<Result<CartPricingBundle>> PriceCartAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategories,
