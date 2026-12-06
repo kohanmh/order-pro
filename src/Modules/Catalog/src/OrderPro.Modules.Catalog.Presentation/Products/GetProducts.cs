@@ -24,6 +24,7 @@ internal sealed class GetProducts : IEndpoint
             string? sortDirection,
             Guid? customerId,
             Guid? storeId,
+            Guid? sectionId,
             ClaimsPrincipal claims,
             IFieldSalesApi fieldSalesApi,
             IPricingApi pricingApi,
@@ -66,7 +67,8 @@ internal sealed class GetProducts : IEndpoint
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
                     : null,
-                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId);
+                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
+                SectionId: sectionId);
 
             Result<PaginatedResult<GetProductsItemResponse>> result =
                 await sender.Send(query, cancellationToken);

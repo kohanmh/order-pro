@@ -37,19 +37,27 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreScopeRequired);
         }
 
-        CustomerStorefrontAudienceLookup audienceLookup = await customerApi.GetStorefrontAudienceAsync(
-            request.UserId,
-            request.CustomerId,
-            request.StoreId,
-            cancellationToken);
-        Result<CustomerStorefrontAudience> audienceResult =
-            GetMobilePromotionsQueryHandler.ResolveAudience(audienceLookup);
-        if (audienceResult.IsFailure)
+        CustomerStorefrontAudience storefront;
+        if (request.Storefront is not null)
         {
-            return Result.Failure<MobilePromotionStatusResponse>(audienceResult.Error);
+            storefront = request.Storefront;
         }
+        else
+        {
+            CustomerStorefrontAudienceLookup audienceLookup = await customerApi.GetStorefrontAudienceAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken);
+            Result<CustomerStorefrontAudience> audienceResult =
+                GetMobilePromotionsQueryHandler.ResolveAudience(audienceLookup);
+            if (audienceResult.IsFailure)
+            {
+                return Result.Failure<MobilePromotionStatusResponse>(audienceResult.Error);
+            }
 
-        CustomerStorefrontAudience storefront = audienceResult.Value;
+            storefront = audienceResult.Value;
+        }
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
@@ -97,8 +105,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
         }
 
-        PromotionCartSnapshot? cart = null;
-        if (request.CartId is Guid cartId)
+        PromotionCartSnapshot? cart = request.PreloadedCart;
+        if (cart is null && request.CartId is Guid cartId)
         {
             if (string.IsNullOrWhiteSpace(request.CartRowVersion))
             {

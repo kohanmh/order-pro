@@ -1,4 +1,6 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
@@ -9,5 +11,7 @@ public sealed record GetMobilePromotionStatusQuery(
     Guid PromotionId,
     Guid? CartId,
     string? CartRowVersion,
-    string BearerToken)
+    string BearerToken,
+    CustomerStorefrontAudience? Storefront = null,
+    PromotionCartSnapshot? PreloadedCart = null)
     : IQuery<MobilePromotionStatusResponse>;
