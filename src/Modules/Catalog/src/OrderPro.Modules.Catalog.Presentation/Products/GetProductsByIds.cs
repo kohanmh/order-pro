@@ -51,7 +51,8 @@ internal sealed class GetProductsByIds : IEndpoint
                 VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
-                    : null);
+                    : null,
+                VendorIds: request.VendorIds);
 
             Result<IReadOnlyList<GetProductsByIdsResponse>> result =
                 await sender.Send(query, cancellationToken);
@@ -67,5 +68,6 @@ internal sealed class GetProductsByIds : IEndpoint
     internal sealed class Request
     {
         public IReadOnlyList<Guid>? ProductIds { get; init; }
+        public Guid[]? VendorIds { get; init; }
     }
 }

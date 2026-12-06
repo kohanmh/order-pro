@@ -8,8 +8,6 @@ public sealed record GetProductsQuery(
     int PageSize,
     string SearchTerm,
     string? CategorySlug,
-    string? BrandSlug,
-    Guid? VendorId,
     string? SortBy,
     string? SortDirection,
     Guid CustomerId,
@@ -17,4 +15,6 @@ public sealed record GetProductsQuery(
     Guid UserId,
     IReadOnlySet<Guid>? VisitorProductIds = null,
     Guid? VisitorVendorBranchId = null,
-    Guid? SectionId = null) : IQuery<PaginatedResult<GetProductsItemResponse>>;
+    Guid? SectionId = null,
+    Guid[]? BrandIds = null,
+    Guid[]? VendorIds = null) : IQuery<PaginatedResult<GetProductsItemResponse>>;

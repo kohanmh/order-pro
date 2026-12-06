@@ -292,7 +292,23 @@ internal sealed class AssistantToolRegistry(
         else
         {
             string path =
-                $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&brand={Uri.EscapeDataString(brand)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
+                $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
+            if (!string.IsNullOrWhiteSpace(brand))
+            {
+                Result<Guid?> brandId = await ResolveCatalogBrandAsync(brand.Trim(), scope.Bearer, cancellationToken);
+                if (brandId.IsFailure)
+                {
+                    return Result.Failure<string>(brandId.Error);
+                }
+
+                if (brandId.Value is not Guid resolvedBrandId)
+                {
+                    return await SerializePriced(scope, [], cancellationToken);
+                }
+
+                path += $"&brandIds={resolvedBrandId:D}";
+            }
+
             Result<string> cards = await Get("Assistant.Catalog", path, scope.Bearer, cancellationToken);
             if (cards.IsFailure)
             {
@@ -315,6 +331,49 @@ internal sealed class AssistantToolRegistry(
         }
 
         return await SerializePriced(scope, hits.Value, cancellationToken);
+    }
+
+    private async Task<Result<Guid?>> ResolveCatalogBrandAsync(
+        string brand, string bearer, CancellationToken cancellationToken)
+    {
+        if (Guid.TryParse(brand, out Guid id) && id != Guid.Empty)
+        {
+            return Result.Success<Guid?>(id);
+        }
+
+        Result<string> response = await Get("Assistant.Catalog",
+            $"v1/catalog/brands?page=1&pageSize=100&searchTerm={Uri.EscapeDataString(brand)}",
+            bearer, cancellationToken);
+        if (response.IsFailure)
+        {
+            return Result.Failure<Guid?>(response.Error);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(response.Value);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("items", out JsonElement items)
+                && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Object
+                        && (string.Equals(ReadString(item, "slug"), brand, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(ReadString(item, "name"), brand, StringComparison.OrdinalIgnoreCase))
+                        && TryReadGuid(item, out id, "id"))
+                    {
+                        return Result.Success<Guid?>(id);
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<Guid?>(AssistantErrors.Invalid);
+        }
+
+        return Result.Success<Guid?>(null);
     }
 
     private async Task<Result<string>> GetProductPrices(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
