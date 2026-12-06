@@ -62,7 +62,22 @@ public sealed class ApiContractTests
                 Guid.NewGuid(),
                 0,
                 2,
-                2)]);
+                2)],
+            [new CartDiscountSuggestionReasonResponse(
+                CartDiscountSuggestionReasonTypes.BasketCombo,
+                Guid.NewGuid(),
+                "Combo discount",
+                [new CartDiscountSuggestionReasonProductResponse(
+                    Guid.NewGuid(),
+                    "Existing product",
+                    1,
+                    1)],
+                [new CartDiscountSuggestionReasonProductResponse(
+                    Guid.NewGuid(),
+                    "Second product",
+                    0,
+                    2)],
+                [Guid.NewGuid()])]);
 
         string json = JsonSerializer.Serialize(response, SerializerOptions);
 
@@ -83,6 +98,9 @@ public sealed class ApiContractTests
         Assert.Contains("\"discountNames\":[\"Combo discount\"]", json, StringComparison.Ordinal);
         Assert.Contains("\"actions\":[", json, StringComparison.Ordinal);
         Assert.Contains("\"suggestedQuantity\":2", json, StringComparison.Ordinal);
+        Assert.Contains("\"reasons\":[", json, StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"basket_combo\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"requiredProducts\":[", json, StringComparison.Ordinal);
         Assert.DoesNotContain("customerId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("storeId", json, StringComparison.OrdinalIgnoreCase);
     }

@@ -18,4 +18,15 @@ internal sealed class OrderingPromotionCartApi(ISender sender) : IOrderingPromot
         sender.Send(new GetPromotionCartQuery(
             actorUserId, customerId, storeId, cartId, cartRowVersion,
             bearerToken), cancellationToken);
+
+    public Task<Result<PromotionCartSnapshot>> GetLatestAsync(
+        Guid actorUserId,
+        Guid customerId,
+        Guid storeId,
+        Guid cartId,
+        string bearerToken,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(new GetPromotionCartQuery(
+            actorUserId, customerId, storeId, cartId, string.Empty,
+            bearerToken, IgnoreCartRowVersion: true), cancellationToken);
 }

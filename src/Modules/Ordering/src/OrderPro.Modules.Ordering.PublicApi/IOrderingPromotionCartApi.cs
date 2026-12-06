@@ -12,4 +12,12 @@ public interface IOrderingPromotionCartApi
         string cartRowVersion,
         string bearerToken,
         CancellationToken cancellationToken = default);
+
+    Task<Result<PromotionCartSnapshot>> GetLatestAsync(
+        Guid actorUserId,
+        Guid customerId,
+        Guid storeId,
+        Guid cartId,
+        string bearerToken,
+        CancellationToken cancellationToken = default);
 }

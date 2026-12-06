@@ -50,12 +50,11 @@ internal sealed class GetMobilePromotionStatusesQueryHandler(
                     DiscountErrors.InvalidRowVersion);
             }
 
-            Result<PromotionCartSnapshot> cartResult = await orderingCartApi.GetAsync(
+            Result<PromotionCartSnapshot> cartResult = await orderingCartApi.GetLatestAsync(
                 request.UserId,
                 request.CustomerId,
                 request.StoreId,
                 cartId,
-                request.CartRowVersion,
                 request.BearerToken,
                 cancellationToken);
             if (cartResult.IsFailure)

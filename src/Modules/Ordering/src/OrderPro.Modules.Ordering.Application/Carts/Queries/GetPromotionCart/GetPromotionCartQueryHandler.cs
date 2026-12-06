@@ -38,7 +38,8 @@ internal sealed class GetPromotionCartQueryHandler(
             return Result.Failure<PromotionCartSnapshot>(CartErrors.NotFound(request.CartId));
         }
 
-        if (!string.Equals(cart.RowVersion, request.CartRowVersion, StringComparison.Ordinal))
+        if (!request.IgnoreCartRowVersion
+            && !string.Equals(cart.RowVersion, request.CartRowVersion, StringComparison.Ordinal))
         {
             return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
         }
@@ -52,7 +53,8 @@ internal sealed class GetPromotionCartQueryHandler(
             .ToArray();
         if (items.Length == 0)
         {
-            if (!await VersionMatchesAsync(request, cart.RowVersion, cancellationToken))
+            if (!request.IgnoreCartRowVersion
+                && !await VersionMatchesAsync(request, cart.RowVersion, cancellationToken))
             {
                 return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
             }
@@ -132,7 +134,8 @@ internal sealed class GetPromotionCartQueryHandler(
                     fact.CategoryIds);
             })
         ];
-        if (!await VersionMatchesAsync(request, cart.RowVersion, cancellationToken))
+        if (!request.IgnoreCartRowVersion
+            && !await VersionMatchesAsync(request, cart.RowVersion, cancellationToken))
         {
             return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
         }
