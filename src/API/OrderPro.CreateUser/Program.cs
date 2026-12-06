@@ -7,8 +7,6 @@ using Microsoft.Extensions.Configuration;
 using OrderPro.CreateUser;
 
 
-
-
 // =============================================
 // Configuration
 // =============================================
@@ -44,7 +42,6 @@ else
 {
     Console.WriteLine("Token not changed.");
 }
-
 
 string emailDomain =
     configuration["ApiSettings:EmailDomain"] ?? "gpa.com";
@@ -112,112 +109,146 @@ int currentIndex = 0;
 // Process Users
 // =============================================
 
-foreach (UserDto user in users)
-{
-    currentIndex++;
 
-    string prefix = $"[{currentIndex}/{users.Count}] {user.Mobile}";
-
-    bool apiSucceeded = false;
-
-    try
+    foreach (UserDto user in users)
     {
-        if (string.IsNullOrWhiteSpace(user.Mobile))
+        currentIndex++;
+
+        string prefix = $"[{currentIndex}/{users.Count}] {user.Mobile}";
+
+        bool apiSucceeded = false;
+
+        try
         {
-            throw new Exception("Mobile is empty.");
-        }
+            if (string.IsNullOrWhiteSpace(user.Mobile))
+            {
+                throw new Exception("Mobile is empty.");
+            }
 
-        // -----------------------------------------
-        // Check Current IdentityId
-        // -----------------------------------------
+            // -----------------------------------------
+            // Check Current IdentityId
+            // -----------------------------------------
 
 
-        Guid? existingIdentityId = user.IdentityId;
+            Guid? existingIdentityId = user.IdentityId;
 
-        if (existingIdentityId != null)
-        {
-            skippedCount++;
+            if (existingIdentityId != null)
+            {
+                skippedCount++;
 
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine(
-                $"{prefix} - SKIPPED: Already has IdentityId.");
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine(
+                    $"{prefix} - SKIPPED: Already has IdentityId.");
+
+                Console.ResetColor();
+
+                continue;
+            }
+
+
+            // -----------------------------------------
+            // Create API Payload
+            // -----------------------------------------
+
+            var request = new CreateUserRequest
+            {
+                UserId = user.Id,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                Mobile = user.Mobile,
+                Email = $"{user.Mobile}@{emailDomain}",
+            };
+
+
+            // -----------------------------------------
+            // Call POST API
+            // -----------------------------------------
+
+            using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+                apiUrl,
+                request);
+
+            string responseBody =
+                await response.Content.ReadAsStringAsync();
+
+
+            // -----------------------------------------
+            // Check HTTP Status
+            // -----------------------------------------
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception(
+                    $"HTTP {(int)response.StatusCode} - " +
+                    $"{response.StatusCode} - " + responseBody);
+            }
+
+            if (!Guid.TryParse(responseBody.Replace("\"", ""), out Guid identityId))
+            {
+                throw new Exception(@"IdentityId cannot parse to Guid from: " + responseBody);
+            }
+
+            apiSucceeded = true;
+
+
+            // -----------------------------------------
+            // Success
+            // -----------------------------------------
+
+            successCount++;
+
+            Console.ForegroundColor = ConsoleColor.Green;
+
+            // change order pro user Id corresponding IdentityId
+
+            await using (var updateConnection = new SqlConnection(connectionString))
+            {
+                string updateQuery = """
+                                     DELETE [identity].UserRoles WHERE UserId = @oldId
+
+                                     UPDATE [identity].Users
+                                     SET id = @newId
+                                     WHERE id = @oldId
+                                                                            
+                                     INSERT INTO [identity].UserRoles
+                                     (UserId,RoleId)
+                                     VALUES( @newId, 3)
+
+                                     UPDATE customers.CustomerMemberships
+                                     SET UserId = @newId
+                                     WHERE userid = @oldId
+                                     """;
+                await updateConnection.ExecuteAsync(updateQuery, new
+                    {
+                        oldId = user.Id,
+                        newId = identityId
+                    }
+                );
+            }
+
+
+            Console.WriteLine($"{prefix} - SUCCESS");
+
 
             Console.ResetColor();
-
-            continue;
         }
-
-
-        // -----------------------------------------
-        // Create API Payload
-        // -----------------------------------------
-
-        var request = new CreateUserRequest
+        catch (Exception ex)
         {
-            UserId = user.Id,
-            FirstName = user.FirstName,
-            LastName = user.LastName,
-            Mobile = user.Mobile,
-            Email = $"{user.Mobile}@{emailDomain}",
-        };
+            failedCount++;
 
+            Console.ForegroundColor = ConsoleColor.Red;
 
-        // -----------------------------------------
-        // Call POST API
-        // -----------------------------------------
+            Console.WriteLine(
+                $"{prefix} - FAILED - {ex.Message}");
 
-        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
-            apiUrl,
-            request);
+            if (apiSucceeded)
+            {
+                Console.WriteLine("API succeeded. Local synchronization requires verification.");
+            }
 
-        string responseBody =
-            await response.Content.ReadAsStringAsync();
-
-
-        // -----------------------------------------
-        // Check HTTP Status
-        // -----------------------------------------
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new Exception(
-                $"HTTP {(int)response.StatusCode} - " +
-                $"{response.StatusCode} - " + responseBody);
+            Console.ResetColor();
         }
-
-        apiSucceeded = true;
-        
-
-        // -----------------------------------------
-        // Success
-        // -----------------------------------------
-
-        successCount++;
-
-        Console.ForegroundColor = ConsoleColor.Green;
-
-        Console.WriteLine(
-            $"{prefix} - SUCCESS");
-
-        Console.ResetColor();
     }
-    catch (Exception ex)
-    {
-        failedCount++;
-
-        Console.ForegroundColor = ConsoleColor.Red;
-
-        Console.WriteLine(
-            $"{prefix} - FAILED - {ex.Message}");
-
-        if (apiSucceeded)
-        {
-            Console.WriteLine("API succeeded. Local synchronization requires verification.");
-        }
-
-        Console.ResetColor();
-    }
-}
 
 
 // =============================================
@@ -239,4 +270,3 @@ Console.ForegroundColor = ConsoleColor.Yellow;
 Console.WriteLine($"Skipped : {skippedCount:N0}");
 
 Console.ResetColor();
-
