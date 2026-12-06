@@ -39,7 +39,7 @@ internal sealed class GetIdentitySessionQueryHandler(
                     ELSE N'Unknown'
                 END AS [{nameof(UserResponse.Status)}]
              FROM [identity].Users
-             WHERE id = @UserId
+             WHERE id = @UserId OR IdentityId = @UserId
              """;
 
         UserResponse? user = await connection.QuerySingleOrDefaultAsync<UserResponse>(
