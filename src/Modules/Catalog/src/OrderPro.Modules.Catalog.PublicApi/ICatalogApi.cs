@@ -4,6 +4,13 @@ namespace OrderPro.Modules.Catalog.PublicApi;
 
 public interface ICatalogApi
 {
+    Task<Result<IReadOnlyList<Guid>>> GetPromotionStoreProductIdsAsync(
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+            Error.Problem("Catalog.PromotionStoreProductsUnavailable", "Promotion store product scope is not available.")));
     Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
         Guid productId,
         Guid customerId,
