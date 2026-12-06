@@ -20,7 +20,7 @@ internal sealed class RegisterIdentityCommandHandler(
             return Result.Failure<Guid>(IdentityProviderErrors.UserNotFound);
         }
         
-        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
+        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.UserId, request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
 
         if (result.IsFailure)
         {
