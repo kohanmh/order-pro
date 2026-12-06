@@ -122,7 +122,9 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         var map = priced.ToDictionary(x => x.Id);
-        return ids.Where(map.ContainsKey).Select(x => GetProductsByIdsResponse.FromCard(map[x])).ToArray();
+        return ids.Where(map.ContainsKey)
+            .Select(x => GetProductsByIdsResponse.FromCard(map[x], storefront.Value is not null))
+            .ToArray();
     }
 
 }
