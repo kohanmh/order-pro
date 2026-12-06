@@ -152,7 +152,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
                 offer.VendorBranchName,
                 "IRR",
                 atUtc,
-                price?.ValidFromUtc ?? atUtc,
+                price?.ValidFromUtc ?? BasePriceFallback.StableValidFromUtc,
                 price?.ValidUntilUtc,
                 offer.MinimumQuantity,
                 payments.Length == 0 ? null : payments,

@@ -175,7 +175,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             priceId = Guid.Empty;
             sellPrice = basePrice.Value;
             unitCost = 0m;
-            validFromUtc = atUtc;
+            validFromUtc = BasePriceFallback.StableValidFromUtc;
             validUntilUtc = null;
         }
 

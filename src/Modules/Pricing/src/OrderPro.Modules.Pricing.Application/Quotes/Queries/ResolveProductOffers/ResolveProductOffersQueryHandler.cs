@@ -236,7 +236,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                     Guid.Empty,
                     BasePriceFallback.Source,
                     $"base-price:{offer.ProductId}",
-                    atUtc,
+                    BasePriceFallback.StableValidFromUtc,
                     null));
             }
 

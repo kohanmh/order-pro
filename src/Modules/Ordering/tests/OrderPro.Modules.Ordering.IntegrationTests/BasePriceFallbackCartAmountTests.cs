@@ -135,6 +135,51 @@ public sealed class BasePriceFallbackCartAmountTests
         Assert.NotEqual(RegisteredBasePrice, applied.Value.UnitPriceMinorUnits);
     }
 
+    [Fact]
+    public void Base_price_validity_timestamp_is_not_a_price_change_signal()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, CartRepository repository) = CreateCart(context);
+        VerifiedQuote stored = QuoteAt(RegisteredBasePrice, "base_price", At);
+
+        Result<CartItem> applied = CartQuoteApplier.Apply(
+            repository,
+            cart,
+            existing: null,
+            stored,
+            Facts(),
+            Quantity);
+
+        Assert.True(applied.IsSuccess);
+        Result liveValidation = CartPricing.ValidateLiveQuote(
+            applied.Value,
+            QuoteAt(RegisteredBasePrice, "base_price", At.AddMinutes(10)));
+
+        Assert.True(liveValidation.IsSuccess);
+    }
+
+    [Fact]
+    public void Unknown_empty_price_source_is_not_treated_as_base_price()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, CartRepository repository) = CreateCart(context);
+        Result<CartItem> applied = CartQuoteApplier.Apply(
+            repository,
+            cart,
+            existing: null,
+            QuoteAt(RegisteredBasePrice, "base_price", At),
+            Facts(),
+            Quantity);
+
+        Assert.True(applied.IsSuccess);
+        Result liveValidation = CartPricing.ValidateLiveQuote(
+            applied.Value,
+            QuoteAt(RegisteredBasePrice, "", At.AddMinutes(10)));
+
+        Assert.True(liveValidation.IsFailure);
+        Assert.Equal(CartErrors.PriceChanged.Code, liveValidation.Error.Code);
+    }
+
     private static (Cart Cart, CartRepository Repository) CreateCart(OrderingDbContext context)
     {
         Cart cart = Cart.Create(UserId, CustomerId, StoreId, At).Value;
@@ -146,6 +191,9 @@ public sealed class BasePriceFallbackCartAmountTests
         new(ProductId, "Golrang tablecloth 10m", "5100060", "piece", 1, 0, 1, 1, 10m, [], null, null);
 
     private static VerifiedQuote Quote(decimal sellPrice, string source) =>
+        QuoteAt(sellPrice, source, At);
+
+    private static VerifiedQuote QuoteAt(decimal sellPrice, string source, DateTime validFromUtc) =>
         new(
             VendorProductId,
             ProductId,
@@ -159,7 +207,7 @@ public sealed class BasePriceFallbackCartAmountTests
             "Golpakhsh 1 Mashhad",
             "IRR",
             At,
-            At,
+            validFromUtc,
             null,
             1,
             null,

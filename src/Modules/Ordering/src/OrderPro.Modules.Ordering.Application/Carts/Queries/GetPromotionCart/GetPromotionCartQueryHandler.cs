@@ -98,13 +98,17 @@ internal sealed class GetPromotionCartQueryHandler(
             {
                 return Result.Failure<PromotionCartSnapshot>(unit.Error);
             }
+            bool catalogFallback = item.Price.Id == Guid.Empty
+                && quote.PriceId == Guid.Empty
+                && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);
             if (quote.ProductId != item.Product.Id
+                || quote.VendorProductId != item.VendorProductId
                 || quote.VendorId != branch.VendorId
                 || quote.VendorBranchId != branch.VendorBranchId
                 || quote.PriceId != item.Price.Id
                 || unit.Value != item.UnitPriceMinorUnits
                 || !string.Equals(quote.Currency, item.Currency, StringComparison.Ordinal)
-                || quote.ValidFromUtc != item.PriceValidFromUtc
+                || !catalogFallback && quote.ValidFromUtc != item.PriceValidFromUtc
                 || quote.ValidUntilUtc != item.PriceValidUntilUtc)
             {
                 return Result.Failure<PromotionCartSnapshot>(CartErrors.PriceChanged);
