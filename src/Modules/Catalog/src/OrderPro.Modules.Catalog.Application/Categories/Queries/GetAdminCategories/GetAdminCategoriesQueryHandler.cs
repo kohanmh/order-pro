@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.Domain.Categories;
-using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.Search;
 using System.Data.Common;
 using Dapper;
@@ -8,7 +7,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 
@@ -30,23 +28,25 @@ internal sealed class GetAdminCategoriesQueryHandler(
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                c.Id,
-                c.Name,
-                c.Slug,
-                c.ParentId,
-                c.ImagePath,
-                c.SortOrder,
-                c.TaxRateId,
-                c.IsActive,
-                c.CreatedAtUtc,
-                c.RowVersion
-            FROM [catalog].Categories AS c
-            ORDER BY c.SortOrder ASC, c.Name ASC;
+                c.[Id]           AS {nameof(CategoryRow.Id)},
+                c.[Name]         AS {nameof(CategoryRow.Name)},
+                c.[Slug]         AS {nameof(CategoryRow.Slug)},
+                c.[ParentId]     AS {nameof(CategoryRow.ParentId)},
+                c.[ImagePath]    AS {nameof(CategoryRow.ImagePath)},
+                c.[SortOrder]    AS {nameof(CategoryRow.SortOrder)},
+                c.[TaxRateId]    AS {nameof(CategoryRow.TaxRateId)},
+                c.[IsActive]     AS {nameof(CategoryRow.IsActive)},
+                c.[CreatedAtUtc] AS {nameof(CategoryRow.CreatedAtUtc)},
+                c.[RowVersion]   AS {nameof(CategoryRow.RowVersion)}
+            FROM [catalog].[Categories] AS c
+            ORDER BY c.[SortOrder] ASC, c.[Name] ASC;
             """;
 
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(
+            new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
+
         List<RestrictionRow> restrictions = [];
         if (rows.Count > 0)
         {
