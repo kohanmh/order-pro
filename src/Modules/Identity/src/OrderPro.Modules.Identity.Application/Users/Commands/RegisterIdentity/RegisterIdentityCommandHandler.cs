@@ -36,6 +36,11 @@ internal sealed class RegisterIdentityCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return user.Id;
+        if (Guid.TryParse(result.Value, out Guid identityId))
+        {
+            return identityId;
+        }
+
+        return Guid.Empty;
     }
 }
