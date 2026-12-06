@@ -3,16 +3,6 @@ using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
-public sealed record MobilePromotionStatusLineRequest(
-    Guid ItemId,
-    Guid ProductId,
-    Guid? VendorId,
-    int Quantity,
-    long UnitPriceMinorUnits,
-    int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds,
-    Guid? VendorBranchId = null);
-
 public sealed record MobilePromotionProgressItemResponse(
     Guid? ProductId,
     string ProductName,

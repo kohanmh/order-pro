@@ -9,7 +9,5 @@ public sealed record GetMobilePromotionStatusQuery(
     Guid PromotionId,
     Guid? CartId,
     string? CartRowVersion,
-    Guid? PaymentMethodId,
-    IReadOnlyList<string> CouponCodes,
-    IReadOnlyList<MobilePromotionStatusLineRequest> Lines)
+    string BearerToken)
     : IQuery<MobilePromotionStatusResponse>;
