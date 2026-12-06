@@ -35,5 +35,9 @@ public static class IdentityProviderErrors
     public static readonly Error PasswordChangeFailed = Error.Problem(
         "Identity.PasswordChangeFailed",
         "The identity provider rejected the new password.");
+    
+    public static readonly Error UserNotFound = Error.Problem(
+        "Identity.UserNotFound",
+        "The user not found.");
 }
 
