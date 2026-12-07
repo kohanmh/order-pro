@@ -45,6 +45,17 @@ public interface IPricingApi
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    /// <summary>
+    /// In-process batch verified offers for checkout (same contract as HTTP /pricing/verified-offer-quotes).
+    /// </summary>
+    Task<Result<IReadOnlyList<PricingVerifiedOffer>>> ResolveVerifiedOffersAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<PricingVerifiedOfferRequest> items,
+        string accessToken,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     // The branch was selected from the server-validated orderable scope by
     // ResolveProductOffersAsync in the same cart operation.
     Task<Result<PricingVerifiedOffer>> ResolveSelectedOfferForCartAsync(

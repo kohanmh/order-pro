@@ -123,6 +123,17 @@ public sealed class DiscountReservationReconciliationTests
             IReadOnlyList<string> couponCodes, IReadOnlyList<EngagementCartPriceLine> lines,
             Guid? paymentMethodId = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<EngagementDiscountReservationResult> ReserveDiscountsAsync(
+            Guid orderId,
+            Guid customerId,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            Guid paymentMethodId,
+            IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> lines,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeOrders(bool exists) : IOrderRepository
