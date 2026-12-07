@@ -1,11 +1,4 @@
 using OrderPro.Modules.Ordering.Domain.Shipments;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Shipments;
-using OrderPro.Modules.Ordering.Application.Shipments.Queries;
 
 namespace OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipment;
 

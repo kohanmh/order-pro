@@ -1,22 +1,16 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
+using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrder;
 
 internal sealed class GetVendorOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IVendorBranchLookupClient vendorBranchLookup,
-    IUserDirectoryClient users)
+    IPricingApi pricing,
+    IIdentityApi identity)
     : IQueryHandler<GetVendorOrderQuery, VendorOrderDetailResponse>
 {
     public async Task<Result<VendorOrderDetailResponse>> Handle(
@@ -99,23 +93,25 @@ internal sealed class GetVendorOrderQueryHandler(
             return Result.Failure<VendorOrderDetailResponse>(VendorOrderErrors.NotFound(request.Id));
         }
 
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
-            [row.VendorBranchId],
-            request.AccessToken,
-            cancellationToken);
+        var branches = (await pricing.LookupVendorBranchesAsync(
+                row.VendorBranchId == Guid.Empty ? [] : [row.VendorBranchId],
+                cancellationToken))
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
 
         string userName = string.Empty;
         if (row.UserId != Guid.Empty)
         {
-            IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
-                await users.GetByIdsAsync([row.UserId], request.AccessToken, cancellationToken);
-            if (userMap.TryGetValue(row.UserId, out UserDirectoryItem? user))
+            IReadOnlyDictionary<Guid, IdentityUserLookup> userMap =
+                await identity.GetUsersByIdsAsync([row.UserId], cancellationToken);
+            if (userMap.TryGetValue(row.UserId, out IdentityUserLookup? user))
             {
                 userName = $"{user.FirstName} {user.LastName}".Trim();
             }
         }
 
-        VendorOrderVendorBranchRef vendorBranch = branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch)
+        VendorOrderVendorBranchRef vendorBranch = branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch)
             ? new VendorOrderVendorBranchRef(
                 branch.Id,
                 branch.Name,
