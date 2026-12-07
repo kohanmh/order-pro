@@ -17,7 +17,7 @@ internal sealed class CreateDiscountCommandValidator : AbstractValidator<CreateD
             .MaximumLength(10);
         RuleForEach(x => x.Tiers)
             .Must((command, tier) => DiscountTierInputRules.IsValid(command.QuantityUnit, tier))
-            .WithMessage("Discount tier bounds are invalid for the quantity unit");
+            .WithMessage("قالب یا بازه تعداد پله تخفیف نامعتبر است");
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
         RuleForEach(x => x.CategoryIds).NotEmpty();
         RuleForEach(x => x.ProductIds).NotEmpty();

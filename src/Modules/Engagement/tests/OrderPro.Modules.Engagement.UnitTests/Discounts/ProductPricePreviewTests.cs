@@ -58,7 +58,7 @@ public sealed class ProductPricePreviewTests
             At);
         Assert.True(created.IsSuccess);
         Result<DiscountTier> firstTier = DiscountTier.Create(created.Value.Id, 1, 3, 0, 0, 7m);
-        Result<DiscountTier> secondTier = DiscountTier.Create(created.Value.Id, 5, 0, 0, 0, 10m);
+        Result<DiscountTier> secondTier = DiscountTier.Create(created.Value.Id, 5, null, 0, 0, 10m);
         Assert.True(firstTier.IsSuccess);
         Assert.True(secondTier.IsSuccess);
         Assert.True(created.Value.ReplaceTiers([firstTier.Value, secondTier.Value]).IsSuccess);
@@ -368,7 +368,7 @@ public sealed class ProductPricePreviewTests
             null,
             At);
         Assert.True(created.IsSuccess);
-        Result<DiscountTier> tier = DiscountTier.Create(created.Value.Id, minQty, 0, 0, 0, tierValue);
+        Result<DiscountTier> tier = DiscountTier.Create(created.Value.Id, minQty, null, 0, 0, tierValue);
         Assert.True(tier.IsSuccess);
         Assert.True(created.Value.ReplaceTiers([tier.Value]).IsSuccess);
         return created.Value;

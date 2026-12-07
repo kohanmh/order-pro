@@ -25,7 +25,8 @@ internal sealed class IdentityProviderService(
     public async Task<Result<string>> RegisterUserAsync(UserModel user, CancellationToken cancellationToken = default)
     {
         var userRepresentation = new UserRepresentation(
-            user.Mobile,
+            Id: user.UserId.ToString(),
+            Username: user.Mobile,
             user.Email,
             user.FirstName,
             user.LastName,

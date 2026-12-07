@@ -88,6 +88,7 @@ internal sealed class GetProductSubstitutesQueryHandler(
                 {CatalogProductComposer.CardColumns}
             FROM [catalog].Products AS p
             WHERE p.IsActive = 1
+                AND {CatalogStorefrontScope.HasActiveCategorySql}
                 AND p.Id <> @Id
                 AND p.Id IN (
                     SELECT CAST([value] AS uniqueidentifier)

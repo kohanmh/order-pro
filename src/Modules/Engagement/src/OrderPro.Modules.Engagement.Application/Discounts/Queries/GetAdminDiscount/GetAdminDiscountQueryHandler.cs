@@ -49,9 +49,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             SELECT t.VendorId AS Id
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
-            SELECT t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value,
-                   t.MinQuantityNumerator, t.MinQuantityDenominator,
-                   t.MaxQuantityNumerator, t.MaxQuantityDenominator
+            SELECT t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.MinQuantity, t.MinAmount, t.Id;
@@ -165,21 +163,7 @@ internal sealed class GetAdminDiscountQueryHandler(
     }
 
     private static GetAdminDiscountTierResponse ToTierResponse(DiscountAdminTierRow row) =>
-        new(
-            row.MinQuantity,
-            row.MaxQuantity,
-            row.MinAmount,
-            row.MaxAmount,
-            row.Value,
-            CanonicalFraction(row.MinQuantityNumerator, row.MinQuantityDenominator),
-            CanonicalFraction(row.MaxQuantityNumerator, row.MaxQuantityDenominator),
-            row.MinQuantityNumerator,
-            row.MinQuantityDenominator,
-            row.MaxQuantityNumerator,
-            row.MaxQuantityDenominator);
-
-    private static string? CanonicalFraction(long? numerator, long? denominator) =>
-        numerator is { } n && denominator is { } d ? $"{n}/{d}" : null;
+        new(row.MinQuantity, row.MaxQuantity, row.MinAmount, row.MaxAmount, row.Value);
 
     private static List<GetAdminDiscountNamedRef> ExpandCategoryPaths(
         IReadOnlyList<CatalogCategoryLookupDto> lookups)
@@ -265,13 +249,9 @@ internal sealed class DiscountAdminIdRow
 
 internal sealed class DiscountAdminTierRow
 {
-    public int MinQuantity { get; init; }
-    public int MaxQuantity { get; init; }
+    public decimal? MinQuantity { get; init; }
+    public decimal? MaxQuantity { get; init; }
     public decimal MinAmount { get; init; }
     public decimal MaxAmount { get; init; }
     public decimal Value { get; init; }
-    public long? MinQuantityNumerator { get; init; }
-    public long? MinQuantityDenominator { get; init; }
-    public long? MaxQuantityNumerator { get; init; }
-    public long? MaxQuantityDenominator { get; init; }
 }

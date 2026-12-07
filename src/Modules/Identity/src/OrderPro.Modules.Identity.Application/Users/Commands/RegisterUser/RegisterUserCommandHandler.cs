@@ -26,7 +26,9 @@ internal sealed class RegisterUserCommandHandler(
         {
             return Result.Failure<Guid>(UserErrors.MobileAlreadyExists(request.Mobile));
         }
-        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
+
+        var userId = Guid.NewGuid();
+        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(userId, request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
 
         if (result.IsFailure)
         {

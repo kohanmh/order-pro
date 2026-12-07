@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -163,6 +164,7 @@ public sealed class GetProductQueryHandlerTests
             customerApi,
             new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
             new FakeInventoryApi(),
+            new FakeProductStockAlerts(),
             new UnusedStorage());
         return await handler.Handle(
             new GetProductQuery(ProductId, customerId, storeId, UserId),
@@ -353,6 +355,26 @@ public sealed class GetProductQueryHandlerTests
             IReadOnlyList<InventoryBranchProductScope> branchProducts,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, bool>>(new Dictionary<Guid, bool>());
+    }
+
+    private sealed class FakeProductStockAlerts : IProductStockAlertRepository
+    {
+        public Task<bool> ExistsPendingAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            Guid vendorProductId,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            IReadOnlyCollection<Guid> vendorProductIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class UnusedPreview : IProductPricePreview

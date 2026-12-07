@@ -161,6 +161,7 @@ internal static class CatalogProductComposer
         DbConnection connection,
         IReadOnlyCollection<Guid> ids,
         bool compactForByIds = false,
+        bool requireActiveCategory = true,
         CancellationToken cancellationToken = default)
     {
         if (ids.Count == 0)
@@ -168,24 +169,26 @@ internal static class CatalogProductComposer
             return [];
         }
 
+        const string whereSql = "WHERE p.IsActive = 1 AND p.Id IN @Ids AND (@RequireActiveCategory = 0 OR "
+            + CatalogStorefrontScope.HasActiveCategorySql + ")";
         const string fullSql =
             $"""
             SELECT
                 {CardColumns}
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND p.Id IN @Ids
+            {whereSql}
             """;
         const string compactSql =
             $"""
             SELECT
                 {ByIdsCardColumns}
             FROM [catalog].Products AS p
-            WHERE p.IsActive = 1 AND p.Id IN @Ids
+            {whereSql}
             """;
 
         return (await connection.QueryAsync<ProductCardRow>(new CommandDefinition(
             compactForByIds ? compactSql : fullSql,
-            new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
+            new { Ids = ids, RequireActiveCategory = requireActiveCategory }, cancellationToken: cancellationToken))).AsList();
     }
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ComposeAsync(
@@ -302,7 +305,8 @@ internal static class CatalogProductComposer
                 assigned.Select(x => x.Id),
                 taxCategories,
                 taxMap)?.Rate.Percent ?? 0m;
-            int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, row.PackSize);
+            int packSize = Math.Max(1, row.PackSize);
+            int firstValid = Product.FirstPackMultiple(row.MinOrderQuantity, packSize);
             ProductDisplayPrices prices = ProductDisplayPricing.Compute(row.BasePrice, taxPercent, 0m);
 
             BrandCardResponse? brand = null;
@@ -336,7 +340,7 @@ internal static class CatalogProductComposer
                 DisplayUnit = ProductUnitDisplay.ToFa(row.Unit),
                 MinOrderQuantity = row.MinOrderQuantity,
                 MaxOrderQuantity = row.MaxOrderQuantity,
-                PackSize = row.PackSize,
+                PackSize = packSize,
                 PiecesPerCarton = row.PiecesPerCarton,
                 FirstValidOrderQuantity = firstValid,
                 Price = prices.Price,
@@ -344,7 +348,7 @@ internal static class CatalogProductComposer
                 BasePrice = prices.BasePrice,
                 DiscountPrice = prices.DiscountPrice,
                 FinalPrice = prices.FinalPrice,
-                PackPrice = prices.BasePrice * row.PackSize,
+                PackPrice = prices.BasePrice * packSize,
                 TaxPercent = taxPercent,
                 DiscountPercent = 0m,
                 IsActive = row.IsActive,

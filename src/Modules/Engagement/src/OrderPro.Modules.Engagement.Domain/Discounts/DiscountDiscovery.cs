@@ -108,7 +108,7 @@ public static class DiscountDiscoveryPolicy
             if (VolumeQuantityPolicy.IsCarton(discount))
             {
                 // Carton tiers are judged per product: only the seed product's own
-                // eligible lines count toward its fractional carton threshold.
+                // eligible lines count toward its decimal carton threshold.
                 DiscountLine[] own = eligible.Where(x => x.ProductId == seed.ProductId).ToArray();
                 int ownQuantity = own.Sum(x => x.Quantity);
                 decimal ownAmount = own.Sum(x => x.TotalMinorUnits);
@@ -131,7 +131,7 @@ public static class DiscountDiscoveryPolicy
             {
                 missing = next is null
                     ? Math.Max(0, discount.MinimumQuantity - quantity)
-                    : Math.Max(0, next.MinQuantity - quantity);
+                    : (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
                 message = next is null
                     ? $"{discount.Name}: {missing} {VolumeQuantityPolicy.PersianUnit(discount)} دیگر"
                     : $"{discount.Name}: {VolumeQuantityPolicy.NextStepHint(discount, candidate.Tiers, quantity, amount)}";

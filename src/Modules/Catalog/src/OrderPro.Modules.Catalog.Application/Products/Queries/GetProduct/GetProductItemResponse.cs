@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
@@ -46,7 +47,8 @@ public sealed record GetProductItemResponse
     public bool IsActive { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
-    public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.ActivationRequired;
+    public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.Active;
+    public ProductStockAlertState? StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
@@ -60,7 +62,10 @@ public sealed record GetProductItemResponse
     [JsonIgnore]
     public Guid? ListedVendorId { get; init; }
 
-    public static GetProductItemResponse From(ProductCardResponse card) =>
+    public static GetProductItemResponse From(
+        ProductCardResponse card,
+        ProductAccessRequestState accessRequestState = ProductAccessRequestState.Active,
+        ProductStockAlertState? stockAlertState = null) =>
         new()
         {
             Id = card.Id,
@@ -94,7 +99,8 @@ public sealed record GetProductItemResponse
             IsActive = card.IsActive,
             IsFeatured = card.IsFeatured,
             IsWishlisted = card.IsWishlisted,
-            AccessRequestState = card.AccessRequestState,
+            AccessRequestState = accessRequestState,
+            StockAlertState = stockAlertState,
             InStock = card.InStock,
             VendorId = card.ListedVendorId,
             VendorBranchId = card.ListedVendorBranchId,

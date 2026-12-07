@@ -621,27 +621,17 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("MaxQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<long?>("MaxQuantityDenominator")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("MaxQuantityNumerator")
-                        .HasColumnType("bigint");
+                    b.Property<decimal?>("MaxQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
 
                     b.Property<decimal>("MinAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("MinQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<long?>("MinQuantityDenominator")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("MinQuantityNumerator")
-                        .HasColumnType("bigint");
+                    b.Property<decimal?>("MinQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
 
                     b.Property<decimal>("Value")
                         .HasPrecision(18, 2)

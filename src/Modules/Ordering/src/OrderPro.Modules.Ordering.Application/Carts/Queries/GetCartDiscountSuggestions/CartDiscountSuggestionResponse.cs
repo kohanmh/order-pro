@@ -22,7 +22,35 @@ public sealed record CartDiscountSuggestionResponse(
     int PiecesPerCarton,
     string CartRowVersion,
     IReadOnlyList<CartDiscountSuggestionBenefitResponse> Benefits,
-    IReadOnlyList<CartDiscountSuggestionActionResponse> Actions);
+    IReadOnlyList<CartDiscountSuggestionActionResponse> Actions,
+    IReadOnlyList<CartDiscountSuggestionReasonResponse>? Reasons = null);
+
+public static class CartDiscountSuggestionReasonTypes
+{
+    public const string IndependentDiscount = "independent_discount";
+    public const string BasketCombo = "basket_combo";
+    public const string CollectiveCondition = "collective_condition";
+    public const string NextTier = "next_tier";
+    public const string MinimumAmount = "minimum_amount";
+    public const string Unknown = "unknown";
+}
+
+public sealed record CartDiscountSuggestionReasonResponse(
+    string Type,
+    Guid? DiscountId,
+    string? DiscountName,
+    IReadOnlyList<CartDiscountSuggestionReasonProductResponse> ExistingProducts,
+    IReadOnlyList<CartDiscountSuggestionReasonProductResponse> RequiredProducts,
+    IReadOnlyList<Guid> BenefitProductIds,
+    decimal? CurrentCartonShare = null,
+    decimal? TargetCartonShare = null,
+    decimal? TierPercent = null);
+
+public sealed record CartDiscountSuggestionReasonProductResponse(
+    Guid ProductId,
+    string ProductName,
+    int CurrentQuantity,
+    int TargetQuantity);
 
 public sealed record CartDiscountSuggestionBenefitResponse(
     Guid ProductId,

@@ -338,13 +338,35 @@ internal sealed class GetHomepageQueryHandler(
                 section.Id,
                 section.Title,
                 section.DisplayType,
+                section.MaxProducts,
                 section.SortOrder,
                 section.StartsAtUtc,
                 section.EndsAtUtc,
                 products));
         }
 
-        return result;
+        HomepageSectionResponse? amazing = result
+            .Where(section => string.Equals(
+                section.DisplayType,
+                HomepageDisplayType.TimedOffers.ToString(),
+                StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(section => section.StartsAtUtc ?? DateTime.MinValue)
+            .ThenByDescending(section => section.Id)
+            .FirstOrDefault();
+
+        if (amazing is null)
+        {
+            return result;
+        }
+
+        return Result.Success<IReadOnlyList<HomepageSectionResponse>>(
+        [
+            .. result.Where(section => !string.Equals(
+                section.DisplayType,
+                HomepageDisplayType.TimedOffers.ToString(),
+                StringComparison.OrdinalIgnoreCase)),
+            amazing
+        ]);
     }
 
     private sealed record SectionRow(

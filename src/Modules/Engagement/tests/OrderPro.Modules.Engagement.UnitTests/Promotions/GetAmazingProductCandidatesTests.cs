@@ -131,19 +131,154 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal([eligibleProductId], response.ProductIds);
     }
 
+    [Fact]
+    public void Branch_filter_keeps_product_ranked_after_one_hundred_other_branch_products()
+    {
+        var branchProduct = Guid.NewGuid();
+        AmazingDiscountCandidate[] candidates =
+        [
+            .. Enumerable.Range(1, 110).Select(index => Candidate(
+                Guid.NewGuid(), DiscountCategory.Product, 1000 - index, [],
+                new Dictionary<Guid, int> { [Guid.NewGuid()] = 0 })),
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 1, [],
+                new Dictionary<Guid, int> { [branchProduct] = 0 })
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates, new HashSet<Guid> { branchProduct }, page: 1, pageSize: 100);
+
+        Assert.Equal([branchProduct], response.ProductIds);
+        Assert.Equal(1, response.TotalCount);
+    }
+
+    [Fact]
+    public void Branch_filter_keeps_combo_with_existing_prerequisite_in_another_store_branch()
+    {
+        var currentBranchProduct = Guid.NewGuid();
+        var otherBranchProduct = Guid.NewGuid();
+        AmazingDiscountCandidate combo = Candidate(Guid.NewGuid(), DiscountCategory.Combo, 15, [],
+            new Dictionary<Guid, int>
+            {
+                [currentBranchProduct] = 2,
+                [otherBranchProduct] = 1
+            });
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                [combo], new HashSet<Guid> { currentBranchProduct },
+                comboEligibleProductIds: new HashSet<Guid> { currentBranchProduct, otherBranchProduct });
+
+        Assert.Equal([currentBranchProduct], response.ProductIds);
+        Assert.Single(response.ComboCandidates);
+    }
+
+    [Fact]
+    public void BuildResponse_emits_carton_percent_volume_candidates_with_tiers_and_open_targeting()
+    {
+        var targetedProductId = Guid.NewGuid();
+        var volumeId = Guid.Parse("30000000-0000-0000-0000-000000000001");
+        var openVolumeId = Guid.Parse("30000000-0000-0000-0000-000000000002");
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(
+                volumeId,
+                DiscountCategory.Volume,
+                5,
+                PromotionValueKind.Percent,
+                DiscountQuantityUnit.Carton,
+                minimumQuantity: 2,
+                tierValues: [],
+                tiers:
+                [
+                    new AmazingDiscountTierCandidate(1.5m, 2.5m, 1000, 8),
+                    new AmazingDiscountTierCandidate(2.5m, null, 2000, 12)
+                ],
+                products: new Dictionary<Guid, int> { [targetedProductId] = 0 }),
+            Candidate(
+                openVolumeId,
+                DiscountCategory.Volume,
+                10,
+                PromotionValueKind.Percent,
+                DiscountQuantityUnit.Carton,
+                minimumQuantity: 3,
+                tierValues: [],
+                tiers: [],
+                products: new Dictionary<Guid, int>())
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Equal(2, response.CartonVolumeCandidates.Count);
+        AmazingCartonVolumeCandidateResponse targeted = response.CartonVolumeCandidates
+            .Single(candidate => candidate.DiscountId == volumeId);
+        Assert.Equal([targetedProductId], targeted.ProductIds);
+        Assert.Equal(2, targeted.Tiers.Count);
+        Assert.Equal(8, targeted.Tiers[0].Value);
+        AmazingCartonVolumeCandidateResponse open = response.CartonVolumeCandidates
+            .Single(candidate => candidate.DiscountId == openVolumeId);
+        Assert.Empty(open.ProductIds);
+        AmazingCartonVolumeTierResponse singleTier = Assert.Single(open.Tiers);
+        Assert.Equal(3, singleTier.MinQuantity);
+        Assert.Equal(10, singleTier.Value);
+    }
+
+    [Fact]
+    public void BuildResponse_ignores_non_carton_percent_volume_for_carton_volume_candidates()
+    {
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Fixed,
+                DiscountQuantityUnit.Carton, 1, [], [], new Dictionary<Guid, int>()),
+            Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Percent,
+                DiscountQuantityUnit.Piece, 1, [], [], new Dictionary<Guid, int>())
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Empty(response.CartonVolumeCandidates);
+    }
+
     private static AmazingDiscountCandidate Candidate(
         Guid discountId,
         DiscountCategory category,
         decimal value,
         IReadOnlyList<decimal> tierValues,
         IReadOnlyDictionary<Guid, int> products) =>
+        Candidate(
+            discountId,
+            category,
+            value,
+            PromotionValueKind.Percent,
+            DiscountQuantityUnit.Piece,
+            0,
+            tierValues,
+            [],
+            products);
+
+    private static AmazingDiscountCandidate Candidate(
+        Guid discountId,
+        DiscountCategory category,
+        decimal value,
+        PromotionValueKind valueKind,
+        DiscountQuantityUnit quantityUnit,
+        int minimumQuantity,
+        IReadOnlyList<decimal> tierValues,
+        IReadOnlyList<AmazingDiscountTierCandidate> tiers,
+        IReadOnlyDictionary<Guid, int> products) =>
         new(
             discountId,
             discountId.ToString(),
             category,
+            valueKind,
+            quantityUnit,
             value,
             0,
             null,
+            minimumQuantity,
             tierValues,
+            tiers,
             products);
 }

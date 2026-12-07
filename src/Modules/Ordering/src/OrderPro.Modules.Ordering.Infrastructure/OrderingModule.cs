@@ -55,6 +55,8 @@ using OrderPro.Modules.Ordering.Infrastructure.Inbox;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.Modules.Ordering.IntegrationEvents;
+using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Ordering.Infrastructure.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Infrastructure;
 
@@ -102,6 +104,7 @@ public static class OrderingModule
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();
         services.AddScoped<ICartRepository, CartRepository>();
+        services.AddScoped<IOrderingPromotionCartApi, OrderingPromotionCartApi>();
         services.AddSingleton<ICartCache, CartCache>();
         services.AddScoped<IRoutingOperationRepository, RoutingOperationRepository>();
         services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();

@@ -73,6 +73,15 @@ public sealed class ProductTests
         Assert.Equal(2, Product.FirstPackMultiple(1, 2));
     }
 
+    [Theory]
+    [InlineData(1, 0, 1)]
+    [InlineData(3, 0, 3)]
+    [InlineData(3, -1, 3)]
+    public void FirstPackMultiple_handles_legacy_invalid_pack_size(int minimum, int packSize, int expected)
+    {
+        Assert.Equal(expected, Product.FirstPackMultiple(minimum, packSize));
+    }
+
     [Fact]
     public void SetActive_requires_a_category_when_activating()
     {

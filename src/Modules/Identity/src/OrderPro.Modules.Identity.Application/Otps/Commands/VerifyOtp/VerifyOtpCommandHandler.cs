@@ -88,7 +88,7 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
         }
 
-        string? username = string.IsNullOrWhiteSpace(user.Username) ? user.Email : user.Username;
+        string? username = string.IsNullOrWhiteSpace(user.Email) ? user.Username : user.Email;
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);

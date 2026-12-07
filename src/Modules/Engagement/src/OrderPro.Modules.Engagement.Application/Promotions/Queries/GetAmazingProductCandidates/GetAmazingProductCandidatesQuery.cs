@@ -9,5 +9,6 @@ public sealed record GetAmazingProductCandidatesQuery(
     IReadOnlyList<string>? CouponCodes = null,
     Guid? StoreId = null,
     int Page = 1,
-    int PageSize = 10) : IQuery<AmazingProductCandidatesResponse>;
+    int PageSize = 10,
+    Guid? VendorBranchId = null) : IQuery<AmazingProductCandidatesResponse>;
 

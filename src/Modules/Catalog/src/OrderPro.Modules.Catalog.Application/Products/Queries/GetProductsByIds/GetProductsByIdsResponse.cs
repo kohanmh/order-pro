@@ -1,4 +1,5 @@
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 
@@ -32,6 +33,7 @@ public sealed record GetProductsByIdsResponse
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
     public bool? InStock { get; init; }
+    public ProductAccessRequestState? AccessRequestState { get; init; }
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public Guid? VendorProductId { get; init; }
@@ -40,7 +42,7 @@ public sealed record GetProductsByIdsResponse
     public DateTime? PriceValidFromUtc { get; init; }
     public DateTime? PriceValidUntilUtc { get; init; }
 
-    public static GetProductsByIdsResponse FromCard(ProductCardResponse card) => new()
+    public static GetProductsByIdsResponse FromCard(ProductCardResponse card, bool storeScoped = false) => new()
     {
         Id = card.Id,
         Name = card.Name,
@@ -74,6 +76,7 @@ public sealed record GetProductsByIdsResponse
         IsFeatured = card.IsFeatured,
         IsWishlisted = card.IsWishlisted,
         InStock = card.InStock,
+        AccessRequestState = storeScoped ? ProductAccessRequestState.Active : null,
         VendorId = card.VendorId,
         VendorBranchId = card.VendorBranchId,
         VendorProductId = card.VendorProductId,

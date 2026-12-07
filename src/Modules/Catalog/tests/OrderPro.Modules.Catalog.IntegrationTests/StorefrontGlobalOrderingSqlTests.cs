@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -90,6 +91,39 @@ public sealed class StorefrontGlobalOrderingSqlTests
     }
 
     [Fact]
+    public async Task Vendor_selection_shows_catalog_products_without_an_active_offer_as_unavailable()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            Assert.Skip("This check requires the local Catalog SQL test database.");
+        }
+
+        GetProductsQueryHandler handler = harness.CreateHandler();
+        var request = new GetProductsQuery(
+            Page: 1, PageSize: 25, SearchTerm: "", CategorySlug: "cat-test",
+            SortBy: null, SortDirection: null,
+            CustomerId: CustomerId, StoreId: StoreId, UserId: UserId, VendorIds: [VendorId]);
+        Result<PaginatedResult<GetProductsItemResponse>> selected = await handler.Handle(
+            request, TestContext.Current.CancellationToken);
+
+        Assert.True(selected.IsSuccess);
+        Assert.Equal(Fixture.Length, selected.Value.TotalCount);
+        GetProductsItemResponse preview = Assert.Single(selected.Value.Items, item => item.Id == P(15));
+        Assert.False(preview.InStock);
+        Assert.Equal(VendorId, preview.VendorId);
+        Assert.Null(preview.VendorProductId);
+        Assert.Equal(ProductAccessRequestState.Active, preview.AccessRequestState);
+        Assert.Contains(selected.Value.Items, item => item.InStock == false);
+
+        Result<PaginatedResult<GetProductsItemResponse>> unassigned = await handler.Handle(
+            request with { VendorIds = [Guid.NewGuid()] }, TestContext.Current.CancellationToken);
+        Assert.True(unassigned.IsSuccess);
+        Assert.Empty(unassigned.Value.Items);
+        Assert.Equal(0, unassigned.Value.TotalCount);
+    }
+
+    [Fact]
     public async Task Brand_filters_compose_with_the_global_stock_order()
     {
         await using Harness? harness = await Harness.CreateAsync();
@@ -102,24 +136,24 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
         // One brand: only that brand inside the category (product 15 has no
         // store offer, product 16 lives in another category).
-        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brand: "brand-a",
+        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA],
             expected: [7, 1, 2, 5, 9, 11, 13]);
         // Several brands keep the same global order over the combined result.
-        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brand: "brand-a,brand-b",
+        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, BrandB],
             expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 12, 11, 13, 10]);
-        // An unknown slug does not disable the known brand filter.
-        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brand: "brand-a,no-such",
+        // An unknown ID does not disable the known brand filter.
+        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, Guid.NewGuid()],
             expected: [7, 1, 2, 5, 9, 11, 13]);
         // A brand whose products are all out of stock: valid empty-stock page.
-        PaginatedResult<GetProductsItemResponse> allOut = await PageAsync(handler, 1, null, null, "brand-c");
+        PaginatedResult<GetProductsItemResponse> allOut = await PageAsync(handler, 1, null, null, [BrandC]);
         Assert.Equal(2, allOut.TotalCount);
         Assert.All(allOut.Items, item => Assert.False(item.InStock));
         // Inactive brand never matches.
-        PaginatedResult<GetProductsItemResponse> inactive = await PageAsync(handler, 1, null, null, "brand-off");
+        PaginatedResult<GetProductsItemResponse> inactive = await PageAsync(handler, 1, null, null, [BrandOff]);
         Assert.Equal(0, inactive.TotalCount);
         Assert.Empty(inactive.Items);
         // Cleared brand filter restores the full category.
-        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brand: "",
+        await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [],
             expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 17, 18, 12, 11, 19, 13, 10]);
     }
 
@@ -128,13 +162,13 @@ public sealed class StorefrontGlobalOrderingSqlTests
         string? sortBy,
         string? sortDirection,
         int[] expected,
-        string? brand = null)
+        Guid[]? brandIds = null)
     {
         var concatenated = new List<GetProductsItemResponse>();
         for (int page = 1; page <= 10; page++)
         {
             PaginatedResult<GetProductsItemResponse> result =
-                await PageAsync(handler, page, sortBy, sortDirection, brand);
+                await PageAsync(handler, page, sortBy, sortDirection, brandIds);
             Assert.Equal(expected.Length, result.TotalCount);
             concatenated.AddRange(result.Items);
             if (result.Items.Count < PageSize)
@@ -166,7 +200,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         int page,
         string? sortBy,
         string? sortDirection,
-        string? brand)
+        Guid[]? brandIds)
     {
         Result<PaginatedResult<GetProductsItemResponse>> result = await handler.Handle(
             new GetProductsQuery(
@@ -174,13 +208,12 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 PageSize: PageSize,
                 SearchTerm: string.Empty,
                 CategorySlug: "cat-test",
-                BrandSlug: brand,
-                VendorId: null,
                 SortBy: sortBy,
                 SortDirection: sortDirection,
                 CustomerId: CustomerId,
                 StoreId: StoreId,
-                UserId: UserId),
+                UserId: UserId,
+                BrandIds: brandIds),
             TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess);
         return result.Value;
@@ -234,6 +267,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
             new FakePricing(),
             new FakeStorefrontPricing(),
             new FakeInventory(),
+            new FakeProductStockAlerts(),
             new FakeStorage(),
             NullLogger<GetProductsQueryHandler>.Instance);
 
@@ -253,7 +287,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 CREATE TABLE [catalog].Products (
                     Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(100) NOT NULL,
                     Slug nvarchar(100) NULL, Sku nvarchar(40) NOT NULL, Barcode nvarchar(40) NOT NULL,
-                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL,
+                    SearchName nvarchar(100) NOT NULL, BrandId uniqueidentifier NULL, VendorID uniqueidentifier NULL,
                     TaxRateId uniqueidentifier NULL, Description nvarchar(200) NULL,
                     Unit nvarchar(20) NOT NULL, MinOrderQuantity int NOT NULL,
                     MaxOrderQuantity int NOT NULL, PackSize int NOT NULL,
@@ -304,14 +338,14 @@ public sealed class StorefrontGlobalOrderingSqlTests
                 await connection.ExecuteAsync(
                     """
                     INSERT INTO [catalog].Products
-                        (Id, Name, Slug, Sku, Barcode, SearchName, BrandId, TaxRateId, Description, Unit,
+                        (Id, Name, Slug, Sku, Barcode, SearchName, BrandId, VendorID, TaxRateId, Description, Unit,
                          MinOrderQuantity, MaxOrderQuantity, PackSize, PiecesPerCarton, BasePrice,
                          IsActive, IsFeatured, SortOrder, UpdatedAtUtc)
-                    VALUES (@Id, @Name, NULL, @Sku, '', @Name, @Brand, NULL, NULL, N'piece',
+                    VALUES (@Id, @Name, NULL, @Sku, '', @Name, @Brand, @VendorId, NULL, NULL, N'piece',
                             1, 1000, 1, 1, @Price, 1, 0, 0, '2026-01-01');
                     INSERT INTO [catalog].ProductCategories (ProductId, CategoryId) VALUES (@Id, @Cat);
                     """,
-                    new { Id = P(n), Name = name, Sku = $"SKU-{n}", Brand = brand, Price = price, Cat = CategoryId });
+                    new { Id = P(n), Name = name, Sku = $"SKU-{n}", Brand = brand, VendorId, Price = price, Cat = CategoryId });
             }
 
             // Brand-A product in another category: brand must not pull it in.
@@ -349,6 +383,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
     private sealed class FakeCustomers : ICustomerApi
     {
+        public Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
+            Guid storeId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([VendorId]);
+
         public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
             Guid userId,
             Guid customerId,
@@ -503,6 +541,19 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? vendorBranchId = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success(0m));
+    }
+
+    private sealed class FakeProductStockAlerts : IProductStockAlertRepository
+    {
+        public Task<bool> ExistsPendingAsync(Guid userId, Guid customerId, Guid storeId,
+            Guid vendorProductId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<IReadOnlySet<Guid>> GetPendingVendorProductIdsAsync(Guid userId, Guid customerId,
+            Guid storeId, IReadOnlyCollection<Guid> vendorProductIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+        public void Insert(ProductStockAlert alert) => throw new NotSupportedException();
     }
 
     private sealed class FakeStorage : IStorageProvider

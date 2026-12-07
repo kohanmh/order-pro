@@ -45,14 +45,29 @@ internal sealed class SearchProductsQueryHandler(
             return Result.Success(new SearchProductsResponse([], null, false));
         }
 
-        const string sql = """
+        Guid? vendorFilter = request.VendorId is { } vendorId && vendorId != Guid.Empty
+            ? vendorId
+            : null;
+
+        const string sql = $"""
             SELECT
                 p.[Id],
                 p.[Name],
+                p.[Sku],
+                p.[Barcode],
+                p.[VendorId],
+                COALESCE(v.[Name], N'') AS VendorName,
                 p.[CreatedAtUtc]
             FROM [catalog].Products AS p
-            WHERE
-                (@Search IS NULL OR p.Name LIKE '%' + @Search + '%')
+            LEFT JOIN [pricing].Vendors AS v ON v.[Id] = p.[VendorId]
+            WHERE {CatalogStorefrontScope.HasActiveCategorySql}
+            AND (
+                @Search IS NULL
+                OR p.Name LIKE '%' + @Search + '%'
+                OR p.Sku LIKE '%' + @Search + '%'
+                OR p.Barcode LIKE '%' + @Search + '%'
+            )
+            AND (@VendorId IS NULL OR p.[VendorId] = @VendorId)
             AND
                 (
                     @CreatedAt IS NULL
@@ -89,6 +104,7 @@ internal sealed class SearchProductsQueryHandler(
                 new
                 {
                     Search = normalizedSearch.Length == 0 ? null : normalizedSearch,
+                    VendorId = vendorFilter,
                     CreatedAt = request.All ? null : cursor?.CreatedAt,
                     Id = request.All ? null : cursor?.Id,
                     Take = request.All ? MaxLimit : limit + 1,
@@ -130,6 +146,21 @@ internal sealed class SearchProductsQueryHandler(
                 hasNextPage));
     }
 
-    private static ProductResponse Map(ProductRow product) => new(product.Id, product.Name);
-    private sealed record ProductRow(Guid Id, string Name, DateTime CreatedAtUtc);
+    private static ProductResponse Map(ProductRow product) =>
+        new(
+            product.Id,
+            product.Name,
+            product.Sku ?? string.Empty,
+            product.Barcode ?? string.Empty,
+            product.VendorId,
+            product.VendorName ?? string.Empty);
+
+    private sealed record ProductRow(
+        Guid Id,
+        string Name,
+        string? Sku,
+        string? Barcode,
+        Guid? VendorId,
+        string? VendorName,
+        DateTime CreatedAtUtc);
 }

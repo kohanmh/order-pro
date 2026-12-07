@@ -24,4 +24,9 @@ public interface IAssistantToolRegistry
         string argumentsJson,
         AssistantToolScope scope,
         CancellationToken cancellationToken);
+
+    Task<Result<AssistantToolResult>> ExecuteAddProductsBatchAsync(
+        IReadOnlyList<string> argumentsJson,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken);
 }

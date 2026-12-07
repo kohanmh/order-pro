@@ -67,6 +67,9 @@ public static class CartErrors
     public static readonly Error VendorBranchInactive =
         Error.Problem("Carts.VendorBranchInactive", "شعبه فعال نیست - لطفا با مدیریت تماس بگیرید");
 
+    public static readonly Error InvalidSuggestionBranch =
+        Error.Problem("Carts.InvalidSuggestionBranch", "شعبه انتخاب\u200Cشده به این سبد و فروشگاه تعلق ندارد.");
+
     public static readonly Error OutOfStock =
         Error.Problem("Carts.OutOfStock", "موجودی نداریم");
 

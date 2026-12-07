@@ -62,7 +62,22 @@ public sealed class ApiContractTests
                 Guid.NewGuid(),
                 0,
                 2,
-                2)]);
+                2)],
+            [new CartDiscountSuggestionReasonResponse(
+                CartDiscountSuggestionReasonTypes.BasketCombo,
+                Guid.NewGuid(),
+                "Combo discount",
+                [new CartDiscountSuggestionReasonProductResponse(
+                    Guid.NewGuid(),
+                    "Existing product",
+                    1,
+                    1)],
+                [new CartDiscountSuggestionReasonProductResponse(
+                    Guid.NewGuid(),
+                    "Second product",
+                    0,
+                    2)],
+                [Guid.NewGuid()])]);
 
         string json = JsonSerializer.Serialize(response, SerializerOptions);
 
@@ -83,8 +98,35 @@ public sealed class ApiContractTests
         Assert.Contains("\"discountNames\":[\"Combo discount\"]", json, StringComparison.Ordinal);
         Assert.Contains("\"actions\":[", json, StringComparison.Ordinal);
         Assert.Contains("\"suggestedQuantity\":2", json, StringComparison.Ordinal);
+        Assert.Contains("\"reasons\":[", json, StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"basket_combo\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"requiredProducts\":[", json, StringComparison.Ordinal);
         Assert.DoesNotContain("customerId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("storeId", json, StringComparison.OrdinalIgnoreCase);
+
+        var collective = new CartDiscountSuggestionReasonResponse(
+            CartDiscountSuggestionReasonTypes.CollectiveCondition,
+            Guid.NewGuid(),
+            "Carton plan",
+            [new CartDiscountSuggestionReasonProductResponse(
+                Guid.NewGuid(),
+                "Existing product",
+                4,
+                4)],
+            [new CartDiscountSuggestionReasonProductResponse(
+                Guid.NewGuid(),
+                "Second product",
+                0,
+                10)],
+            [Guid.NewGuid()],
+            0.33m,
+            1.00m,
+            3m);
+        string collectiveJson = JsonSerializer.Serialize(collective, SerializerOptions);
+        Assert.Contains("\"type\":\"collective_condition\"", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"currentCartonShare\":", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"targetCartonShare\":", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"tierPercent\":", collectiveJson, StringComparison.Ordinal);
     }
 
     [Fact]

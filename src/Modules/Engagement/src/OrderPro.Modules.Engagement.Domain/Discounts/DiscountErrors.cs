@@ -28,7 +28,7 @@ public static class DiscountErrors
         Error.Problem("Discounts.QuantityCapacityProductOnly", "Discount quantity capacity is valid only for product discounts");
 
     public static readonly Error InvalidTier =
-        Error.Problem("Discounts.InvalidTier", "Discount tier is invalid");
+        Error.Problem("Discounts.InvalidTier", "قالب یا بازه تعداد پله تخفیف نامعتبر است");
 
     public static readonly Error InvalidUsageSource =
         Error.Problem("Discounts.InvalidUsageSource", "Exactly one discount source is required");
@@ -68,6 +68,32 @@ public static class DiscountErrors
 
     public static readonly Error InvalidTargeting =
         Error.Problem("Discounts.InvalidTargeting", "Discount target identifier is invalid");
+
+    public static Error ProductNotFound(Guid productId) =>
+        Error.Problem(
+            "Discounts.ProductNotFound",
+            $"کالای انتخاب شده در کاتالوگ یافت نشد ({productId}).");
+
+    public static Error ProductVendorUnknown(Guid productId, string productName) =>
+        Error.Problem(
+            "Discounts.ProductVendorUnknown",
+            string.IsNullOrWhiteSpace(productName)
+                ? $"مالکیت شرکت پخش برای کالا ({productId}) در کاتالوگ مشخص نیست."
+                : $"مالکیت شرکت پخش برای کالای «{productName}» در کاتالوگ مشخص نیست.");
+
+    public static Error ProductVendorMismatch(Guid productId, string productName) =>
+        Error.Problem(
+            "Discounts.ProductVendorMismatch",
+            string.IsNullOrWhiteSpace(productName)
+                ? $"کالا ({productId}) با شرکت پخش هدف طرح سازگار نیست."
+                : $"کالای «{productName}» با شرکت پخش هدف طرح سازگار نیست.");
+
+    public static Error ComboProductsMustShareVendor(Guid productId, string productName) =>
+        Error.Problem(
+            "Discounts.ComboProductsMustShareVendor",
+            string.IsNullOrWhiteSpace(productName)
+                ? $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالا ({productId}) با بقیه سازگار نیست."
+                : $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالای «{productName}» با بقیه سازگار نیست.");
 
     public static readonly Error InvalidAllocation =
         Error.Problem("Discounts.InvalidAllocation", "Discount allocation is invalid");

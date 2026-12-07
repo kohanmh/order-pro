@@ -1,5 +1,6 @@
 using OrderPro.Modules.Catalog.Domain.Products;
 using MediatR;
+using OrderPro.BuildingBlocks.Application.Pagination;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
@@ -10,12 +11,21 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCategoryProductIds;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;
 
 internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : ICatalogApi
 {
+    public Task<Result<IReadOnlyList<Guid>>> GetPromotionStoreProductIdsAsync(
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(new GetPromotionStoreProductIdsQuery(
+            customerId, storeId, userId), cancellationToken);
     public async Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
         Guid productId,
         Guid customerId,
@@ -57,6 +67,24 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
             cancellationToken);
         return result;
     }
+
+    public Task<Result<IReadOnlyList<Guid>>> GetPromotionCategoryProductIdsAsync(
+        IReadOnlyList<Guid> categoryIds,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(new GetPromotionCategoryProductIdsQuery(
+            categoryIds, customerId, storeId, userId), cancellationToken);
+
+    public Task<Result<IReadOnlyList<Guid>>> GetPromotionScopedProductIdsAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(new GetPromotionCategoryProductIdsQuery(
+            [], customerId, storeId, userId, productIds), cancellationToken);
 
     private static CatalogProductDiscountFacts ToFacts(ProductDiscountFactsResponse value) =>
         new(

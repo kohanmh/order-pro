@@ -71,9 +71,26 @@ public sealed record DiscountComboCandidate(
     string Name,
     IReadOnlyList<DiscountComboProductRequirement> Products);
 
+public sealed record DiscountCartonVolumeTier(
+    decimal? MinQuantity,
+    decimal? MaxQuantity,
+    decimal MinAmount,
+    decimal Value);
+
+public sealed record DiscountCartonVolumeCandidate(
+    Guid DiscountId,
+    string Name,
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<DiscountCartonVolumeTier> Tiers);
+
 public sealed record DiscountProductCandidates(
     IReadOnlyList<Guid> ProductIds,
-    IReadOnlyList<DiscountComboCandidate> ComboCandidates);
+    IReadOnlyList<DiscountComboCandidate> ComboCandidates,
+    IReadOnlyList<DiscountCartonVolumeCandidate>? CartonVolumeCandidates = null)
+{
+    public IReadOnlyList<DiscountCartonVolumeCandidate> EffectiveCartonVolumeCandidates =>
+        CartonVolumeCandidates ?? [];
+}
 
 public interface IEngagementDiscountClient
 {
@@ -85,6 +102,19 @@ public interface IEngagementDiscountClient
         CancellationToken cancellationToken,
         IReadOnlyList<string>? couponCodes = null,
         Guid? storeId = null);
+
+    Task<Result<DiscountProductCandidates>> GetProductCandidatesForBranchAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        Guid storeId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null) =>
+        Task.FromResult(Result.Failure<DiscountProductCandidates>(
+            Error.Problem("Ordering.BranchDiscountCandidatesUnavailable",
+                "Branch-scoped discount candidates are not available.")));
 
     Task<Result<CartPricingBundle>> PriceCartAsync(
         Guid? customerId,

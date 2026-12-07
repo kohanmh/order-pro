@@ -154,8 +154,8 @@ internal static class ProductDiscountFactsReader
             """
             SELECT p.[Id]
             FROM [catalog].Products AS p
-            WHERE p.Id IN @Ids AND p.IsActive = 1;
-            """;
+            WHERE p.Id IN @Ids AND p.IsActive = 1
+            """ + " AND " + CatalogStorefrontScope.HasActiveCategorySql + ";";
         List<Guid> activeIds = (await connection.QueryAsync<Guid>(
             new CommandDefinition(productSql, new { Ids = ids }, cancellationToken: cancellationToken))).AsList();
         var active = activeIds.ToHashSet();

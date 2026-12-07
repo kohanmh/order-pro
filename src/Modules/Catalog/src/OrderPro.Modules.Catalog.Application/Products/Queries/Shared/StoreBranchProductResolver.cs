@@ -21,6 +21,21 @@ internal sealed record StoreProductScope(
     IReadOnlyList<StoreProductOffer> Offers)
 {
     public static StoreProductScope Empty { get; } = new([], [], []);
+
+    public StoreProductScope RestrictToVendors(IReadOnlySet<Guid> vendorIds)
+    {
+        if (vendorIds.Count == 0)
+        {
+            return this;
+        }
+
+        StoreProductOffer[] offers = [.. Offers.Where(offer => vendorIds.Contains(offer.VendorId))];
+        StoreBranchProducts[] branches = [.. offers.GroupBy(offer => offer.VendorBranchId)
+            .Select(group => new StoreBranchProducts(
+                group.Key, [.. group.Select(offer => offer.ProductId).Distinct()]))];
+        return new StoreProductScope(
+            [.. offers.Select(offer => offer.ProductId).Distinct()], branches, offers);
+    }
 }
 
 internal static class StoreBranchProductResolver

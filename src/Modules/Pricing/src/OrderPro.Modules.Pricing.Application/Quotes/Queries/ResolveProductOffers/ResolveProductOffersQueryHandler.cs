@@ -33,12 +33,12 @@ internal sealed class ResolveProductOffersQueryHandler(
         // Owners first (batched): ProductId -> Catalog.Product.VendorId.
         IReadOnlyList<CatalogProductLookupItem> catalogLookups =
             await catalogApi.LookupProductsAsync(productIds, cancellationToken);
+
         var catalogById = catalogLookups
             .Where(x => x.Id != Guid.Empty)
             .GroupBy(x => x.Id)
-            .ToDictionary(
-                g => g.Key,
-                g => ToProductLookup(g.First()));
+            .ToDictionary(g => g.Key, g => ToProductLookup(g.First()));
+
         var ownerByProduct = catalogLookups
             .Where(x => x.Id != Guid.Empty && x.IsActive && x.VendorId is Guid vendorId && vendorId != Guid.Empty)
             .GroupBy(x => x.Id)
@@ -153,13 +153,20 @@ internal sealed class ResolveProductOffersQueryHandler(
         List<RestrictionRow> restrictions = [];
         if (offers.Count > 0)
         {
-            restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
+            string sql =
                 """
-                SELECT VendorBranchId, Kind, MethodId
+                SELECT 
+                    [VendorBranchId],
+                    [Kind], 
+                    [MethodId]
                 FROM [pricing].VendorBranchMethodRestrictions
-                WHERE VendorBranchId IN @Ids
-                """,
-                new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() }, cancellationToken: cancellationToken))).AsList();
+                WHERE [VendorBranchId] IN @Ids
+                """;
+
+            var parameters = new { Ids = offers.Select(x => x.VendorBranchId).Distinct().ToArray() };
+
+            restrictions = (await connection.QueryAsync<RestrictionRow>(
+                new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
         }
 
         EffectivePriceRequest[] priceRequests = [.. request.Lines
@@ -229,7 +236,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                     Guid.Empty,
                     BasePriceFallback.Source,
                     $"base-price:{offer.ProductId}",
-                    atUtc,
+                    BasePriceFallback.StableValidFromUtc,
                     null));
             }
 

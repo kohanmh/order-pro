@@ -86,6 +86,9 @@ public static class ProductErrors
     public static readonly Error InvalidProductIds =
         Error.Problem("Products.InvalidProductIds", "Product id list is invalid");
 
+    public static readonly Error InvalidProductId =
+        Error.Problem("Products.InvalidProductId", "Product id is required");
+
     public static readonly Error BarcodeRequired =
         Error.Problem("Products.BarcodeRequired", "Barcode is required");
 

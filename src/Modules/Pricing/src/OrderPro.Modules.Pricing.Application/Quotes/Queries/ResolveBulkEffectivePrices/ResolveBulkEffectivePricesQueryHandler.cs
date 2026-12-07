@@ -139,7 +139,9 @@ internal sealed class ResolveBulkEffectivePricesQueryHandler(
 
         IEnumerable<(Guid Id, Guid ProductId)> rows = await connection.QueryAsync<(Guid Id, Guid ProductId)>(
             """
-            SELECT Id, ProductId
+            SELECT 
+                Id, 
+                ProductId
             FROM [pricing].VendorProducts
             WHERE Id IN @Ids
             """,

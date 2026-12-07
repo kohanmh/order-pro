@@ -110,7 +110,7 @@ public sealed class GetMobilePromotionsAudienceTests
     {
         Discount scheme = Scheme("ladder");
         Result<DiscountTier> low = DiscountTier.Create(scheme.Id, 1, 5, 0m, 0m, 3m);
-        Result<DiscountTier> high = DiscountTier.Create(scheme.Id, 6, 0, 0m, 0m, 7m);
+        Result<DiscountTier> high = DiscountTier.Create(scheme.Id, 6, null, 0m, 0m, 7m);
         Assert.True(low.IsSuccess);
         Assert.True(high.IsSuccess);
 

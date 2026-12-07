@@ -58,17 +58,18 @@ public sealed class PermittedProductIdsSqlTests
             Guid uncategorized = ProductId(4);
             Guid inactiveProduct = ProductId(5);
             Guid missingProduct = ProductId(6);
+            Guid inactiveCategoryProduct = ProductId(7);
 
-            // Unrestricted user (empty id): every active product, input order.
+            // Unrestricted user: active products with an active category, in input order.
             Result<IReadOnlyList<Guid>> unrestricted = await ProductDiscountFactsReader.ReadPermittedIdsAsync(
                 factory,
                 new GrantAccess(new ProductCategoryGrant(false, [])),
-                [otherProduct, childProduct, missingProduct, inactiveProduct, multiProduct, uncategorized],
+                [otherProduct, childProduct, missingProduct, inactiveProduct, multiProduct, uncategorized, inactiveCategoryProduct],
                 Guid.Empty,
                 cancellationToken);
             Assert.True(unrestricted.IsSuccess);
             Assert.Equal(
-                [otherProduct, childProduct, multiProduct, uncategorized],
+                [otherProduct, childProduct, multiProduct],
                 unrestricted.Value);
 
             // Restricted to the parent: the child expands, a multi-category
@@ -142,7 +143,8 @@ public sealed class PermittedProductIdsSqlTests
             INSERT INTO [catalog].Categories (Id, Name, ParentId, TaxRateId, Slug, IsActive)
             VALUES (@Parent, N'Parent', NULL, NULL, N'parent', 1),
                    (@Child, N'Child', @Parent, NULL, N'child', 1),
-                   (@Other, N'Other', NULL, NULL, N'other', 1);
+                   (@Other, N'Other', NULL, NULL, N'other', 1),
+                   (@InactiveCategory, N'Inactive', @Parent, NULL, N'inactive', 0);
             INSERT INTO [catalog].Products
                 (Id, Name, Sku, Unit, MinOrderQuantity, MaxOrderQuantity, PackSize, PiecesPerCarton, TaxRateId, IsActive)
             VALUES
@@ -150,9 +152,11 @@ public sealed class PermittedProductIdsSqlTests
                 (@P2, N'OtherProduct', N'SKU-2', N'piece', 1, 1000, 1, 1, NULL, 1),
                 (@P3, N'MultiProduct', N'SKU-3', N'piece', 1, 1000, 1, 1, NULL, 1),
                 (@P4, N'Uncategorized', N'SKU-4', N'piece', 1, 1000, 1, 1, NULL, 1),
-                (@P5, N'InactiveChild', N'SKU-5', N'piece', 1, 1000, 1, 1, NULL, 0);
+                (@P5, N'InactiveChild', N'SKU-5', N'piece', 1, 1000, 1, 1, NULL, 0),
+                (@P7, N'InactiveCategory', N'SKU-7', N'piece', 1, 1000, 1, 1, NULL, 1);
             INSERT INTO [catalog].ProductCategories (ProductId, CategoryId)
-            VALUES (@P1, @Child), (@P2, @Other), (@P3, @Child), (@P3, @Other), (@P5, @Child);
+            VALUES (@P1, @Child), (@P2, @Other), (@P3, @Child), (@P3, @Other), (@P5, @Child),
+                   (@P7, @InactiveCategory);
             """,
             new
             {
@@ -163,7 +167,9 @@ public sealed class PermittedProductIdsSqlTests
                 P2 = ProductId(2),
                 P3 = ProductId(3),
                 P4 = ProductId(4),
-                P5 = ProductId(5)
+                P5 = ProductId(5),
+                P7 = ProductId(7),
+                InactiveCategory = Guid.NewGuid()
             });
     }
 

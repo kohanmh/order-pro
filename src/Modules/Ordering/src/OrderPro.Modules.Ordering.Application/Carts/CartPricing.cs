@@ -99,7 +99,9 @@ internal static class CartPricing
             return Result.Failure(CartErrors.PriceChanged);
         }
 
-        bool catalogFallback = item.PriceId == Guid.Empty && quote.PriceId == Guid.Empty;
+        bool catalogFallback = item.PriceId == Guid.Empty
+            && quote.PriceId == Guid.Empty
+            && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);
         if (!catalogFallback && item.PriceValidFromUtc != quote.ValidFromUtc)
         {
             return Result.Failure(CartErrors.PriceChanged);

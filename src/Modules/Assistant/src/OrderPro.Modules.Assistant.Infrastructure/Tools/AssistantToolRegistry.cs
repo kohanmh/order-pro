@@ -65,7 +65,7 @@ internal sealed class AssistantToolRegistry(
         Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string")), "period"),
         Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string")), "period"),
         Schema("reorder_to_cart", "Add lines of a past order to the cart.", Param(("order_number", "string")), "order_number"),
-        Schema("add_to_cart", "Add a catalog product to the live cart. product_id must be the catalog id from search_products or get_product_prices in this turn. quantity is carton/pack count. After this, stop tools and report added or skipped.", Param(("product_id", "string"), ("quantity", "number")), "product_id", "quantity"),
+        Schema("add_to_cart", "Add a catalog product to the live cart. Use product_id when known; otherwise provide product_query or barcode for backend matching. quantity is carton/pack count. After this, stop tools and report added or skipped.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number")), "quantity"),
         Schema("remove_from_cart", "Remove a catalog product from the live cart. product_id from search_products or get_cart. After this, stop tools and report the result.", Param(("product_id", "string")), "product_id"),
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
@@ -98,6 +98,90 @@ internal sealed class AssistantToolRegistry(
     public bool IsKnown(string name) => Known.Contains(name);
 
     public bool IsMutating(string name) => Mutating.Contains(name);
+
+    public async Task<Result<AssistantToolResult>> ExecuteAddProductsBatchAsync(
+        IReadOnlyList<string> argumentsJson,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        if (argumentsJson.Count is 0 or > 500)
+        {
+            return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+        }
+
+        try
+        {
+            var quantities = new Dictionary<Guid, int>();
+            foreach (string arguments in argumentsJson)
+            {
+                using var document = JsonDocument.Parse(
+                    string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
+                if (!TryReadGuid(document.RootElement, out Guid productId, "product_id", "productId"))
+                {
+                    string query = ReadString(document.RootElement, "product_query");
+                    if (query.Length == 0)
+                    {
+                        query = ReadString(document.RootElement, "barcode");
+                    }
+
+                    if (query.Length == 0)
+                    {
+                        return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+                    }
+
+                    Result<IReadOnlyList<AssistantProductHit>> matches = await catalog.SearchAsync(
+                        scope.Bearer,
+                        scope.CustomerId,
+                        scope.StoreId,
+                        query,
+                        2,
+                        cancellationToken);
+                    if (matches.IsFailure || matches.Value.Count != 1)
+                    {
+                        return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+                    }
+
+                    productId = matches.Value[0].ProductId;
+                }
+
+                int quantity = ReadQuantity(document.RootElement);
+                if (!quantities.TryGetValue(productId, out int current))
+                {
+                    quantities[productId] = quantity;
+                    continue;
+                }
+
+                quantities[productId] = checked(current + quantity);
+            }
+
+            Result<string> payload = await ordering.AddProductsAsync(
+                scope.Bearer,
+                scope.CustomerId,
+                scope.StoreId,
+                [.. quantities.Select(item => (item.Key, item.Value))],
+                scope.TurnId.ToString("N"),
+                cancellationToken);
+            if (payload.IsFailure)
+            {
+                return Result.Failure<AssistantToolResult>(payload.Error);
+            }
+
+            return new AssistantToolResult(
+                "add_to_cart",
+                JsonSerializer.Serialize(new { lines = quantities.Select(item => new { productId = item.Key, quantity = item.Value }) }, AssistantJson.Web),
+                payload.Value,
+                Mutating.Contains("add_to_cart"),
+                ReadSuccess(payload.Value));
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+        }
+        catch (OverflowException)
+        {
+            return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
+        }
+    }
 
     public async Task<Result<AssistantToolResult>> ExecuteAsync(
         string name,
@@ -208,7 +292,23 @@ internal sealed class AssistantToolRegistry(
         else
         {
             string path =
-                $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&brand={Uri.EscapeDataString(brand)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
+                $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
+            if (!string.IsNullOrWhiteSpace(brand))
+            {
+                Result<Guid?> brandId = await ResolveCatalogBrandAsync(brand.Trim(), scope.Bearer, cancellationToken);
+                if (brandId.IsFailure)
+                {
+                    return Result.Failure<string>(brandId.Error);
+                }
+
+                if (brandId.Value is not Guid resolvedBrandId)
+                {
+                    return await SerializePriced(scope, [], cancellationToken);
+                }
+
+                path += $"&brandIds={resolvedBrandId:D}";
+            }
+
             Result<string> cards = await Get("Assistant.Catalog", path, scope.Bearer, cancellationToken);
             if (cards.IsFailure)
             {
@@ -231,6 +331,49 @@ internal sealed class AssistantToolRegistry(
         }
 
         return await SerializePriced(scope, hits.Value, cancellationToken);
+    }
+
+    private async Task<Result<Guid?>> ResolveCatalogBrandAsync(
+        string brand, string bearer, CancellationToken cancellationToken)
+    {
+        if (Guid.TryParse(brand, out Guid id) && id != Guid.Empty)
+        {
+            return Result.Success<Guid?>(id);
+        }
+
+        Result<string> response = await Get("Assistant.Catalog",
+            $"v1/catalog/brands?page=1&pageSize=100&searchTerm={Uri.EscapeDataString(brand)}",
+            bearer, cancellationToken);
+        if (response.IsFailure)
+        {
+            return Result.Failure<Guid?>(response.Error);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(response.Value);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("items", out JsonElement items)
+                && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Object
+                        && (string.Equals(ReadString(item, "slug"), brand, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(ReadString(item, "name"), brand, StringComparison.OrdinalIgnoreCase))
+                        && TryReadGuid(item, out id, "id"))
+                    {
+                        return Result.Success<Guid?>(id);
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<Guid?>(AssistantErrors.Invalid);
+        }
+
+        return Result.Success<Guid?>(null);
     }
 
     private async Task<Result<string>> GetProductPrices(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)

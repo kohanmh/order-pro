@@ -1,5 +1,5 @@
-
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
 public sealed record LadderProgress(
@@ -20,6 +20,8 @@ public static class DiscountProgressMetrics
     public const string Quantity = "quantity";
     public const string Amount = "amount";
     public const string Items = "items";
+    /// <summary>Counted/target are milli-cartons (1000 = 1.000 carton) for aggregate carton schemes.</summary>
+    public const string CartonShare = "carton_share";
 }
 
 public static class DiscountProgressPolicy
@@ -36,7 +38,8 @@ public static class DiscountProgressPolicy
                 candidate.Scheme,
                 candidate.Tiers,
                 productQuantity,
-                piecesPerCarton),
+                piecesPerCarton,
+                cartSubtotalMinorUnits),
             DiscountCategory.Cart => Cart(candidate.Scheme, cartSubtotalMinorUnits),
             DiscountCategory.Combo => Combo(candidate.Scheme, candidate.ProductIds, cartProductIds),
             _ => null
@@ -109,7 +112,8 @@ public static class LadderProgressPolicy
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int piecesPerCarton)
+        int piecesPerCarton,
+        long eligibleAmountMinorUnits = 0)
     {
         if (discount.Category != DiscountCategory.Volume)
         {
@@ -118,7 +122,7 @@ public static class LadderProgressPolicy
 
         if (VolumeQuantityPolicy.IsCarton(discount))
         {
-            return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton);
+            return CalculateCarton(discount, tiers, cartPieces, piecesPerCarton, eligibleAmountMinorUnits);
         }
 
         int counted = cartPieces;
@@ -147,11 +151,10 @@ public static class LadderProgressPolicy
         }
 
         DiscountTier[] ordered = tiers.OrderBy(x => x.MinQuantity).ThenBy(x => x.Id).ToArray();
-        DiscountTier? activeTier = ordered
-            .Where(x => x.MinQuantity <= counted && (x.MaxQuantity == 0 || counted <= x.MaxQuantity))
-            .OrderByDescending(x => x.MinQuantity)
-            .FirstOrDefault();
-        DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted);
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(
+            discount, ordered, counted, piecesPerCarton, eligibleAmountMinorUnits);
+        DiscountTier? target = ordered.FirstOrDefault(x => x.MinQuantity > counted
+            || x.MinAmount > eligibleAmountMinorUnits);
         if (target is null)
         {
             return new LadderProgress(
@@ -160,37 +163,40 @@ public static class LadderProgressPolicy
                 DiscountProgressMetrics.Quantity,
                 counted,
                 unit,
-                activeTier?.MinQuantity,
+                (int?)activeTier?.MinQuantity,
                 string.Empty,
                 0,
                 100,
                 activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
         }
 
-        int remaining = Math.Max(0, target.MinQuantity - counted);
+        int remaining = (int)Math.Max(0, (target.MinQuantity ?? 0) - counted);
         return new LadderProgress(
             true,
             activeTier is not null,
             DiscountProgressMetrics.Quantity,
             counted,
             unit,
-            target.MinQuantity,
+            (int?)target.MinQuantity,
             Reward(discount, target.Value),
             remaining,
-            Math.Min(99, counted * 100 / target.MinQuantity),
+            target.MinQuantity is decimal targetMinimum && counted >= targetMinimum
+                ? 100
+                : (int)Math.Min(99, counted * 100 / Math.Max(1, target.MinQuantity ?? 1)),
             activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
     }
 
     /// <summary>
     /// Carton progress for one product, expressed in orderable pieces: the counted and
-    /// target quantities are pieces, the target label keeps the exact carton fraction.
+    /// target quantities are pieces, and the target label shows the decimal carton bound.
     /// Unknown packaging cannot be measured, so no progress is shown for that product.
     /// </summary>
     private static LadderProgress? CalculateCarton(
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         int cartPieces,
-        int piecesPerCarton)
+        int piecesPerCarton,
+        long eligibleAmountMinorUnits)
     {
         int counted = Math.Max(0, cartPieces);
         if (piecesPerCarton <= 0)
@@ -225,11 +231,13 @@ public static class LadderProgressPolicy
                 flatActive ? reward : string.Empty);
         }
 
-        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(discount, tiers, counted, piecesPerCarton, 0);
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierFor(
+            discount, tiers, counted, piecesPerCarton, eligibleAmountMinorUnits);
         (DiscountTier Tier, int Pieces)[] reachable = tiers
             .Select(tier => (Tier: tier, Pieces: VolumeQuantityPolicy.FirstPiecesForTierMinimum(discount, tier, piecesPerCarton)))
             .Where(x => x.Pieces is > 0
-                && x.Tier.QualifiesCarton(x.Pieces.GetValueOrDefault(), piecesPerCarton, 0))
+                && x.Tier.QualifiesCarton(x.Pieces.GetValueOrDefault(), piecesPerCarton,
+                    Math.Max(eligibleAmountMinorUnits, x.Tier.MinAmount)))
             .Select(x => (x.Tier, Pieces: x.Pieces.GetValueOrDefault()))
             .OrderBy(x => x.Pieces)
             .ThenBy(x => x.Tier.Id)
@@ -253,7 +261,7 @@ public static class LadderProgressPolicy
 
         int targetPiecesValue = target.Pieces;
         int remaining = Math.Max(0, targetPiecesValue - counted);
-        FractionQuantity min = target.Tier.MinQuantityFraction ?? FractionQuantity.Zero;
+        decimal min = target.Tier.MinQuantity ?? 0;
         return new LadderProgress(
             true,
             activeTier is not null,
@@ -269,6 +277,121 @@ public static class LadderProgressPolicy
 
     private static string Reward(Discount discount, decimal value) =>
         $"{value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+
+    /// <summary>
+    /// Shared carton-percent progress for every eligible product in one cart scope.
+    /// Counted/target use milli-cartons so 0.33 of 1.00 carton renders without inventing pieces.
+    /// </summary>
+    public static LadderProgress? CalculateCartonAggregate(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        Int128 shareNumerator,
+        Int128 shareDenominator,
+        long eligibleAmountMinorUnits)
+    {
+        if (!VolumeQuantityPolicy.IsCarton(discount) || shareDenominator <= 0)
+        {
+            return new LadderProgress(
+                false,
+                false,
+                DiscountProgressMetrics.CartonShare,
+                0,
+                VolumeQuantityPolicy.PersianUnit(discount),
+                null,
+                string.Empty,
+                0,
+                0,
+                string.Empty);
+        }
+
+        long countedMilli = ToMilliCartons(shareNumerator, shareDenominator);
+        if (tiers.Count == 0)
+        {
+            string reward = Reward(discount, discount.Value);
+            if (discount.MinimumQuantity <= 0)
+            {
+                return new LadderProgress(
+                    false,
+                    true,
+                    DiscountProgressMetrics.None,
+                    countedMilli,
+                    VolumeQuantityPolicy.PersianUnit(discount),
+                    null,
+                    reward,
+                    0,
+                    100,
+                    reward);
+            }
+
+            bool flatActive = VolumeQuantityPolicy.MeetsSchemeMinimumShare(
+                discount,
+                shareNumerator,
+                shareDenominator);
+            long targetMilli = (long)decimal.Round(discount.MinimumQuantity * 1000m, 0, MidpointRounding.AwayFromZero);
+            return new LadderProgress(
+                true,
+                flatActive,
+                DiscountProgressMetrics.CartonShare,
+                countedMilli,
+                VolumeQuantityPolicy.PersianUnit(discount),
+                targetMilli,
+                $"{discount.MinimumQuantity} {VolumeQuantityPolicy.PersianUnit(discount)}",
+                Math.Max(0, targetMilli - countedMilli),
+                flatActive ? 100 : Math.Min(99, (int)(countedMilli * 100L / Math.Max(1, targetMilli))),
+                flatActive ? reward : string.Empty);
+        }
+
+        DiscountTier? activeTier = VolumeQuantityPolicy.SelectTierForCartonShare(
+            discount,
+            tiers,
+            shareNumerator,
+            shareDenominator,
+            eligibleAmountMinorUnits);
+        DiscountTier? next = tiers
+            .Where(tier =>
+                !tier.QualifiesCartonShare(shareNumerator, shareDenominator, eligibleAmountMinorUnits)
+                && tier.MinQuantity is > 0)
+            .OrderBy(tier => tier.EffectiveMinimum)
+            .ThenBy(tier => tier.Id)
+            .FirstOrDefault();
+        string activeLabel = activeTier is null ? string.Empty : Reward(discount, activeTier.Value);
+        if (next is null)
+        {
+            return new LadderProgress(
+                true,
+                activeTier is not null,
+                DiscountProgressMetrics.CartonShare,
+                countedMilli,
+                VolumeQuantityPolicy.PersianUnit(discount),
+                null,
+                string.Empty,
+                0,
+                100,
+                activeLabel);
+        }
+
+        long nextMilli = (long)decimal.Round(
+            (next.MinQuantity ?? 0m) * 1000m,
+            0,
+            MidpointRounding.AwayFromZero);
+        return new LadderProgress(
+            true,
+            activeTier is not null,
+            DiscountProgressMetrics.CartonShare,
+            countedMilli,
+            VolumeQuantityPolicy.PersianUnit(discount),
+            nextMilli,
+            $"از {next.MinQuantity} {VolumeQuantityPolicy.PersianUnit(discount)}",
+            Math.Max(0, nextMilli - countedMilli),
+            Math.Min(99, (int)(countedMilli * 100L / Math.Max(1, nextMilli))),
+            activeLabel);
+    }
+
+    private static long ToMilliCartons(Int128 numerator, Int128 denominator)
+    {
+        decimal display = CartonShareMath.ToDisplayDecimal(numerator, denominator, 3);
+        return (long)decimal.Round(display * 1000m, 0, MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed record ProductPricePreview(

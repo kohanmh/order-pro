@@ -6,6 +6,7 @@ public sealed record HomepageSectionResponse(
     Guid Id,
     string Title,
     string DisplayType,
+    int MaxProducts,
     int SortOrder,
     DateTime? StartsAtUtc,
     DateTime? EndsAtUtc,

@@ -3,21 +3,12 @@ using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
-public sealed record MobilePromotionStatusLineRequest(
-    Guid ItemId,
-    Guid ProductId,
-    Guid? VendorId,
-    int Quantity,
-    long UnitPriceMinorUnits,
-    int PiecesPerCarton,
-    IReadOnlyList<Guid> CategoryIds,
-    Guid? VendorBranchId = null);
-
 public sealed record MobilePromotionProgressItemResponse(
     Guid? ProductId,
     string ProductName,
     LadderProgressResponse? Progress,
-    string? OrderableRemainingNote);
+    string? OrderableRemainingNote,
+    int? RequiredQuantity);
 
 public sealed record MobilePromotionStatusResponse(
     Guid PromotionId,
@@ -40,4 +31,7 @@ public sealed record MobilePromotionStatusResponse(
     DateTime? EndsAtUtc,
     IReadOnlyList<MobilePromotionProgressItemResponse> ProgressItems,
     IReadOnlyList<MobilePromotionProductResponse> Products,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    string Name,
+    string Category,
+    string QuantityUnit);
