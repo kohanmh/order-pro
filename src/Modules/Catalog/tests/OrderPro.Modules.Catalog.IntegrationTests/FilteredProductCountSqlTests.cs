@@ -248,6 +248,7 @@ public sealed class FilteredProductCountSqlTests
                     new { VendorId = vendorB, ProductIds = new[] { inCatB, inCatOff } },
                     new { VendorId = vendorC, ProductIds = new[] { otherCatA } }
                 });
+            // Products without a distributor are excluded even when no vendor filter is selected.
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
                 .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
@@ -301,7 +302,7 @@ public sealed class FilteredProductCountSqlTests
             Assert.Empty(await FilteredIds([Guid.NewGuid()]));
             // Without a brand filter, brand does not restrict the category.
             Assert.Equal(
-                new[] { inCatA, inCatB, inCatOff, inCatNoBrand }.Order().ToArray(),
+                new[] { inCatA, inCatB, inCatOff }.Order().ToArray(),
                 (await FilteredIds([])).Order().ToArray());
 
             DynamicParameters section = Parameters([brandA, brandB], withCategory: false);
