@@ -9,4 +9,5 @@ public sealed record ProductLookupResponse(
     string Unit,
     string DisplayUnit,
     Guid? VendorId = null,
+    string VendorName = "",
     bool IsActive = true);

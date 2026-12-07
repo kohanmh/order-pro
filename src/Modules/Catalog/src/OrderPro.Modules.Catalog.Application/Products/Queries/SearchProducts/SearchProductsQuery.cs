@@ -8,4 +8,5 @@ public sealed record SearchProductsQuery(
     int Limit,
     string? Cursor,
     Guid UserId,
-    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<SearchProductsResponse>;
+    IReadOnlySet<Guid>? VisitorProductIds = null,
+    Guid? VendorId = null) : IQuery<SearchProductsResponse>;

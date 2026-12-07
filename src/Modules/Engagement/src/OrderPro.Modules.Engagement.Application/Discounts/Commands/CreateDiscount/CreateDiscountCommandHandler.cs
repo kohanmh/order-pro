@@ -5,6 +5,7 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
@@ -16,7 +17,8 @@ internal sealed class CreateDiscountCommandHandler(
     IDiscountRepository discountRepository,
     ICampaignMutationReceiptRepository receiptRepository,
     IDateTimeProvider dateTimeProvider,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateDiscountCommand, Guid>
+    IUnitOfWork unitOfWork,
+    ICatalogApi catalogApi) : ICommandHandler<CreateDiscountCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateDiscountCommand request, CancellationToken cancellationToken)
     {
@@ -39,6 +41,17 @@ internal sealed class CreateDiscountCommandHandler(
         if (configuration.IsFailure)
         {
             return Result.Failure<Guid>(configuration.Error);
+        }
+
+        Result ownership = await DiscountProductOwnership.ValidateAsync(
+            catalogApi,
+            category,
+            productIds,
+            request.VendorIds,
+            cancellationToken);
+        if (ownership.IsFailure)
+        {
+            return Result.Failure<Guid>(ownership.Error);
         }
 
         string fingerprint = IdempotencyFingerprint.Compute(

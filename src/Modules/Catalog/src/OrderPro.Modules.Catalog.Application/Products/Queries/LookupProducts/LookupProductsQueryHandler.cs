@@ -34,8 +34,10 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
                 p.[BasePrice] AS BasePrice,
                 p.[Unit]      AS Unit,
                 p.[VendorId]  AS VendorId,
+                COALESCE(v.[Name], N'') AS VendorName,
                 p.[IsActive]  AS IsActive
             FROM [catalog].[Products] AS p
+            LEFT JOIN [pricing].Vendors AS v ON v.[Id] = p.[VendorId]
             WHERE p.[Id] IN @Ids;
             """;
 
@@ -60,6 +62,7 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
                     unit,
                     ProductUnitDisplay.ToFa(unit),
                     row.VendorId,
+                    row.VendorName ?? string.Empty,
                     row.IsActive);
             })
         ];
@@ -75,5 +78,6 @@ internal sealed class LookupProductsQueryHandler(IDbConnectionFactory dbConnecti
         decimal BasePrice,
         string? Unit,
         Guid? VendorId,
+        string? VendorName,
         bool IsActive);
 }
