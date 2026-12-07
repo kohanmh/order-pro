@@ -36,6 +36,7 @@ internal sealed class GetProductsQueryHandler(
         $"""
         FROM [catalog].Products AS p
         WHERE p.IsActive = 1
+            AND p.VendorID IS NOT NULL
             AND {CatalogStorefrontScope.HasActiveCategorySql}
             AND (
                 @HasSearch = 0
