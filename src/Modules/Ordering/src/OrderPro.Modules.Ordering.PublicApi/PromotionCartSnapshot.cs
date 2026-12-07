@@ -5,4 +5,5 @@ public sealed record PromotionCartSnapshot(
     string CartRowVersion,
     IReadOnlyList<string> CouponCodes,
     IReadOnlyList<PromotionCartLine> Lines,
-    IReadOnlyList<PromotionCartAppliedDiscount> AppliedDiscounts);
+    IReadOnlyList<PromotionCartAppliedDiscount> AppliedDiscounts,
+    bool PricingComplete = true);

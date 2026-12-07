@@ -10,4 +10,6 @@ public sealed record GetPromotionCartQuery(
     Guid CartId,
     string CartRowVersion,
     string BearerToken,
-    bool IgnoreCartRowVersion = false) : IQuery<PromotionCartSnapshot>;
+    bool IgnoreCartRowVersion = false,
+    bool AllowPriceMetadataDrift = false,
+    bool AllowIncompletePricing = false) : IQuery<PromotionCartSnapshot>;

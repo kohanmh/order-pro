@@ -212,6 +212,12 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             applied,
             null,
             cart?.CouponCodes ?? []);
+        bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
+            || candidate.Tiers.Any(tier => tier.MinAmount > 0);
+        if (cart is { PricingComplete: false } && amountDependsOnPricing)
+        {
+            statusCode = MobilePromotionStatusCodes.Unavailable;
+        }
 
         bool multiTier = candidate.Tiers.Count > 1;
         PromotionDiscoveryResponse discovery = PromotionDiscoveryMapper.ToResponse(candidate, now.AddDays(3));
@@ -220,6 +226,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             candidate.Scheme.Id,
             cart?.CartId,
             cart?.CartRowVersion,
+            cart?.PricingComplete ?? true,
             statusCode,
             progressItems.Any(item =>
                 item.Progress is { ShowProgress: true }
