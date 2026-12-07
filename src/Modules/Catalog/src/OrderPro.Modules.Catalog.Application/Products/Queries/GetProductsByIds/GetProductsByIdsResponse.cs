@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
@@ -34,6 +35,8 @@ public sealed record GetProductsByIdsResponse
     public bool IsWishlisted { get; init; }
     public bool? InStock { get; init; }
     public ProductAccessRequestState? AccessRequestState { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ProductStockAlertState StockAlertState { get; init; }
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public Guid? VendorProductId { get; init; }
@@ -42,7 +45,10 @@ public sealed record GetProductsByIdsResponse
     public DateTime? PriceValidFromUtc { get; init; }
     public DateTime? PriceValidUntilUtc { get; init; }
 
-    public static GetProductsByIdsResponse FromCard(ProductCardResponse card, bool storeScoped = false) => new()
+    public static GetProductsByIdsResponse FromCard(
+        ProductCardResponse card,
+        bool storeScoped = false,
+        ProductStockAlertState stockAlertState = ProductStockAlertState.NotApplicable) => new()
     {
         Id = card.Id,
         Name = card.Name,
@@ -77,6 +83,7 @@ public sealed record GetProductsByIdsResponse
         IsWishlisted = card.IsWishlisted,
         InStock = card.InStock,
         AccessRequestState = storeScoped ? ProductAccessRequestState.Active : null,
+        StockAlertState = stockAlertState,
         VendorId = card.VendorId,
         VendorBranchId = card.VendorBranchId,
         VendorProductId = card.VendorProductId,
