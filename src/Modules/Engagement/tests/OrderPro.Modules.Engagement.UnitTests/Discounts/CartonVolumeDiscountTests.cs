@@ -208,6 +208,31 @@ public sealed class CartonVolumeDiscountTests
     }
 
     [Fact]
+    public void Carton_ladder_exposes_next_tier_percent_as_target_reward()
+    {
+        Discount discount = CartonScheme();
+        Result<DiscountTier> low = DiscountTier.Create(discount.Id, 1m, 3m, 0, 0, 4m);
+        Result<DiscountTier> high = DiscountTier.Create(discount.Id, 6m, null, 0, 0, 8m);
+        Assert.True(low.IsSuccess);
+        Assert.True(high.IsSuccess);
+        Assert.True(discount.ReplaceTiers([low.Value, high.Value]).IsSuccess);
+
+        // 12 pieces/carton → 2 cartons counted; active tier 1–3 @ 4%, next 6 @ 8%.
+        LadderProgress? progress = LadderProgressPolicy.Calculate(
+            discount,
+            [.. discount.Tiers],
+            cartPieces: 24,
+            piecesPerCarton: 12,
+            eligibleAmountMinorUnits: 0);
+        Assert.NotNull(progress);
+        Assert.True(progress.IsActive);
+        Assert.Equal("4٪", progress.ActiveLabel);
+        Assert.Equal("8٪", progress.TargetReward);
+        Assert.True(progress.RemainingQuantity > 0);
+        Assert.Contains("6", progress.TargetLabel, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Aggregate_progress_uses_shared_share_not_per_product_pieces()
     {
         Discount discount = CartonScheme();

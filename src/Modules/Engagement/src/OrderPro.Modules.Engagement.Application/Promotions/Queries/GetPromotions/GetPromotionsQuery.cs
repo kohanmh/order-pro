@@ -14,7 +14,8 @@ public sealed record LadderProgressResponse(
     string TargetLabel,
     long RemainingQuantity,
     int ProgressPercent,
-    string ActiveLabel);
+    string ActiveLabel,
+    string TargetReward = "");
 
 public sealed record PromotionDiscoveryResponse(
     Guid Id,

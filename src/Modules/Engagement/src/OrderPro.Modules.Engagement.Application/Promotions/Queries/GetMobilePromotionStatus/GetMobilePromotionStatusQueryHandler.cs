@@ -551,7 +551,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 progress.TargetLabel,
                 progress.RemainingQuantity,
                 progress.ProgressPercent,
-                progress.ActiveLabel);
+                progress.ActiveLabel,
+                progress.TargetReward);
 
     private async Task<Result<HashSet<Guid>>> LoadOfferedProductIdsAsync(
         GetMobilePromotionStatusQuery request,

@@ -86,6 +86,64 @@ public sealed class ProductPricePreviewTests
     }
 
     [Fact]
+    public void Preview_max_margin_is_scheme_ceiling_not_active_volume_tier()
+    {
+        var productId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create(
+            "volume-ladder",
+            "VOL-LADDER",
+            DiscountCategory.Volume,
+            PromotionValueKind.Percent,
+            4m,
+            0,
+            0,
+            100,
+            false,
+            false,
+            1,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        Result<DiscountTier> low = DiscountTier.Create(created.Value.Id, 3, 4, 0, 0, 4m);
+        Result<DiscountTier> high = DiscountTier.Create(created.Value.Id, 5, null, 0, 0, 8m);
+        Assert.True(low.IsSuccess);
+        Assert.True(high.IsSuccess);
+        Assert.True(created.Value.ReplaceTiers([low.Value, high.Value]).IsSuccess);
+
+        Result<ProductPricePreview> atLowTier = ProductPricePreviewPolicy.Preview(
+            productId,
+            10_000,
+            3,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [Candidate(created.Value, new HashSet<Guid> { productId })],
+            At);
+
+        Assert.True(atLowTier.IsSuccess);
+        Assert.True(atLowTier.Value.HasDiscount);
+        Assert.Equal(4m, atLowTier.Value.DiscountPercent);
+        Assert.Equal(8m, atLowTier.Value.MaxMarginPercent);
+
+        Result<ProductPricePreview> belowTiers = ProductPricePreviewPolicy.Preview(
+            productId,
+            10_000,
+            1,
+            1,
+            new HashSet<Guid>(),
+            Audience(),
+            [Candidate(created.Value, new HashSet<Guid> { productId })],
+            At);
+
+        Assert.True(belowTiers.IsSuccess);
+        Assert.False(belowTiers.Value.HasDiscount);
+        Assert.Equal(0m, belowTiers.Value.DiscountPercent);
+        Assert.Equal(8m, belowTiers.Value.MaxMarginPercent);
+    }
+
+    [Fact]
     public void Preview_does_not_apply_volume_to_a_product_outside_the_selection()
     {
         Discount scheme = Volume(headerValue: 50m, minCart: 0, minQty: 1, tierValue: 10m);
