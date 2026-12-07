@@ -1,12 +1,12 @@
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.SearchAdminVendorProducts;
 
 internal sealed class SearchAdminVendorProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog)
+    ICatalogApi catalogApi)
     : IQueryHandler<SearchAdminVendorProductsQuery, SearchAdminVendorProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -107,7 +107,8 @@ internal sealed class SearchAdminVendorProductsQueryHandler(
         }
 
         Guid[] productIds = [.. rows.Select(r => r.ProductId).Where(id => id != Guid.Empty).Distinct()];
-        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(productIds, cancellationToken: cancellationToken);
+        IReadOnlyList<CatalogProductLookupItem> products =
+            await catalogApi.LookupProductsAsync(productIds, cancellationToken);
         var names = products
             .Where(p => p.Id != Guid.Empty && !string.IsNullOrWhiteSpace(p.Name))
             .GroupBy(p => p.Id)

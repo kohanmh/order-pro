@@ -103,6 +103,7 @@ builder.Services.AddSalesAiModule(builder.Configuration);
 builder.Services.AddDataImportModule(builder.Configuration);
 
 builder.Services.AddCorsConfiguration(builder.Configuration);
+builder.Services.AddRateLimitingConfiguration();
 
 builder.Services.ConfigureOptions<ConfigureSwaggerOptions>();
 
@@ -129,6 +130,8 @@ app.UseMiddleware<VisitorStoreSessionMiddleware>();
 
 app.UseAuthorization();
 
+app.UseRateLimiter();
+
 ApiVersionSet apiVersionSet = app
     .NewApiVersionSet()
     .HasApiVersion(new ApiVersion(1, 0))
@@ -137,7 +140,8 @@ ApiVersionSet apiVersionSet = app
 
 RouteGroupBuilder api = app
     .MapGroup("/v{version:apiVersion}")
-    .WithApiVersionSet(apiVersionSet);
+    .WithApiVersionSet(apiVersionSet)
+    .RequireRateLimiting(RateLimitingConfiguration.DefaultPolicyName);
 
 app.MapEndpoints(api);
 

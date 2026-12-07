@@ -1,11 +1,11 @@
+using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
-using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 
 namespace OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetAdminVendorBranch;
 
 internal sealed class GetAdminVendorBranchQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IOrderMethodLookupClient orderMethodLookup)
+    IOrderingApi orderingApi)
     : IQueryHandler<GetAdminVendorBranchQuery, VendorBranchAdminResponse>
 {
     public async Task<Result<VendorBranchAdminResponse>> Handle(
@@ -60,9 +60,9 @@ internal sealed class GetAdminVendorBranchQueryHandler(
         ];
 
         Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
-            orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
+            orderingApi.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
         Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
-            orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
+            orderingApi.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
         await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
 
         return VendorBranchAdminMapping.ToResponse(

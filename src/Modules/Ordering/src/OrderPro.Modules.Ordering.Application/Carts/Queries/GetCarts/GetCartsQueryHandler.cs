@@ -1,25 +1,20 @@
-using OrderPro.Modules.Ordering.Domain;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Pricing.PublicApi;
+using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCarts;
 
 internal sealed class GetCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogProductLookupClient catalog,
-    IVendorBranchLookupClient vendorBranches,
-    ICatalogRuleClient catalogRules,
-    ICustomerRuleClient customerRules,
-    IEngagementDiscountClient discounts)
+    ICatalogApi catalogApi,
+    ICustomerApi customers,
+    IPricingApi pricing,
+    IEngagementApi engagement)
     : IQueryHandler<GetCartsQuery, IReadOnlyList<CartListItemResponse>>
 {
     public async Task<Result<IReadOnlyList<CartListItemResponse>>> Handle(
@@ -77,10 +72,11 @@ internal sealed class GetCartsQueryHandler(
 
         List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
+        var reads = new UpsertCartItemReadModel(catalogApi, pricing, customers, request.ActorUserId);
         (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
             IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
-            catalog,
-            vendorBranches,
+            reads,
+            reads,
             items.Select(item => item.ProductId),
             items.Select(item => item.VendorBranchId ?? Guid.Empty),
             request.BearerToken,
@@ -95,9 +91,9 @@ internal sealed class GetCartsQueryHandler(
             branches))];
         IReadOnlyList<CartResponse> priced = await CartDisplayPriceApplier.ApplyAsync(
             mapped,
-            catalogRules,
-            customerRules,
-            discounts,
+            reads,
+            reads,
+            new InProcessEngagementDiscountClient(engagement),
             request.BearerToken,
             cancellationToken);
         return priced.Select(CartListItemResponse.From).ToArray();
