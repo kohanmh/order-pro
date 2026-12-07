@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 

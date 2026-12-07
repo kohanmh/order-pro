@@ -9,12 +9,14 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 
 internal sealed class GetProductsByIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
+    IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
     IStorageProvider storage)
@@ -141,7 +143,7 @@ internal sealed class GetProductsByIdsQueryHandler(
                 connection, [.. composed.Where(card => !map.ContainsKey(card.Id)).Select(card => card.Id)],
                 selectedVendorIds, cancellationToken);
             IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
-                customerApi, previewStorefront, owners.Values, cancellationToken);
+                customerApi, pricingApi, previewStorefront, owners.Values, cancellationToken);
             foreach (ProductCardResponse card in composed)
             {
                 if (owners.TryGetValue(card.Id, out Guid owner))

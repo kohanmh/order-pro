@@ -704,7 +704,7 @@ internal sealed class GetProductsQueryHandler(
             request, stocked, cancellationToken);
 
         IReadOnlyDictionary<Guid, ProductAccessRequestState> previewStates = await CatalogVendorPreview.AccessStatesAsync(
-            customerApi, storefront, previewOwners.Values, cancellationToken);
+            customerApi, pricingApi, storefront, previewOwners.Values, cancellationToken);
         return new PaginatedResult<GetProductsItemResponse>(
             [.. stocked.Select(card => GetProductsItemResponse.From(
                 card,
