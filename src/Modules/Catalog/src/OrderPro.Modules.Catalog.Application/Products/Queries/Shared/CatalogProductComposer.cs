@@ -6,6 +6,7 @@ using System.Data.Common;
 using System.Text.Json.Serialization;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Storage;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -51,8 +52,9 @@ public sealed record ProductCardResponse
     public bool IsActive { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
-    public OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductAccessRequestState AccessRequestState { get; init; } =
-        OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductAccessRequestState.ActivationRequired;
+    public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.ActivationRequired;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProductStockAlertState? StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     [JsonIgnore]

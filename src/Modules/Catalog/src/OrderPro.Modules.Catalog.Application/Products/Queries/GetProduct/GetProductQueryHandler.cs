@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -18,6 +19,7 @@ internal sealed class GetProductQueryHandler(
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
+    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetProductQuery, GetProductItemResponse>
 {
@@ -119,10 +121,24 @@ internal sealed class GetProductQueryHandler(
             request.StoreId,
             StoreBranchProductResolver.AvailabilityScopes(storeProducts, [request.Id]),
             cancellationToken);
-        bool inStock = stock.TryGetValue(request.Id, out bool available) && available;
+        ProductCardResponse card = composed[0];
+        HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
+        bool? inStock = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
+            ? null
+            : await StorefrontStock.ForSelectedOfferAsync(
+                inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
+        card = card with { InStock = inStock };
+
+        IReadOnlySet<Guid> pendingVendorProductIds = new HashSet<Guid>();
+        if (CatalogStockAlert.EligibleVendorProductId(card) is Guid vendorProductId)
+        {
+            pendingVendorProductIds = await productStockAlerts.GetPendingVendorProductIdsAsync(
+                request.UserId, request.CustomerId, request.StoreId, [vendorProductId], cancellationToken);
+        }
 
         return GetProductItemResponse.From(
-            composed[0] with { InStock = inStock },
-            ProductAccessRequestState.Active);
+            card,
+            ProductAccessRequestState.Active,
+            CatalogStockAlert.Resolve(card, pendingVendorProductIds));
     }
 }
