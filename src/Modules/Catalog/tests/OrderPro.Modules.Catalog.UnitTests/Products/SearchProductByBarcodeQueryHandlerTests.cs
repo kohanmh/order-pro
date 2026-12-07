@@ -155,7 +155,8 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             active,
             false,
             0,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            null);
 
     private static void AssertProblem(Result<ProductCardResponse> result, int status, string code)
     {

@@ -1,8 +1,5 @@
 using System.Security.Claims;
 using MediatR;
-using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetRelatedProductIds;
 

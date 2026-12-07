@@ -1,18 +1,17 @@
-using OrderPro.Modules.Catalog.Domain.Products;
 using MediatR;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Brands.Commands.ImportBrands;
 using OrderPro.Modules.Catalog.Application.Categories.Commands.ImportCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCategories;
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
-using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
-using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
-using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCategoryProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
+using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Infrastructure.PublicApi;
