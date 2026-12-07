@@ -1,11 +1,11 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal sealed class GetOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users)
+    IIdentityApi identity)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderQuery request, CancellationToken cancellationToken)
@@ -138,7 +138,7 @@ internal sealed class GetOrderQueryHandler(
                 log.OccurredAtUtc))
         ];
 
-        OrderCreatorResponse? creator = await LoadCreatorAsync(order, request.BearerToken, cancellationToken);
+        OrderCreatorResponse? creator = await LoadCreatorAsync(order, cancellationToken);
 
         return OrderResponseFactory.Create(
             order,
@@ -152,7 +152,6 @@ internal sealed class GetOrderQueryHandler(
 
     private async Task<OrderCreatorResponse?> LoadCreatorAsync(
         OrderRow order,
-        string bearerToken,
         CancellationToken cancellationToken)
     {
         Guid creatorId = OrderResponseFactory.ResolveCreatorUserId(order);
@@ -161,9 +160,9 @@ internal sealed class GetOrderQueryHandler(
             return null;
         }
 
-        IReadOnlyDictionary<Guid, UserDirectoryItem> usersMap =
-            await users.GetByIdsAsync([creatorId], bearerToken, cancellationToken);
-        if (!usersMap.TryGetValue(creatorId, out UserDirectoryItem? user))
+        IReadOnlyDictionary<Guid, IdentityUserLookup> usersMap =
+            await identity.GetUsersByIdsAsync([creatorId], cancellationToken);
+        if (!usersMap.TryGetValue(creatorId, out IdentityUserLookup? user))
         {
             return new OrderCreatorResponse(creatorId, string.Empty);
         }

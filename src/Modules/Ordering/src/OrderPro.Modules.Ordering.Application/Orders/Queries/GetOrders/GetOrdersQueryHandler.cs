@@ -1,14 +1,14 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
 using System.Data;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.SearchAdminOrders;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrders;
 
 internal sealed class GetOrdersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerRuleClient customerRules)
+    ICustomerApi customers)
     : IQueryHandler<GetOrdersQuery, GetOrdersPageResponse>
 {
     private const int DefaultLimit = 20;
@@ -31,14 +31,15 @@ internal sealed class GetOrdersQueryHandler(
             return Result.Failure<GetOrdersPageResponse>(OrderErrors.StoreRequired);
         }
 
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+        CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
+            request.ActorUserId,
             request.CustomerId.Value,
             request.StoreId.Value,
-            request.BearerToken,
+            delegated: false,
             cancellationToken);
-        if (audience.IsFailure)
+        if (!audience.Succeeded || audience.Audience is null)
         {
-            return Result.Failure<GetOrdersPageResponse>(audience.Error);
+            return Result.Failure<GetOrdersPageResponse>(OrderingErrors.CustomerFactsFailed);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
