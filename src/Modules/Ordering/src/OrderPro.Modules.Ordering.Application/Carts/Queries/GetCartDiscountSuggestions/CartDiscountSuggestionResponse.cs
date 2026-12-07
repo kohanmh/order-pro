@@ -19,6 +19,7 @@ public sealed record CartDiscountSuggestionResponse(
     long SavingsMinorUnits,
     long FinalPriceMinorUnits,
     long AdditionalSpendMinorUnits,
+    long AdditionalPurchaseMinorUnits,
     int PiecesPerCarton,
     string CartRowVersion,
     IReadOnlyList<CartDiscountSuggestionBenefitResponse> Benefits,

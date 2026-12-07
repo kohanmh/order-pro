@@ -48,6 +48,7 @@ public sealed class ApiContractTests
             45_000,
             255_000,
             300_000,
+            300_000,
             12,
             "row-version",
             [new CartDiscountSuggestionBenefitResponse(
@@ -88,6 +89,7 @@ public sealed class ApiContractTests
         Assert.Contains("\"currentQuantity\":5", json, StringComparison.Ordinal);
         Assert.Contains("\"targetQuantity\":8", json, StringComparison.Ordinal);
         Assert.Contains("\"discountPercent\":15", json, StringComparison.Ordinal);
+        Assert.Contains("\"additionalPurchaseMinorUnits\":300000", json, StringComparison.Ordinal);
         Assert.Contains("\"savingsMinorUnits\":45000", json, StringComparison.Ordinal);
         Assert.Contains("\"finalPriceMinorUnits\":255000", json, StringComparison.Ordinal);
         Assert.Contains("\"additionalSpendMinorUnits\":300000", json, StringComparison.Ordinal);
