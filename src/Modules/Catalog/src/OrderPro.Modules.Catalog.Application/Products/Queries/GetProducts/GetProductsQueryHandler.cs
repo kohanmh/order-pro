@@ -250,7 +250,7 @@ internal sealed class GetProductsQueryHandler(
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[]? sectionProductIds = null;
-        bool isTimedOffersSection = false;
+        bool filterByTimedDiscount = false;
         if (request.SectionId is Guid sectionId)
         {
             const string sectionSql =
@@ -273,7 +273,7 @@ internal sealed class GetProductsQueryHandler(
                 return EmptyPage(page, pageSize);
             }
 
-            isTimedOffersSection = string.Equals(
+            bool isTimedOffersSection = string.Equals(
                 section.DisplayType,
                 HomepageDisplayType.TimedOffers.ToString(),
                 StringComparison.OrdinalIgnoreCase);
@@ -301,6 +301,9 @@ internal sealed class GetProductsQueryHandler(
                 """;
             sectionProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
                 sectionProductsSql, new { SectionId = sectionId }, cancellationToken: cancellationToken))).ToArray();
+
+            // Explicit products define membership. Timed discounts filter auto-populated sections.
+            filterByTimedDiscount = isTimedOffersSection && sectionProductIds.Length == 0;
 
             if (sectionProductIds.Length == 0 && section.CategoryId is Guid categoryId)
             {
@@ -463,7 +466,7 @@ internal sealed class GetProductsQueryHandler(
                 eligibleProductIds = CatalogCandidateIntersection.Apply(candidateProductIds, eligibleProductIds);
             }
 
-            if (isTimedOffersSection)
+            if (filterByTimedDiscount)
             {
                 eligibleProductIds = await DiscountedProductIdsAsync(
                     connection,
@@ -495,7 +498,7 @@ internal sealed class GetProductsQueryHandler(
             parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
         }
 
-        if (isTimedOffersSection && eligibleProductIds is null)
+        if (filterByTimedDiscount && eligibleProductIds is null)
         {
             Guid[] sectionCandidates = (await connection.QueryAsync<Guid>(new CommandDefinition(
                 "SELECT p.Id " + BaseSql + ";",
