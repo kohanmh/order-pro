@@ -1,18 +1,13 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.VendorOrders.Queries.GetVendorOrders;
 
 internal sealed class GetVendorOrdersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IVendorBranchLookupClient vendorBranchLookup)
+    IPricingApi pricing)
     : IQueryHandler<GetVendorOrdersQuery, PaginatedResult<VendorOrderListItemResponse>>
 {
     public async Task<Result<PaginatedResult<VendorOrderListItemResponse>>> Handle(
@@ -92,10 +87,14 @@ internal sealed class GetVendorOrdersQueryHandler(
             parameters,
             cancellationToken: cancellationToken))).AsList();
 
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
-            rows.Select(row => row.VendorBranchId).Distinct().ToArray(),
-            request.AccessToken,
-            cancellationToken);
+        Guid[] branchIds =
+        [
+            .. rows.Select(row => row.VendorBranchId).Where(id => id != Guid.Empty).Distinct()
+        ];
+        var branches = (await pricing.LookupVendorBranchesAsync(branchIds, cancellationToken))
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
 
         List<VendorOrderListItemResponse> items = [.. rows.Select(row => Map(row, branches))];
         return new PaginatedResult<VendorOrderListItemResponse>(items, page, pageSize, totalCount);
@@ -103,9 +102,9 @@ internal sealed class GetVendorOrdersQueryHandler(
 
     private static VendorOrderListItemResponse Map(
         Row row,
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+        Dictionary<Guid, PricingVendorBranchLookup> branches)
     {
-        VendorOrderVendorBranchRef vendorBranch = branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch)
+        VendorOrderVendorBranchRef vendorBranch = branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch)
             ? new VendorOrderVendorBranchRef(
                 branch.Id,
                 branch.Name,

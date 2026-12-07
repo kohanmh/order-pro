@@ -1,3 +1,4 @@
+using System.Numerics;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 using OrderPro.Modules.Engagement.Domain.Discounts;
@@ -190,20 +191,20 @@ public sealed class CartonVolumeDiscountTests
     [Fact]
     public void Exact_fraction_sum_accepts_one_carton_without_display_rounding()
     {
-        (Int128 num, Int128 den) = CartonShareMath.Sum(
+        (BigInteger num, BigInteger den) = PositiveFractionMath.Sum(
         [
             (4, 12),
             (10, 15)
         ]);
-        Assert.Equal(0, CartonShareMath.Compare(num, den, 1.00m));
-        Assert.Equal(1.00m, CartonShareMath.ToDisplayDecimal(num, den));
+        Assert.Equal(0, PositiveFractionMath.Compare(num, den, 1.00m));
+        Assert.Equal(1.00m, PositiveFractionMath.ToDisplayDecimal(num, den, 100));
 
-        (Int128 shortNum, Int128 shortDen) = CartonShareMath.Sum(
+        (BigInteger shortNum, BigInteger shortDen) = PositiveFractionMath.Sum(
         [
             (4, 12),
             (9, 15)
         ]);
-        Assert.True(CartonShareMath.Compare(shortNum, shortDen, 1.00m) < 0);
+        Assert.True(PositiveFractionMath.Compare(shortNum, shortDen, 1.00m) < 0);
     }
 
     [Fact]
@@ -214,7 +215,7 @@ public sealed class CartonVolumeDiscountTests
         Assert.True(tier.IsSuccess);
         Assert.True(discount.ReplaceTiers([tier.Value]).IsSuccess);
 
-        (Int128 shortNum, Int128 shortDen) = CartonShareMath.Sum(
+        (BigInteger shortNum, BigInteger shortDen) = PositiveFractionMath.Sum(
         [
             (4, 12),
             (9, 15)
@@ -230,7 +231,7 @@ public sealed class CartonVolumeDiscountTests
         Assert.Equal(DiscountProgressMetrics.CartonShare, incomplete.Metric);
         Assert.Equal(933, incomplete.CountedQuantity); // 0.933 cartons in milli-cartons
 
-        (Int128 num, Int128 den) = CartonShareMath.Sum(
+        (BigInteger num, BigInteger den) = PositiveFractionMath.Sum(
         [
             (4, 12),
             (10, 15)
@@ -283,6 +284,100 @@ public sealed class CartonVolumeDiscountTests
         Assert.True(DiscountTier.Create(Guid.NewGuid(), 0.50m, 0.25m, 0, 0, 10).IsFailure);
         Assert.True(DiscountTier.Create(Guid.NewGuid(), null, null, 0, 0, 10).IsFailure);
         Assert.True(DiscountTier.Create(Guid.NewGuid(), 0.25m, null, 0, 0, 10).IsSuccess);
+    }
+
+
+    [Fact]
+    public void Three_thirds_reach_one_carton_in_the_engine()
+    {
+        Discount discount = CartonScheme();
+        DiscountTier tier = DiscountTier.Create(discount.Id, 1m, 1m, 0, 0, 10m).Value;
+        Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
+        DiscountLine[] lines = Enumerable.Range(0, 3)
+            .Select(_ => new DiscountLine(Guid.NewGuid(), Guid.NewGuid(), null, 4, 1000, 12, new HashSet<Guid>()))
+            .ToArray();
+
+        Assert.Equal(1200, EvaluateDetailed(discount, lines).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Repeated_product_uses_each_lines_pack_and_does_not_pool_other_branches()
+    {
+        Discount discount = CartonScheme();
+        DiscountTier tier = DiscountTier.Create(discount.Id, 1m, 1m, 0, 0, 10m).Value;
+        Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
+        var vendor = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var product = Guid.NewGuid();
+        DiscountLine first = new(Guid.NewGuid(), product, vendor, 4, 1000, 12, new HashSet<Guid>(), branch);
+        DiscountLine second = first with { ItemId = Guid.NewGuid(), Quantity = 10, PiecesPerCarton = 15 };
+        DiscountLine unknown = first with { ItemId = Guid.NewGuid(), Quantity = 7, PiecesPerCarton = 0 };
+        DiscountLine otherBranch = first with { ItemId = Guid.NewGuid(), VendorBranchId = Guid.NewGuid() };
+
+        Assert.Equal(0, EvaluateDetailed(discount, [unknown, first, otherBranch]).DiscountMinorUnits);
+        DiscountEvaluation result = EvaluateDetailed(discount, [unknown, first, second, otherBranch]);
+        Assert.Equal(2100, result.DiscountMinorUnits);
+        Assert.DoesNotContain(Assert.Single(result.Applied).Allocations, line => line.ItemId == otherBranch.ItemId);
+        Assert.Equal(result.DiscountMinorUnits,
+            EvaluateDetailed(discount, [otherBranch, second, first, unknown]).DiscountMinorUnits);
+    }
+
+    [Theory]
+    [InlineData(2500, 2499, -1)]
+    [InlineData(2500, 2500, 0)]
+    [InlineData(2500, 2501, 1)]
+    [InlineData(3300, 3299, -1)]
+    [InlineData(3300, 3300, 0)]
+    [InlineData(3300, 3301, 1)]
+    public void Aggregate_bounds_use_the_exact_decimal_at_all_three_sides(int boundUnits, int quantity, int comparison)
+    {
+        Discount discount = CartonScheme();
+        decimal bound = boundUnits / 10000m;
+        DiscountTier tier = DiscountTier.Create(discount.Id, bound, bound, 0, 0, 10m).Value;
+        Assert.True(discount.ReplaceTiers([tier]).IsSuccess);
+        DiscountLine line = new(Guid.NewGuid(), Guid.NewGuid(), null, quantity, 1000, 10000, new HashSet<Guid>());
+
+        Assert.Equal(comparison, PositiveFractionMath.Compare(quantity, 10000, bound));
+        Assert.Equal(comparison == 0 ? quantity * 100L : 0L, EvaluateDetailed(discount, [line]).DiscountMinorUnits);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Distinct_packs_match_an_independent_reference_in_both_orders(bool extendPastInt128)
+    {
+        int[] sizes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79];
+        if (extendPastInt128)
+        {
+            sizes = [.. sizes, 83, 89, 97, 101, 103, 107, 109, 113];
+        }
+
+        BigInteger denominator = sizes.Aggregate(BigInteger.One, (product, size) => product * size);
+        BigInteger numerator = sizes.Aggregate(BigInteger.Zero, (sum, size) => sum + denominator / size);
+        long milliCartons = (long)((2000 * numerator + denominator) / (2 * denominator));
+
+        Discount discount = CartonScheme();
+        DiscountTier firstTier = DiscountTier.Create(discount.Id, 1.75m, null, 0, 0, 10m).Value;
+        DiscountTier secondTier = DiscountTier.Create(discount.Id, 2m, null, 0, 0, 20m).Value;
+        Assert.True(discount.ReplaceTiers([firstTier, secondTier]).IsSuccess);
+        DiscountLine[] lines = sizes.Select(size =>
+            new DiscountLine(Guid.NewGuid(), Guid.NewGuid(), null, 1, 1000, size, new HashSet<Guid>())).ToArray();
+
+        for (int order = 0; order < 2; order++)
+        {
+            (BigInteger actualNumerator, BigInteger actualDenominator) =
+                PositiveFractionMath.Sum(lines.Select(line => (line.Quantity, line.PiecesPerCarton)));
+            Assert.Equal(numerator, actualNumerator);
+            Assert.Equal(denominator, actualDenominator);
+            Assert.Equal(lines.Length * 100L, EvaluateDetailed(discount, lines).DiscountMinorUnits);
+            LadderProgress progress = Assert.IsType<LadderProgress>(LadderProgressPolicy.CalculateCartonAggregate(
+                discount, [firstTier, secondTier], actualNumerator, actualDenominator, lines.Length * 1000L));
+            Assert.True(progress.IsActive);
+            Assert.Equal(milliCartons, progress.CountedQuantity);
+            Assert.Equal(2000, progress.TargetQuantity);
+            Assert.Equal((int)(50 * numerator / denominator), progress.ProgressPercent);
+            Array.Reverse(lines);
+        }
     }
 
     private static Discount CartonScheme()

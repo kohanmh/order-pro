@@ -1,4 +1,5 @@
-﻿using OrderPro.Modules.Ordering.Domain;
+﻿using System.Numerics;
+using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Data.Common;
 using System.Collections.Concurrent;
@@ -429,9 +430,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 currentPreviews.GetValueOrDefault(target.Candidate.ItemId),
                 targetPreviews.GetValueOrDefault(target.Candidate.ItemId)))
             .Concat(comboTargets.Select(CandidateSaving.FromCombo))
-            .OrderByDescending(item => item.PreviewIncrementalSavingsMinorUnits)
-            .ThenBy(item => item.AdditionalSpendMinorUnits)
-            .Take(99)
+            .OrderBy(item => item.AdditionalPurchaseMinorUnits)
+            .ThenByDescending(item => item.PreviewIncrementalSavingsMinorUnits)
+            .ThenBy(item => item.Key)
             .ToArray();
         if (preliminary.Length == 0)
         {
@@ -488,21 +489,48 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 OrderingErrors.DiscountQuoteFailed);
         }
 
-        CandidateSaving[] ranked = preliminary
+        CandidateSaving[] quoted = preliminary
             .Where(item => quotes.ContainsKey(item.Key))
             .Select(item => item.WithQuote(
                 quotes[item.Key],
                 baselineQuote,
                 currentCandidates))
             .Where(item => item.IncrementalSavingsMinorUnits > 0)
-            .OrderByDescending(item => item.IncrementalSavingsMinorUnits)
-            .ThenByDescending(item => item.SavingsRate)
-            .ThenBy(item => item.AdditionalSpendMinorUnits)
-            .DistinctBy(item => DiscountSuggestionDeduplicationPolicy.Key(
+            .ToArray();
+
+        var nearestConfirmedTierByDiscount = quoted
+            .Where(item => item.Target.CartonDiscountId.HasValue
+                && item.Target.TargetCartonShare is decimal)
+            .GroupBy(item => item.Target.CartonDiscountId!.Value)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Min(item => item.Target.TargetCartonShare!.Value));
+
+        CandidateSaving[] confirmed = quoted
+            .Where(item => item.Target.CartonDiscountId is not Guid discountId
+                || item.Target.TargetCartonShare is not decimal targetShare
+                || nearestConfirmedTierByDiscount[discountId] == targetShare)
+            .GroupBy(item => DiscountSuggestionDeduplicationPolicy.Key(
                 item.Targets.Select(target => new DiscountSuggestionTargetIdentity(
                     target.Offer.VendorProductId,
                     target.Candidate.CurrentQuantity,
                     target.TargetQuantity))))
+            .Select(group =>
+            {
+                CandidateSaving first = group.First();
+                CartDiscountSuggestionReasonResponse[] reasons = group
+                    .SelectMany(item => item.Reasons)
+                    .GroupBy(reason => (reason.Type, reason.DiscountId))
+                    .Select(reasonGroup => reasonGroup.First())
+                    .ToArray();
+                return first with { Reasons = reasons };
+            })
+            .ToArray();
+
+        CandidateSaving[] ranked = confirmed
+            .OrderBy(item => item.AdditionalPurchaseMinorUnits)
+            .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
+            .ThenBy(item => item.Key)
             .ToArray();
 
         var available = new List<CandidateSaving>();
@@ -538,9 +566,19 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             foreach (CandidateTarget target in item.Targets
                 .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity))
             {
+                long requiredStock = target.TargetQuantity;
+                if (target.CartonDiscountId.HasValue)
+                {
+                    requiredStock += currentCandidates
+                        .Where(other => other.ItemId != target.Candidate.ItemId
+                            && other.Offer.ProductId == target.Offer.ProductId
+                            && other.Offer.VendorBranchId == target.Offer.VendorBranchId)
+                        .Sum(other => (long)other.CurrentQuantity);
+                }
+
                 if (!availableStock.TryGetValue(
                         (target.Offer.ProductId, target.Offer.VendorBranchId), out decimal stock)
-                    || stock < target.TargetQuantity)
+                    || stock < requiredStock)
                 {
                     hasStock = false;
                     break;
@@ -583,6 +621,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 item.IncrementalSavingsMinorUnits,
                 item.FinalPriceMinorUnits,
                 item.AdditionalSpendMinorUnits,
+                item.AdditionalPurchaseMinorUnits,
                 Math.Max(0, item.Candidate.Facts.PiecesPerCarton),
                 cartRowVersion,
                 item.Benefits.Select(benefit => new CartDiscountSuggestionBenefitResponse(
@@ -1016,16 +1055,22 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     {
         return previewPlans
             .Concat(cartonPlans)
-            .GroupBy(plan => plan.Candidate.ItemId)
-            .Select(group => group
-                .OrderByDescending(plan => plan.TargetQuantity)
-                .ThenByDescending(plan => plan.CartonDiscountId.HasValue)
-                .First())
             .Where(plan => plan.TargetQuantity > plan.Candidate.CurrentQuantity)
+            .GroupBy(plan => new
+            {
+                plan.Candidate.ItemId,
+                plan.TargetQuantity,
+                plan.CartonDiscountId
+            })
+            .Select(group => group
+                .OrderByDescending(plan => plan.CartonDiscountId.HasValue)
+                .First())
+            .OrderBy(plan => plan.TargetQuantity)
+            .ThenBy(plan => plan.Candidate.ItemId)
             .ToArray();
     }
 
-    private static CandidateTargetPlan[] BuildCartonVolumeTargetPlans(
+    internal static CandidateTargetPlan[] BuildCartonVolumeTargetPlans(
         IReadOnlyList<DiscountCartonVolumeCandidate> cartonCandidates,
         IReadOnlyList<Candidate> candidates,
         Guid? vendorBranchId,
@@ -1037,79 +1082,79 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         var plans = new List<CandidateTargetPlan>();
-        foreach (DiscountCartonVolumeCandidate scheme in cartonCandidates)
+        IEnumerable<IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate>> scopes = candidates
+            .Where(candidate => vendorBranchId is not Guid branch || candidate.Offer.VendorBranchId == branch)
+            .GroupBy(candidate => (candidate.Offer.VendorId, candidate.Offer.VendorBranchId));
+        foreach (IGrouping<(Guid VendorId, Guid VendorBranchId), Candidate> scope in scopes)
         {
-            Candidate[] scoped =
-            [
-                .. candidates.Where(candidate =>
-                    (vendorBranchId is not Guid branch
-                        || candidate.Offer.VendorBranchId == branch)
-                    && (scheme.ProductIds.Count == 0
+            foreach (DiscountCartonVolumeCandidate scheme in cartonCandidates)
+            {
+                Candidate[] scoped =
+                [
+                    .. scope.Where(candidate => scheme.ProductIds.Count == 0
                         || scheme.ProductIds.Contains(candidate.Offer.ProductId))
-                    && (allowedProductIds is null
-                        || allowedProductIds.Contains(candidate.Offer.ProductId)
-                        || candidate.IsExisting))
-            ];
-            if (scoped.Length == 0)
+                ];
+                if (scoped.Length > 0)
+                {
+                    AddCartonVolumeTargetPlans(plans, scheme, scoped, allowedProductIds);
+                }
+            }
+        }
+
+        return plans
+            .GroupBy(plan => new
+            {
+                plan.Candidate.ItemId,
+                plan.TargetQuantity,
+                plan.CartonDiscountId
+            })
+            .Select(group => group.First())
+            .OrderBy(plan => plan.TargetQuantity)
+            .ThenBy(plan => plan.Candidate.ItemId)
+            .ToArray();
+    }
+
+    private static void AddCartonVolumeTargetPlans(
+        List<CandidateTargetPlan> plans,
+        DiscountCartonVolumeCandidate scheme,
+        Candidate[] scoped,
+        IReadOnlySet<Guid>? allowedProductIds)
+    {
+        Candidate[] existing = [.. scoped.Where(candidate => candidate.IsExisting)];
+        (BigInteger shareNum, BigInteger shareDen) = PositiveFractionMath.Sum(
+            existing.Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
+
+        DiscountCartonVolumeTier[] nextTiers = scheme.Tiers
+            .Where(tier => tier.MinQuantity is > 0
+                && PositiveFractionMath.Compare(shareNum, shareDen, tier.MinQuantity.Value) < 0)
+            .OrderBy(tier => tier.MinQuantity)
+            .ThenBy(tier => tier.MinAmount)
+            .ToArray();
+
+        decimal currentShare = PositiveFractionMath.ToDisplayDecimal(shareNum, shareDen, 1000);
+        foreach (DiscountCartonVolumeTier nextTier in nextTiers)
+        {
+            if (nextTier.MinQuantity is not decimal targetShare)
             {
                 continue;
             }
 
-            (Int128 shareNum, Int128 shareDen) =
-                CartonShareSuggestionMath.Sum(
-                    scoped
-                        .Where(candidate => candidate.IsExisting)
-                        .GroupBy(candidate => candidate.Offer.ProductId)
-                        .Select(group =>
-                        {
-                            Candidate first = group.First();
-                            int pieces = Math.Max(0, first.Facts.PiecesPerCarton);
-                            int quantity = group.Sum(item => Math.Max(0, item.CurrentQuantity));
-                            return (quantity, pieces);
-                        }));
-
-            DiscountCartonVolumeTier? nextTier = scheme.Tiers
-                .Where(tier => tier.MinQuantity is > 0
-                    && CartonShareSuggestionMath.Compare(
-                        shareNum,
-                        shareDen,
-                        tier.MinQuantity.Value) < 0)
-                .OrderBy(tier => tier.MinQuantity)
-                .ThenBy(tier => tier.MinAmount)
-                .FirstOrDefault();
-            if (nextTier?.MinQuantity is not decimal targetShare || targetShare <= 0)
-            {
-                continue;
-            }
-
-            decimal currentShare = CartonShareSuggestionMath.ToDisplayDecimal(shareNum, shareDen, 3);
             foreach (Candidate candidate in scoped)
             {
-                int piecesPerCarton = Math.Max(0, candidate.Facts.PiecesPerCarton);
-                if (piecesPerCarton <= 0)
+                int piecesPerCarton = candidate.Facts.PiecesPerCarton;
+                if (piecesPerCarton <= 0
+                    || allowedProductIds is not null && !allowedProductIds.Contains(candidate.Offer.ProductId))
                 {
                     continue;
                 }
 
-                (Int128 otherNum, Int128 otherDen) =
-                    CartonShareSuggestionMath.Sum(
-                        scoped
-                            .Where(item => item.IsExisting
-                                && item.Offer.ProductId != candidate.Offer.ProductId)
-                            .GroupBy(item => item.Offer.ProductId)
-                            .Select(group =>
-                            {
-                                Candidate first = group.First();
-                                return (
-                                    group.Sum(item => Math.Max(0, item.CurrentQuantity)),
-                                    Math.Max(0, first.Facts.PiecesPerCarton));
-                            }));
-
-                int? piecesNeeded = CartonShareSuggestionMath.PiecesToReachMinimum(
-                    otherNum,
-                    otherDen,
-                    targetShare,
-                    piecesPerCarton);
+                // Keep all reachable tiers until the final quote and stock
+                // validation. A higher tier must not discard a nearer one.
+                (BigInteger otherNum, BigInteger otherDen) = PositiveFractionMath.Sum(
+                    existing.Where(item => item.ItemId != candidate.ItemId)
+                        .Select(item => (item.CurrentQuantity, item.Facts.PiecesPerCarton)));
+                int? piecesNeeded = PositiveFractionMath.UnitsToReachMinimum(
+                    otherNum, otherDen, targetShare, piecesPerCarton);
                 if (piecesNeeded is null || piecesNeeded.Value <= candidate.CurrentQuantity)
                 {
                     continue;
@@ -1119,7 +1164,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     candidate.IsExisting,
                     candidate.CurrentQuantity,
                     candidate.Quantity,
-                    piecesNeeded.Value,
+                    Math.Max(candidate.Quantity, piecesNeeded.Value),
                     candidate.Facts.PackSize,
                     candidate.Facts.MaxOrderQuantity);
                 if (target <= candidate.CurrentQuantity)
@@ -1127,52 +1172,18 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     continue;
                 }
 
-                // Pack rounding must still reach the shared carton tier.
-                (Int128 projectedNum, Int128 projectedDen) =
-                    CartonShareSuggestionMath.Sum(
-                    [
-                        .. scoped
-                            .Where(item => item.IsExisting
-                                && item.Offer.ProductId != candidate.Offer.ProductId)
-                            .GroupBy(item => item.Offer.ProductId)
-                            .Select(group =>
-                            {
-                                Candidate first = group.First();
-                                return (
-                                    group.Sum(item => Math.Max(0, item.CurrentQuantity)),
-                                    Math.Max(0, first.Facts.PiecesPerCarton));
-                            }),
-                        (target, piecesPerCarton)
-                    ]);
-                if (CartonShareSuggestionMath.Compare(projectedNum, projectedDen, targetShare) < 0)
-                {
-                    continue;
-                }
-
-                if (nextTier.MaxQuantity is decimal maxShare
-                    && CartonShareSuggestionMath.Compare(projectedNum, projectedDen, maxShare) > 0)
+                PositiveFractionMath.Add(ref otherNum, ref otherDen, target, piecesPerCarton);
+                if (PositiveFractionMath.Compare(otherNum, otherDen, targetShare) < 0
+                    || nextTier.MaxQuantity is decimal maxShare
+                        && PositiveFractionMath.Compare(otherNum, otherDen, maxShare) > 0)
                 {
                     continue;
                 }
 
                 plans.Add(new CandidateTargetPlan(
-                    candidate,
-                    target,
-                    scheme.DiscountId,
-                    scheme.Name,
-                    currentShare,
-                    targetShare,
-                    nextTier.Value));
+                    candidate, target, scheme.DiscountId, scheme.Name, currentShare, targetShare, nextTier.Value));
             }
         }
-
-        return plans
-            .GroupBy(plan => plan.Candidate.ItemId)
-            .Select(group => group
-                .OrderBy(plan => plan.TargetQuantity)
-                .ThenBy(plan => plan.CartonDiscountId)
-                .First())
-            .ToArray();
     }
 
     private static ComboTargetPlan[] BuildComboTargetPlans(
@@ -1252,7 +1263,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     private sealed record CurrentCartItem(
         Guid Id, Guid ProductId, Guid VendorProductId, Guid? VendorBranchId, int Quantity);
 
-    private sealed record Candidate(
+    internal sealed record Candidate(
         Guid ItemId,
         VerifiedQuote Offer,
         CatalogDiscountFacts Facts,
@@ -1263,7 +1274,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         internal bool IsExisting => CurrentQuantity > 0;
     }
 
-    private sealed record CandidateTargetPlan(
+    internal sealed record CandidateTargetPlan(
         Candidate Candidate,
         int TargetQuantity,
         Guid? CartonDiscountId = null,
@@ -1317,15 +1328,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long IncrementalSavingsMinorUnits,
         long FinalPriceMinorUnits,
         long AdditionalSpendMinorUnits,
+        long AdditionalPurchaseMinorUnits,
         Guid? ReasonDiscountId,
-        string? ReasonDiscountName,
         IReadOnlyList<CartDiscountSuggestionReasonResponse> Reasons,
         IReadOnlyList<CandidateBenefit> Benefits)
     {
-        internal decimal SavingsRate => AdditionalSpendMinorUnits <= 0
-            ? IncrementalSavingsMinorUnits
-            : (decimal)IncrementalSavingsMinorUnits / AdditionalSpendMinorUnits;
-
         internal static CandidateSaving FromPreview(
             CandidateTarget target,
             CartPricePreviewResult? currentPreview,
@@ -1355,8 +1362,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 0,
                 checked(targetSubtotal - targetSaving),
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
+                Math.Max(0, checked(targetSubtotal - currentSubtotal)),
                 target.CartonDiscountId,
-                target.CartonDiscountName,
                 [],
                 []);
         }
@@ -1391,8 +1398,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 0,
                 primarySubtotal,
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
+                Math.Max(0, checked(targetSubtotal - currentSubtotal)),
                 combo.Key,
-                combo.Name,
                 [],
                 []);
         }
@@ -1423,26 +1430,30 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         MidpointRounding.AwayFromZero),
                 IncrementalSavingsMinorUnits = benefit.IncrementalSavingsMinorUnits,
                 AdditionalSpendMinorUnits = benefit.AdditionalPayableMinorUnits,
+                AdditionalPurchaseMinorUnits = CalculateAdditionalPurchaseMinorUnits(),
                 FinalPriceMinorUnits = Math.Max(0, targetSubtotal - targetLineDiscount),
-                Reasons = BuildReasons(targetQuote, benefits),
+                Reasons = BuildReasons(targetQuote, baselineQuote, benefits),
                 Benefits = benefits
             };
         }
 
+        private long CalculateAdditionalPurchaseMinorUnits() =>
+            Targets
+                .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
+                .Sum(target => checked(
+                    TaxInclusivePricing.NetMinorUnits(
+                        target.UnitPriceMinorUnits,
+                        target.Candidate.Facts.TaxPercent)
+                    * (long)(target.TargetQuantity - target.Candidate.CurrentQuantity)));
+
         private CartDiscountSuggestionReasonResponse[] BuildReasons(
             CheckoutDiscountQuote targetQuote,
+            CheckoutDiscountQuote baselineQuote,
             IReadOnlyList<CandidateBenefit> benefits)
         {
             CandidateTarget[] changedTargets = Targets
                 .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
                 .ToArray();
-            Guid? appliedDiscountId = targetQuote.Applied
-                .Select(discount => (Guid?)discount.DiscountId)
-                .FirstOrDefault();
-            string? appliedDiscountName = targetQuote.Applied
-                .Select(discount => discount.Name)
-                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name));
-
             CartDiscountSuggestionReasonProductResponse[] existingProducts = Targets
                 .Where(target => target.Candidate.CurrentQuantity > 0)
                 .Select(ToReasonProduct)
@@ -1455,48 +1466,54 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 .Distinct()
                 .ToArray();
 
-            if (ReasonDiscountId is Guid comboDiscountId
-                && Target.CartonDiscountId is null)
-            {
-                return
-                [
-                    new CartDiscountSuggestionReasonResponse(
-                        CartDiscountSuggestionReasonTypes.BasketCombo,
-                        comboDiscountId,
-                        ReasonDiscountName,
+            var baselineAllocations = baselineQuote.Applied
+                .SelectMany(discount => discount.Allocations.Select(allocation =>
+                    (discount.DiscountId, allocation.ItemId, allocation.AmountMinorUnits)))
+                .GroupBy(item => (item.DiscountId, item.ItemId))
+                .ToDictionary(group => group.Key, group => group.Sum(item => item.AmountMinorUnits));
+
+            return targetQuote.Applied
+                .Select(discount => new
+                {
+                    Discount = discount,
+                    IncreasedAllocations = discount.Allocations
+                        .Where(allocation => allocation.AmountMinorUnits > baselineAllocations.GetValueOrDefault(
+                            (discount.DiscountId, allocation.ItemId)))
+                        .ToArray()
+                })
+                .Where(item => item.IncreasedAllocations.Length > 0)
+                .Select(item =>
+                {
+                    bool isCarton = Target.CartonDiscountId == item.Discount.DiscountId;
+                    bool isCombo = Target.CartonDiscountId is null && ReasonDiscountId == item.Discount.DiscountId;
+                    string type = CartDiscountSuggestionReasonTypes.Unknown;
+                    if (isCarton)
+                    {
+                        type = CartDiscountSuggestionReasonTypes.CollectiveCondition;
+                    }
+                    else if (isCombo)
+                    {
+                        type = CartDiscountSuggestionReasonTypes.BasketCombo;
+                    }
+                    Guid[] actualBenefitProductIds = benefits
+                        .Where(benefit => item.IncreasedAllocations.Any(allocation =>
+                            Targets.Any(target => target.Candidate.ItemId == allocation.ItemId
+                                && target.Offer.ProductId == benefit.ProductId)))
+                        .Select(benefit => benefit.ProductId)
+                        .Distinct()
+                        .ToArray();
+                    return new CartDiscountSuggestionReasonResponse(
+                        type,
+                        item.Discount.DiscountId,
+                        item.Discount.Name,
                         existingProducts,
                         requiredProducts,
-                        benefitProductIds)
-                ];
-            }
-
-            if (Target.CartonDiscountId is Guid cartonDiscountId)
-            {
-                return
-                [
-                    new CartDiscountSuggestionReasonResponse(
-                        CartDiscountSuggestionReasonTypes.CollectiveCondition,
-                        cartonDiscountId,
-                        Target.CartonDiscountName ?? ReasonDiscountName,
-                        existingProducts,
-                        requiredProducts,
-                        benefitProductIds,
-                        Target.CurrentCartonShare,
-                        Target.TargetCartonShare,
-                        Target.TierPercent)
-                ];
-            }
-
-            return
-            [
-                new CartDiscountSuggestionReasonResponse(
-                    CartDiscountSuggestionReasonTypes.Unknown,
-                    appliedDiscountId,
-                    appliedDiscountName,
-                    existingProducts,
-                    requiredProducts,
-                    benefitProductIds)
-            ];
+                        actualBenefitProductIds.Length > 0 ? actualBenefitProductIds : benefitProductIds,
+                        isCarton ? Target.CurrentCartonShare : null,
+                        isCarton ? Target.TargetCartonShare : null,
+                        isCarton ? Target.TierPercent : null);
+                })
+                .ToArray();
         }
 
         private static CartDiscountSuggestionReasonProductResponse ToReasonProduct(
@@ -1517,13 +1534,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 .Where(candidate => !targetsByItemId.ContainsKey(candidate.ItemId))
                 .Concat(Targets.Select(target => target.Candidate))
                 .ToDictionary(candidate => candidate.ItemId);
-            var baselineDiscountsByItemId = baselineQuote.Applied
-                .SelectMany(discount => discount.Allocations)
-                .GroupBy(allocation => allocation.ItemId)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.Sum(allocation => allocation.AmountMinorUnits));
-
             return targetQuote.Applied
                 .SelectMany(discount => discount.Allocations
                     .Where(allocation => allocation.AmountMinorUnits > 0)
@@ -1536,7 +1546,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 .Where(allocation => candidatesByItemId.ContainsKey(allocation.ItemId))
                 .GroupBy(allocation => allocation.ItemId)
                 .Where(group => group.Sum(item => item.AmountMinorUnits)
-                    > baselineDiscountsByItemId.GetValueOrDefault(group.Key))
+                    > baselineQuote.Applied
+                        .SelectMany(discount => discount.Allocations)
+                        .Where(allocation => allocation.ItemId == group.Key)
+                        .Sum(allocation => allocation.AmountMinorUnits))
                 .Select(group =>
                 {
                     Candidate candidate = candidatesByItemId[group.Key];

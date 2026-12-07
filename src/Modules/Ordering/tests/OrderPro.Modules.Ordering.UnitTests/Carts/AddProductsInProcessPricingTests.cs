@@ -141,5 +141,16 @@ public sealed class AddProductsInProcessPricingTests
             QuoteCalls++;
             return Task.FromResult(new EngagementCartPricingResult(false, [], null));
         }
+
+        public Task<EngagementDiscountReservationResult> ReserveDiscountsAsync(
+            Guid orderId,
+            Guid customerId,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            Guid paymentMethodId,
+            IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> lines,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

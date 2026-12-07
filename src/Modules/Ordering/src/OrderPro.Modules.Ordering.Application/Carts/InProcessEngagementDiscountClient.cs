@@ -100,7 +100,7 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         Task.FromResult(Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResult>>(
             OrderingErrors.DiscountQuoteFailed));
 
-    public Task<Result<CheckoutDiscountReservation>> ReserveAsync(
+    public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
         Guid orderId,
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
@@ -109,22 +109,60 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<string> coupons,
         IReadOnlyList<DiscountQuoteLine> lines,
         string bearer,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountQuoteFailed));
+        CancellationToken cancellationToken)
+    {
+        EngagementDiscountReservationResult reserved = await engagement.ReserveDiscountsAsync(
+            orderId,
+            customerId,
+            customerCategories,
+            storeCategories,
+            paymentMethodId,
+            coupons,
+            [.. lines.Select(ToLine)],
+            cancellationToken);
+        if (!reserved.Succeeded || reserved.Quote is null)
+        {
+            return Result.Failure<CheckoutDiscountReservation>(OrderingErrors.DiscountReservationFailed);
+        }
 
-    public Task<Result> ReleaseAsync(
+        return new CheckoutDiscountReservation(
+            reserved.ReservationId,
+            reserved.OrderId,
+            reserved.State,
+            reserved.ExpiresAtUtc,
+            reserved.Replayed,
+            MapQuote(reserved.Quote));
+    }
+
+    public async Task<Result> ReleaseAsync(
         Guid reservationId,
         Guid orderId,
         string bearer,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Failure(OrderingErrors.DiscountQuoteFailed));
+        CancellationToken cancellationToken)
+    {
+        EngagementReservationCommitResult released = await engagement.ReleaseReservationAsync(
+            reservationId,
+            orderId,
+            cancellationToken);
+        return released.Succeeded
+            ? Result.Success()
+            : Result.Failure(OrderingErrors.DiscountReleaseFailed);
+    }
 
-    public Task<Result> CommitAsync(
+    public async Task<Result> CommitAsync(
         Guid reservationId,
         Guid orderId,
         string bearer,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Failure(OrderingErrors.DiscountQuoteFailed));
+        CancellationToken cancellationToken)
+    {
+        EngagementReservationCommitResult committed = await engagement.CommitReservationAsync(
+            reservationId,
+            orderId,
+            cancellationToken);
+        return committed.Succeeded
+            ? Result.Success()
+            : Result.Failure(OrderingErrors.DiscountCommitFailed);
+    }
 
     private static Result<CartPricingBundle> Map(EngagementCartPricingResult priced)
     {

@@ -1,4 +1,3 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Checkout;
@@ -8,15 +7,17 @@ using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.Extensions.Logging;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
@@ -28,11 +29,9 @@ internal sealed class CheckoutCartCommandHandler(
     IRoutingOperationRepository operations,
     IPaymentMethodRepository payments,
     IDeliveryMethodRepository deliveries,
-    ICustomerRuleClient customerRules,
-    ICatalogRuleClient catalogRules,
-    IPricingQuoteClient pricing,
-    IVendorBranchLookupClient vendorBranches,
-    IEngagementDiscountClient discounts,
+    ICustomerApi customers,
+    ICatalogApi catalog,
+    IPricingApi pricing,
     IEngagementApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -126,8 +125,7 @@ internal sealed class CheckoutCartCommandHandler(
 
         Result branchesActive = await CheckoutWorkflow.EnsureVendorBranchesActiveAsync(
             scoped.Value,
-            vendorBranches,
-            request.BearerToken,
+            pricing,
             cancellationToken);
         if (branchesActive.IsFailure)
         {
@@ -138,8 +136,9 @@ internal sealed class CheckoutCartCommandHandler(
         Result<CheckoutContext> context = await CheckoutWorkflow.PrepareAsync(
             previewCart,
             scoped.Value,
-            customerRules,
-            catalogRules,
+            customers,
+            request.ActorUserId,
+            catalog,
             pricing,
             request.BearerToken,
             now,
@@ -211,21 +210,25 @@ internal sealed class CheckoutCartCommandHandler(
         }
 
         Order order = created.Value;
-        Result<CheckoutDiscountReservation> reservation = await discounts.ReserveAsync(
+        string[] coupons = previewCart.CouponCodes.Split(
+            ',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        EngagementDiscountReservationResult reserved = await engagement.ReserveDiscountsAsync(
             order.Id,
             previewCart.CustomerId,
             context.Value.Audience.CustomerCategoryIds,
             context.Value.Audience.StoreCategoryIds,
             payment.Value,
-            previewCart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            context.Value.QuoteLines,
-            request.BearerToken,
+            coupons,
+            [.. context.Value.QuoteLines.Select(ToEngagementLine)],
             cancellationToken);
 
-        if (reservation.IsFailure)
+        if (!reserved.Succeeded || reserved.Quote is null)
         {
-            return Result.Failure<CheckoutResponse>(reservation.Error);
+            return Result.Failure<CheckoutResponse>(OrderingErrors.DiscountReservationFailed);
         }
+
+        CheckoutDiscountReservation reservation = ToCheckoutReservation(reserved);
 
         Result<CheckoutResponse> persisted = await unitOfWork.ExecuteSerializableAsync(
             ct => PersistAsync(
@@ -236,7 +239,7 @@ internal sealed class CheckoutCartCommandHandler(
                 delivery.Value,
                 context.Value,
                 order,
-                reservation.Value,
+                reservation,
                 ct),
             CartErrors.ConcurrencyConflict,
             CartErrors.Conflict,
@@ -256,44 +259,42 @@ internal sealed class CheckoutCartCommandHandler(
             {
                 logger.LogWarning(exception,
                     "Could not verify whether order {OrderId} persisted; reservation {ReservationId} will be reconciled",
-                    order.Id, reservation.Value.ReservationId);
+                    order.Id, reservation.ReservationId);
                 return persisted;
             }
 
             try
             {
-                Result released = await discounts.ReleaseAsync(
-                    reservation.Value.ReservationId,
+                EngagementReservationCommitResult released = await engagement.ReleaseReservationAsync(
+                    reservation.ReservationId,
                     order.Id,
-                    request.BearerToken,
                     CancellationToken.None);
-                if (released.IsFailure)
+                if (!released.Succeeded)
                 {
                     logger.LogError("Discount reservation {ReservationId} could not be released after order {OrderId} failed to save: {ErrorCode}",
-                        reservation.Value.ReservationId, order.Id, released.Error.Code);
+                        reservation.ReservationId, order.Id, released.ErrorCode);
                 }
             }
             catch (Exception exception)
             {
                 logger.LogError(exception, "Discount reservation {ReservationId} could not be released after order {OrderId} failed to save",
-                    reservation.Value.ReservationId, order.Id);
+                    reservation.ReservationId, order.Id);
             }
             return persisted;
         }
 
         try
         {
-            Result committed = await discounts.CommitAsync(
-                reservation.Value.ReservationId,
+            EngagementReservationCommitResult committed = await engagement.CommitReservationAsync(
+                reservation.ReservationId,
                 order.Id,
-                request.BearerToken,
                 CancellationToken.None);
-            if (committed.IsSuccess)
+            if (committed.Succeeded)
             {
                 return persisted;
             }
 
-            logger.LogWarning("Discount commit for order {OrderId} is pending: {ErrorCode}", order.Id, committed.Error.Code);
+            logger.LogWarning("Discount commit for order {OrderId} is pending: {ErrorCode}", order.Id, committed.ErrorCode);
             return CheckoutResponse.PendingDiscountCommit(order.Id);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || exception is TaskCanceledException)
@@ -302,6 +303,42 @@ internal sealed class CheckoutCartCommandHandler(
             return CheckoutResponse.PendingDiscountCommit(order.Id);
         }
     }
+
+    private static EngagementCartPriceLine ToEngagementLine(DiscountQuoteLine line) =>
+        new(
+            line.ItemId,
+            line.ProductId,
+            line.VendorId,
+            line.Quantity,
+            line.UnitPriceMinorUnits,
+            line.PiecesPerCarton,
+            line.CategoryIds,
+            line.VendorBranchId);
+
+    private static CheckoutDiscountReservation ToCheckoutReservation(
+        EngagementDiscountReservationResult reserved) =>
+        new(
+            reserved.ReservationId,
+            reserved.OrderId,
+            reserved.State,
+            reserved.ExpiresAtUtc,
+            reserved.Replayed,
+            new CheckoutDiscountQuote(
+                reserved.Quote!.SubtotalMinorUnits,
+                reserved.Quote.DiscountMinorUnits,
+                reserved.Quote.TotalMinorUnits,
+                [
+                    .. reserved.Quote.Applied.Select(applied => new AppliedCheckoutDiscount(
+                        applied.DiscountId,
+                        applied.Name,
+                        applied.Code,
+                        applied.AmountMinorUnits,
+                        applied.ReservedQuantity,
+                        [
+                            .. applied.Allocations.Select(allocation =>
+                                new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
+                        ]))
+                ]));
 
     private async Task<Result<CheckoutResponse>> PersistAsync(
         CheckoutCartCommand request,

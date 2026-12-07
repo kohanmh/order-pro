@@ -1,13 +1,12 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.VendorPrices.Queries.GetAdminVendorPrices;
 
 internal sealed class GetAdminVendorPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerLookupClient customerLookup,
-    IStoreLookupClient storeLookup,
+    ICustomerApi customerApi,
     ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorPricesQuery, PaginatedResult<VendorPriceAdminResponse>>
 {
@@ -119,16 +118,16 @@ internal sealed class GetAdminVendorPricesQueryHandler(
                 .Distinct()
         ];
 
-        Task<IReadOnlyList<NamedLookupDto>> customersTask =
-            customerLookup.GetCustomersAsync(customerIds, cancellationToken);
-        Task<IReadOnlyList<NamedLookupDto>> storesTask =
-            storeLookup.GetStoresAsync(storeIds, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> customersTask =
+            customerApi.GetCustomerNamesAsync(customerIds, cancellationToken);
+        Task<IReadOnlyDictionary<Guid, string>> storesTask =
+            customerApi.GetStoreNamesAsync(storeIds, cancellationToken);
         Task<IReadOnlyList<CatalogProductLookupItem>> productsTask =
             catalogApi.LookupProductsAsync(productIds, cancellationToken);
         await Task.WhenAll(customersTask, storesTask, productsTask);
 
-        Dictionary<Guid, string> customers = ToNameMap(await customersTask);
-        Dictionary<Guid, string> stores = ToNameMap(await storesTask);
+        Dictionary<Guid, string> customers = new(await customersTask);
+        Dictionary<Guid, string> stores = new(await storesTask);
         Dictionary<Guid, string> products = ToNameMap(await productsTask);
 
         return new PaginatedResult<VendorPriceAdminResponse>(
@@ -140,12 +139,6 @@ internal sealed class GetAdminVendorPricesQueryHandler(
 
     private static Guid? EmptyToNull(Guid? value) =>
         value is Guid id && id != Guid.Empty ? id : null;
-
-    private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<NamedLookupDto> items) =>
-        items
-            .Where(item => item.Id != Guid.Empty)
-            .GroupBy(item => item.Id)
-            .ToDictionary(group => group.Key, group => group.First().Name);
 
     private static Dictionary<Guid, string> ToNameMap(IReadOnlyList<CatalogProductLookupItem> items) =>
         items

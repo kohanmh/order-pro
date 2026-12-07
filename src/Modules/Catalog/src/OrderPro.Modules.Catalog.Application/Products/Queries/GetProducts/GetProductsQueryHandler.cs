@@ -92,6 +92,10 @@ internal sealed class GetProductsQueryHandler(
                 OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@SectionProductIds))
             )
             AND (
+                @HasDiscountedSection = 0
+                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@DiscountedProductIds))
+            )
+            AND (
                 @ApplyAudience = 0
                 OR (
                     (
@@ -246,6 +250,7 @@ internal sealed class GetProductsQueryHandler(
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         Guid[]? sectionProductIds = null;
+        bool isTimedOffersSection = false;
         if (request.SectionId is Guid sectionId)
         {
             const string sectionSql =
@@ -267,6 +272,11 @@ internal sealed class GetProductsQueryHandler(
             {
                 return EmptyPage(page, pageSize);
             }
+
+            isTimedOffersSection = string.Equals(
+                section.DisplayType,
+                HomepageDisplayType.TimedOffers.ToString(),
+                StringComparison.OrdinalIgnoreCase);
 
             RestrictionRow[] sectionRestrictions = (await sectionReader.ReadAsync<RestrictionRow>()).ToArray();
             if (!HomepageDashboardPolicy.AudienceMatches(
@@ -319,7 +329,14 @@ internal sealed class GetProductsQueryHandler(
             sectionProductIds ??= [];
             if (sectionProductIds.Length == 0)
             {
-                return EmptyPage(page, pageSize);
+                if (!isTimedOffersSection || section.CategoryId.HasValue)
+                {
+                    return EmptyPage(page, pageSize);
+                }
+
+                // A TimedOffers section without explicit products or a category
+                // discovers its members from the active timed discounts below.
+                sectionProductIds = null;
             }
         }
 
@@ -391,6 +408,8 @@ internal sealed class GetProductsQueryHandler(
         parameters.Add("VisitorProductIds", ToJsonIds(request.VisitorProductIds));
         parameters.Add("HasSection", sectionProductIds is null ? 0 : 1);
         parameters.Add("SectionProductIds", ToJsonIds(sectionProductIds));
+        parameters.Add("HasDiscountedSection", 0);
+        parameters.Add("DiscountedProductIds", ToJsonIds(null));
         parameters.Add("SortByPrice", sortByPrice ? 1 : 0);
         parameters.Add("SortPriceDescending", sortPriceDescending ? 1 : 0);
         parameters.Add("Offset", (page - 1) * pageSize);
@@ -439,13 +458,26 @@ internal sealed class GetProductsQueryHandler(
                     candidateProductIds,
                     request.VisitorProductIds,
                     cancellationToken);
+            if (candidateProductIds is not null && !includeCatalogPreview)
+            {
+                eligibleProductIds = CatalogCandidateIntersection.Apply(candidateProductIds, eligibleProductIds);
+            }
+
+            if (isTimedOffersSection)
+            {
+                eligibleProductIds = await DiscountedProductIdsAsync(
+                    connection,
+                    request,
+                    storefront.Value,
+                    vendorId,
+                    eligibleProductIds,
+                    cancellationToken);
+                parameters.Add("HasDiscountedSection", 1);
+                parameters.Add("DiscountedProductIds", ToJsonIds(eligibleProductIds));
+            }
+
             if (candidateProductIds is not null)
             {
-                if (!includeCatalogPreview)
-                {
-                    eligibleProductIds = CatalogCandidateIntersection.Apply(candidateProductIds, eligibleProductIds);
-                }
-
                 candidateTotalCount = eligibleProductIds.Length;
             }
             if (logger.IsEnabled(LogLevel.Information))
@@ -461,6 +493,27 @@ internal sealed class GetProductsQueryHandler(
             }
 
             parameters.Add("StoreBranchProductIds", ToJsonIds(eligibleProductIds));
+        }
+
+        if (isTimedOffersSection && eligibleProductIds is null)
+        {
+            Guid[] sectionCandidates = (await connection.QueryAsync<Guid>(new CommandDefinition(
+                "SELECT p.Id " + BaseSql + ";",
+                parameters,
+                cancellationToken: cancellationToken))).ToArray();
+            Guid[] discountedProductIds = await DiscountedProductIdsAsync(
+                connection,
+                request,
+                storefront.Value,
+                vendorId,
+                sectionCandidates,
+                cancellationToken);
+            parameters.Add("HasDiscountedSection", 1);
+            parameters.Add("DiscountedProductIds", ToJsonIds(discountedProductIds));
+            if (discountedProductIds.Length == 0)
+            {
+                return EmptyPage(page, pageSize);
+            }
         }
 
         if (eligibleProductIds is not null)
@@ -711,6 +764,54 @@ internal sealed class GetProductsQueryHandler(
                 previewOwners.TryGetValue(card.Id, out Guid owner) ? previewStates[owner] : ProductAccessRequestState.Active,
                 ResolveStockAlertState(card, pendingAlertVendorProductIds)))],
             page, pageSize, totalCount);
+    }
+
+    private async Task<Guid[]> DiscountedProductIdsAsync(
+        DbConnection connection,
+        GetProductsQuery request,
+        CatalogStorefrontContext? storefront,
+        Guid? vendorId,
+        IReadOnlyCollection<Guid> candidateProductIds,
+        CancellationToken cancellationToken)
+    {
+        var discountedProductIds = new List<Guid>();
+        foreach (Guid[] productBatch in candidateProductIds.Chunk(100))
+        {
+            IReadOnlyList<GetProductsRow> rows = await GetProductsComposer.LoadActiveByIdsAsync(
+                connection,
+                productBatch,
+                cancellationToken);
+            IReadOnlyList<ProductCardResponse> cards = await GetProductsComposer.ComposeAsync(
+                connection,
+                request.UserId,
+                rows,
+                storage,
+                cancellationToken);
+            StoreProductScope scope = request.StoreId == Guid.Empty
+                ? StoreProductScope.Empty
+                : await storefrontPricing.ResolveScopeAsync(
+                    request.StoreId,
+                    vendorId,
+                    request.VisitorVendorBranchId,
+                    productBatch,
+                    request.VisitorProductIds,
+                    cancellationToken);
+            IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
+                cards,
+                storefront,
+                scope,
+                request.CustomerId,
+                request.StoreId,
+                vendorId,
+                quantities: null,
+                cancellationToken);
+
+            discountedProductIds.AddRange(priced
+                .Where(card => card.HasTimedDiscount)
+                .Select(card => card.Id));
+        }
+
+        return [.. discountedProductIds.Distinct()];
     }
 
     /// <summary>

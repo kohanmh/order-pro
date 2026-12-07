@@ -2,6 +2,8 @@ namespace OrderPro.Modules.Pricing.PublicApi;
 
 public sealed record PricingProductOfferLine(Guid ProductId, int Quantity);
 
+public sealed record PricingVerifiedOfferRequest(Guid VendorProductId, int Quantity);
+
 public sealed record PricingVerifiedOffer(
     Guid VendorProductId,
     Guid ProductId,

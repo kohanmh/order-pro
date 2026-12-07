@@ -54,7 +54,8 @@ internal static class ProductCardPricing
         decimal finalUnitPrice,
         decimal discountPercent,
         Guid? listedVendorId = null,
-        decimal maxMarginPercent = 0m)
+        decimal maxMarginPercent = 0m,
+        bool hasTimedDiscount = false)
     {
         if (finalUnitPrice < 0 || listedPrice < 0)
         {
@@ -89,10 +90,13 @@ internal static class ProductCardPricing
                     new ProductDisplayPrices(listedPrice, percentPrices.BasePrice, discountPrice, finalPrice),
                     listedVendorId,
                     percent,
-                    schemeMax > 0 ? schemeMax : percent);
+                    schemeMax > 0 ? schemeMax : percent,
+                    hasTimedDiscount: hasTimedDiscount);
             }
 
-            return ApplyPrices(card, percentPrices, listedVendorId, discountPercent, schemeMax);
+            return ApplyPrices(
+                card, percentPrices, listedVendorId, discountPercent, schemeMax,
+                hasTimedDiscount: hasTimedDiscount);
         }
 
         if (engagementNet > 0m && engagementNet < percentPrices.DiscountPrice)
@@ -113,10 +117,13 @@ internal static class ProductCardPricing
                 prices,
                 listedVendorId,
                 noTaxPercent,
-                schemeMax > 0 ? schemeMax : noTaxPercent);
+                schemeMax > 0 ? schemeMax : noTaxPercent,
+                hasTimedDiscount: hasTimedDiscount);
         }
 
-        return ApplyPrices(card, percentPrices, listedVendorId, discountPercent, schemeMax);
+        return ApplyPrices(
+            card, percentPrices, listedVendorId, discountPercent, schemeMax,
+            hasTimedDiscount: hasTimedDiscount);
     }
 
     private static ProductCardResponse ApplyPrices(
@@ -127,7 +134,8 @@ internal static class ProductCardPricing
         decimal schemeMaxMarginPercent,
         Guid? listedVendorBranchId = null,
         Guid? listedVendorProductId = null,
-        Guid? listedPriceId = null)
+        Guid? listedPriceId = null,
+        bool hasTimedDiscount = false)
     {
         // currentMarginPercent = (listPrice - finalPrice) / listPrice
         // listPrice is vendor VendorPrices.Price when active, else catalog product price.
@@ -141,6 +149,7 @@ internal static class ProductCardPricing
             FinalPrice = prices.FinalPrice,
             PackPrice = prices.BasePrice * card.PackSize,
             DiscountPercent = discountPercent,
+            HasTimedDiscount = hasTimedDiscount,
             MaxMarginPercent = max,
             CurrentMarginPercent = current,
             ListedVendorId = listedVendorId ?? card.ListedVendorId,

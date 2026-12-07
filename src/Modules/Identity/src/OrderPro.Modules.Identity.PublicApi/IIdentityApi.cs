@@ -9,4 +9,14 @@ public interface IIdentityApi
     Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// In-process user directory lookup (same contract as HTTP POST /users/by-ids).
+    /// Failures return an empty map so callers can soft-fail display fields.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, IdentityUserLookup>> GetUsersByIdsAsync(
+        IReadOnlyList<Guid> userIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, IdentityUserLookup>>(
+            new Dictionary<Guid, IdentityUserLookup>());
 }

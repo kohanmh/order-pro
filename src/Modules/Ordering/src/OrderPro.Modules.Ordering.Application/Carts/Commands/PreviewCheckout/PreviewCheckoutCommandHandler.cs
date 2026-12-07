@@ -7,11 +7,11 @@ using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 
@@ -19,10 +19,9 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICartRepository carts,
     IPaymentMethodRepository payments,
     IDeliveryMethodRepository deliveries,
-    ICustomerRuleClient customerRules,
-    ICatalogRuleClient catalogRules,
-    IPricingQuoteClient pricing,
-    IVendorBranchLookupClient vendorBranches,
+    ICustomerApi customers,
+    ICatalogApi catalog,
+    IPricingApi pricing,
     IEngagementDiscountClient discounts,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {
@@ -47,8 +46,7 @@ internal sealed class PreviewCheckoutCommandHandler(
 
         Result branchesActive = await CheckoutWorkflow.EnsureVendorBranchesActiveAsync(
             scoped.Value,
-            vendorBranches,
-            request.BearerToken,
+            pricing,
             cancellationToken);
         if (branchesActive.IsFailure)
         {
@@ -59,8 +57,9 @@ internal sealed class PreviewCheckoutCommandHandler(
         Result<CheckoutContext> context = await CheckoutWorkflow.PrepareAsync(
             cart,
             scoped.Value,
-            customerRules,
-            catalogRules,
+            customers,
+            request.ActorUserId,
+            catalog,
             pricing,
             request.BearerToken,
             now,

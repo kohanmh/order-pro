@@ -15,12 +15,12 @@ internal sealed class RegisterIdentityCommandHandler(
     public async Task<Result<Guid>> Handle(RegisterIdentityCommand request, CancellationToken cancellationToken)
     {
         User? user = await userRepository.GetAsync(request.UserId, cancellationToken);
-        if(user == null)
+        if (user == null)
         {
             return Result.Failure<Guid>(IdentityProviderErrors.UserNotFound);
         }
-        
-        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.UserId, request.Mobile,request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
+
+        Result<string> result = await identityProviderService.RegisterUserAsync(new UserModel(request.UserId, request.Mobile, request.Email, request.Password, request.FirstName, request.LastName), cancellationToken);
 
         if (result.IsFailure)
         {
@@ -32,7 +32,7 @@ internal sealed class RegisterIdentityCommandHandler(
         DateTime now = DateTime.UtcNow;
         user.SetIdentity(result.Value, now);
         user.SetPasswordHash(passwordHash, now);
-        user.SetStatus(UserStatus.Active, now);        
+        user.SetStatus(UserStatus.Active, now);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

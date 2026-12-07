@@ -9,6 +9,9 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
@@ -44,8 +47,7 @@ internal static class CheckoutWorkflow
 
     public static async Task<Result> EnsureVendorBranchesActiveAsync(
         IReadOnlyList<CartItem> items,
-        IVendorBranchLookupClient vendorBranches,
-        string bearer,
+        IPricingApi pricing,
         CancellationToken cancellationToken)
     {
         Guid[] ids =
@@ -62,12 +64,14 @@ internal static class CheckoutWorkflow
             return Result.Success();
         }
 
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches =
-            await vendorBranches.GetByIdsAsync(ids, bearer, cancellationToken);
+        var branches = (await pricing.LookupVendorBranchesAsync(ids, cancellationToken))
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
 
         foreach (Guid id in ids)
         {
-            if (!branches.TryGetValue(id, out VendorBranchLookupItem? branch) || !branch.IsActive)
+            if (!branches.TryGetValue(id, out PricingVendorBranchLookup? branch) || !branch.IsActive)
             {
                 return Result.Failure(CartErrors.VendorBranchInactive);
             }
@@ -76,12 +80,43 @@ internal static class CheckoutWorkflow
         return Result.Success();
     }
 
+    public static async Task<Result> EnsureVendorBranchesActiveAsync(
+        IReadOnlyList<CartItem> items,
+        IVendorBranchLookupClient lookup,
+        string accessToken,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids =
+        [
+            .. items
+                .Select(item => item.VendorBranchId)
+                .Where(id => id is Guid value && value != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+        ];
+
+        if (ids.Length == 0)
+        {
+            return Result.Success();
+        }
+
+        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await lookup.GetByIdsAsync(
+            ids,
+            accessToken,
+            cancellationToken);
+
+        return ids.All(id => branches.TryGetValue(id, out VendorBranchLookupItem? branch) && branch.IsActive)
+            ? Result.Success()
+            : Result.Failure(CartErrors.VendorBranchInactive);
+    }
+
     public static async Task<Result<CheckoutContext>> PrepareAsync(
         Cart cart,
         IReadOnlyList<CartItem> items,
-        ICustomerRuleClient customerRules,
-        ICatalogRuleClient catalogRules,
-        IPricingQuoteClient pricing,
+        ICustomerApi customers,
+        Guid actorUserId,
+        ICatalogApi catalog,
+        IPricingApi pricing,
         string bearer,
         DateTime now,
         CancellationToken cancellationToken)
@@ -92,33 +127,44 @@ internal static class CheckoutWorkflow
             return Result.Failure<CheckoutContext>(itemsValid.Error);
         }
 
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+        CustomerDiscountAudienceLookup audienceLookup = await customers.GetDiscountAudienceAsync(
+            actorUserId,
             cart.CustomerId,
             cart.StoreId,
-            bearer,
+            delegated: false,
             cancellationToken);
-
-        if (audience.IsFailure)
+        if (!audienceLookup.Succeeded || audienceLookup.Audience is null)
         {
-            return Result.Failure<CheckoutContext>(audience.Error);
+            return Result.Failure<CheckoutContext>(OrderingErrors.CustomerFactsFailed);
         }
 
-        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> factResults =
-            await catalogRules.GetManyAsync(
+        CustomerDiscountFacts audience = Map(audienceLookup.Audience);
+
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<CheckoutContext>(OrderingErrors.CatalogStoreRequired);
+        }
+
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
+            await catalog.GetProductDiscountFactsManyAsync(
                 [.. items.Select(x => x.ProductId).Distinct()],
                 cart.CustomerId,
-                cart.StoreId,
-                bearer,
+                storeId,
+                actorUserId,
                 cancellationToken);
 
-        if (factResults.IsFailure)
+        if (catalogFacts.IsFailure)
         {
-            return Result.Failure<CheckoutContext>(factResults.Error);
+            return Result.Failure<CheckoutContext>(catalogFacts.Error);
         }
+
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> factResults = catalogFacts.Value
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => Map(group.First()));
 
         Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> facts = CheckoutPreflightPolicy.IndexComplete(
             items.Select(x => x.ProductId),
-            factResults.Value.Values,
+            factResults.Values,
             x => x.ProductId);
 
         if (facts.IsFailure)
@@ -126,37 +172,36 @@ internal static class CheckoutWorkflow
             return Result.Failure<CheckoutContext>(facts.Error);
         }
 
-        VerifiedQuoteRequest[] quoteRequests =
+        PricingVerifiedOfferRequest[] quoteRequests =
         [
-            .. items.Select(item => new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)).Distinct()
+            .. items.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity)).Distinct()
         ];
-        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
-        {
-            return Result.Failure<CheckoutContext>(OrderingErrors.CatalogStoreRequired);
-        }
 
-        Result<IReadOnlyList<VerifiedQuote>> quoteResults = await pricing.ResolveManyAsync(
+        Result<IReadOnlyList<PricingVerifiedOffer>> offerResults = await pricing.ResolveVerifiedOffersAsync(
             cart.CustomerId,
             storeId,
             quoteRequests,
             bearer,
             cancellationToken);
 
-        if (quoteResults.IsFailure)
+        if (offerResults.IsFailure)
         {
-            return Result.Failure<CheckoutContext>(quoteResults.Error);
+            return Result.Failure<CheckoutContext>(offerResults.Error);
         }
 
-        if (quoteResults.Value.Count != quoteRequests.Length
-            || quoteResults.Value.Where((quote, index) =>
+        VerifiedQuote[] quoteResults = [.. offerResults.Value.Select(Map)];
+        if (quoteResults.Length != quoteRequests.Length
+            || quoteResults.Where((quote, index) =>
                     quote.VendorProductId != quoteRequests[index].VendorProductId).Any())
         {
             return Result.Failure<CheckoutContext>(OrderingErrors.PricingQuoteFailed);
         }
 
-        var quotesByPair = quoteResults.Value
+        var quotesByPair = quoteResults
             .Zip(quoteRequests)
-            .ToDictionary(pair => pair.Second, pair => pair.First);
+            .ToDictionary(
+                pair => new VerifiedQuoteRequest(pair.Second.VendorProductId, pair.Second.Quantity),
+                pair => pair.First);
         VerifiedQuote[] liveQuotes =
         [
             .. items.Select(item => quotesByPair[new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)])
@@ -200,7 +245,7 @@ internal static class CheckoutWorkflow
         {
             Cart = cart,
             Items = items,
-            Audience = audience.Value,
+            Audience = audience,
             Facts = facts.Value,
             LiveQuotes = liveQuotes,
             QuotesByVendorProduct = quoteMap.Value,
@@ -267,4 +312,58 @@ internal static class CheckoutWorkflow
 
         return Result.Success();
     }
+
+    private static CustomerDiscountFacts Map(CustomerDiscountAudience audience) =>
+        new(
+            audience.CustomerId,
+            audience.StoreId,
+            audience.CustomerCategoryIds,
+            audience.StoreCategoryIds,
+            audience.AllowedPaymentMethodIds,
+            audience.AllowedDeliveryMethodIds,
+            audience.DeliveryAddressSnapshot,
+            audience.RecipientName,
+            audience.RecipientPhone,
+            audience.CustomerName,
+            audience.StoreName,
+            audience.CustomerNationalCode,
+            audience.CustomerEconomicCode,
+            audience.CustomerAddress,
+            audience.CustomerPostalCode,
+            audience.StoreAddress);
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 }
