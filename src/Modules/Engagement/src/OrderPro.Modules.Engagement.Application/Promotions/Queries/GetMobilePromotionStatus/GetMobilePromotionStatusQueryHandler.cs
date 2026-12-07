@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Data.Common;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
@@ -302,27 +303,9 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
 
         void AddCartonAggregate(PromotionCartLine[] branchLines)
         {
-            Int128 shareNumerator = 0;
-            Int128 shareDenominator = 1;
-            long eligibleAmount = 0;
-            foreach (IGrouping<Guid, PromotionCartLine> product in branchLines
-                .Where(line => line.Quantity > 0)
-                .GroupBy(line => line.ProductId)
-                .OrderBy(group => group.Key))
-            {
-                PromotionCartLine[] productLines = [.. product];
-                eligibleAmount = checked(eligibleAmount + PromotionStatusCartScope.Subtotal(productLines));
-                int piecesPerCarton = productLines
-                    .Select(line => line.PiecesPerCarton)
-                    .FirstOrDefault(value => value > 0);
-                if (piecesPerCarton <= 0)
-                {
-                    continue;
-                }
-
-                int quantity = productLines.Sum(line => Math.Max(0, line.Quantity));
-                CartonShareMath.Add(ref shareNumerator, ref shareDenominator, quantity, piecesPerCarton);
-            }
+            (BigInteger shareNumerator, BigInteger shareDenominator) =
+                PositiveFractionMath.Sum(branchLines.Select(line => (line.Quantity, line.PiecesPerCarton)));
+            long eligibleAmount = PromotionStatusCartScope.Subtotal(branchLines);
 
             LadderProgress? progress = LadderProgressPolicy.CalculateCartonAggregate(
                 candidate.Scheme,
@@ -384,12 +367,12 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             && scheme.ValueKind == PromotionValueKind.Percent)
         {
             // Carton-percent volume: one shared progress per vendor branch scope.
-            IGrouping<Guid?, PromotionCartLine>[] byBranch =
-            [
-                .. eligibleLines
-                    .Where(line => line.Quantity > 0)
-                    .GroupBy(line => line.VendorBranchId)
-            ];
+            IGrouping<(Guid? VendorId, Guid? VendorBranchId), PromotionCartLine>[] byBranch = eligibleLines
+                .Where(line => line.Quantity > 0)
+                .GroupBy(line => (line.VendorId, line.VendorBranchId))
+                .OrderBy(group => group.Key.VendorBranchId)
+                .ThenBy(group => group.Key.VendorId)
+                .ToArray();
             if (byBranch.Length == 0)
             {
                 LadderProgress? empty = LadderProgressPolicy.CalculateCartonAggregate(
@@ -402,7 +385,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 return items;
             }
 
-            foreach (IGrouping<Guid?, PromotionCartLine> branchGroup in byBranch.OrderBy(group => group.Key))
+            foreach (IGrouping<(Guid? VendorId, Guid? VendorBranchId), PromotionCartLine> branchGroup in byBranch)
             {
                 AddCartonAggregate([.. branchGroup]);
             }

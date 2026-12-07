@@ -124,8 +124,8 @@ public static class VolumeQuantityPolicy
     public static DiscountTier? SelectTierForCartonShare(
         Discount discount,
         IEnumerable<DiscountTier> tiers,
-        Int128 shareNumerator,
-        Int128 shareDenominator,
+        BigInteger shareNumerator,
+        BigInteger shareDenominator,
         decimal amount)
     {
         if (!IsCarton(discount) || shareDenominator <= 0)
@@ -168,8 +168,8 @@ public static class VolumeQuantityPolicy
     /// <summary>No-tier carton gate using the exact multi-product carton share.</summary>
     public static bool MeetsSchemeMinimumShare(
         Discount discount,
-        Int128 shareNumerator,
-        Int128 shareDenominator)
+        BigInteger shareNumerator,
+        BigInteger shareDenominator)
     {
         if (discount.MinimumQuantity <= 0)
         {
@@ -178,7 +178,7 @@ public static class VolumeQuantityPolicy
 
         return IsCarton(discount)
             && shareDenominator > 0
-            && CartonShareMath.Compare(shareNumerator, shareDenominator, discount.MinimumQuantity) >= 0;
+            && PositiveFractionMath.Compare(shareNumerator, shareDenominator, discount.MinimumQuantity) >= 0;
     }
 
     public static DiscountTier? NextTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>

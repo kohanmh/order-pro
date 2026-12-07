@@ -1,5 +1,7 @@
 using FluentAssertions;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using System.Reflection;
 using System.Text.Json;
 
@@ -63,4 +65,22 @@ public sealed class ContractSurfaceTests
             "CreatePushCampaign",
             "PreviewPushCampaignAudience"]);
     }
+
+    [Fact]
+    public void Carton_progress_response_keeps_millicartons_and_exact_completion_as_separate_values()
+    {
+        var progress = new LadderProgressResponse(
+            true, false, "carton_share", 330, "کارتن", 330, "۰٫۳۳ کارتن", 1, 99, string.Empty);
+        var item = new MobilePromotionProgressItemResponse(null, string.Empty, progress, null, null);
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(item, JsonSerializerOptions.Web));
+        JsonElement element = document.RootElement.GetProperty("progress");
+
+        Assert.Equal("carton_share", element.GetProperty("metric").GetString());
+        Assert.Equal(330, element.GetProperty("countedQuantity").GetInt64());
+        Assert.Equal(330, element.GetProperty("targetQuantity").GetInt64());
+        Assert.Equal(1, element.GetProperty("remainingQuantity").GetInt64());
+        Assert.Equal(99, element.GetProperty("progressPercent").GetInt32());
+        Assert.False(element.GetProperty("isActive").GetBoolean());
+    }
+
 }

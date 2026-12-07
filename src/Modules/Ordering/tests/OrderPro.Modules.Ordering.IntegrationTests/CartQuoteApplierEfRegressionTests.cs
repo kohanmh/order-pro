@@ -227,6 +227,52 @@ public sealed class CartQuoteApplierEfRegressionTests
         Assert.Equal(634_136, discount.AmountMinorUnits);
     }
 
+    [Fact]
+    public async Task Cart_and_checkout_forward_the_same_carton_share_lines_to_engagement()
+    {
+        using OrderingDbContext context = PersistenceModelTests.CreateContext();
+        (Cart cart, CartRepository repository) = CreateTrackedCart(context);
+        CatalogDiscountFacts firstFacts = Facts(TargetProductId, TargetBarcode) with { PiecesPerCarton = 12 };
+        CatalogDiscountFacts secondFacts = Facts(OtherProductId, "OTHER") with { PiecesPerCarton = 15 };
+        Assert.True(CartQuoteApplier.Apply(
+            repository, cart, null, Quote(TargetProductId, TargetUnitPrice), firstFacts, 4).IsSuccess);
+        Assert.True(CartQuoteApplier.Apply(
+            repository, cart, null, Quote(OtherProductId, 1_000_000), secondFacts, 10).IsSuccess);
+        CartItem[] items = [.. cart.Items];
+        var catalog = new FactsClient(useCartons: true);
+        var customer = new CustomerClient();
+        var pricing = new CheckoutPricingClient();
+        var discounts = new FourPercentThresholdDiscountClient();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        CartResponse displayed = await CartDisplayPriceApplier.ApplyCartAsync(
+            CartResponseFactory.Create(cart, items, replayed: false),
+            catalog, customer, discounts, "token", cancellationToken);
+        DiscountQuoteLine[] displayLines = [.. discounts.LastQuoteLines.OrderBy(line => line.ItemId)];
+
+        PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
+        DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
+        var previewHandler = new PreviewCheckoutCommandHandler(
+            new PreviewCartRepository(cart), new PreviewPaymentMethods(payment), new PreviewDeliveryMethods(delivery),
+            customer, catalog, pricing, discounts, new PreviewClock());
+        Result<CheckoutPreviewResponse> preview = await previewHandler.Handle(
+            new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, payment.Id, delivery.Id),
+            cancellationToken);
+
+        // Order submission uses QuoteLines from the same preflight as checkout preview.
+        Result<CheckoutContext> submission = await CheckoutWorkflow.PrepareAsync(
+            cart, items, customer, UserId, catalog, pricing, "token", At, cancellationToken);
+
+        Assert.True(displayed.PricingComplete);
+        Assert.True(preview.IsSuccess);
+        Assert.True(submission.IsSuccess);
+        Assert.Contains(displayLines, line => line.ProductId == TargetProductId && line is { Quantity: 4, PiecesPerCarton: 12 });
+        Assert.Contains(displayLines, line => line.ProductId == OtherProductId && line is { Quantity: 10, PiecesPerCarton: 15 });
+        Assert.Equal(displayLines, discounts.LastQuoteLines.OrderBy(line => line.ItemId).ToArray());
+        Assert.Equal(displayLines, submission.Value.QuoteLines.OrderBy(line => line.ItemId).ToArray());
+        Assert.Equal(displayed.DiscountMinorUnits, preview.Value.DiscountMinorUnits);
+    }
+
     private static (Cart Cart, CartRepository Repository) CreateTrackedCart(
         OrderingDbContext context,
         bool includeOtherProduct = false)
@@ -293,7 +339,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             null,
             null);
 
-    private sealed class FactsClient : ICatalogApi, ICatalogRuleClient
+    private sealed class FactsClient(bool useCartons = false) : ICatalogApi, ICatalogRuleClient
     {
         public int BulkCalls { get; private set; }
         public int SingleCalls { get; private set; }
@@ -339,7 +385,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             return Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
                 productIds.Distinct().ToDictionary(
                     id => id,
-                    id => Facts(id, id == TargetProductId ? TargetBarcode : "OTHER"))));
+                    id => ClientFacts(id, id == TargetProductId ? TargetBarcode : "OTHER"))));
         }
 
         public Task<Result<CatalogDiscountFacts>> GetAsync(
@@ -350,7 +396,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             CancellationToken cancellationToken)
         {
             SingleCalls++;
-            return Task.FromResult(Result.Success(Facts(
+            return Task.FromResult(Result.Success(ClientFacts(
                 productId,
                 productId == TargetProductId ? TargetBarcode : "OTHER")));
         }
@@ -380,8 +426,21 @@ public sealed class CartQuoteApplierEfRegressionTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        private static CatalogProductDiscountFacts PublicFacts(Guid productId, string sku) =>
-            new(productId, sku, sku, "piece", 1, 0, 1, 1, 0m, [], null, null);
+        private CatalogDiscountFacts ClientFacts(Guid productId, string sku) =>
+            Facts(productId, sku) with { PiecesPerCarton = PiecesPerCarton(productId) };
+
+        private CatalogProductDiscountFacts PublicFacts(Guid productId, string sku) =>
+            new(productId, sku, sku, "piece", 1, 0, 1, PiecesPerCarton(productId), 0m, [], null, null);
+
+        private int PiecesPerCarton(Guid productId)
+        {
+            if (!useCartons)
+            {
+                return 1;
+            }
+
+            return productId == TargetProductId ? 12 : 15;
+        }
     }
 
     private sealed class CheckoutPricingClient : IPricingApi
@@ -629,6 +688,7 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
         private static readonly Guid DiscountId = Guid.Parse("50000000-0000-0000-0000-000000000001");
         public int QuoteCalls { get; private set; }
+        public IReadOnlyList<DiscountQuoteLine> LastQuoteLines { get; private set; } = [];
 
         public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
             Guid? customerId,
@@ -656,6 +716,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid? paymentMethodId = null)
         {
             QuoteCalls++;
+            LastQuoteLines = lines;
             long subtotal = lines.Sum(line => checked(line.UnitPriceMinorUnits * line.Quantity));
             if (lines.Sum(line => line.Quantity) < 4)
             {

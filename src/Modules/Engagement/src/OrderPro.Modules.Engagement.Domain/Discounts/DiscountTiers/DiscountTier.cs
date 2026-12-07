@@ -64,12 +64,12 @@ public sealed class DiscountTier : Entity
     /// Tier gate for the exact aggregate carton share of every eligible product
     /// (sum of quantity÷piecesPerCarton). Display rounding must not decide this.
     /// </summary>
-    public bool QualifiesCartonShare(Int128 shareNumerator, Int128 shareDenominator, decimal amount) =>
+    public bool QualifiesCartonShare(BigInteger shareNumerator, BigInteger shareDenominator, decimal amount) =>
         shareDenominator > 0
         && (!MinQuantity.HasValue
-            || CartonShareMath.Compare(shareNumerator, shareDenominator, MinQuantity.Value) >= 0)
+            || PositiveFractionMath.Compare(shareNumerator, shareDenominator, MinQuantity.Value) >= 0)
         && (!MaxQuantity.HasValue
-            || CartonShareMath.Compare(shareNumerator, shareDenominator, MaxQuantity.Value) <= 0)
+            || PositiveFractionMath.Compare(shareNumerator, shareDenominator, MaxQuantity.Value) <= 0)
         && (MinAmount == 0 || amount >= MinAmount)
         && (MaxAmount == 0 || amount <= MaxAmount);
 
