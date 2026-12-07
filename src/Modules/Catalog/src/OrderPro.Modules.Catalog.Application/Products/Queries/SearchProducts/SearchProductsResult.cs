@@ -7,4 +7,8 @@ public sealed record SearchProductsResponse(
 
 public sealed record ProductResponse(
     Guid Id,
-    string Name);
+    string Name,
+    string Sku = "",
+    string Barcode = "",
+    Guid? VendorId = null,
+    string VendorName = "");
