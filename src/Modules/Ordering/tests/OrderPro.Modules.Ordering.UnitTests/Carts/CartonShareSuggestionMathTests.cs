@@ -121,6 +121,30 @@ public sealed class CartonShareSuggestionMathTests
     }
 
     [Fact]
+    public void Carton_plan_keeps_nearer_and_higher_tiers_until_quote_validation()
+    {
+        var vendor = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        Candidate existing = Line(Guid.NewGuid(), vendor, branch, 4, 12);
+        Candidate target = Line(Guid.NewGuid(), vendor, branch, 0, 12);
+        DiscountCartonVolumeCandidate scheme = new(
+            Guid.NewGuid(),
+            "Carton volume",
+            [existing.Offer.ProductId, target.Offer.ProductId],
+            [
+                new DiscountCartonVolumeTier(0.75m, 1.00m, 0m, 4m),
+                new DiscountCartonVolumeTier(1.50m, null, 0m, 6m)
+            ]);
+
+        CandidateTargetPlan[] plans = GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+            [scheme], [existing, target], branch, new HashSet<Guid> { target.Offer.ProductId });
+
+        Assert.Equal(2, plans.Count(plan => plan.Candidate.ItemId == target.ItemId));
+        Assert.Contains(plans, plan => plan.TargetQuantity == 5);
+        Assert.Contains(plans, plan => plan.TargetQuantity == 14);
+    }
+
+    [Fact]
     public void Twenty_two_distinct_packs_produce_the_reference_target_in_both_orders()
     {
         int[] sizes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79];
