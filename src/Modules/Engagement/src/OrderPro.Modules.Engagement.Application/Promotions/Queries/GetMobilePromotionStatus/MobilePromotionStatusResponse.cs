@@ -14,6 +14,7 @@ public sealed record MobilePromotionStatusResponse(
     Guid PromotionId,
     Guid? CartId,
     string? CartRowVersion,
+    bool PricingComplete,
     string StatusCode,
     bool ConditionsMeasurable,
     bool PurchaseConditionMet,

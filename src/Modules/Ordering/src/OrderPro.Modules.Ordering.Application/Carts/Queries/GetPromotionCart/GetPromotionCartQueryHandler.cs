@@ -43,7 +43,7 @@ internal sealed class GetPromotionCartQueryHandler(
         {
             return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
         }
-        if (!cart.PricingComplete)
+        if (!cart.PricingComplete && !request.AllowIncompletePricing)
         {
             return Result.Failure<PromotionCartSnapshot>(OrderingErrors.DiscountQuoteFailed);
         }
@@ -58,7 +58,8 @@ internal sealed class GetPromotionCartQueryHandler(
             {
                 return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
             }
-            return new PromotionCartSnapshot(cart.Id, cart.RowVersion, cart.CouponCodes, [], []);
+            return new PromotionCartSnapshot(
+                cart.Id, cart.RowVersion, cart.CouponCodes, [], [], cart.PricingComplete);
         }
 
         Guid[] productIds = [.. items.Select(x => x.Item.Product.Id).Distinct()];
@@ -81,39 +82,70 @@ internal sealed class GetPromotionCartQueryHandler(
             cart.CustomerId, request.StoreId, quoteRequests, request.BearerToken, cancellationToken);
         if (quoteResult.IsFailure)
         {
-            return Result.Failure<PromotionCartSnapshot>(quoteResult.Error);
+            if (!request.AllowIncompletePricing)
+            {
+                return Result.Failure<PromotionCartSnapshot>(quoteResult.Error);
+            }
+
+            quoteResult = Result.Success<IReadOnlyList<VerifiedQuote>>([]);
         }
-        if (quoteResult.Value.Count != quoteRequests.Length
-            || quoteResult.Value.Where((quote, index) =>
-                quote.VendorProductId != quoteRequests[index].VendorProductId).Any())
+        bool completeQuotes = quoteResult.Value.Count == quoteRequests.Length
+            && !quoteResult.Value.Where((quote, index) =>
+                quote.VendorProductId != quoteRequests[index].VendorProductId).Any();
+        if (!completeQuotes
+            && !request.AllowIncompletePricing)
         {
             return Result.Failure<PromotionCartSnapshot>(OrderingErrors.PricingQuoteFailed);
         }
 
+        if (!completeQuotes)
+        {
+            quoteResult = Result.Success<IReadOnlyList<VerifiedQuote>>([]);
+        }
+
         var quotes = quoteRequests.Zip(quoteResult.Value)
             .ToDictionary(pair => pair.First, pair => pair.Second);
+        bool pricingComplete = cart.PricingComplete && completeQuotes;
         foreach ((CartVendorBranchResponse branch, CartItemResponse item) in items)
         {
-            VerifiedQuote quote = quotes[new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)];
+            if (!quotes.TryGetValue(
+                    new VerifiedQuoteRequest(item.VendorProductId, item.Quantity),
+                    out VerifiedQuote quote))
+            {
+                continue;
+            }
+
             Result<long> unit = CartPricing.ToMinorUnits(quote.SellPrice, quote.Currency);
             if (unit.IsFailure)
             {
-                return Result.Failure<PromotionCartSnapshot>(unit.Error);
+                if (!request.AllowIncompletePricing)
+                {
+                    return Result.Failure<PromotionCartSnapshot>(unit.Error);
+                }
+
+                pricingComplete = false;
+                continue;
             }
-            bool catalogFallback = item.Price.Id == Guid.Empty
-                && quote.PriceId == Guid.Empty
-                && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);
-            if (quote.ProductId != item.Product.Id
+
+            bool identityChanged = quote.ProductId != item.Product.Id
                 || quote.VendorProductId != item.VendorProductId
                 || quote.VendorId != branch.VendorId
-                || quote.VendorBranchId != branch.VendorBranchId
-                || quote.PriceId != item.Price.Id
+                || quote.VendorBranchId != branch.VendorBranchId;
+            bool priceChanged = quote.PriceId != item.Price.Id
                 || unit.Value != item.UnitPriceMinorUnits
                 || !string.Equals(quote.Currency, item.Currency, StringComparison.Ordinal)
-                || !catalogFallback && quote.ValidFromUtc != item.PriceValidFromUtc
-                || quote.ValidUntilUtc != item.PriceValidUntilUtc)
+                || !request.AllowPriceMetadataDrift
+                    && (!catalogFallback(quote, item)
+                        || quote.ValidFromUtc != item.PriceValidFromUtc
+                        || quote.ValidUntilUtc != item.PriceValidUntilUtc);
+            if (identityChanged || priceChanged && !request.AllowPriceMetadataDrift)
             {
-                return Result.Failure<PromotionCartSnapshot>(CartErrors.PriceChanged);
+                if (!request.AllowPriceMetadataDrift)
+                {
+                    return Result.Failure<PromotionCartSnapshot>(CartErrors.PriceChanged);
+                }
+
+                pricingComplete = false;
             }
         }
 
@@ -128,7 +160,18 @@ internal sealed class GetPromotionCartQueryHandler(
                     x.Branch.VendorId,
                     x.Branch.VendorBranchId,
                     x.Item.Quantity,
-                    TaxInclusivePricing.NetMinorUnits(x.Item.UnitPriceMinorUnits, fact.TaxPercent),
+                    TaxInclusivePricing.NetMinorUnits(
+                        quotes.TryGetValue(
+                            new VerifiedQuoteRequest(x.Item.VendorProductId, x.Item.Quantity),
+                            out VerifiedQuote quote)
+                            && quote.ProductId == x.Item.Product.Id
+                            && quote.VendorProductId == x.Item.VendorProductId
+                            && quote.VendorId == x.Branch.VendorId
+                            && quote.VendorBranchId == x.Branch.VendorBranchId
+                            && CartPricing.ToMinorUnits(quote.SellPrice, quote.Currency).IsSuccess
+                            ? CartPricing.ToMinorUnits(quote.SellPrice, quote.Currency).Value
+                            : x.Item.UnitPriceMinorUnits,
+                        fact.TaxPercent),
                     Math.Max(0, fact.PiecesPerCarton),
                     Math.Max(0, fact.PackSize),
                     fact.CategoryIds);
@@ -148,8 +191,14 @@ internal sealed class GetPromotionCartQueryHandler(
             cart.RowVersion,
             cart.CouponCodes,
             lines,
-            applied);
+            pricingComplete ? applied : [],
+            pricingComplete);
     }
+
+    private static bool catalogFallback(VerifiedQuote quote, CartItemResponse item) =>
+        item.Price.Id == Guid.Empty
+        && quote.PriceId == Guid.Empty
+        && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);
 
     private async Task<bool> VersionMatchesAsync(
         GetPromotionCartQuery request,

@@ -28,5 +28,8 @@ internal sealed class OrderingPromotionCartApi(ISender sender) : IOrderingPromot
         CancellationToken cancellationToken = default) =>
         sender.Send(new GetPromotionCartQuery(
             actorUserId, customerId, storeId, cartId, string.Empty,
-            bearerToken, IgnoreCartRowVersion: true), cancellationToken);
+            bearerToken,
+            IgnoreCartRowVersion: true,
+            AllowPriceMetadataDrift: true,
+            AllowIncompletePricing: true), cancellationToken);
 }
