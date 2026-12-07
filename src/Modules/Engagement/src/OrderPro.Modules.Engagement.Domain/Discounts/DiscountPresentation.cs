@@ -1,3 +1,4 @@
+using System.Numerics;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
@@ -285,8 +286,8 @@ public static class LadderProgressPolicy
     public static LadderProgress? CalculateCartonAggregate(
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
-        Int128 shareNumerator,
-        Int128 shareDenominator,
+        BigInteger shareNumerator,
+        BigInteger shareDenominator,
         long eligibleAmountMinorUnits)
     {
         if (!VolumeQuantityPolicy.IsCarton(discount) || shareDenominator <= 0)
@@ -304,7 +305,7 @@ public static class LadderProgressPolicy
                 string.Empty);
         }
 
-        long countedMilli = ToMilliCartons(shareNumerator, shareDenominator);
+        long countedMilli = (long)PositiveFractionMath.RoundScaled(shareNumerator, shareDenominator, 1000);
         if (tiers.Count == 0)
         {
             string reward = Reward(discount, discount.Value);
@@ -336,8 +337,8 @@ public static class LadderProgressPolicy
                 VolumeQuantityPolicy.PersianUnit(discount),
                 targetMilli,
                 $"{discount.MinimumQuantity} {VolumeQuantityPolicy.PersianUnit(discount)}",
-                Math.Max(0, targetMilli - countedMilli),
-                flatActive ? 100 : Math.Min(99, (int)(countedMilli * 100L / Math.Max(1, targetMilli))),
+                flatActive ? 0 : Math.Max(1, targetMilli - countedMilli),
+                flatActive ? 100 : CartonProgressPercent(shareNumerator, shareDenominator, discount.MinimumQuantity),
                 flatActive ? reward : string.Empty);
         }
 
@@ -350,7 +351,10 @@ public static class LadderProgressPolicy
         DiscountTier? next = tiers
             .Where(tier =>
                 !tier.QualifiesCartonShare(shareNumerator, shareDenominator, eligibleAmountMinorUnits)
-                && tier.MinQuantity is > 0)
+                && tier.MinQuantity is > 0
+                && (tier.MaxQuantity is not decimal maximum
+                    || PositiveFractionMath.Compare(shareNumerator, shareDenominator, maximum) <= 0)
+                && (tier.MaxAmount == 0 || eligibleAmountMinorUnits <= tier.MaxAmount))
             .OrderBy(tier => tier.EffectiveMinimum)
             .ThenBy(tier => tier.Id)
             .FirstOrDefault();
@@ -366,12 +370,13 @@ public static class LadderProgressPolicy
                 null,
                 string.Empty,
                 0,
-                100,
+                activeTier is null ? 0 : 100,
                 activeLabel);
         }
 
+        decimal nextMinimum = next.EffectiveMinimum;
         long nextMilli = (long)decimal.Round(
-            (next.MinQuantity ?? 0m) * 1000m,
+            nextMinimum * 1000m,
             0,
             MidpointRounding.AwayFromZero);
         return new LadderProgress(
@@ -382,15 +387,18 @@ public static class LadderProgressPolicy
             VolumeQuantityPolicy.PersianUnit(discount),
             nextMilli,
             $"از {next.MinQuantity} {VolumeQuantityPolicy.PersianUnit(discount)}",
-            Math.Max(0, nextMilli - countedMilli),
-            Math.Min(99, (int)(countedMilli * 100L / Math.Max(1, nextMilli))),
+            PositiveFractionMath.Compare(shareNumerator, shareDenominator, nextMinimum) < 0
+                ? Math.Max(1, nextMilli - countedMilli)
+                : 0,
+            CartonProgressPercent(shareNumerator, shareDenominator, nextMinimum),
             activeLabel);
     }
 
-    private static long ToMilliCartons(Int128 numerator, Int128 denominator)
+    private static int CartonProgressPercent(BigInteger numerator, BigInteger denominator, decimal target)
     {
-        decimal display = CartonShareMath.ToDisplayDecimal(numerator, denominator, 3);
-        return (long)decimal.Round(display * 1000m, 0, MidpointRounding.AwayFromZero);
+        (BigInteger targetNumerator, BigInteger targetDenominator) = PositiveFractionMath.FromDecimal(target);
+        BigInteger percent = numerator * targetDenominator * 100 / (denominator * targetNumerator);
+        return (int)BigInteger.Min(99, percent);
     }
 }
 

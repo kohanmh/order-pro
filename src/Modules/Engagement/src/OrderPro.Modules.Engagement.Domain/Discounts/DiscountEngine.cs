@@ -517,7 +517,6 @@ public static class DiscountEngine
         long subtotal)
     {
         long eligibleTotal = eligible.Sum(x => x.TotalMinorUnits);
-        int quantity = VolumeQuantityPolicy.Count(discount, eligible);
         int reservedQuantity = discount.Category == DiscountCategory.Product ? eligible.Sum(x => x.Quantity) : 0;
 
         if (discount.Category == DiscountCategory.Volume
@@ -550,6 +549,7 @@ public static class DiscountEngine
             return new Calculated(discount, amount, reservedQuantity, intendedByLine, PreserveProductShares: true);
         }
 
+        int quantity = VolumeQuantityPolicy.Count(discount, eligible);
         decimal nominal;
         HashSet<Guid> weightItemIds;
         if (discount.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsCarton(discount))
@@ -589,27 +589,24 @@ public static class DiscountEngine
         IReadOnlyList<DiscountLine> eligible)
     {
         long[] intended = new long[all.Length];
-        if (eligible.Count == 0)
+        foreach (IGrouping<Guid?, DiscountLine> vendor in eligible.GroupBy(line => line.VendorId))
         {
-            return intended;
+            AllocateCartonPercent(discount, tiers, all, [.. vendor], intended);
         }
 
-        Int128 shareNumerator = 0;
-        Int128 shareDenominator = 1;
-        long eligibleTotal = 0;
-        foreach (IGrouping<Guid, DiscountLine> product in eligible.GroupBy(x => x.ProductId))
-        {
-            DiscountLine[] productLines = product.ToArray();
-            eligibleTotal = checked(eligibleTotal + productLines.Sum(x => x.TotalMinorUnits));
-            int piecesPerCarton = productLines[0].PiecesPerCarton;
-            if (piecesPerCarton <= 0)
-            {
-                continue;
-            }
+        return intended;
+    }
 
-            int quantity = productLines.Sum(x => x.Quantity);
-            CartonShareMath.Add(ref shareNumerator, ref shareDenominator, quantity, piecesPerCarton);
-        }
+    private static void AllocateCartonPercent(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        DiscountLine[] all,
+        DiscountLine[] eligible,
+        long[] intended)
+    {
+        (BigInteger shareNumerator, BigInteger shareDenominator) =
+            PositiveFractionMath.Sum(eligible.Select(line => (line.Quantity, line.PiecesPerCarton)));
+        long eligibleTotal = eligible.Sum(line => line.TotalMinorUnits);
 
         DiscountTier? tier = tiers.Count > 0
             ? VolumeQuantityPolicy.SelectTierForCartonShare(
@@ -624,7 +621,7 @@ public static class DiscountEngine
             : VolumeQuantityPolicy.MeetsSchemeMinimumShare(discount, shareNumerator, shareDenominator);
         if (!qualified || eligibleTotal <= 0)
         {
-            return intended;
+            return;
         }
 
         decimal percent = Math.Min(100, tier?.Value ?? discount.Value);
@@ -634,24 +631,23 @@ public static class DiscountEngine
             MidpointRounding.AwayFromZero));
         if (schemeAmount <= 0)
         {
-            return intended;
+            return;
         }
 
+        var eligibleIds = eligible.Select(line => line.ItemId).ToHashSet();
         long[] lineWeights = all
-            .Select(line => eligible.Any(item => item.ItemId == line.ItemId) ? line.TotalMinorUnits : 0L)
+            .Select(line => eligibleIds.Contains(line.ItemId) ? line.TotalMinorUnits : 0L)
             .ToArray();
         Result<long[]> split = DiscountAmountAllocator.Allocate(schemeAmount, lineWeights);
         if (split.IsFailure)
         {
-            return intended;
+            return;
         }
 
         for (int index = 0; index < intended.Length; index++)
         {
-            intended[index] = split.Value[index];
+            intended[index] += split.Value[index];
         }
-
-        return intended;
     }
 
     /// <summary>

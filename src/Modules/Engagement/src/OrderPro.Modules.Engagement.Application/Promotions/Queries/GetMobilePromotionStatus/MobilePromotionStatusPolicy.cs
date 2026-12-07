@@ -93,7 +93,8 @@ internal static class MobilePromotionStatusPolicy
         if (scheme.Category == DiscountCategory.Volume)
         {
             return progressItems.Any(item => item.Progress is { IsActive: true } progress
-                && progress.Metric is DiscountProgressMetrics.Quantity or DiscountProgressMetrics.None);
+                && progress.Metric is DiscountProgressMetrics.Quantity or DiscountProgressMetrics.CartonShare
+                    or DiscountProgressMetrics.None);
         }
 
         return progressItems.All(item =>

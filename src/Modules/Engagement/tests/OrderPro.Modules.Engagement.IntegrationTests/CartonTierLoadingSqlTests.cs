@@ -68,14 +68,19 @@ public sealed class CartonTierLoadingSqlTests
 
             // The loaded carton candidate evaluates with the exact fractional rule.
             var audience = new DiscountAudience(null, new HashSet<Guid>(), new HashSet<Guid>(), null, []);
-            Result<DiscountEvaluation> one = DiscountEngine.Evaluate(
+            Result<DiscountEvaluation> below = DiscountEngine.Evaluate(
                 [Line(1, 12)], audience, [carton], DateTime.UtcNow);
-            Result<DiscountEvaluation> two = DiscountEngine.Evaluate(
+            Result<DiscountEvaluation> exact = DiscountEngine.Evaluate(
+                [Line(1, 12), Line(1, 24)], audience, [carton], DateTime.UtcNow);
+            Result<DiscountEvaluation> above = DiscountEngine.Evaluate(
                 [Line(2, 12)], audience, [carton], DateTime.UtcNow);
-            Assert.True(one.IsSuccess);
-            Assert.True(two.IsSuccess);
-            Assert.Equal(0, one.Value.DiscountMinorUnits);
-            Assert.Equal(2_000, two.Value.DiscountMinorUnits);
+            Assert.True(below.IsSuccess);
+            Assert.True(exact.IsSuccess);
+            Assert.True(above.IsSuccess);
+            Assert.Equal(0, below.Value.DiscountMinorUnits);
+            Assert.Equal(2_000, exact.Value.DiscountMinorUnits);
+            // Rounding 0.125 cartons to two pieces would incorrectly include 2/12.
+            Assert.Equal(0, above.Value.DiscountMinorUnits);
         }
         finally
         {

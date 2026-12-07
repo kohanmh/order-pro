@@ -68,7 +68,7 @@ public sealed class PromotionStatusCartScopeTests
         Assert.All(progress, item =>
         {
             Assert.False(item.Progress?.IsActive);
-            Assert.Equal(6, item.Progress?.CountedQuantity);
+            Assert.Equal(500, item.Progress?.CountedQuantity);
         });
     }
 
@@ -99,7 +99,7 @@ public sealed class PromotionStatusCartScopeTests
     }
 
     [Fact]
-    public void Carton_progress_uses_each_products_packaging_independently()
+    public void Carton_progress_keeps_each_branch_and_preserves_its_packaging()
     {
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
@@ -114,8 +114,8 @@ public sealed class PromotionStatusCartScopeTests
                 [first, second], [first, second], [], 24_000, new HashSet<Guid>());
 
         Assert.Equal(2, progress.Count);
-        Assert.Equal(50, progress.Single(item => item.ProductId == firstId).Progress?.ProgressPercent);
-        Assert.Equal(75, progress.Single(item => item.ProductId == secondId).Progress?.ProgressPercent);
+        Assert.Contains(progress, item => item.ProductId is null && item.Progress?.ProgressPercent == 50);
+        Assert.Contains(progress, item => item.ProductId is null && item.Progress?.ProgressPercent == 75);
     }
 
     [Fact]
@@ -248,6 +248,39 @@ public sealed class PromotionStatusCartScopeTests
                 new HashSet<Guid> { unrelated.ProductId });
 
         Assert.False(Assert.Single(progress).Progress?.IsActive);
+    }
+
+
+    [Theory]
+    [InlineData(3299, false, 99)]
+    [InlineData(3300, true, 100)]
+    public void Status_uses_exact_qualification_even_when_display_reaches_target(
+        int quantity, bool isActive, int progressPercent)
+    {
+        var product = Guid.NewGuid();
+        var vendor = Guid.NewGuid();
+        DiscountCandidate candidate = Candidate([product], [vendor]);
+        candidate.Scheme.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        DiscountTier tier = DiscountTier.Create(candidate.Scheme.Id, 0.33m, null, 0, 0, 4m).Value;
+        candidate = candidate with { Tiers = [tier] };
+        PromotionCartLine line = Line(product, vendor, quantity, 1000) with { PiecesPerCarton = 10000 };
+
+        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> items =
+            GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
+            [line], [line], [], quantity * 1000L, new HashSet<Guid> { product });
+
+        LadderProgress progress = Assert.IsType<LadderProgress>(Assert.Single(items).Progress);
+        Assert.Equal(330, progress.CountedQuantity);
+        Assert.Equal(progressPercent, progress.ProgressPercent);
+        Assert.Equal(isActive, progress.IsActive);
+        if (!isActive)
+        {
+            Assert.Equal(330, progress.TargetQuantity);
+            Assert.Equal(1, progress.RemainingQuantity);
+        }
+
+        Assert.Equal(isActive, MobilePromotionStatusPolicy.IsPurchaseConditionMet(
+            candidate.Scheme, [.. items.Select(item => (item.ProductId, item.Progress))]));
     }
 
     private static DiscountCandidate Candidate(
