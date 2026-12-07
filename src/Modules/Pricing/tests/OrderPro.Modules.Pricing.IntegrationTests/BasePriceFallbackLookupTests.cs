@@ -48,7 +48,7 @@ public sealed class BasePriceFallbackLookupTests
         Assert.Equal(RegisteredBasePrice, price);
         Assert.Equal(0, handler.ByIdsCalls);
         Assert.Equal(1, handler.LookupCalls);
-        Assert.Equal(RegisteredBasePrice, decimal.Truncate(price!.Value));
+        Assert.Equal(RegisteredBasePrice, decimal.Truncate(price ?? 0));
     }
 
     [Fact]

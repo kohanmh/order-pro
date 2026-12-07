@@ -1181,7 +1181,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 }
 
                 plans.Add(new CandidateTargetPlan(
-                    candidate, target, scheme.DiscountId, scheme.Name, currentShare, targetShare, nextTier));
+                    candidate, target, scheme.DiscountId, scheme.Name, currentShare, targetShare, nextTier.Value));
             }
         }
     }
@@ -1486,11 +1486,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 {
                     bool isCarton = Target.CartonDiscountId == item.Discount.DiscountId;
                     bool isCombo = Target.CartonDiscountId is null && ReasonDiscountId == item.Discount.DiscountId;
-                    string type = isCarton
-                        ? CartDiscountSuggestionReasonTypes.CollectiveCondition
-                        : isCombo
-                            ? CartDiscountSuggestionReasonTypes.BasketCombo
-                            : CartDiscountSuggestionReasonTypes.Unknown;
+                    string type = CartDiscountSuggestionReasonTypes.Unknown;
+                    if (isCarton)
+                    {
+                        type = CartDiscountSuggestionReasonTypes.CollectiveCondition;
+                    }
+                    else if (isCombo)
+                    {
+                        type = CartDiscountSuggestionReasonTypes.BasketCombo;
+                    }
                     Guid[] actualBenefitProductIds = benefits
                         .Where(benefit => item.IncreasedAllocations.Any(allocation =>
                             Targets.Any(target => target.Candidate.ItemId == allocation.ItemId
