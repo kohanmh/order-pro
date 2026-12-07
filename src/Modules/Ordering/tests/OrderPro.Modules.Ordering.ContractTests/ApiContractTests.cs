@@ -103,6 +103,30 @@ public sealed class ApiContractTests
         Assert.Contains("\"requiredProducts\":[", json, StringComparison.Ordinal);
         Assert.DoesNotContain("customerId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("storeId", json, StringComparison.OrdinalIgnoreCase);
+
+        var collective = new CartDiscountSuggestionReasonResponse(
+            CartDiscountSuggestionReasonTypes.CollectiveCondition,
+            Guid.NewGuid(),
+            "Carton plan",
+            [new CartDiscountSuggestionReasonProductResponse(
+                Guid.NewGuid(),
+                "Existing product",
+                4,
+                4)],
+            [new CartDiscountSuggestionReasonProductResponse(
+                Guid.NewGuid(),
+                "Second product",
+                0,
+                10)],
+            [Guid.NewGuid()],
+            0.33m,
+            1.00m,
+            3m);
+        string collectiveJson = JsonSerializer.Serialize(collective, SerializerOptions);
+        Assert.Contains("\"type\":\"collective_condition\"", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"currentCartonShare\":", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"targetCartonShare\":", collectiveJson, StringComparison.Ordinal);
+        Assert.Contains("\"tierPercent\":", collectiveJson, StringComparison.Ordinal);
     }
 
     [Fact]

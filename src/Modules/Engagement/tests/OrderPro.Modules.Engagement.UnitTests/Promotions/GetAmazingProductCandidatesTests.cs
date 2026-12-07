@@ -173,19 +173,112 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Single(response.ComboCandidates);
     }
 
+    [Fact]
+    public void BuildResponse_emits_carton_percent_volume_candidates_with_tiers_and_open_targeting()
+    {
+        var targetedProductId = Guid.NewGuid();
+        var volumeId = Guid.Parse("30000000-0000-0000-0000-000000000001");
+        var openVolumeId = Guid.Parse("30000000-0000-0000-0000-000000000002");
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(
+                volumeId,
+                DiscountCategory.Volume,
+                5,
+                PromotionValueKind.Percent,
+                DiscountQuantityUnit.Carton,
+                minimumQuantity: 2,
+                tierValues: [],
+                tiers:
+                [
+                    new AmazingDiscountTierCandidate(1.5m, 2.5m, 1000, 8),
+                    new AmazingDiscountTierCandidate(2.5m, null, 2000, 12)
+                ],
+                products: new Dictionary<Guid, int> { [targetedProductId] = 0 }),
+            Candidate(
+                openVolumeId,
+                DiscountCategory.Volume,
+                10,
+                PromotionValueKind.Percent,
+                DiscountQuantityUnit.Carton,
+                minimumQuantity: 3,
+                tierValues: [],
+                tiers: [],
+                products: new Dictionary<Guid, int>())
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Equal(2, response.CartonVolumeCandidates.Count);
+        AmazingCartonVolumeCandidateResponse targeted = response.CartonVolumeCandidates
+            .Single(candidate => candidate.DiscountId == volumeId);
+        Assert.Equal([targetedProductId], targeted.ProductIds);
+        Assert.Equal(2, targeted.Tiers.Count);
+        Assert.Equal(8, targeted.Tiers[0].Value);
+        AmazingCartonVolumeCandidateResponse open = response.CartonVolumeCandidates
+            .Single(candidate => candidate.DiscountId == openVolumeId);
+        Assert.Empty(open.ProductIds);
+        AmazingCartonVolumeTierResponse singleTier = Assert.Single(open.Tiers);
+        Assert.Equal(3, singleTier.MinQuantity);
+        Assert.Equal(10, singleTier.Value);
+    }
+
+    [Fact]
+    public void BuildResponse_ignores_non_carton_percent_volume_for_carton_volume_candidates()
+    {
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Fixed,
+                DiscountQuantityUnit.Carton, 1, [], [], new Dictionary<Guid, int>()),
+            Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Percent,
+                DiscountQuantityUnit.Piece, 1, [], [], new Dictionary<Guid, int>())
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Empty(response.CartonVolumeCandidates);
+    }
+
     private static AmazingDiscountCandidate Candidate(
         Guid discountId,
         DiscountCategory category,
         decimal value,
         IReadOnlyList<decimal> tierValues,
         IReadOnlyDictionary<Guid, int> products) =>
+        Candidate(
+            discountId,
+            category,
+            value,
+            PromotionValueKind.Percent,
+            DiscountQuantityUnit.Piece,
+            0,
+            tierValues,
+            [],
+            products);
+
+    private static AmazingDiscountCandidate Candidate(
+        Guid discountId,
+        DiscountCategory category,
+        decimal value,
+        PromotionValueKind valueKind,
+        DiscountQuantityUnit quantityUnit,
+        int minimumQuantity,
+        IReadOnlyList<decimal> tierValues,
+        IReadOnlyList<AmazingDiscountTierCandidate> tiers,
+        IReadOnlyDictionary<Guid, int> products) =>
         new(
             discountId,
             discountId.ToString(),
             category,
+            valueKind,
+            quantityUnit,
             value,
             0,
             null,
+            minimumQuantity,
             tierValues,
+            tiers,
             products);
 }

@@ -577,8 +577,10 @@ public static class DiscountEngine
     }
 
     /// <summary>
-    /// Per-line intended percent amounts for carton volume. Each product keeps its own
-    /// tier percent; multi-line products share that product's amount by line base only.
+    /// Per-line intended percent amounts for carton volume. Eligible products pool an
+    /// exact carton share (quantity÷pack) to pick one tier; that percent then applies to
+    /// every eligible line base. Unknown packaging contributes 0 cartons and does not
+    /// block measurable products; once a tier is selected it still shares in the money split.
     /// </summary>
     private static long[] CartonPercentIntendedByLine(
         Discount discount,
@@ -587,53 +589,66 @@ public static class DiscountEngine
         IReadOnlyList<DiscountLine> eligible)
     {
         long[] intended = new long[all.Length];
-        var indexByItemId = all
-            .Select((line, index) => (line.ItemId, index))
-            .ToDictionary(x => x.ItemId, x => x.index);
+        if (eligible.Count == 0)
+        {
+            return intended;
+        }
 
+        Int128 shareNumerator = 0;
+        Int128 shareDenominator = 1;
+        long eligibleTotal = 0;
         foreach (IGrouping<Guid, DiscountLine> product in eligible.GroupBy(x => x.ProductId))
         {
-            int piecesPerCarton = product.First().PiecesPerCarton;
+            DiscountLine[] productLines = product.ToArray();
+            eligibleTotal = checked(eligibleTotal + productLines.Sum(x => x.TotalMinorUnits));
+            int piecesPerCarton = productLines[0].PiecesPerCarton;
             if (piecesPerCarton <= 0)
             {
                 continue;
             }
 
-            DiscountLine[] productLines = product.ToArray();
             int quantity = productLines.Sum(x => x.Quantity);
-            long productTotal = productLines.Sum(x => x.TotalMinorUnits);
-            DiscountTier? tier = tiers.Count > 0
-                ? VolumeQuantityPolicy.SelectTierFor(discount, tiers, quantity, piecesPerCarton, productTotal)
-                : null;
-            bool qualified = tiers.Count > 0
-                ? tier is not null
-                : VolumeQuantityPolicy.MeetsSchemeMinimum(discount, quantity, piecesPerCarton);
-            if (!qualified)
-            {
-                continue;
-            }
+            CartonShareMath.Add(ref shareNumerator, ref shareDenominator, quantity, piecesPerCarton);
+        }
 
-            decimal percent = Math.Min(100, tier?.Value ?? discount.Value);
-            long productAmount = checked((long)decimal.Round(
-                productTotal * percent / 100m,
-                0,
-                MidpointRounding.AwayFromZero));
-            if (productAmount <= 0)
-            {
-                continue;
-            }
+        DiscountTier? tier = tiers.Count > 0
+            ? VolumeQuantityPolicy.SelectTierForCartonShare(
+                discount,
+                tiers,
+                shareNumerator,
+                shareDenominator,
+                eligibleTotal)
+            : null;
+        bool qualified = tiers.Count > 0
+            ? tier is not null
+            : VolumeQuantityPolicy.MeetsSchemeMinimumShare(discount, shareNumerator, shareDenominator);
+        if (!qualified || eligibleTotal <= 0)
+        {
+            return intended;
+        }
 
-            long[] lineWeights = productLines.Select(x => x.TotalMinorUnits).ToArray();
-            Result<long[]> split = DiscountAmountAllocator.Allocate(productAmount, lineWeights);
-            if (split.IsFailure)
-            {
-                continue;
-            }
+        decimal percent = Math.Min(100, tier?.Value ?? discount.Value);
+        long schemeAmount = checked((long)decimal.Round(
+            eligibleTotal * percent / 100m,
+            0,
+            MidpointRounding.AwayFromZero));
+        if (schemeAmount <= 0)
+        {
+            return intended;
+        }
 
-            for (int offset = 0; offset < productLines.Length; offset++)
-            {
-                intended[indexByItemId[productLines[offset].ItemId]] = split.Value[offset];
-            }
+        long[] lineWeights = all
+            .Select(line => eligible.Any(item => item.ItemId == line.ItemId) ? line.TotalMinorUnits : 0L)
+            .ToArray();
+        Result<long[]> split = DiscountAmountAllocator.Allocate(schemeAmount, lineWeights);
+        if (split.IsFailure)
+        {
+            return intended;
+        }
+
+        for (int index = 0; index < intended.Length; index++)
+        {
+            intended[index] = split.Value[index];
         }
 
         return intended;

@@ -300,6 +300,39 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             items.Add((group.Key.ProductId, string.Empty, progress, line.PiecesPerCarton, line.PackStep));
         }
 
+        void AddCartonAggregate(PromotionCartLine[] branchLines)
+        {
+            Int128 shareNumerator = 0;
+            Int128 shareDenominator = 1;
+            long eligibleAmount = 0;
+            foreach (IGrouping<Guid, PromotionCartLine> product in branchLines
+                .Where(line => line.Quantity > 0)
+                .GroupBy(line => line.ProductId)
+                .OrderBy(group => group.Key))
+            {
+                PromotionCartLine[] productLines = [.. product];
+                eligibleAmount = checked(eligibleAmount + PromotionStatusCartScope.Subtotal(productLines));
+                int piecesPerCarton = productLines
+                    .Select(line => line.PiecesPerCarton)
+                    .FirstOrDefault(value => value > 0);
+                if (piecesPerCarton <= 0)
+                {
+                    continue;
+                }
+
+                int quantity = productLines.Sum(line => Math.Max(0, line.Quantity));
+                CartonShareMath.Add(ref shareNumerator, ref shareDenominator, quantity, piecesPerCarton);
+            }
+
+            LadderProgress? progress = LadderProgressPolicy.CalculateCartonAggregate(
+                candidate.Scheme,
+                candidate.Tiers,
+                shareNumerator,
+                shareDenominator,
+                eligibleAmount);
+            items.Add((null, string.Empty, progress, 0, 0));
+        }
+
         if (scheme.Category == DiscountCategory.Volume && !VolumeQuantityPolicy.IsCarton(scheme))
         {
             // A quantity ladder evaluates all eligible products together inside each
@@ -346,6 +379,37 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return items;
         }
 
+        if (scheme.Category == DiscountCategory.Volume
+            && VolumeQuantityPolicy.IsCarton(scheme)
+            && scheme.ValueKind == PromotionValueKind.Percent)
+        {
+            // Carton-percent volume: one shared progress per vendor branch scope.
+            IGrouping<Guid?, PromotionCartLine>[] byBranch =
+            [
+                .. eligibleLines
+                    .Where(line => line.Quantity > 0)
+                    .GroupBy(line => line.VendorBranchId)
+            ];
+            if (byBranch.Length == 0)
+            {
+                LadderProgress? empty = LadderProgressPolicy.CalculateCartonAggregate(
+                    scheme,
+                    candidate.Tiers,
+                    0,
+                    1,
+                    0);
+                items.Add((null, string.Empty, EmptyVolumeProgress(empty), 0, 0));
+                return items;
+            }
+
+            foreach (IGrouping<Guid?, PromotionCartLine> branchGroup in byBranch.OrderBy(group => group.Key))
+            {
+                AddCartonAggregate([.. branchGroup]);
+            }
+
+            return items;
+        }
+
         if (scheme.Category == DiscountCategory.Volume && candidate.ProductIds.Count > 0)
         {
             foreach (Guid productId in candidate.ProductIds.OrderBy(id => id))
@@ -373,7 +437,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
 
         if (scheme.Category == DiscountCategory.Volume)
         {
-            // Open/category volume: progress per cart line that participates.
+            // Open/category volume (non-carton): progress per cart line that participates.
             if (groups.Length == 0)
             {
                 LadderProgress? empty = DiscountProgressPolicy.Calculate(
@@ -462,19 +526,27 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         return items;
     }
 
-    private static LadderProgress? EmptyVolumeProgress(LadderProgress? progress) =>
-        progress is { IsActive: true }
-            ? progress with
-            {
-                ShowProgress = true,
-                IsActive = false,
-                Metric = DiscountProgressMetrics.Quantity,
-                CountedQuantity = 0,
-                TargetQuantity = 1,
-                RemainingQuantity = 1,
-                ProgressPercent = 0
-            }
-            : progress;
+    private static LadderProgress? EmptyVolumeProgress(LadderProgress? progress)
+    {
+        if (progress is not { IsActive: true })
+        {
+            return progress;
+        }
+
+        bool cartonShare = progress.Metric == DiscountProgressMetrics.CartonShare;
+        return progress with
+        {
+            ShowProgress = true,
+            IsActive = false,
+            Metric = cartonShare
+                ? DiscountProgressMetrics.CartonShare
+                : DiscountProgressMetrics.Quantity,
+            CountedQuantity = 0,
+            TargetQuantity = cartonShare ? 1000 : 1,
+            RemainingQuantity = cartonShare ? 1000 : 1,
+            ProgressPercent = 0
+        };
+    }
 
     private static LadderProgressResponse? ToProgressResponse(LadderProgress? progress) =>
         progress is null

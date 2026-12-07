@@ -56,14 +56,14 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         if (storeId == Guid.Empty || !await customerApi.IsStoreAccessibleAsync(
                 Guid.Empty, request.CustomerId, storeId, cancellationToken))
         {
-            return new AmazingProductCandidatesResponse([], [], page, pageSize, 0, false);
+            return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
         }
 
         IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
             storeId, cancellationToken);
         if (branchIds.Count == 0)
         {
-            return new AmazingProductCandidatesResponse([], [], page, pageSize, 0, false);
+            return new AmazingProductCandidatesResponse([], [], [], page, pageSize, 0, false);
         }
         if (request.VendorBranchId is Guid requestedBranch && !branchIds.Contains(requestedBranch))
         {
@@ -166,11 +166,57 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                     .ToArray()))
             .Where(candidate => candidate.Products.Count > 0)
             .ToArray();
+        AmazingCartonVolumeCandidateResponse[] cartonVolumeCandidates = candidates
+            .Where(candidate => candidate.Category == DiscountCategory.Volume
+                && candidate.QuantityUnit == DiscountQuantityUnit.Carton
+                && candidate.ValueKind == PromotionValueKind.Percent)
+            .Select(candidate =>
+            {
+                bool openTarget = candidate.ProductQuantities.Count == 0;
+                Guid[] productIds = openTarget
+                    ? []
+                    :
+                    [
+                        .. candidate.ProductQuantities.Keys
+                            .Where(productId =>
+                                eligibleProductIds is null || eligibleProductIds.Contains(productId))
+                    ];
+                if (!openTarget && productIds.Length == 0)
+                {
+                    return null;
+                }
+
+                AmazingCartonVolumeTierResponse[] tiers = candidate.Tiers.Count == 0
+                    ?
+                    [
+                        new AmazingCartonVolumeTierResponse(
+                            candidate.MinimumQuantity,
+                            null,
+                            0,
+                            candidate.Value)
+                    ]
+                    :
+                    [
+                        .. candidate.Tiers.Select(tier => new AmazingCartonVolumeTierResponse(
+                            tier.MinQuantity,
+                            tier.MaxQuantity,
+                            tier.MinAmount,
+                            tier.Value))
+                    ];
+                return new AmazingCartonVolumeCandidateResponse(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    productIds,
+                    tiers);
+            })
+            .OfType<AmazingCartonVolumeCandidateResponse>()
+            .ToArray();
         // Combo candidates are not paged: they describe multi-product targets
         // whose products may span pages of the ranked product list.
         return new AmazingProductCandidatesResponse(
             ids,
             comboCandidates,
+            cartonVolumeCandidates,
             normalizedPage,
             normalizedPageSize,
             totalCount,
