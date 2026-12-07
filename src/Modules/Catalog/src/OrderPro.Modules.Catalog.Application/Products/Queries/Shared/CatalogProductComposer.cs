@@ -51,6 +51,8 @@ public sealed record ProductCardResponse
     public bool IsActive { get; init; }
     public bool IsFeatured { get; init; }
     public bool IsWishlisted { get; init; }
+    public OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductAccessRequestState AccessRequestState { get; init; } =
+        OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductAccessRequestState.ActivationRequired;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     [JsonIgnore]
@@ -128,7 +130,8 @@ internal static class CatalogProductComposer
         p.[IsActive],
         p.[IsFeatured],
         p.[SortOrder],
-        p.[UpdatedAtUtc]
+        p.[UpdatedAtUtc],
+        p.[VendorID]
         """;
 
     private const string ByIdsCardColumns =
@@ -150,7 +153,8 @@ internal static class CatalogProductComposer
         CONVERT(bit, 1) AS [IsActive],
         p.[IsFeatured],
         0 AS [SortOrder],
-        CONVERT(datetime2, '00010101', 112) AS [UpdatedAtUtc]
+        CONVERT(datetime2, '00010101', 112) AS [UpdatedAtUtc],
+        p.[VendorID]
         """;
 
     public static async Task<IReadOnlyList<ProductCardRow>> LoadActiveByIdsAsync(
@@ -404,7 +408,8 @@ internal sealed record ProductCardRow(
     bool IsActive,
     bool IsFeatured,
     int SortOrder,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    Guid? VendorId);
 
 internal sealed record BrandCardRow(
     Guid Id,

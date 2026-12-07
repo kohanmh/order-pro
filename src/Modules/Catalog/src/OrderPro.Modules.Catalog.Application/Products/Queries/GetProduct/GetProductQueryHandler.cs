@@ -5,6 +5,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 
@@ -50,18 +51,6 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
-            request.StoreId,
-            request.VendorId,
-            request.VisitorVendorBranchId,
-            [request.Id],
-            request.VisitorProductIds,
-            cancellationToken);
-        if (!storeProducts.ProductIds.Contains(request.Id))
-        {
-            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
-        }
-
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
@@ -70,6 +59,8 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
+        Guid? vendorId = rows[0].VendorId;
+
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
@@ -77,13 +68,43 @@ internal sealed class GetProductQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
+
+        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+            request.StoreId,
+            vendorId,
+            request.VisitorVendorBranchId,
+            [request.Id],
+            request.VisitorProductIds,
+            cancellationToken);
+        if (!storeProducts.ProductIds.Contains(request.Id))
+        {
+            VendorBranchAccessRequestStatus? latestRequestStatus = vendorId is Guid selectedVendorId
+                ? await customerApi.GetLatestVendorBranchAccessRequestStatusAsync(
+                    storefront.Value.StoreId,
+                    storefront.Value.CustomerId,
+                    selectedVendorId,
+                    cancellationToken)
+                : null;
+            ProductAccessRequestState accessRequestState = latestRequestStatus == VendorBranchAccessRequestStatus.Pending
+                ? ProductAccessRequestState.ActivationPending
+                : ProductAccessRequestState.ActivationRequired;
+
+            return GetProductItemResponse.From(composed[0] with
+            {
+                InStock = false,
+                ListedVendorId = null,
+                ListedPriceSource = StorefrontPriceSources.CatalogBasePrice,
+                AccessRequestState = accessRequestState
+            });
+        }
+
         composed = await storefrontPricing.ApplyAsync(
             composed,
             storefront.Value,
             storeProducts,
             request.CustomerId,
             request.StoreId,
-            request.VendorId,
+            vendorId,
             quantities: null,
             cancellationToken);
 
@@ -93,6 +114,10 @@ internal sealed class GetProductQueryHandler(
             cancellationToken);
         bool inStock = stock.TryGetValue(request.Id, out bool available) && available;
 
-        return GetProductItemResponse.From(composed[0] with { InStock = inStock });
+        return GetProductItemResponse.From(composed[0] with
+        {
+            InStock = inStock,
+            AccessRequestState = ProductAccessRequestState.Active
+        });
     }
 }
