@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -19,6 +20,7 @@ internal sealed class GetProductsByIdsQueryHandler(
     IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
+    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetProductsByIdsQuery, IReadOnlyList<GetProductsByIdsResponse>>
 {
@@ -120,23 +122,34 @@ internal sealed class GetProductsByIdsQueryHandler(
                 ],
                 cancellationToken);
 
-            HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
-                .GroupBy(offer => offer.ProductId)
-                .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-                .Select(group => group.Key)];
+            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
             var stocked = new List<ProductCardResponse>(priced.Count);
             foreach (ProductCardResponse card in priced)
             {
-                bool available = await StorefrontStock.ForSelectedOfferAsync(
-                    inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
+                bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
+                    ? null
+                    : await StorefrontStock.ForSelectedOfferAsync(
+                        inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
                 stocked.Add(card with { InStock = available });
             }
 
             priced = stocked;
         }
 
+        bool storeScoped = storefront.Value is not null;
+        Guid[] alertVendorProductIds = storeScoped
+            ? [.. priced.Select(CatalogStockAlert.EligibleVendorProductId).OfType<Guid>().Distinct()]
+            : [];
+        IReadOnlySet<Guid> pendingVendorProductIds = alertVendorProductIds.Length == 0
+            ? new HashSet<Guid>()
+            : await productStockAlerts.GetPendingVendorProductIdsAsync(
+                request.UserId, request.CustomerId, request.StoreId, alertVendorProductIds, cancellationToken);
+
         var map = priced.ToDictionary(card => card.Id,
-            card => GetProductsByIdsResponse.FromCard(card, storefront.Value is not null));
+            card => GetProductsByIdsResponse.FromCard(
+                card,
+                storeScoped,
+                storeScoped ? CatalogStockAlert.Resolve(card, pendingVendorProductIds) : ProductStockAlertState.NotApplicable));
         if (includeCatalogPreview && storefront.Value is { } previewStorefront)
         {
             IReadOnlyDictionary<Guid, Guid> owners = await CatalogVendorPreview.LoadOwnersAsync(
