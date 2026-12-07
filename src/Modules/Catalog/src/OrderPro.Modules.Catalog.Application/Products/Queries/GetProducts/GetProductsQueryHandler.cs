@@ -589,7 +589,7 @@ internal sealed class GetProductsQueryHandler(
                 storeBranchProducts,
                 cards.Select(item => item.Id),
                 cancellationToken);
-            HashSet<Guid> ambiguousProductIds = AmbiguousProductIds(storeBranchProducts);
+            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeBranchProducts);
             var stocked = new List<ProductCardResponse>(cards.Count);
             foreach (ProductCardResponse card in cards)
             {
@@ -704,7 +704,7 @@ internal sealed class GetProductsQueryHandler(
             pageScope,
             cards.Select(card => card.Id),
             cancellationToken);
-        HashSet<Guid> ambiguousProductIds = AmbiguousProductIds(pageScope);
+        HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(pageScope);
         var stocked = new List<ProductCardResponse>(cards.Count);
         foreach (ProductCardResponse card in cards)
         {
@@ -1006,14 +1006,8 @@ internal sealed class GetProductsQueryHandler(
         ProductCardResponse card,
         IReadOnlySet<Guid> pendingAlertVendorProductIds)
     {
-        if (card.InStock != false || card.ListedVendorProductId is not Guid vendorProductId)
-        {
-            return null;
-        }
-
-        return pendingAlertVendorProductIds.Contains(vendorProductId)
-            ? ProductStockAlertState.RequestRegistered
-            : ProductStockAlertState.NotifyWhenAvailable;
+        ProductStockAlertState state = CatalogStockAlert.Resolve(card, pendingAlertVendorProductIds);
+        return state == ProductStockAlertState.NotApplicable ? null : state;
     }
 
     private async Task<IReadOnlySet<Guid>> LoadPendingAlertVendorProductIdsAsync(
@@ -1024,9 +1018,8 @@ internal sealed class GetProductsQueryHandler(
         Guid[] vendorProductIds =
         [
             .. cards
-                .Where(card => card.InStock == false && card.ListedVendorProductId is not null)
-                .Select(card => card.ListedVendorProductId!.Value)
-                .Where(id => id != Guid.Empty)
+                .Select(CatalogStockAlert.EligibleVendorProductId)
+                .OfType<Guid>()
                 .Distinct()
         ];
 
@@ -1037,11 +1030,6 @@ internal sealed class GetProductsQueryHandler(
             vendorProductIds,
             cancellationToken);
     }
-
-    private static HashSet<Guid> AmbiguousProductIds(StoreProductScope scope) =>
-        [.. scope.Offers.GroupBy(offer => offer.ProductId)
-            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-            .Select(group => group.Key)];
 
     private static string ToJsonIds(IEnumerable<Guid>? ids) =>
         JsonSerializer.Serialize((ids ?? []).Where(id => id != Guid.Empty).Distinct());

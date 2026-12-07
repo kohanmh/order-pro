@@ -11,6 +11,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -287,10 +288,7 @@ internal sealed class GetHomepageQueryHandler(
                 vendorId: null,
                 quantities: null,
                 cancellationToken);
-            HashSet<Guid> ambiguousProductIds = [.. storeProducts.Offers
-                .GroupBy(offer => offer.ProductId)
-                .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-                .Select(group => group.Key)];
+            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
             foreach (ProductCardResponse card in priced)
             {
                 if (request.StoreId != Guid.Empty && card.BasePrice <= 0 && card.FinalPrice <= 0)
@@ -309,7 +307,14 @@ internal sealed class GetHomepageQueryHandler(
                     }
                 }
 
-                cardMap[card.Id] = card;
+                cardMap[card.Id] = card with
+                {
+                    AccessRequestState = storefront is null
+                        ? ProductAccessRequestState.ActivationRequired
+                        : ProductAccessRequestState.Active,
+                    // Store-scoped cards reach this point only after stock is confirmed.
+                    StockAlertState = ProductStockAlertState.NotApplicable
+                };
             }
 
             processedIds.UnionWith(productBatch);

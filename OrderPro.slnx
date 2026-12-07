@@ -2,7 +2,9 @@
   <Folder Name="/src/" />
   <Folder Name="/src/API/">
     <Project Path="src/API/OrderPro.Api/OrderPro.Api.csproj" />
-    <Project Path="src/API/OrderPro.CreateUser/OrderPro.CreateUser.csproj" />
+    <Project Path="src/API/OrderPro.CreateUser/OrderPro.CreateUser.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Application/OrderPro.BuildingBlocks.Application.csproj" />
@@ -168,7 +170,9 @@
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderPro.Modules.Ordering.Infrastructure.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/OrderPro.Modules.Ordering.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.Modules.Ordering.Presentation.csproj" />
-    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.PublicApi/OrderPro.Modules.Ordering.PublicApi.csproj" />
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.PublicApi/OrderPro.Modules.Ordering.PublicApi.csproj">
+      <Build Solution="Debug|*" Project="true" />
+    </Project>
   </Folder>
   <Folder Name="/src/Modules/Ordering/tests/">
     <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.ArchitectureTests/OrderPro.Modules.Ordering.ArchitectureTests.csproj" />

@@ -5,6 +5,11 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class StorefrontStock
 {
+    public static HashSet<Guid> AmbiguousProductIds(StoreProductScope scope) =>
+        [.. scope.Offers.GroupBy(offer => offer.ProductId)
+            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
+            .Select(group => group.Key)];
+
     public static async Task<bool> ForSelectedOfferAsync(
         IInventoryApi inventory,
         Guid storeId,
