@@ -15,6 +15,9 @@ using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
 
@@ -52,7 +55,6 @@ public sealed class CartQuoteApplierEfRegressionTests
             new CustomerClient(),
             new FactsClient(),
             new CheckoutPricingClient(),
-            new PreviewBranches(),
             discounts,
             new PreviewClock());
 
@@ -87,7 +89,7 @@ public sealed class CartQuoteApplierEfRegressionTests
         var catalog = new FactsClient();
         var pricing = new CheckoutPricingClient();
         Result<CheckoutContext> result = await CheckoutWorkflow.PrepareAsync(
-            cart, cart.Items.ToArray(), new CustomerClient(), catalog,
+            cart, cart.Items.ToArray(), new CustomerClient(), UserId, catalog,
             pricing, "token", At, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -291,10 +293,40 @@ public sealed class CartQuoteApplierEfRegressionTests
             null,
             null);
 
-    private sealed class FactsClient : ICatalogRuleClient
+    private sealed class FactsClient : ICatalogApi, ICatalogRuleClient
     {
         public int BulkCalls { get; private set; }
         public int SingleCalls { get; private set; }
+
+        public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
+            IReadOnlyList<Guid> productIds,
+            Guid customerId,
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            BulkCalls++;
+            IReadOnlyList<CatalogProductDiscountFacts> facts =
+            [
+                .. productIds.Distinct().Select(id => PublicFacts(
+                    id,
+                    id == TargetProductId ? TargetBarcode : "OTHER"))
+            ];
+            return Task.FromResult(Result.Success(facts));
+        }
+
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+            Guid productId,
+            Guid customerId,
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            SingleCalls++;
+            return Task.FromResult(Result.Success(PublicFacts(
+                productId,
+                productId == TargetProductId ? TargetBarcode : "OTHER")));
+        }
 
         public Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
             IReadOnlyList<Guid> productIds,
@@ -322,53 +354,169 @@ public sealed class CartQuoteApplierEfRegressionTests
                 productId,
                 productId == TargetProductId ? TargetBarcode : "OTHER")));
         }
+
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        private static CatalogProductDiscountFacts PublicFacts(Guid productId, string sku) =>
+            new(productId, sku, sku, "piece", 1, 0, 1, 1, 0m, [], null, null);
     }
 
-    private sealed class CheckoutPricingClient : IPricingQuoteClient
+    private sealed class CheckoutPricingClient : IPricingApi
     {
         public int BatchCalls { get; private set; }
         public int LastBatchSize { get; private set; }
 
-        public Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveManyAsync(
+        public Task<Result<IReadOnlyList<PricingVerifiedOffer>>> ResolveVerifiedOffersAsync(
             Guid customerId,
             Guid storeId,
-            IReadOnlyList<VerifiedQuoteRequest> items,
-            string bearer,
-            CancellationToken cancellationToken)
+            IReadOnlyList<PricingVerifiedOfferRequest> items,
+            string accessToken,
+            CancellationToken cancellationToken = default)
         {
             BatchCalls++;
             LastBatchSize = items.Count;
-            IReadOnlyList<VerifiedQuote> quotes = items.Select(item =>
-                item.VendorProductId == Quote(TargetProductId, TargetUnitPrice).VendorProductId
-                    ? Quote(TargetProductId, TargetUnitPrice)
-                    : Quote(OtherProductId, 1_000_000)).ToArray();
-            return Task.FromResult(Result.Success(quotes));
+            Guid targetVendorProductId = Quote(TargetProductId, TargetUnitPrice).VendorProductId;
+            IReadOnlyList<PricingVerifiedOffer> offers =
+            [
+                .. items.Select(item => MapOffer(
+                    item.VendorProductId == targetVendorProductId
+                        ? Quote(TargetProductId, TargetUnitPrice)
+                        : Quote(OtherProductId, 1_000_000)))
+            ];
+            return Task.FromResult(Result.Success(offers));
         }
 
-        public Task<Result<VerifiedQuote>> ResolveAsync(
-            Guid vendorProductId,
-            int quantity,
-            Guid customerId,
+        public Task<IReadOnlyList<PricingVendorBranchLookup>> LookupVendorBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>(
+            [
+                .. vendorBranchIds.Select(id => new PricingVendorBranchLookup(
+                    id,
+                    "Branch",
+                    "BR",
+                    VendorId,
+                    "Vendor",
+                    IsActive: true))
+            ]);
+
+        public Task<ImportPricingVendorProductsResponse> ImportVendorProductsAsync(
+            ImportPricingVendorProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportPricingVendorPricesResponse> ImportVendorPricesAsync(
+            ImportPricingVendorPricesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+            IReadOnlyList<PricingVendorListPriceItem> items,
+            Guid? vendorId = null,
+            Guid? customerId = null,
+            Guid? storeId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
+            IReadOnlyList<PricingVendorListPriceItem> items,
+            Guid? vendorId,
+            Guid? customerId,
             Guid? storeId,
-            string bearer,
-            CancellationToken cancellationToken)
-            => throw new NotSupportedException();
+            IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
-        public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<ProductOfferLine> lines,
-            string bearer,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
-        public Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
+        public Task<IReadOnlyList<Guid>> GetActiveProductIdsForVendorAsync(
+            Guid vendorId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveVendorOffersAsync(
+            Guid vendorId,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(
             Guid vendorBranchId,
-            string bearer,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(
+            IReadOnlyCollection<Guid> vendorBranchIds,
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        private static PricingVerifiedOffer MapOffer(VerifiedQuote quote) =>
+            new(
+                quote.VendorProductId,
+                quote.ProductId,
+                quote.VendorId,
+                quote.VendorBranchId,
+                quote.PriceId,
+                quote.SellPrice,
+                quote.UnitCost,
+                quote.PricingSource,
+                quote.PricingReference,
+                quote.VendorName,
+                quote.Currency,
+                quote.PricedAtUtc,
+                quote.ValidFromUtc,
+                quote.ValidUntilUtc,
+                quote.OfferMinimumQuantity,
+                quote.SupportedPaymentMethodIds,
+                quote.SupportedDeliveryMethodIds);
     }
 
-    private sealed class CustomerClient : ICustomerRuleClient
+    private sealed class CustomerClient : ICustomerApi, ICustomerRuleClient
     {
+        public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
+            Guid userId,
+            Guid customerId,
+            Guid? storeId,
+            bool delegated = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CustomerDiscountAudienceLookup(true, Audience(customerId, storeId)));
+
         public Task<Result<CustomerDiscountFacts>> GetAsync(
             Guid customerId,
             Guid? storeId,
@@ -391,6 +539,90 @@ public sealed class CartQuoteApplierEfRegressionTests
                 string.Empty,
                 string.Empty,
                 string.Empty)));
+
+        private static CustomerDiscountAudience Audience(Guid customerId, Guid? storeId) =>
+            new(
+                customerId,
+                storeId,
+                [],
+                [],
+                null,
+                null,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty);
+
+        public Task<ImportCustomersResponse> ImportCustomersAsync(
+            ImportCustomersRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportStoresResponse> ImportStoresAsync(
+            ImportStoresRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportStoreVendorBranchesResponse> ImportStoreVendorBranchesAsync(
+            ImportStoreVendorBranchesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsVendorAssignedToStoreAsync(
+            Guid storeId,
+            Guid vendorId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsStoreAccessibleAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<CustomerStorefrontAudienceLookup> GetStorefrontAudienceAsync(
+            Guid userId,
+            Guid customerId,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(
+            Guid customerId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAssignedStoreCategoryIdsAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
+            IReadOnlyList<Guid> customerIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetCustomerCategoryNamesAsync(
+            IReadOnlyList<Guid> customerCategoryIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, string>> GetStoreCategoryNamesAsync(
+            IReadOnlyList<Guid> storeCategoryIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FourPercentThresholdDiscountClient : IEngagementDiscountClient
@@ -546,18 +778,6 @@ public sealed class CartQuoteApplierEfRegressionTests
         public Task<DeliveryMethod?> GetByCodeAsync(string code, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public void Insert(DeliveryMethod method) => throw new NotSupportedException();
-    }
-
-    private sealed class PreviewBranches : IVendorBranchLookupClient
-    {
-        public Task<IReadOnlyDictionary<Guid, VendorBranchLookupItem>> GetByIdsAsync(
-            IReadOnlyList<Guid> vendorBranchIds,
-            string accessToken,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, VendorBranchLookupItem>>(
-                vendorBranchIds.ToDictionary(
-                    id => id,
-                    id => new VendorBranchLookupItem(id, "Branch", VendorId, "Vendor", true)));
     }
 
     private sealed class PreviewClock : IDateTimeProvider

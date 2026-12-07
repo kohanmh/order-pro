@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffers;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuotes;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
@@ -108,6 +109,52 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         return result.IsFailure
             ? Result.Failure<PricingVerifiedOffer>(result.Error)
             : Result.Success(Map(result.Value));
+    }
+
+    public async Task<Result<IReadOnlyList<PricingVerifiedOffer>>> ResolveVerifiedOffersAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<PricingVerifiedOfferRequest> items,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (items.Count == 0)
+        {
+            return Result.Success<IReadOnlyList<PricingVerifiedOffer>>([]);
+        }
+
+        Result<VerifiedOfferQuotesResponse> result = await sender.Send(
+            new ResolveVerifiedOfferQuotesQuery(
+                [.. items.Select(item => new VerifiedOfferRequest(item.VendorProductId, item.Quantity))],
+                accessToken,
+                customerId,
+                storeId,
+                AtUtc: null),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<PricingVerifiedOffer>>(result.Error);
+        }
+
+        var byPair = new Dictionary<PricingVerifiedOfferRequest, PricingVerifiedOffer>();
+        foreach (VerifiedOfferResult item in result.Value.Items)
+        {
+            var key = new PricingVerifiedOfferRequest(item.Quote.VendorProductId, item.Quantity);
+            if (!byPair.TryAdd(key, Map(item.Quote)))
+            {
+                return Result.Failure<IReadOnlyList<PricingVerifiedOffer>>(PricingErrors.InvalidPricingScope);
+            }
+        }
+
+        if (byPair.Count != items.Distinct().Count()
+            || items.Any(item => !byPair.ContainsKey(item)))
+        {
+            return Result.Failure<IReadOnlyList<PricingVerifiedOffer>>(PricingErrors.InvalidPricingScope);
+        }
+
+        return Result.Success<IReadOnlyList<PricingVerifiedOffer>>(
+            [.. items.Select(item => byPair[item])]);
     }
 
     public async Task<Result<PricingVerifiedOffer>> ResolveSelectedOfferForCartAsync(

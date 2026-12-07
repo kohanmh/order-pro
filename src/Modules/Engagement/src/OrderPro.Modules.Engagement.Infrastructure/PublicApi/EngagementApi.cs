@@ -335,6 +335,54 @@ internal sealed class EngagementApi(
         return new EngagementCartPricingResult(true, [], MapQuote(result.Value));
     }
 
+    public async Task<EngagementDiscountReservationResult> ReserveDiscountsAsync(
+        Guid orderId,
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        Guid paymentMethodId,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementCartPriceLine> lines,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementCartPriceLine> quoteLines = lines ?? [];
+        if (orderId == Guid.Empty || customerId == Guid.Empty)
+        {
+            return EngagementDiscountReservationResult.Failed("Engagement.InvalidReserveRequest");
+        }
+
+        string idempotencyKey = $"order:{orderId:N}:discount-reserve";
+        Result<DiscountReservationResponse> result = await sender.Send(
+            new ReserveDiscountsCommand(
+                orderId,
+                idempotencyKey,
+                new QuoteDiscountsInput(
+                    customerId,
+                    customerCategoryIds ?? [],
+                    storeCategoryIds ?? [],
+                    paymentMethodId,
+                    couponCodes ?? [],
+                    [.. quoteLines.Select(ToQuoteLine)])),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            LogPricingFailure("ReserveDiscounts", result.Error.Code);
+            return EngagementDiscountReservationResult.Failed(result.Error.Code);
+        }
+
+        DiscountReservationResponse reserved = result.Value;
+        return new EngagementDiscountReservationResult(
+            true,
+            null,
+            reserved.ReservationId,
+            reserved.OrderId,
+            reserved.State,
+            reserved.ExpiresAtUtc,
+            reserved.Replayed,
+            MapQuote(reserved.Quote));
+    }
+
     private void LogPricingFailure(string operation, string errorCode)
     {
         if (logger.IsEnabled(LogLevel.Error))
