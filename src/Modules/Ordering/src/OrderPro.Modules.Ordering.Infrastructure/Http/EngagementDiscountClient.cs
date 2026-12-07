@@ -46,7 +46,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
     {
         if (customerId == Guid.Empty || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
-            return new DiscountProductCandidates([], []);
+            return new DiscountProductCandidates([], [], []);
         }
 
         // One bulk read: with StoreId set, Engagement applies the store offer
@@ -96,6 +96,24 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             product.Quantity))
                         .ToArray()))
                 .Where(candidate => candidate.Products.Count > 0)
+                .ToArray(),
+            (body.CartonVolumeCandidates ?? [])
+                .Where(candidate => candidate.DiscountId != Guid.Empty)
+                .Select(candidate => new DiscountCartonVolumeCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    (candidate.ProductIds ?? [])
+                        .Where(id => id != Guid.Empty)
+                        .Distinct()
+                        .ToArray(),
+                    (candidate.Tiers ?? [])
+                        .Select(tier => new DiscountCartonVolumeTier(
+                            tier.MinQuantity,
+                            tier.MaxQuantity,
+                            tier.MinAmount,
+                            tier.Value))
+                        .ToArray()))
+                .Where(candidate => candidate.Tiers.Count > 0)
                 .ToArray());
     }
 
@@ -498,10 +516,21 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
     private sealed record CandidateBody(
         IReadOnlyList<Guid> ProductIds,
         IReadOnlyList<ComboCandidateBody>? ComboCandidates = null,
+        IReadOnlyList<CartonVolumeCandidateBody>? CartonVolumeCandidates = null,
         int Page = 1,
         int PageSize = 10,
         int TotalCount = 0,
         bool HasNextPage = false);
+    private sealed record CartonVolumeCandidateBody(
+        Guid DiscountId,
+        string Name,
+        IReadOnlyList<Guid>? ProductIds,
+        IReadOnlyList<CartonVolumeTierBody>? Tiers);
+    private sealed record CartonVolumeTierBody(
+        decimal? MinQuantity,
+        decimal? MaxQuantity,
+        decimal MinAmount,
+        decimal Value);
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,

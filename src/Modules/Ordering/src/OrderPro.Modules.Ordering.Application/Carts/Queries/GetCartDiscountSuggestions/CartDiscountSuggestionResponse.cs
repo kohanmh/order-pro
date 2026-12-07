@@ -41,7 +41,10 @@ public sealed record CartDiscountSuggestionReasonResponse(
     string? DiscountName,
     IReadOnlyList<CartDiscountSuggestionReasonProductResponse> ExistingProducts,
     IReadOnlyList<CartDiscountSuggestionReasonProductResponse> RequiredProducts,
-    IReadOnlyList<Guid> BenefitProductIds);
+    IReadOnlyList<Guid> BenefitProductIds,
+    decimal? CurrentCartonShare = null,
+    decimal? TargetCartonShare = null,
+    decimal? TierPercent = null);
 
 public sealed record CartDiscountSuggestionReasonProductResponse(
     Guid ProductId,

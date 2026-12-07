@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 public sealed class DiscountTier : Entity
@@ -55,6 +57,19 @@ public sealed class DiscountTier : Entity
         piecesPerCarton > 0
         && (!MinQuantity.HasValue || quantity >= ConvertToPieces(MinQuantity.Value, piecesPerCarton))
         && (!MaxQuantity.HasValue || quantity <= ConvertToPieces(MaxQuantity.Value, piecesPerCarton))
+        && (MinAmount == 0 || amount >= MinAmount)
+        && (MaxAmount == 0 || amount <= MaxAmount);
+
+    /// <summary>
+    /// Tier gate for the exact aggregate carton share of every eligible product
+    /// (sum of quantity÷piecesPerCarton). Display rounding must not decide this.
+    /// </summary>
+    public bool QualifiesCartonShare(Int128 shareNumerator, Int128 shareDenominator, decimal amount) =>
+        shareDenominator > 0
+        && (!MinQuantity.HasValue
+            || CartonShareMath.Compare(shareNumerator, shareDenominator, MinQuantity.Value) >= 0)
+        && (!MaxQuantity.HasValue
+            || CartonShareMath.Compare(shareNumerator, shareDenominator, MaxQuantity.Value) <= 0)
         && (MinAmount == 0 || amount >= MinAmount)
         && (MaxAmount == 0 || amount <= MaxAmount);
 

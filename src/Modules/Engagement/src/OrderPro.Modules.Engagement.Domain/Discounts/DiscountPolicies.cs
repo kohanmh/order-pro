@@ -1,5 +1,6 @@
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using System.Linq.Expressions;
+using System.Numerics;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -98,7 +99,8 @@ public static class VolumeQuantityPolicy
 
     /// <summary>
     /// Unit-aware tier selection for one product. Carton bounds use rounded piece
-    /// thresholds and the highest minimum wins.
+    /// thresholds and the highest minimum wins. Prefer
+    /// <see cref="SelectTierForCartonShare"/> when several products share one scheme.
     /// </summary>
     public static DiscountTier? SelectTierFor(
         Discount discount,
@@ -114,6 +116,30 @@ public static class VolumeQuantityPolicy
                 .ThenBy(x => x.Id)
                 .FirstOrDefault()
             : SelectTier(tiers, quantity, amount);
+
+    /// <summary>
+    /// Carton percent schemes: one tier for the exact aggregate carton share of every
+    /// eligible product in the same cart scope.
+    /// </summary>
+    public static DiscountTier? SelectTierForCartonShare(
+        Discount discount,
+        IEnumerable<DiscountTier> tiers,
+        Int128 shareNumerator,
+        Int128 shareDenominator,
+        decimal amount)
+    {
+        if (!IsCarton(discount) || shareDenominator <= 0)
+        {
+            return null;
+        }
+
+        return tiers
+            .Where(x => x.QualifiesCartonShare(shareNumerator, shareDenominator, amount))
+            .OrderByDescending(x => x.EffectiveMinimum)
+            .ThenByDescending(x => x.MinAmount)
+            .ThenBy(x => x.Id)
+            .FirstOrDefault();
+    }
 
     /// <summary>
     /// First integer piece quantity of one product that reaches the tier minimum
@@ -137,6 +163,22 @@ public static class VolumeQuantityPolicy
             ? piecesPerCarton > 0
                 && (Int128)quantity >= (Int128)discount.MinimumQuantity * piecesPerCarton
             : quantity >= discount.MinimumQuantity;
+    }
+
+    /// <summary>No-tier carton gate using the exact multi-product carton share.</summary>
+    public static bool MeetsSchemeMinimumShare(
+        Discount discount,
+        Int128 shareNumerator,
+        Int128 shareDenominator)
+    {
+        if (discount.MinimumQuantity <= 0)
+        {
+            return true;
+        }
+
+        return IsCarton(discount)
+            && shareDenominator > 0
+            && CartonShareMath.Compare(shareNumerator, shareDenominator, discount.MinimumQuantity) >= 0;
     }
 
     public static DiscountTier? NextTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>

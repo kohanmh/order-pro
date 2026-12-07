@@ -5,14 +5,24 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
 
+internal sealed record AmazingDiscountTierCandidate(
+    decimal? MinQuantity,
+    decimal? MaxQuantity,
+    decimal MinAmount,
+    decimal Value);
+
 internal sealed record AmazingDiscountCandidate(
     Guid DiscountId,
     string Name,
     DiscountCategory Category,
+    PromotionValueKind ValueKind,
+    DiscountQuantityUnit QuantityUnit,
     decimal Value,
     decimal MaximumDiscountAmount,
     DateTime? EndsAtUtc,
+    int MinimumQuantity,
     IReadOnlyList<decimal> TierValues,
+    IReadOnlyList<AmazingDiscountTierCandidate> Tiers,
     IReadOnlyDictionary<Guid, int> ProductQuantities);
 
 internal static class AmazingProductCandidateLoader
@@ -100,8 +110,11 @@ internal static class AmazingProductCandidateLoader
                 d.Id,
                 d.Name,
                 d.Category,
+                d.ValueKind,
+                d.QuantityUnit,
                 d.Value,
                 d.MaximumDiscountAmount,
+                d.MinimumQuantity,
                 d.EndsAtUtc
             FROM [engagement].Discounts AS d
             INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = d.Id
@@ -109,6 +122,9 @@ internal static class AmazingProductCandidateLoader
 
             SELECT
                 tier.DiscountId,
+                tier.MinQuantity,
+                tier.MaxQuantity,
+                tier.MinAmount,
                 tier.Value
             FROM [engagement].DiscountTiers AS tier
             INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = tier.DiscountId
@@ -137,24 +153,39 @@ internal static class AmazingProductCandidateLoader
         List<TierRow> tiers = (await grid.ReadAsync<TierRow>()).AsList();
         List<ProductRow> products = (await grid.ReadAsync<ProductRow>()).AsList();
 
-        ILookup<Guid, decimal> tiersByDiscount = tiers.ToLookup(item => item.DiscountId, item => item.Value);
+        ILookup<Guid, TierRow> tiersByDiscount = tiers.ToLookup(item => item.DiscountId);
         ILookup<Guid, ProductRow> productsByDiscount = products.ToLookup(item => item.DiscountId);
 
         return
         [
-            .. discounts.Select(discount => new AmazingDiscountCandidate(
-                discount.Id,
-                discount.Name,
-                discount.Category,
-                discount.Value,
-                discount.MaximumDiscountAmount,
-                discount.EndsAtUtc,
-                [.. tiersByDiscount[discount.Id]],
-                productsByDiscount[discount.Id]
-                    .GroupBy(product => product.ProductId)
-                    .ToDictionary(
-                        group => group.Key,
-                        group => Math.Max(0, group.Last().Quantity))))
+            .. discounts.Select(discount =>
+            {
+                AmazingDiscountTierCandidate[] tierCandidates =
+                [
+                    .. tiersByDiscount[discount.Id].Select(tier => new AmazingDiscountTierCandidate(
+                        tier.MinQuantity,
+                        tier.MaxQuantity,
+                        tier.MinAmount,
+                        tier.Value))
+                ];
+                return new AmazingDiscountCandidate(
+                    discount.Id,
+                    discount.Name,
+                    discount.Category,
+                    discount.ValueKind,
+                    discount.QuantityUnit,
+                    discount.Value,
+                    discount.MaximumDiscountAmount,
+                    discount.EndsAtUtc,
+                    discount.MinimumQuantity,
+                    [.. tierCandidates.Select(tier => tier.Value)],
+                    tierCandidates,
+                    productsByDiscount[discount.Id]
+                        .GroupBy(product => product.ProductId)
+                        .ToDictionary(
+                            group => group.Key,
+                            group => Math.Max(0, group.Last().Quantity)));
+            })
         ];
     }
 
@@ -165,11 +196,19 @@ internal static class AmazingProductCandidateLoader
         Guid Id,
         string Name,
         DiscountCategory Category,
+        PromotionValueKind ValueKind,
+        DiscountQuantityUnit QuantityUnit,
         decimal Value,
         decimal MaximumDiscountAmount,
+        int MinimumQuantity,
         DateTime? EndsAtUtc);
 
-    private sealed record TierRow(Guid DiscountId, decimal Value);
+    private sealed record TierRow(
+        Guid DiscountId,
+        decimal? MinQuantity,
+        decimal? MaxQuantity,
+        decimal MinAmount,
+        decimal Value);
 
     private sealed record ProductRow(Guid DiscountId, Guid ProductId, int Quantity);
 }
