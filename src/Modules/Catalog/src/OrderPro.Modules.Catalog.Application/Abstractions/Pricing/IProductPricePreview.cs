@@ -15,7 +15,8 @@ public sealed record CatalogPricePreviewResult(
     bool HasDiscount,
     decimal FinalUnitPrice,
     decimal DiscountPercent,
-    decimal MaxMarginPercent = 0);
+    decimal MaxMarginPercent = 0,
+    bool HasTimedDiscount = false);
 
 public interface IProductPricePreview
 {

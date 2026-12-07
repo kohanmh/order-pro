@@ -54,8 +54,7 @@ internal static class ProductCardDiscounts
         return cards.Select(card =>
         {
             if (!previews.TryGetValue(card.Id, out EngagementPricePreviewResult? preview)
-                || !preview.HasDiscount
-                || preview.DiscountPercent <= 0)
+                || !preview.HasDiscount)
             {
                 return ProductCardPricing.WithListedPrice(
                     card, card.Price, maxMarginPercent: preview?.MaxMarginPercent ?? 0m);
@@ -68,7 +67,8 @@ internal static class ProductCardDiscounts
                 preview.DiscountPercent,
                 maxMarginPercent: preview.MaxMarginPercent > 0
                     ? preview.MaxMarginPercent
-                    : preview.DiscountPercent);
+                    : preview.DiscountPercent,
+                hasTimedDiscount: preview.HasTimedDiscount);
         }).ToArray();
     }
 
@@ -120,8 +120,7 @@ internal static class ProductCardDiscounts
         return cards.Select(card =>
         {
             if (!previews.TryGetValue(card.Id, out CatalogPricePreviewResult? preview)
-                || !preview.HasDiscount
-                || preview.DiscountPercent <= 0)
+                || !preview.HasDiscount)
             {
                 return ProductCardPricing.WithListedPrice(
                     card, card.Price, maxMarginPercent: preview?.MaxMarginPercent ?? 0m);
@@ -134,7 +133,8 @@ internal static class ProductCardDiscounts
                 preview.DiscountPercent,
                 maxMarginPercent: preview.MaxMarginPercent > 0
                     ? preview.MaxMarginPercent
-                    : preview.DiscountPercent);
+                    : preview.DiscountPercent,
+                hasTimedDiscount: preview.HasTimedDiscount);
         }).ToArray();
     }
 }
