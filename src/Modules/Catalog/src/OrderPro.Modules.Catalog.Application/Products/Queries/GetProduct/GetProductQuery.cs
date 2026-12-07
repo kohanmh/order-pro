@@ -7,6 +7,5 @@ public sealed record GetProductQuery(
     Guid CustomerId,
     Guid StoreId,
     Guid UserId,
-    Guid? VendorId = null,
     IReadOnlySet<Guid>? VisitorProductIds = null,
     Guid? VisitorVendorBranchId = null) : IQuery<GetProductItemResponse>;

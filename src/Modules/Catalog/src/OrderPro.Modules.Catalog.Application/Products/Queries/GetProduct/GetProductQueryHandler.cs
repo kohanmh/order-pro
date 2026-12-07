@@ -1,24 +1,23 @@
 using System.Data.Common;
-
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
-using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 internal sealed class GetProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
+    IPricingApi pricingApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
-    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetProductQuery, GetProductItemResponse>
 {
@@ -59,18 +58,6 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
-            request.StoreId,
-            request.VendorId,
-            request.VisitorVendorBranchId,
-            [request.Id],
-            request.VisitorProductIds,
-            cancellationToken);
-        if (!storeProducts.ProductIds.Contains(request.Id))
-        {
-            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
-        }
-
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
@@ -79,6 +66,8 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
+        Guid? vendorId = rows[0].VendorId;
+
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value, cancellationToken))
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
@@ -86,9 +75,30 @@ internal sealed class GetProductQueryHandler(
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
-        if (composed.Count == 0)
+
+        StoreProductScope storeProducts = await storefrontPricing.ResolveScopeAsync(
+            request.StoreId,
+            vendorId,
+            request.VisitorVendorBranchId,
+            [request.Id],
+            request.VisitorProductIds,
+            cancellationToken);
+        if (!storeProducts.ProductIds.Contains(request.Id))
         {
-            return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
+            ProductAccessRequestState accessRequestState = ProductAccessRequestState.ActivationRequired;
+            if (vendorId is Guid ownerId && ownerId != Guid.Empty)
+            {
+                IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
+                    customerApi, pricingApi, storefront.Value, [ownerId], cancellationToken);
+                accessRequestState = states[ownerId];
+            }
+
+            return GetProductItemResponse.From(composed[0] with
+            {
+                InStock = false,
+                ListedVendorId = null,
+                ListedPriceSource = StorefrontPriceSources.CatalogBasePrice
+            }, accessRequestState);
         }
 
         composed = await storefrontPricing.ApplyAsync(
@@ -97,7 +107,7 @@ internal sealed class GetProductQueryHandler(
             storeProducts,
             request.CustomerId,
             request.StoreId,
-            request.VendorId,
+            vendorId,
             quantities: null,
             cancellationToken);
         if (composed.Count == 0)
@@ -111,24 +121,8 @@ internal sealed class GetProductQueryHandler(
             cancellationToken);
         bool inStock = stock.TryGetValue(request.Id, out bool available) && available;
 
-        ProductCardResponse card = composed[0] with { InStock = inStock };
-        ProductStockAlertState? stockAlertState = null;
-        if (card.InStock == false
-            && card.ListedVendorProductId is Guid vendorProductId
-            && vendorProductId != Guid.Empty)
-        {
-            IReadOnlySet<Guid> pendingAlertVendorProductIds = await productStockAlerts.GetPendingVendorProductIdsAsync(
-                request.UserId,
-                request.CustomerId,
-                request.StoreId,
-                [vendorProductId],
-                cancellationToken);
-
-            stockAlertState = pendingAlertVendorProductIds.Contains(vendorProductId)
-                ? ProductStockAlertState.RequestRegistered
-                : ProductStockAlertState.NotifyWhenAvailable;
-        }
-
-        return GetProductItemResponse.From(card, ProductAccessRequestState.Active, stockAlertState);
+        return GetProductItemResponse.From(
+            composed[0] with { InStock = inStock },
+            ProductAccessRequestState.Active);
     }
 }

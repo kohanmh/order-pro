@@ -162,9 +162,9 @@ public sealed class GetProductQueryHandlerTests
         GetProductQueryHandler handler = new(
             new ThrowingConnections(),
             customerApi,
+            prices,
             new StorefrontProductPricing(customerApi, prices, new UnusedPreview()),
             new FakeInventoryApi(),
-            new FakeProductStockAlerts(),
             new UnusedStorage());
         return await handler.Handle(
             new GetProductQuery(ProductId, customerId, storeId, UserId),

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
@@ -50,6 +50,7 @@ public sealed record GetProductItemResponse
     public ProductStockAlertState? StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public Guid? VendorProductId { get; init; }

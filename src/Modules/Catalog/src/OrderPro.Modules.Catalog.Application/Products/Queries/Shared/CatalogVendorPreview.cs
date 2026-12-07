@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dapper;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
@@ -37,6 +38,7 @@ internal static class CatalogVendorPreview
 
     public static async Task<IReadOnlyDictionary<Guid, ProductAccessRequestState>> AccessStatesAsync(
         ICustomerApi customerApi,
+        IPricingApi pricingApi,
         CatalogStorefrontContext storefront,
         IEnumerable<Guid> vendorIds,
         CancellationToken cancellationToken)
@@ -51,9 +53,11 @@ internal static class CatalogVendorPreview
         IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
             storefront.StoreId, cancellationToken);
         var assignedIds = assigned.ToHashSet();
+        IReadOnlyList<Guid> activeVendors = await pricingApi.GetActiveVendorIdsAsync(vendors, cancellationToken);
+        var activeVendorIds = activeVendors.ToHashSet();
         foreach (Guid vendor in vendors)
         {
-            if (assignedIds.Contains(vendor))
+            if (assignedIds.Contains(vendor) && activeVendorIds.Contains(vendor))
             {
                 states[vendor] = ProductAccessRequestState.Active;
                 continue;

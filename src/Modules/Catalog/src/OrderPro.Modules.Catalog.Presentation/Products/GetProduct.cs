@@ -16,7 +16,6 @@ internal sealed class GetProduct : IEndpoint
             Guid id,
             Guid? customerId,
             Guid? storeId,
-            Guid? vendorId,
             ClaimsPrincipal claims,
             IFieldSalesApi fieldSalesApi,
             IPricingApi pricingApi,
@@ -49,7 +48,6 @@ internal sealed class GetProduct : IEndpoint
                 CustomerId: customerId ?? Guid.Empty,
                 StoreId: storeId ?? Guid.Empty,
                 UserId: userId,
-                VendorId: vendorId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds
                     : null,
