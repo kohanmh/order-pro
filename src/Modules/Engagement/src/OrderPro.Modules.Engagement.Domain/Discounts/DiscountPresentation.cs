@@ -13,7 +13,9 @@ public sealed record LadderProgress(
     string TargetLabel,
     long RemainingQuantity,
     int ProgressPercent,
-    string ActiveLabel);
+    string ActiveLabel,
+    /// <summary>Next-tier reward text (e.g. "۸٪"); empty when there is no further step.</summary>
+    string TargetReward = "");
 
 public static class DiscountProgressMetrics
 {
@@ -172,6 +174,7 @@ public static class LadderProgressPolicy
         }
 
         int remaining = (int)Math.Max(0, (target.MinQuantity ?? 0) - counted);
+        string targetReward = Reward(discount, target.Value);
         return new LadderProgress(
             true,
             activeTier is not null,
@@ -179,12 +182,13 @@ public static class LadderProgressPolicy
             counted,
             unit,
             (int?)target.MinQuantity,
-            Reward(discount, target.Value),
+            targetReward,
             remaining,
             target.MinQuantity is decimal targetMinimum && counted >= targetMinimum
                 ? 100
                 : (int)Math.Min(99, counted * 100 / Math.Max(1, target.MinQuantity ?? 1)),
-            activeTier is null ? string.Empty : Reward(discount, activeTier.Value));
+            activeTier is null ? string.Empty : Reward(discount, activeTier.Value),
+            targetReward);
     }
 
     /// <summary>
@@ -263,6 +267,7 @@ public static class LadderProgressPolicy
         int targetPiecesValue = target.Pieces;
         int remaining = Math.Max(0, targetPiecesValue - counted);
         decimal min = target.Tier.MinQuantity ?? 0;
+        string targetReward = Reward(discount, target.Tier.Value);
         return new LadderProgress(
             true,
             activeTier is not null,
@@ -273,7 +278,8 @@ public static class LadderProgressPolicy
             $"از {min} {VolumeQuantityPolicy.PersianUnit(discount)}",
             remaining,
             Math.Min(99, (int)(counted * 100L / targetPiecesValue)),
-            activeLabel);
+            activeLabel,
+            targetReward);
     }
 
     private static string Reward(Discount discount, decimal value) =>
@@ -379,6 +385,7 @@ public static class LadderProgressPolicy
             nextMinimum * 1000m,
             0,
             MidpointRounding.AwayFromZero);
+        string targetReward = Reward(discount, next.Value);
         return new LadderProgress(
             true,
             activeTier is not null,
@@ -391,7 +398,8 @@ public static class LadderProgressPolicy
                 ? Math.Max(1, nextMilli - countedMilli)
                 : 0,
             CartonProgressPercent(shareNumerator, shareDenominator, nextMinimum),
-            activeLabel);
+            activeLabel,
+            targetReward);
     }
 
     private static int CartonProgressPercent(BigInteger numerator, BigInteger denominator, decimal target)
@@ -516,13 +524,17 @@ public static class ProductPricePreviewPolicy
             [.. candidates.Where(x => appliedIds.Contains(x.Scheme.Id))];
         Discount[] applied = appliedCandidates.Select(x => x.Scheme).ToArray();
         DateTime[] expiries = applied.Where(x => x.EndsAtUtc.HasValue).Select(x => x.EndsAtUtc!.Value).ToArray();
+        // Badge ceiling = max percent across matching schemes/tiers (not the active tier only).
+        DiscountCandidate[] ceilingCandidates =
+        [
+            .. appliedCandidates
+                .Concat(volumeCandidates)
+                .Concat(comboCandidates)
+                .GroupBy(candidate => candidate.Scheme.Id)
+                .Select(group => group.First())
+        ];
         decimal maxMargin = Math.Max(
-            MaxMarginPercent(
-                appliedCandidates,
-                quantity,
-                piecesPerCarton,
-                checked(unitPriceMinorUnits * quantity),
-                percent),
+            SchemeCeilingMarginPercent(ceilingCandidates, percent),
             suggestedMarginPercent);
         return new ProductPricePreview(
             result.Value.DiscountMinorUnits > 0,
@@ -539,15 +551,16 @@ public static class ProductPricePreviewPolicy
             maxMargin);
     }
 
-    private static decimal MaxMarginPercent(
-        IReadOnlyList<DiscountCandidate> applied,
-        int quantity,
-        int piecesPerCarton,
-        long lineSubtotalMinorUnits,
+    /// <summary>
+    /// Storefront maxMarginPercent: highest percent value on matching schemes
+    /// (volume = max tier value; otherwise scheme.Value). Independent of current qty tier.
+    /// </summary>
+    private static decimal SchemeCeilingMarginPercent(
+        IReadOnlyList<DiscountCandidate> candidates,
         decimal effectivePercent)
     {
         decimal max = 0m;
-        foreach (DiscountCandidate candidate in applied)
+        foreach (DiscountCandidate candidate in candidates)
         {
             Discount scheme = candidate.Scheme;
             if (scheme.ValueKind != PromotionValueKind.Percent)
@@ -555,22 +568,13 @@ public static class ProductPricePreviewPolicy
                 continue;
             }
 
-            decimal value = scheme.Value;
             if (scheme.Category == DiscountCategory.Volume && candidate.Tiers.Count > 0)
             {
-                DiscountTier? tier = VolumeQuantityPolicy.SelectTierFor(
-                    scheme,
-                    candidate.Tiers,
-                    quantity,
-                    piecesPerCarton,
-                    lineSubtotalMinorUnits);
-                if (tier is not null)
-                {
-                    value = tier.Value;
-                }
+                max = Math.Max(max, candidate.Tiers.Max(tier => Math.Min(100m, tier.Value)));
+                continue;
             }
 
-            max = Math.Max(max, Math.Min(100m, value));
+            max = Math.Max(max, Math.Min(100m, scheme.Value));
         }
 
         if (max <= 0 && effectivePercent > 0)

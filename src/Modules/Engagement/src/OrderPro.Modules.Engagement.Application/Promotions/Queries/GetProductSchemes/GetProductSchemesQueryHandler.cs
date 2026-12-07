@@ -56,7 +56,8 @@ internal sealed class GetProductSchemesQueryHandler(
                         progress.TargetLabel,
                         progress.RemainingQuantity,
                         progress.ProgressPercent,
-                        progress.ActiveLabel);
+                        progress.ActiveLabel,
+                        progress.TargetReward);
                 return PromotionDiscoveryMapper.ToResponse(
                     x,
                     now.AddDays(3),
