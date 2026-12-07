@@ -220,7 +220,8 @@ internal sealed class EngagementApi(
                 item.HasDiscount,
                 item.FinalPriceMinorUnits,
                 item.DiscountPercent,
-                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
+                item.HasTimedDiscount))
         ];
     }
 

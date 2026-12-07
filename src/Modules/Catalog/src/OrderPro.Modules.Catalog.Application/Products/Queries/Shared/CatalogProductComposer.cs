@@ -42,6 +42,7 @@ public sealed record ProductCardResponse
     public decimal TaxPercent { get; init; }
     [JsonPropertyName("discountPercent")]
     public decimal DiscountPercent { get; init; }
+    internal bool HasTimedDiscount { get; init; }
     /// <summary>Maximum scheme discount % (top card badge).</summary>
     [JsonPropertyName("maxMarginPercent")]
     public decimal MaxMarginPercent { get; init; }

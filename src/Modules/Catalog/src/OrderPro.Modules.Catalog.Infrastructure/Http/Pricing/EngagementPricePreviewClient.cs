@@ -83,7 +83,8 @@ internal sealed class EngagementPricePreviewClient(
                     item.HasDiscount,
                     item.FinalPriceMinorUnits,
                     item.DiscountPercent,
-                    item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+                    item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
+                    item.HasTimedDiscount))
                 .ToArray();
         }
         catch (HttpRequestException)
@@ -108,5 +109,6 @@ internal sealed class EngagementPricePreviewClient(
         bool HasDiscount,
         long FinalPriceMinorUnits,
         decimal DiscountPercent,
-        decimal MaxMarginPercent = 0);
+        decimal MaxMarginPercent = 0,
+        bool HasTimedDiscount = false);
 }
