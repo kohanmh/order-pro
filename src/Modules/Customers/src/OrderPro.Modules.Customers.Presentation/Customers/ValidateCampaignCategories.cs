@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Queries.ValidateCampaignCategories;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
@@ -29,9 +24,7 @@ internal sealed class ValidateCampaignCategories : IEndpoint
         .WithTags(Tags.Customers);
     }
 
-    internal sealed class Request
-    {
-        public IReadOnlyList<Guid>? CustomerCategoryIds { get; init; }
-        public IReadOnlyList<Guid>? StoreCategoryIds { get; init; }
-    }
+    internal sealed record Request(
+        IReadOnlyList<Guid>? CustomerCategoryIds,
+        IReadOnlyList<Guid>? StoreCategoryIds);
 }

@@ -28,19 +28,21 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             """;
 
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(countSql, new { Search = request.SearchTerm }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
              SELECT
-                cc.Id AS Id,
-                cc.Name AS Name,
-                cc.Slug AS Slug,
-                cc.Color AS Color,
-                cc.IsActive AS IsActive   
+                cc.Id AS {nameof(CategoryRow.Id)},
+                cc.Name AS {nameof(CategoryRow.Name)},
+                cc.Slug AS {nameof(CategoryRow.Slug)},
+                cc.Color AS {nameof(CategoryRow.Color)},
+                cc.IsActive AS {nameof(CategoryRow.IsActive)}
              
              {baseSql}
-             ORDER BY cc.Name ASC
+             ORDER BY cc.[Name] ASC
              OFFSET @Offset ROWS
              FETCH NEXT @PageSize ROWS ONLY;
              """;
@@ -52,7 +54,9 @@ internal sealed class GetCustomerCategoriesQueryHandler(IDbConnectionFactory dbC
             PageSize = pageSize
         };
 
-        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+
         List<CustomerCategoryItemResponse> items =
         [
             .. rows.Select(x => new CustomerCategoryItemResponse(x.Id,x.Name,x.Slug,x.IsActive, x.Color))

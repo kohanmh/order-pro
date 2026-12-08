@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Commands.GrantCustomerMembership;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
@@ -29,9 +24,7 @@ internal sealed class GrantCustomerMembership : IEndpoint
         .WithTags(Tags.Customers);
     }
 
-    internal sealed class Request
-    {
-        public Guid UserId { get; init; }
-        public Guid CustomerId { get; init; }
-    }
+    internal sealed record Request(
+        Guid UserId,
+        Guid CustomerId);
 }

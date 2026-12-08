@@ -1,17 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliverySlots;
 
 internal sealed class GetDeliverySlotsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IVendorBranchLookupClient vendorBranchLookup,
+    IPricingApi pricing,
     IDateTimeZoneConverter zones,
     IDateTimeProvider clock)
     : IQueryHandler<GetDeliverySlotsQuery, IReadOnlyList<DeliverySlotResponse>>
@@ -59,10 +53,13 @@ internal sealed class GetDeliverySlotsQueryHandler(
                 To = to
             }, cancellationToken: cancellationToken))).AsList();
 
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranchLookup.GetByIdsAsync(
-            [.. rows.Select(row => row.VendorBranchId).Distinct()],
-            request.AccessToken,
-            cancellationToken);
+        Guid[] branchIds = [.. rows.Select(row => row.VendorBranchId).Where(id => id != Guid.Empty).Distinct()];
+        Dictionary<Guid, PricingVendorBranchLookup> branches = branchIds.Length == 0
+            ? []
+            : (await pricing.LookupVendorBranchesAsync(branchIds, cancellationToken))
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First());
 
         (_, _, string searchTerm) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
 
@@ -70,13 +67,13 @@ internal sealed class GetDeliverySlotsQueryHandler(
         if (searchTerm.Length > 0)
         {
             filtered = rows.Where(row =>
-                branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch)
+                branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch)
                 && branch.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
         }
 
         return filtered.Select(row => RoutingMaps.Slot(
             row,
-            branches.TryGetValue(row.VendorBranchId, out VendorBranchLookupItem? branch) ? branch.Name : string.Empty,
+            branches.TryGetValue(row.VendorBranchId, out PricingVendorBranchLookup? branch) ? branch.Name : string.Empty,
             zones)).ToArray();
     }
 }

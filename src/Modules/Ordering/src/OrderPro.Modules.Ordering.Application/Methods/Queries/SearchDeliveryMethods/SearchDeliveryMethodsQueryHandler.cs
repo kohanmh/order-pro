@@ -1,12 +1,12 @@
 using OrderPro.Modules.Ordering.Domain.Methods;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Methods.Queries.SearchDeliveryMethods;
 
 internal sealed class SearchDeliveryMethodsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IPricingQuoteClient pricing)
+    IPricingApi pricing)
     : IQueryHandler<SearchDeliveryMethodsQuery, SearchDeliveryMethodsResponse>
 {
     private const int DefaultLimit = 20;
@@ -29,7 +29,6 @@ internal sealed class SearchDeliveryMethodsQueryHandler(
         Result<Guid[]?> allowed = await OrderMethodBranchFilter.AllowedIdsAsync(
             pricing,
             request.VendorBranchId,
-            request.BearerToken,
             payment: false,
             cancellationToken);
         if (allowed.IsFailure)

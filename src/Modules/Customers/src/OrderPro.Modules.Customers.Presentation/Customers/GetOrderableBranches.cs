@@ -1,11 +1,6 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.BuildingBlocks.Application.Authentication;
 
@@ -30,6 +25,7 @@ internal sealed class GetOrderableBranches : IEndpoint
             bool delegated = VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession scope)
                 && scope.CustomerId == customerId
                 && scope.StoreId == storeId;
+
             Result<OrderableBranchesResponse> result =
                 await sender.Send(new GetOrderableBranchesQuery(userId, customerId, storeId, delegated), cancellationToken);
 

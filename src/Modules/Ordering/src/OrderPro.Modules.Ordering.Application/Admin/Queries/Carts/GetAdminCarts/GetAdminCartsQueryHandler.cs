@@ -1,13 +1,13 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCarts;
 
 internal sealed class GetAdminCartsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users,
-    ICustomerDirectoryClient directory)
+    IIdentityApi identity,
+    ICustomerApi customers)
     : IQueryHandler<GetAdminCartsQuery, PaginatedResult<AdminCartResponse>>
 {
     public async Task<Result<PaginatedResult<AdminCartResponse>>> Handle(
@@ -96,18 +96,21 @@ internal sealed class GetAdminCartsQueryHandler(
             .Distinct()
             .ToArray();
 
-        IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
-            await users.GetByIdsAsync(userIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, string> customerMap =
-            await directory.GetCustomerNamesAsync(customerIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, string> storeMap =
-            await directory.GetStoreNamesAsync(storeIds, request.AccessToken, cancellationToken);
+        IReadOnlyDictionary<Guid, IdentityUserLookup> userMap = userIds.Length == 0
+            ? new Dictionary<Guid, IdentityUserLookup>()
+            : await identity.GetUsersByIdsAsync(userIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> customerMap = customerIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await customers.GetCustomerNamesAsync(customerIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> storeMap = storeIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await customers.GetStoreNamesAsync(storeIds, cancellationToken);
 
         List<AdminCartResponse> items =
         [
             .. rows.Select(row =>
             {
-                userMap.TryGetValue(row.UserId, out UserDirectoryItem? user);
+                userMap.TryGetValue(row.UserId, out IdentityUserLookup? user);
                 string fullname = user is null
                     ? string.Empty
                     : $"{user.FirstName} {user.LastName}".Trim();

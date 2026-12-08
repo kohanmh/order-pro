@@ -151,5 +151,10 @@ public interface IPricingApi
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    Task<Result<PricingVendorBranchMethodRestrictions>> GetVendorBranchMethodRestrictionsAsync(
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default);
 }
