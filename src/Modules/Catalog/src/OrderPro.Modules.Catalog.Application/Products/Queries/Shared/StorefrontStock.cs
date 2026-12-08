@@ -1,3 +1,4 @@
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
@@ -14,8 +15,7 @@ internal static class StorefrontStock
     {
         InventoryBranchProductScope[] scopes =
         [
-            .. cards.Where(card => card.ListedVendorBranchId.GetValueOrDefault() != Guid.Empty
-                    && card.ListedVendorProductId.GetValueOrDefault() != Guid.Empty)
+            .. cards.Where(HasStoreOffer)
                 .Select(card => (Card: card, Required: RequiredQuantity(card)))
                 .Where(item => item.Card.MaxOrderQuantity <= 0 || item.Required <= item.Card.MaxOrderQuantity)
                 .GroupBy(item => item.Card.ListedVendorBranchId.GetValueOrDefault())
@@ -24,14 +24,19 @@ internal static class StorefrontStock
                     MinimumQuantities = group.ToDictionary(item => item.Card.Id, item => item.Required)
                 })
         ];
-        if (scopes.Length == 0)
+        IReadOnlyDictionary<Guid, bool> stock = scopes.Length == 0
+            ? new Dictionary<Guid, bool>()
+            : await inventory.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
+        return [.. cards.Select(card => card with
         {
-            return [.. cards.Select(card => card with { InStock = false })];
-        }
-
-        IReadOnlyDictionary<Guid, bool> stock = await inventory.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
-        return [.. cards.Select(card => card with { InStock = stock.GetValueOrDefault(card.Id) })];
+            InStock = stock.GetValueOrDefault(card.Id),
+            AccessRequestState = HasStoreOffer(card) ? ProductAccessRequestState.Active : card.AccessRequestState
+        })];
     }
+
+    private static bool HasStoreOffer(ProductCardResponse card) =>
+        card.ListedVendorBranchId.GetValueOrDefault() != Guid.Empty
+        && card.ListedVendorProductId.GetValueOrDefault() != Guid.Empty;
 
     public static async Task<IReadOnlyList<ProductCardResponse>> ForRankingAsync(
         IInventoryApi inventory,
