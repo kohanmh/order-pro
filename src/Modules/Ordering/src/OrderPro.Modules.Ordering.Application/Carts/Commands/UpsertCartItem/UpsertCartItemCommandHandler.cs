@@ -208,7 +208,6 @@ internal sealed class UpsertCartItemCommandHandler(
     {
         CartItem[] items = [.. cart.Items];
         CartResponse fallback = CartResponseFactory.Create(cart, items, replayed);
-        var reads = new UpsertCartItemReadModel(catalog, pricing, customers, actorUserId);
         try
         {
             (IReadOnlyDictionary<Guid, OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem> products,
@@ -221,9 +220,10 @@ internal sealed class UpsertCartItemCommandHandler(
             CartResponse snapshot = CartResponseFactory.Create(cart, items, replayed, products, branches);
             return await CartDisplayPriceApplier.ApplyCartAsync(
                 snapshot,
-                reads,
-                reads,
-                new InProcessEngagementDiscountClient(engagement),
+                catalog,
+                customers,
+                engagement,
+                actorUserId,
                 bearer,
                 cancellationToken,
                 knownFacts);

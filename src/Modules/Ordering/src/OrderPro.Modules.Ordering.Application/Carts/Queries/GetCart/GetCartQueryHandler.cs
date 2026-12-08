@@ -1,8 +1,7 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Pricing.PublicApi;
 using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
@@ -13,9 +12,8 @@ internal sealed class GetCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalog,
     IPricingApi pricing,
-    ICatalogRuleClient catalogRules,
-    ICustomerRuleClient customerRules,
-    IEngagementDiscountClient discounts)
+    ICustomerApi customers,
+    IEngagementApi engagement)
     : IQueryHandler<GetCartQuery, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(GetCartQuery request, CancellationToken cancellationToken)
@@ -84,9 +82,10 @@ internal sealed class GetCartQueryHandler(
 
         return await CartDisplayPriceApplier.ApplyCartAsync(
             CartReadMapper.Map(cart, items, false, products, branches),
-            catalogRules,
-            customerRules,
-            discounts,
+            catalog,
+            customers,
+            engagement,
+            request.ActorUserId,
             request.BearerToken,
             cancellationToken);
     }

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
@@ -117,11 +116,6 @@ internal sealed class RemoveCartItemCommandHandler(
         }
 
         CartResponse fallback = CartResponseFactory.Create(cart, items, replayed);
-        var reads = new UpsertCartItemReadModel(
-            catalog,
-            pricing,
-            customers,
-            request.ActorUserId);
         try
         {
             (IReadOnlyDictionary<Guid, CartProductLookup> products,
@@ -139,9 +133,10 @@ internal sealed class RemoveCartItemCommandHandler(
                 branches);
             return await CartDisplayPriceApplier.ApplyCartAsync(
                 snapshot,
-                reads,
-                reads,
-                new InProcessEngagementDiscountClient(engagement),
+                catalog,
+                customers,
+                engagement,
+                request.ActorUserId,
                 request.BearerToken,
                 cancellationToken);
         }

@@ -1,5 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
@@ -7,15 +8,18 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ValidateCartCoupon;
 
 internal sealed class ValidateCartCouponCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICustomerRuleClient customerRules,
-    ICatalogRuleClient catalogRules,
-    IEngagementDiscountClient discounts,
+    ICustomerApi customers,
+    ICatalogApi catalog,
+    IEngagementApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ValidateCartCouponCommand, CartCouponValidationResponse>
 {
@@ -104,54 +108,72 @@ internal sealed class ValidateCartCouponCommandHandler(
                 false);
         }
 
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+        CustomerDiscountAudienceLookup audienceLookup = await customers.GetDiscountAudienceAsync(
+            request.ActorUserId,
             cart.CustomerId,
             cart.StoreId,
-            request.BearerToken,
+            delegated: false,
             cancellationToken);
-
-        if (audience.IsFailure)
+        if (!audienceLookup.Succeeded || audienceLookup.Audience is null)
         {
-            return Result.Failure<CartCouponValidationResponse>(audience.Error);
+            return Result.Failure<CartCouponValidationResponse>(OrderingErrors.CustomerFactsFailed);
         }
 
-        Result<CatalogDiscountFacts>[] factResults = await Task.WhenAll(
-            items.Select(x => catalogRules.GetAsync(
-                x.ProductId,
+        CustomerDiscountFacts audience = Map(audienceLookup.Audience);
+        if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+        {
+            return Result.Failure<CartCouponValidationResponse>(OrderingErrors.CatalogStoreRequired);
+        }
+
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
+            await catalog.GetProductDiscountFactsManyAsync(
+                [.. items.Select(item => item.ProductId).Distinct()],
                 cart.CustomerId,
-                cart.StoreId,
-                request.BearerToken,
-                cancellationToken)));
-
-        if (factResults.FirstOrDefault(x => x.IsFailure) is { IsFailure: true } failedFact)
+                storeId,
+                request.ActorUserId,
+                cancellationToken);
+        if (catalogFacts.IsFailure)
         {
-            return Result.Failure<CartCouponValidationResponse>(failedFact.Error);
+            return Result.Failure<CartCouponValidationResponse>(catalogFacts.Error);
         }
 
-        var factMap = factResults.Select(x => x.Value).ToDictionary(x => x.ProductId);
-        string[] codes = current.Append(code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        DiscountQuoteLine[] lines = items.Select(x =>
+        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> facts = CheckoutPreflightPolicy.IndexComplete(
+            items.Select(item => item.ProductId),
+            catalogFacts.Value.GroupBy(item => item.ProductId).Select(group => Map(group.First())),
+            fact => fact.ProductId);
+        if (facts.IsFailure)
         {
-            CatalogDiscountFacts fact = factMap[x.ProductId];
-            long unitForQuote = TaxInclusivePricing.NetMinorUnits(x.UnitPriceMinorUnits, fact.TaxPercent);
-            return new DiscountQuoteLine(
-                x.Id,
-                x.ProductId,
-                x.VendorId,
-                x.Quantity,
-                unitForQuote,
-                fact.PiecesPerCarton,
-                fact.CategoryIds);
-        }).ToArray();
+            return Result.Failure<CartCouponValidationResponse>(facts.Error);
+        }
 
-        Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
-            cart.CustomerId,
-            audience.Value.CustomerCategoryIds,
-            audience.Value.StoreCategoryIds,
-            codes,
-            lines,
-            request.BearerToken,
-            cancellationToken);
+        string[] codes = current.Append(code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        DiscountQuoteLine[] lines =
+        [
+            .. items.Select(item =>
+            {
+                CatalogDiscountFacts fact = facts.Value[item.ProductId];
+                long unitForQuote = TaxInclusivePricing.NetMinorUnits(item.UnitPriceMinorUnits, fact.TaxPercent);
+                return new DiscountQuoteLine(
+                    item.Id,
+                    item.ProductId,
+                    item.VendorId,
+                    item.Quantity,
+                    unitForQuote,
+                    fact.PiecesPerCarton,
+                    fact.CategoryIds,
+                    item.VendorBranchId);
+            })
+        ];
+
+        Result<CheckoutDiscountQuote> quote = await new InProcessEngagementDiscountClient(engagement)
+            .QuoteAsync(
+                cart.CustomerId,
+                audience.CustomerCategoryIds,
+                audience.StoreCategoryIds,
+                codes,
+                lines,
+                request.BearerToken,
+                cancellationToken);
 
         if (quote.IsFailure)
         {
@@ -210,4 +232,38 @@ internal sealed class ValidateCartCouponCommandHandler(
             CartResponseFactory.Create(cart, items, false),
             false);
     }
+
+    private static CustomerDiscountFacts Map(CustomerDiscountAudience audience) =>
+        new(
+            audience.CustomerId,
+            audience.StoreId,
+            audience.CustomerCategoryIds,
+            audience.StoreCategoryIds,
+            audience.AllowedPaymentMethodIds,
+            audience.AllowedDeliveryMethodIds,
+            audience.DeliveryAddressSnapshot,
+            audience.RecipientName,
+            audience.RecipientPhone,
+            audience.CustomerName,
+            audience.StoreName,
+            audience.CustomerNationalCode,
+            audience.CustomerEconomicCode,
+            audience.CustomerAddress,
+            audience.CustomerPostalCode,
+            audience.StoreAddress);
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
 }

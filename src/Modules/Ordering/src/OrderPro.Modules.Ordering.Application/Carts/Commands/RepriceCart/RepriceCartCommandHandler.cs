@@ -6,14 +6,16 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RepriceCart;
 
 internal sealed class RepriceCartCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingQuoteClient pricing,
-    ICatalogRuleClient catalogRules,
+    IPricingApi pricing,
+    ICatalogApi catalog,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<RepriceCartCommand, CartResponse>
 {
@@ -63,30 +65,41 @@ internal sealed class RepriceCartCommandHandler(
 
         foreach (CartItem item in targets)
         {
-            Result<VerifiedQuote> quote = await pricing.ResolveAsync(
+            Result<PricingVerifiedOffer> offer = await pricing.ResolveVerifiedOfferAsync(
                 item.VendorProductId,
                 item.Quantity,
                 cart.CustomerId,
                 cart.StoreId,
                 request.BearerToken,
                 cancellationToken);
-            if (quote.IsFailure)
+            if (offer.IsFailure)
             {
                 continue;
             }
 
-            Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
-                quote.Value.ProductId,
+            if (cart.StoreId is not Guid storeId || storeId == Guid.Empty)
+            {
+                continue;
+            }
+
+            Result<CatalogProductDiscountFacts> catalogFacts = await catalog.GetProductDiscountFactsAsync(
+                offer.Value.ProductId,
                 cart.CustomerId,
-                cart.StoreId,
-                request.BearerToken,
+                storeId,
+                request.ActorUserId,
                 cancellationToken);
-            if (facts.IsFailure)
+            if (catalogFacts.IsFailure)
             {
                 continue;
             }
 
-            CartQuoteApplier.Apply(carts, cart, item, quote.Value, facts.Value, item.Quantity);
+            CartQuoteApplier.Apply(
+                carts,
+                cart,
+                item,
+                Map(offer.Value),
+                Map(catalogFacts.Value),
+                item.Quantity);
         }
 
         DateTime now = dateTimeProvider.UtcNow;
@@ -112,4 +125,39 @@ internal sealed class RepriceCartCommandHandler(
             ? Result.Failure<CartResponse>(saved.Error)
             : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 }

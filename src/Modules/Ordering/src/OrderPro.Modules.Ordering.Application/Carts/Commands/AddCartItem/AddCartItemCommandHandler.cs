@@ -5,9 +5,9 @@ using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
@@ -17,7 +17,7 @@ internal sealed class AddCartItemCommandHandler(
     IRoutingOperationRepository operations,
     IPricingApi pricing,
     ICatalogApi catalog,
-    IInventoryAvailabilityClient inventory,
+    IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<AddCartItemCommand, CartResponse>
 {
@@ -176,11 +176,10 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<PreparedAdd>(quantityCheck.Error);
         }
 
-        Result<decimal> available = await inventory.GetAvailableAsync(
+        Result<decimal> available = await inventory.GetAvailableQuantityAsync(
             result.ProductId,
             storeId,
             quote.VendorBranchId,
-            request.BearerToken,
             cancellationToken);
         Result stock = CartInventory.EnsureAvailable(available, combined);
         if (stock.IsFailure)

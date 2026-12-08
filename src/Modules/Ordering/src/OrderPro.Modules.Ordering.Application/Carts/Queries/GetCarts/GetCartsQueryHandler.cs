@@ -2,7 +2,6 @@ using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Pricing.PublicApi;
 using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
@@ -72,7 +71,6 @@ internal sealed class GetCartsQueryHandler(
 
         List<CartReadRow> carts = (await grid.ReadAsync<CartReadRow>()).AsList();
         List<CartItemReadRow> items = (await grid.ReadAsync<CartItemReadRow>()).AsList();
-        var reads = new UpsertCartItemReadModel(catalogApi, pricing, customers, request.ActorUserId);
         (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
             IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
             catalogApi,
@@ -90,9 +88,10 @@ internal sealed class GetCartsQueryHandler(
             branches))];
         IReadOnlyList<CartResponse> priced = await CartDisplayPriceApplier.ApplyAsync(
             mapped,
-            reads,
-            reads,
-            new InProcessEngagementDiscountClient(engagement),
+            catalogApi,
+            customers,
+            engagement,
+            request.ActorUserId,
             request.BearerToken,
             cancellationToken);
         return priced.Select(CartListItemResponse.From).ToArray();
