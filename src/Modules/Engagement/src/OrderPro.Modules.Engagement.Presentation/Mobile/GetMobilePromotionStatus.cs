@@ -85,10 +85,8 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
     }
 }
 
-internal sealed class GetMobilePromotionStatusHttpRequest
-{
-    public Guid? CustomerId { get; init; }
-    public Guid? StoreId { get; init; }
-    public Guid? CartId { get; init; }
-    public string? CartRowVersion { get; init; }
-}
+internal sealed record GetMobilePromotionStatusHttpRequest(
+    Guid? CustomerId = null,
+    Guid? StoreId = null,
+    Guid? CartId = null,
+    string? CartRowVersion = null);
