@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAllCategories;
 
@@ -36,17 +31,11 @@ internal sealed class GetAllCategoriesQueryHandler(
             """;
 
         List<AllCategoryResponse> items = (await connection.QueryAsync<AllCategoryResponse>(
-            new CommandDefinition(
-                sql,
-                new { request.ParentId },
-                cancellationToken: cancellationToken)))
+            new CommandDefinition(sql, new { request.ParentId }, cancellationToken: cancellationToken)))
             .AsList();
 
         return items
-            .Select(x => x with
-            {
-                ImagePath = string.IsNullOrWhiteSpace(x.ImagePath) ? null : storage.ToPublicPath(x.ImagePath)
-            })
+            .Select(x => x with { ImagePath = string.IsNullOrWhiteSpace(x.ImagePath) ? null : storage.ToPublicPath(x.ImagePath) })
             .ToList();
     }
 }
