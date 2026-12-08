@@ -117,17 +117,9 @@ internal sealed class GetProductQueryHandler(
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
 
-        IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
-            request.StoreId,
-            StoreBranchProductResolver.AvailabilityScopes(storeProducts, [request.Id]),
-            cancellationToken);
-        ProductCardResponse card = composed[0];
-        HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
-        bool? inStock = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
-            ? null
-            : await StorefrontStock.ForSelectedOfferAsync(
-                inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
-        card = card with { InStock = inStock };
+        IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+            inventoryApi, request.StoreId, composed, cancellationToken);
+        ProductCardResponse card = stocked[0];
 
         IReadOnlySet<Guid> pendingVendorProductIds = new HashSet<Guid>();
         if (CatalogStockAlert.EligibleVendorProductId(card) is Guid vendorProductId)

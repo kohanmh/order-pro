@@ -215,6 +215,11 @@ internal sealed class StorefrontProductPricing(
         ];
     }
 
+    internal static IReadOnlyList<ProductCardResponse> CompleteOfferDetails(
+        IReadOnlyList<ProductCardResponse> cards,
+        StoreProductScope scope) =>
+        ApplyOfferOrderingConstraints(ApplyFallbackOfferIdentity(cards, scope), scope, keepHigherFirstValidQuantity: false);
+
     private static IReadOnlyList<ProductCardResponse> ApplyOfferOrderingConstraints(
         IReadOnlyList<ProductCardResponse> products,
         StoreProductScope scope,

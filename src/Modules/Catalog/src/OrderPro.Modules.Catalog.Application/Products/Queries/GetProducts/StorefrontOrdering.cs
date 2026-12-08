@@ -6,7 +6,8 @@ internal sealed record StorefrontOrderRow(
     string Name,
     decimal BasePrice,
     int MinOrderQuantity,
-    int PackSize);
+    int PackSize,
+    int MaxOrderQuantity = 0);
 
 /// <summary>
 /// Global category-list ordering, applied to the whole filtered result before

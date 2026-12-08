@@ -27,9 +27,9 @@ public sealed class HomepageCardSelectionTests
         };
 
         Assert.True(HomepageCardSelection.AllSectionsFilled(limits, candidates, cards, cards.Keys.ToHashSet()));
-        Assert.Equal([first, shared], HomepageCardSelection.Select(candidates[sectionOne], 2, cards, true)
+        Assert.Equal([first, shared], HomepageCardSelection.Select(candidates[sectionOne], 2, cards)
             .Select(card => card.Id));
-        Assert.Equal([shared, second], HomepageCardSelection.Select(candidates[sectionTwo], 2, cards, true)
+        Assert.Equal([shared, second], HomepageCardSelection.Select(candidates[sectionTwo], 2, cards)
             .Select(card => card.Id));
     }
 
@@ -49,7 +49,7 @@ public sealed class HomepageCardSelectionTests
         cards[last] = new ProductCardResponse { Id = last };
         Assert.False(HomepageCardSelection.AllSectionsFilled(limits, sectionCandidates, cards, new HashSet<Guid> { next, last }));
         Assert.True(HomepageCardSelection.AllSectionsFilled(limits, sectionCandidates, cards, new HashSet<Guid> { missing, next, last }));
-        Assert.Equal([next, last], HomepageCardSelection.Select(candidates, 2, cards, true)
+        Assert.Equal([next, last], HomepageCardSelection.Select(candidates, 2, cards)
             .Select(card => card.Id));
     }
 
@@ -75,7 +75,7 @@ public sealed class HomepageCardSelectionTests
         processed.Add(higherPriority);
         Assert.True(HomepageCardSelection.AllSectionsFilled(limits, candidates, cards, processed));
         Assert.Equal(higherPriority, Assert.Single(HomepageCardSelection.Select(
-            candidates[secondSection], 1, cards, true)).Id);
+            candidates[secondSection], 1, cards)).Id);
     }
 
     [Fact]
@@ -99,6 +99,6 @@ public sealed class HomepageCardSelectionTests
         processed.Add(higherPriority);
         Assert.True(HomepageCardSelection.AllSectionsFilled(limits, candidates, cards, processed));
         Assert.Equal(shared, Assert.Single(HomepageCardSelection.Select(
-            candidates[secondSection], 1, cards, true)).Id);
+            candidates[secondSection], 1, cards)).Id);
     }
 }

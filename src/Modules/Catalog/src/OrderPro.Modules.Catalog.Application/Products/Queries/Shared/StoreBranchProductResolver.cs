@@ -1,4 +1,3 @@
-using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -191,18 +190,4 @@ internal static class StoreBranchProductResolver
             offers);
     }
 
-    public static InventoryBranchProductScope[] AvailabilityScopes(
-        StoreProductScope storeProducts,
-        IEnumerable<Guid> productIds)
-    {
-        var selectedProductIds = productIds.ToHashSet();
-        return
-        [
-            .. storeProducts.Branches
-                .Select(branch => new InventoryBranchProductScope(
-                    branch.VendorBranchId,
-                    [.. branch.ProductIds.Where(selectedProductIds.Contains)]))
-                .Where(scope => scope.ProductIds.Count > 0)
-        ];
-    }
 }

@@ -6,6 +6,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 
@@ -16,6 +17,7 @@ internal sealed class GetWishlistQueryHandler(
     ICustomerApi customerApi,
     IStorefrontProductPricing storefrontPricing,
     IInventoryApi inventoryApi,
+    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<GetWishlistQuery, IReadOnlyList<ProductCardResponse>>
 {
@@ -94,17 +96,9 @@ internal sealed class GetWishlistQueryHandler(
 
         if (storefront.Value is not null)
         {
-            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
-                request.StoreId,
-                StoreBranchProductResolver.AvailabilityScopes(storeProducts, priced.Select(card => card.Id)),
-                cancellationToken);
-            priced =
-            [
-                .. priced.Select(card => card with
-                {
-                    InStock = stock.TryGetValue(card.Id, out bool available) && available
-                })
-            ];
+            priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
+            priced = await CatalogStockAlert.ApplyAsync(
+                productStockAlerts, priced, request.UserId, storefront.Value, cancellationToken);
         }
 
         var map = priced.ToDictionary(x => x.Id);

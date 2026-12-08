@@ -8,7 +8,9 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
 using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
+using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductByBarcode;
 
@@ -17,6 +19,8 @@ internal sealed class SearchProductByBarcodeQueryHandler(
     IUserProductAccess productAccess,
     IStorefrontProductPricing storefrontPricing,
     ICustomerApi customerApi,
+    IInventoryApi inventoryApi,
+    IProductStockAlertRepository productStockAlerts,
     IStorageProvider storage)
     : IQueryHandler<SearchProductByBarcodeQuery, ProductCardResponse>
 {
@@ -133,7 +137,13 @@ internal sealed class SearchProductByBarcodeQueryHandler(
             vendorId: null,
             quantities: null,
             cancellationToken);
-        return discounted[0];
+        IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+            inventoryApi, request.StoreId, discounted, cancellationToken);
+        stocked = await CatalogStockAlert.ApplyAsync(
+            productStockAlerts, stocked, request.UserId, storefront.Value, cancellationToken);
+        return stocked.Count == 0
+            ? Result.Failure<ProductCardResponse>(ProductErrors.BarcodeNotFound)
+            : Result.Success(stocked[0]);
     }
 
     internal static Result<ProductCardRow> SelectActive(IReadOnlyList<ProductCardRow> rows)

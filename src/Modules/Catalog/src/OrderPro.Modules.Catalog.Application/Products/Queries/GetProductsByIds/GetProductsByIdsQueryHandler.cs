@@ -112,28 +112,7 @@ internal sealed class GetProductsByIdsQueryHandler(
 
         if (storefront.Value is not null)
         {
-            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
-                request.StoreId,
-                [
-                    .. StoreBranchProductResolver.AvailabilityScopes(storeProducts, priced.Select(card => card.Id))
-                        .Select(scope => new InventoryBranchProductScope(
-                            scope.VendorBranchId,
-                            scope.ProductIds))
-                ],
-                cancellationToken);
-
-            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
-            var stocked = new List<ProductCardResponse>(priced.Count);
-            foreach (ProductCardResponse card in priced)
-            {
-                bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
-                    ? null
-                    : await StorefrontStock.ForSelectedOfferAsync(
-                        inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
-                stocked.Add(card with { InStock = available });
-            }
-
-            priced = stocked;
+            priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
         }
 
         bool storeScoped = storefront.Value is not null;
@@ -149,7 +128,7 @@ internal sealed class GetProductsByIdsQueryHandler(
             card => GetProductsByIdsResponse.FromCard(
                 card,
                 storeScoped,
-                storeScoped ? CatalogStockAlert.Resolve(card, pendingVendorProductIds) : ProductStockAlertState.NotApplicable));
+                storeScoped ? CatalogStockAlert.Resolve(card, pendingVendorProductIds) : null));
         if (includeCatalogPreview && storefront.Value is { } previewStorefront)
         {
             IReadOnlyDictionary<Guid, Guid> owners = await CatalogVendorPreview.LoadOwnersAsync(

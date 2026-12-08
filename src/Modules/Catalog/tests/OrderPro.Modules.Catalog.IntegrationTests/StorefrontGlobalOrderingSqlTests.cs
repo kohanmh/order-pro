@@ -19,7 +19,7 @@ namespace OrderPro.Modules.Catalog.IntegrationTests;
 /// <summary>
 /// Regression for the Stage category-ordering defect (page-local stock rank,
 /// no stock rank at all for price sorts): the whole filtered result must be
-/// ordered in-stock → unknown → definitely out-of-stock before paging, with
+/// ordered orderable → unavailable before paging, with
 /// the selected sort inside each group, for a real SQL catalog.
 /// </summary>
 public sealed class StorefrontGlobalOrderingSqlTests
@@ -57,7 +57,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         (12, "Cheese C", 600, BrandB, true, false),
         // Positive stock only in another store's branch: still out of stock here.
         (13, "Yogurt Pro", 350, BrandA, true, false),
-        // No inventory tracking row: unknown, distinct from definitely out.
+        // No inventory tracking row: ordering availability cannot be confirmed.
         (14, "Mystery", 450, BrandB, true, null),
         // Offered only outside the store branch scope: not eligible at all.
         (15, "Foreign", 250, BrandA, false, true),
@@ -79,11 +79,11 @@ public sealed class StorefrontGlobalOrderingSqlTests
         GetProductsQueryHandler handler = harness.CreateHandler();
 
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null,
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 17, 18, 12, 11, 19, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 17, 18, 12, 11, 14, 19, 13, 10]);
         await AssertGlobalOrderAsync(handler, sortBy: "price", sortDirection: "asc",
-            expected: [2, 7, 5, 1, 6, 8, 3, 4, 14, 9, 17, 19, 18, 13, 11, 12, 10]);
+            expected: [2, 7, 5, 1, 6, 8, 3, 4, 9, 17, 19, 18, 13, 11, 14, 12, 10]);
         await AssertGlobalOrderAsync(handler, sortBy: "price", sortDirection: "desc",
-            expected: [3, 4, 8, 6, 1, 5, 7, 2, 14, 10, 12, 11, 13, 18, 19, 17, 9]);
+            expected: [3, 4, 8, 6, 1, 5, 7, 2, 10, 12, 14, 11, 13, 18, 19, 17, 9]);
 
         // Stock states reported on the cards match the ordering groups.
         PaginatedResult<GetProductsItemResponse> firstPage = await PageAsync(handler, 1, null, null, null);
@@ -140,7 +140,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
             expected: [7, 1, 2, 5, 9, 11, 13]);
         // Several brands keep the same global order over the combined result.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, BrandB],
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 12, 11, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 12, 11, 14, 13, 10]);
         // An unknown ID does not disable the known brand filter.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, Guid.NewGuid()],
             expected: [7, 1, 2, 5, 9, 11, 13]);
@@ -154,7 +154,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         Assert.Empty(inactive.Items);
         // Cleared brand filter restores the full category.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [],
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 17, 18, 12, 11, 19, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 17, 18, 12, 11, 14, 19, 13, 10]);
     }
 
     private static async Task AssertGlobalOrderAsync(
@@ -182,15 +182,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             expected.Select(P).ToArray(),
             concatenated.Select(item => item.Id).ToArray());
 
-        // Group invariant over the glued pages: in-stock (0) → unknown (1) →
-        // definitely out of stock (2); never an in-stock product after an
-        // out-of-stock one, and no repeats or drops.
-        int[] groups = [.. concatenated.Select(item => item.InStock switch
-        {
-            true => 0,
-            null => 1,
-            false => 2
-        })];
+        Assert.All(concatenated, item => Assert.NotNull(item.InStock));
+        int[] groups = [.. concatenated.Select(item => item.InStock == true ? 0 : 1)];
         Assert.Equal(groups.Order().ToArray(), groups);
         Assert.Equal(concatenated.Count, concatenated.Select(item => item.Id).Distinct().Count());
     }
@@ -506,7 +499,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? vendorId,
             IReadOnlyDictionary<Guid, int>? quantities,
             CancellationToken cancellationToken) =>
-            Task.FromResult(products);
+            Task.FromResult(StorefrontProductPricing.CompleteOfferDetails(
+                products.Where(product => scope.ProductIds.Contains(product.Id)).ToArray(), scope));
     }
 
     private sealed class FakeInventory : IInventoryApi

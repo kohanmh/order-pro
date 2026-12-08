@@ -36,7 +36,7 @@ public sealed record GetProductsByIdsResponse
     public bool? InStock { get; init; }
     public ProductAccessRequestState? AccessRequestState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public ProductStockAlertState StockAlertState { get; init; }
+    public ProductStockAlertState? StockAlertState { get; init; }
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public Guid? VendorProductId { get; init; }
@@ -48,7 +48,7 @@ public sealed record GetProductsByIdsResponse
     public static GetProductsByIdsResponse FromCard(
         ProductCardResponse card,
         bool storeScoped = false,
-        ProductStockAlertState stockAlertState = ProductStockAlertState.NotApplicable) => new()
+        ProductStockAlertState? stockAlertState = null) => new()
     {
         Id = card.Id,
         Name = card.Name,

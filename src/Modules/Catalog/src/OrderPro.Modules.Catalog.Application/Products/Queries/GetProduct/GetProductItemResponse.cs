@@ -48,7 +48,7 @@ public sealed record GetProductItemResponse
     public bool IsWishlisted { get; init; }
     public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.Active;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public ProductStockAlertState StockAlertState { get; init; }
+    public ProductStockAlertState? StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
@@ -65,7 +65,7 @@ public sealed record GetProductItemResponse
     public static GetProductItemResponse From(
         ProductCardResponse card,
         ProductAccessRequestState accessRequestState = ProductAccessRequestState.Active,
-        ProductStockAlertState stockAlertState = ProductStockAlertState.NotApplicable) =>
+        ProductStockAlertState? stockAlertState = null) =>
         new()
         {
             Id = card.Id,

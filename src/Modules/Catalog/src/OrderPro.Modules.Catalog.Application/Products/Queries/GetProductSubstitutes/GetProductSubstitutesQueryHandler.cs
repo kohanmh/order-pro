@@ -178,18 +178,9 @@ internal sealed class GetProductSubstitutesQueryHandler(
                 quantities: null,
                 cancellationToken);
 
-            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
-                request.StoreId,
-                SelectedOfferAvailabilityScopes(composed, storeProducts),
-                cancellationToken);
-            ProductCardResponse[] available =
-            [
-                .. composed.Where(card => stock.TryGetValue(card.Id, out bool inStock) && inStock)
-            ];
-            if (available.Length > 0)
-            {
-                substitutes.AddRange(available.Select(card => card with { InStock = true }));
-            }
+            IReadOnlyList<ProductCardResponse> stocked = await StorefrontStock.ApplyAsync(
+                inventoryApi, request.StoreId, composed, cancellationToken);
+            substitutes.AddRange(stocked.Where(card => card.InStock == true));
 
             offset += rows.Count;
             if (rows.Count < candidateBatchSize)
@@ -201,32 +192,4 @@ internal sealed class GetProductSubstitutesQueryHandler(
         return substitutes.Take(limit).ToArray();
     }
 
-    private static InventoryBranchProductScope[] SelectedOfferAvailabilityScopes(
-        IReadOnlyList<ProductCardResponse> cards,
-        StoreProductScope storeProducts)
-    {
-        var selected = new List<(Guid BranchId, Guid ProductId)>(cards.Count);
-        foreach (ProductCardResponse card in cards)
-        {
-            Guid branchId = card.ListedVendorBranchId
-                ?? storeProducts.Branches
-                    .Where(branch => branch.ProductIds.Contains(card.Id))
-                    .Select(branch => branch.VendorBranchId)
-                    .OrderBy(id => id)
-                    .FirstOrDefault();
-            if (branchId != Guid.Empty)
-            {
-                selected.Add((branchId, card.Id));
-            }
-        }
-
-        return
-        [
-            .. selected
-                .GroupBy(item => item.BranchId)
-                .Select(group => new InventoryBranchProductScope(
-                    group.Key,
-                    [.. group.Select(item => item.ProductId).Distinct()]))
-        ];
-    }
 }

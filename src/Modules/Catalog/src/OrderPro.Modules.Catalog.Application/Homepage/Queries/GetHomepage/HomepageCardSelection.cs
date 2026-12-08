@@ -41,8 +41,7 @@ internal static class HomepageCardSelection
     public static IReadOnlyList<ProductCardResponse> Select(
         IReadOnlyList<Guid> ids,
         int maxProducts,
-        IReadOnlyDictionary<Guid, ProductCardResponse> cards,
-        bool scoped)
+        IReadOnlyDictionary<Guid, ProductCardResponse> cards)
     {
         var selected = new List<ProductCardResponse>();
         foreach (Guid id in ids)
@@ -52,7 +51,7 @@ internal static class HomepageCardSelection
                 continue;
             }
 
-            selected.Add(scoped ? card with { InStock = true } : card);
+            selected.Add(card);
             if (selected.Count >= Math.Max(1, maxProducts))
             {
                 break;

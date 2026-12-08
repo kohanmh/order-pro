@@ -191,6 +191,7 @@ internal sealed class GetProductsQueryHandler(
         + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
         + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
         + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
+        + ", p.[MaxOrderQuantity] AS " + nameof(StorefrontOrderRow.MaxOrderQuantity)
         + " " + ScopedBaseSql + ";";
 
     private const string VerifiedLightSql =
@@ -199,6 +200,7 @@ internal sealed class GetProductsQueryHandler(
         + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
         + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
         + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
+        + ", p.[MaxOrderQuantity] AS " + nameof(StorefrontOrderRow.MaxOrderQuantity)
         + " " + VerifiedIdsBaseSql + ";";
 
     private const string ScopedDataSql =
@@ -585,26 +587,9 @@ internal sealed class GetProductsQueryHandler(
             cancellationToken);
         long pricingMs = detailTimer.ElapsedMilliseconds - scopeMs - composeMs;
 
-        if (storefront.Value is not null && storeBranchProducts is not null)
+        if (storefront.Value is not null)
         {
-            IReadOnlyDictionary<Guid, bool> stock = await LoadStockMapAsync(
-                storefront.Value.StoreId,
-                storeBranchProducts,
-                cards.Select(item => item.Id),
-                cancellationToken);
-            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeBranchProducts);
-            var stocked = new List<ProductCardResponse>(cards.Count);
-            foreach (ProductCardResponse card in cards)
-            {
-                bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
-                    ? null
-                    : await StorefrontStock.ForSelectedOfferAsync(
-                        inventoryApi, storefront.Value.StoreId, card, stock,
-                        ambiguousProductIds, cancellationToken);
-                stocked.Add(card with { InStock = available });
-            }
-
-            cards = stocked;
+            cards = await StorefrontStock.ApplyAsync(inventoryApi, storefront.Value.StoreId, cards, cancellationToken);
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -664,8 +649,20 @@ internal sealed class GetProductsQueryHandler(
         long scopeMs = orderTimer.ElapsedMilliseconds - lightMs;
         bool includeCatalogPreview = CatalogVendorPreview.CanShow(
             selectedVendorIds.Length, request.VisitorVendorBranchId, request.VisitorProductIds);
-        IReadOnlyDictionary<Guid, int> stockGroups = await ResolveStockGroupsAsync(
-            scope, orderRows, request, storefront, includeCatalogPreview, cancellationToken);
+        IReadOnlyList<ProductCardResponse> rankedStock = await StorefrontStock.ForRankingAsync(
+            inventoryApi, pricingApi, storefront, scope,
+            [.. orderRows.Select(row => new ProductCardResponse
+            {
+                Id = row.Id,
+                MinOrderQuantity = row.MinOrderQuantity,
+                MaxOrderQuantity = row.MaxOrderQuantity,
+                PackSize = row.PackSize,
+                FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
+            })],
+            cancellationToken);
+        var stockGroups = rankedStock.ToDictionary(card => card.Id, card => card.InStock == true
+            ? StorefrontOrdering.InStockGroup
+            : StorefrontOrdering.OutOfStockGroup);
         long stockMs = orderTimer.ElapsedMilliseconds - lightMs - scopeMs;
         Guid[] orderedIds = StorefrontOrdering.Order(
             orderRows, stockGroups, sortByPrice, sortPriceDescending);
@@ -702,22 +699,8 @@ internal sealed class GetProductsQueryHandler(
             cancellationToken);
         long pricingMs = detailTimer.ElapsedMilliseconds - pageReadMs - composeMs;
 
-        IReadOnlyDictionary<Guid, bool> stock = await LoadStockMapAsync(
-            storefront.StoreId,
-            pageScope,
-            cards.Select(card => card.Id),
-            cancellationToken);
-        HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(pageScope);
-        var stocked = new List<ProductCardResponse>(cards.Count);
-        foreach (ProductCardResponse card in cards)
-        {
-            bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
-                ? null
-                : await StorefrontStock.ForSelectedOfferAsync(
-                    inventoryApi, storefront.StoreId, card, stock,
-                    ambiguousProductIds, cancellationToken);
-            stocked.Add(card with { InStock = available });
-        }
+        List<ProductCardResponse> stocked = [.. await StorefrontStock.ApplyAsync(
+            inventoryApi, storefront.StoreId, cards, cancellationToken)];
 
         IReadOnlyDictionary<Guid, Guid> previewOwners = new Dictionary<Guid, Guid>();
         if (includeCatalogPreview)
@@ -740,10 +723,9 @@ internal sealed class GetProductsQueryHandler(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Catalog product ordering: Eligible={Eligible}, InStock={InStock}, UnknownStock={UnknownStock}, OutOfStock={OutOfStock}, OrderMs={OrderMs}, LightSqlMs={LightSqlMs}, ScopeMs={ScopeMs}, StockMs={StockMs}, SortMs={SortMs}, PageSqlMs={PageSqlMs}, PageRows={PageRows}, ComposeMs={ComposeMs}, PricingMs={PricingMs}",
+                "Catalog product ordering: Eligible={Eligible}, InStock={InStock}, OutOfStock={OutOfStock}, OrderMs={OrderMs}, LightSqlMs={LightSqlMs}, ScopeMs={ScopeMs}, StockMs={StockMs}, SortMs={SortMs}, PageSqlMs={PageSqlMs}, PageRows={PageRows}, ComposeMs={ComposeMs}, PricingMs={PricingMs}",
                 totalCount,
                 stockGroups.Values.Count(group => group == StorefrontOrdering.InStockGroup),
-                stockGroups.Values.Count(group => group == StorefrontOrdering.UnknownStockGroup),
                 stockGroups.Values.Count(group => group == StorefrontOrdering.OutOfStockGroup),
                 orderMs,
                 lightMs,
@@ -765,7 +747,7 @@ internal sealed class GetProductsQueryHandler(
             [.. stocked.Select(card => GetProductsItemResponse.From(
                 card,
                 previewOwners.TryGetValue(card.Id, out Guid owner) ? previewStates[owner] : ProductAccessRequestState.Active,
-                ResolveStockAlertState(card, pendingAlertVendorProductIds)))],
+                CatalogStockAlert.Resolve(card, pendingAlertVendorProductIds)))],
             page, pageSize, totalCount);
     }
 
@@ -817,142 +799,6 @@ internal sealed class GetProductsQueryHandler(
         return [.. discountedProductIds.Distinct()];
     }
 
-    /// <summary>
-    /// Stock group per product with the same criterion the card uses: the
-    /// grouped availability of the offering branch inside the store scope.
-    /// Products offered by several branches follow the listed (priced) branch,
-    /// exactly like <see cref="StorefrontStock.ForSelectedOfferAsync"/>.
-    /// Availability is read once per branch scope — never per product.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, int>> ResolveStockGroupsAsync(
-        StoreProductScope scope,
-        List<StorefrontOrderRow> orderRows,
-        GetProductsQuery request,
-        CatalogStorefrontContext storefront,
-        bool includeCatalogPreview,
-        CancellationToken cancellationToken)
-    {
-        Guid[] productIds = [.. orderRows.Select(row => row.Id)];
-        var branchStock = new Dictionary<Guid, IReadOnlyDictionary<Guid, bool>>();
-        foreach (InventoryBranchProductScope branchScope in
-            StoreBranchProductResolver.AvailabilityScopes(scope, productIds))
-        {
-            branchStock[branchScope.VendorBranchId] = await inventoryApi.GetPositiveStockMapAsync(
-                storefront.StoreId, [branchScope], cancellationToken);
-        }
-
-        var offersByProduct = scope.Offers
-            .GroupBy(offer => offer.ProductId)
-            .ToDictionary(group => group.Key, group => group.ToArray());
-        Guid[] ambiguousIds =
-        [
-            .. offersByProduct
-                .Where(pair => pair.Value.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-                .Select(pair => pair.Key)
-        ];
-        IReadOnlyDictionary<Guid, Guid> listedBranches = ambiguousIds.Length == 0
-            ? new Dictionary<Guid, Guid>()
-            : await ResolveListedBranchesAsync(
-                ambiguousIds, scope, orderRows, request, cancellationToken);
-
-        var groups = new Dictionary<Guid, int>(orderRows.Count);
-        foreach (StorefrontOrderRow row in orderRows)
-        {
-            if (!offersByProduct.TryGetValue(row.Id, out StoreProductOffer[]? offers)
-                || offers.Length == 0)
-            {
-                groups[row.Id] = includeCatalogPreview ? StorefrontOrdering.OutOfStockGroup : StorefrontOrdering.UnknownStockGroup;
-                continue;
-            }
-
-            Guid[] branches = [.. offers.Select(offer => offer.VendorBranchId).Distinct()];
-            bool ambiguous = branches.Length > 1;
-            Guid branchId = ambiguous
-                ? listedBranches.GetValueOrDefault(row.Id, branches[0])
-                : branches[0];
-            bool available = false;
-            bool tracked = branchStock.TryGetValue(branchId, out IReadOnlyDictionary<Guid, bool>? map)
-                && map.TryGetValue(row.Id, out available);
-            if (tracked)
-            {
-                groups[row.Id] = available
-                    ? StorefrontOrdering.InStockGroup
-                    : StorefrontOrdering.OutOfStockGroup;
-            }
-            else
-            {
-                // Multi-branch cards always resolve to a definitive state via
-                // the selected offer; single-branch gaps stay unknown.
-                groups[row.Id] = ambiguous
-                    ? StorefrontOrdering.OutOfStockGroup
-                    : StorefrontOrdering.UnknownStockGroup;
-            }
-        }
-
-        return groups;
-    }
-
-    /// <summary>
-    /// Listed branch for multi-branch products, mirroring the card pricing:
-    /// the bulk vendor list price over the allowed branches, with the
-    /// deterministic offer pick as fallback when no price row exists.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, Guid>> ResolveListedBranchesAsync(
-        Guid[] ambiguousIds,
-        StoreProductScope scope,
-        List<StorefrontOrderRow> orderRows,
-        GetProductsQuery request,
-        CancellationToken cancellationToken)
-    {
-        var rowsById = orderRows.ToDictionary(row => row.Id);
-        Guid[] branchIds = [.. scope.Branches.Select(branch => branch.VendorBranchId).Distinct()];
-        PricingVendorListPriceItem[] items =
-        [
-            .. ambiguousIds
-                .Where(rowsById.ContainsKey)
-                .Select(id => new PricingVendorListPriceItem(
-                    id,
-                    Math.Max(1, Product.FirstPackMultiple(
-                        rowsById[id].MinOrderQuantity,
-                        rowsById[id].PackSize))))
-        ];
-        var prices = new List<PricingVendorListPrice>();
-        foreach (PricingVendorListPriceItem[] batch in items.Chunk(100))
-        {
-            prices.AddRange(await pricingApi.GetVendorListPricesAsync(
-                batch,
-                vendorId: null,
-                request.CustomerId,
-                request.StoreId,
-                branchIds,
-                cancellationToken));
-        }
-
-        var listed = prices
-            .Where(price => price.VendorBranchId != Guid.Empty)
-            .GroupBy(price => price.ProductId)
-            .ToDictionary(group => group.Key, group => group.First().VendorBranchId);
-        foreach (Guid productId in ambiguousIds)
-        {
-            if (listed.ContainsKey(productId) || !rowsById.TryGetValue(productId, out StorefrontOrderRow? row))
-            {
-                continue;
-            }
-
-            StoreProductOffer? fallback = scope.Offers
-                .Where(offer => offer.ProductId == productId)
-                .OrderBy(offer => offer.MinimumQuantity ?? row.MinOrderQuantity)
-                .ThenBy(offer => offer.VendorBranchId)
-                .ThenBy(offer => offer.VendorProductId)
-                .FirstOrDefault();
-            if (fallback is not null)
-            {
-                listed[productId] = fallback.VendorBranchId;
-            }
-        }
-        return listed;
-    }
-
     private static StoreProductScope ScopeForPage(
         StoreProductScope scope,
         Guid[] pageIds,
@@ -967,21 +813,6 @@ internal sealed class GetProductsQueryHandler(
                     .Where(branch => branch.ProductIds.Count > 0)
             ],
             [.. scope.Offers.Where(offer => pageIdSet.Contains(offer.ProductId))]);
-
-    private Task<IReadOnlyDictionary<Guid, bool>> LoadStockMapAsync(
-        Guid storeId,
-        StoreProductScope storeBranchProducts,
-        IEnumerable<Guid> productIds,
-        CancellationToken cancellationToken)
-    {
-        InventoryBranchProductScope[] scopes =
-        [
-            .. StoreBranchProductResolver.AvailabilityScopes(storeBranchProducts, productIds)
-                .Select(scope => new InventoryBranchProductScope(scope.VendorBranchId, scope.ProductIds))
-        ];
-
-        return inventoryApi.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
-    }
 
     private static PaginatedResult<GetProductsItemResponse> EmptyPage(
         int page,
@@ -1000,18 +831,10 @@ internal sealed class GetProductsQueryHandler(
             [.. cards.Select(card => GetProductsItemResponse.From(
                 card,
                 accessRequestState,
-                ResolveStockAlertState(card, pendingAlertVendorProductIds)))],
+                CatalogStockAlert.Resolve(card, pendingAlertVendorProductIds)))],
             page,
             pageSize,
             totalCount);
-
-    private static ProductStockAlertState? ResolveStockAlertState(
-        ProductCardResponse card,
-        IReadOnlySet<Guid> pendingAlertVendorProductIds)
-    {
-        ProductStockAlertState state = CatalogStockAlert.Resolve(card, pendingAlertVendorProductIds);
-        return state == ProductStockAlertState.NotApplicable ? null : state;
-    }
 
     private async Task<IReadOnlySet<Guid>> LoadPendingAlertVendorProductIdsAsync(
         GetProductsQuery request,
