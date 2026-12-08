@@ -4,17 +4,20 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Pricing.PublicApi;
+using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 internal sealed class GetCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogProductLookupClient catalog,
-    IVendorBranchLookupClient vendorBranches,
+    ICatalogApi catalog,
+    IPricingApi pricing,
     ICatalogRuleClient catalogRules,
     ICustomerRuleClient customerRules,
     IEngagementDiscountClient discounts)
@@ -78,10 +81,9 @@ internal sealed class GetCartQueryHandler(
         (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
             IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
             catalog,
-            vendorBranches,
+            pricing,
             items.Select(item => item.ProductId),
             items.Select(item => item.VendorBranchId ?? Guid.Empty),
-            request.BearerToken,
             cancellationToken);
         return await CartDisplayPriceApplier.ApplyCartAsync(
             CartReadMapper.Map(cart, items, false, products, branches),

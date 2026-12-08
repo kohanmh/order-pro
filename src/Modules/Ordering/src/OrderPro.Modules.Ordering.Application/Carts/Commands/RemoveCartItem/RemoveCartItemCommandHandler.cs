@@ -129,11 +129,10 @@ internal sealed class RemoveCartItemCommandHandler(
         {
             (IReadOnlyDictionary<Guid, CartProductLookup> products,
                 IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
-                reads,
-                reads,
+                catalog,
+                pricing,
                 items.Select(item => item.ProductId),
                 items.Select(item => item.VendorBranchId ?? Guid.Empty),
-                request.BearerToken,
                 cancellationToken);
             CartResponse snapshot = CartResponseFactory.Create(
                 cart,

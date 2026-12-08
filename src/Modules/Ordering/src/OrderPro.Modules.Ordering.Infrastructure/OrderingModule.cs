@@ -100,6 +100,12 @@ public static class OrderingModule
                         .MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Ordering))
                         .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
+        services.AddDbContext<OrderSagaDbContext>(options =>
+            options.UseSqlServer(
+                databaseConnectionString,
+                sqlServerOptions => sqlServerOptions
+                    .MigrationsHistoryTable("__OrderSagaMigrationsHistory", Schemas.Ordering)));
+
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<OrderingDbContext>());
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IDiscountCommitRecoveryStore, DiscountCommitRecoveryStore>();

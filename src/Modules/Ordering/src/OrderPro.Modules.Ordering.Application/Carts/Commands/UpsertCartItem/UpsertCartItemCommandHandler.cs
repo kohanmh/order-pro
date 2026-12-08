@@ -249,11 +249,10 @@ internal sealed class UpsertCartItemCommandHandler(
         {
             (IReadOnlyDictionary<Guid, OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem> products,
                 IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
-                reads,
-                reads,
+                catalog,
+                pricing,
                 items.Select(item => item.ProductId),
                 items.Select(item => item.VendorBranchId ?? Guid.Empty),
-                bearer,
                 cancellationToken);
             CartResponse snapshot = CartResponseFactory.Create(cart, items, replayed, products, branches);
             return await CartDisplayPriceApplier.ApplyCartAsync(

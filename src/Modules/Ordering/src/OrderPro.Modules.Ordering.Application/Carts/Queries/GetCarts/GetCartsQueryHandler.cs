@@ -75,11 +75,10 @@ internal sealed class GetCartsQueryHandler(
         var reads = new UpsertCartItemReadModel(catalogApi, pricing, customers, request.ActorUserId);
         (IReadOnlyDictionary<Guid, CatalogProductLookupItem> products,
             IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) = await CartLookups.LoadAsync(
-            reads,
-            reads,
+            catalogApi,
+            pricing,
             items.Select(item => item.ProductId),
             items.Select(item => item.VendorBranchId ?? Guid.Empty),
-            request.BearerToken,
             cancellationToken);
         ILookup<Guid, CartItemReadRow> grouped = items.ToLookup(x => x.CartId);
 

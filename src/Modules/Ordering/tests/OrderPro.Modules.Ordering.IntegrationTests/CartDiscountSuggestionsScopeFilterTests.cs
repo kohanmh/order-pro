@@ -4,8 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
@@ -427,14 +426,12 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             FakeInventory inventory) =>
             new(
                 new SqlFactory(_connectionString),
-                new FakeCustomerRules(),
                 catalog,
-                new FakeProductLookup(),
+                new FakeCustomerApi(),
                 pricing,
                 engagement,
                 inventory,
-                NullLogger<GetCartDiscountSuggestionsQueryHandler>.Instance,
-                new FakeCustomerApi());
+                NullLogger<GetCartDiscountSuggestionsQueryHandler>.Instance);
 
         public async ValueTask DisposeAsync()
         {
@@ -457,37 +454,37 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         }
     }
 
-    private sealed class FakeCustomerRules : ICustomerRuleClient
-    {
-        public Task<Result<CustomerDiscountFacts>> GetAsync(
-            Guid customerId,
-            Guid? storeId,
-            string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(new CustomerDiscountFacts(
-                customerId,
-                storeId,
-                [],
-                [],
-                null,
-                null,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty)));
-    }
-
     private sealed class FakeCustomerApi : ICustomerApi
     {
         public Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
             Guid storeId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>(storeId == StoreId ? [BranchId] : []);
+
+        public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
+            Guid userId,
+            Guid customerId,
+            Guid? storeId,
+            bool delegated = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CustomerDiscountAudienceLookup(
+                true,
+                new CustomerDiscountAudience(
+                    customerId,
+                    storeId,
+                    [],
+                    [],
+                    null,
+                    null,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty)));
 
         public Task<ImportCustomersResponse> ImportCustomersAsync(
             ImportCustomersRequest request, CancellationToken cancellationToken = default) =>
@@ -536,7 +533,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
 
     private sealed class FakeCatalog(
         IReadOnlyCollection<Guid> permitted,
-        IReadOnlyCollection<Guid> factsFor) : ICatalogRuleClient
+        IReadOnlyCollection<Guid> factsFor) : ICatalogApi
     {
         private readonly HashSet<Guid> _permitted = [.. permitted];
         private readonly HashSet<Guid> _factsFor = [.. factsFor];
@@ -547,8 +544,8 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
 
         public Task<Result<IReadOnlyList<Guid>>> GetPermittedProductIdsAsync(
             IReadOnlyList<Guid> productIds,
-            string bearer,
-            CancellationToken cancellationToken)
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
             PermittedCalls.Add([.. productIds]);
             return FailPermitted
@@ -558,19 +555,19 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                     [.. productIds.Where(_permitted.Contains)]));
         }
 
-        public Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> GetManyAsync(
+        public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
             IReadOnlyList<Guid> productIds,
             Guid customerId,
-            Guid? storeId,
-            string bearer,
-            CancellationToken cancellationToken)
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
             FactsRequestIds.Add([.. productIds]);
-            IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts = productIds
-                .Where(_factsFor.Contains)
-                .ToDictionary(
-                    id => id,
-                    id => new CatalogDiscountFacts(
+            IReadOnlyList<CatalogProductDiscountFacts> facts =
+            [
+                .. productIds
+                    .Where(_factsFor.Contains)
+                    .Select(id => new CatalogProductDiscountFacts(
                         id,
                         $"Product {id:N}",
                         $"SKU-{id:N}",
@@ -582,18 +579,57 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                         0m,
                         [],
                         null,
-                        null));
+                        null))
+            ];
             return Task.FromResult(Result.Success(facts));
         }
 
-        public Task<Result<CatalogDiscountFacts>> GetAsync(
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
             Guid productId,
             Guid customerId,
-            Guid? storeId,
-            string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(new CatalogDiscountFacts(
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(new CatalogProductDiscountFacts(
                 productId, "Product", "SKU", "piece", 1, 1000, 1, 1, 0m, [], null, null)));
+
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<OrderPro.Modules.Catalog.PublicApi.CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductDisplayLookup>>(
+            [
+                .. productIds.Select(id => new CatalogProductDisplayLookup(
+                    id,
+                    $"Product {id:N}",
+                    $"SKU-{id:N}",
+                    "piece",
+                    "piece"))
+            ]);
     }
 
     private sealed class FakeEngagement(
@@ -813,15 +849,4 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         }
     }
 
-    private sealed class FakeProductLookup : ICatalogProductLookupClient
-    {
-        public Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> GetByIdsAsync(
-            IReadOnlyList<Guid> productIds,
-            string accessToken,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, CatalogProductLookupItem>>(
-                productIds.ToDictionary(
-                    id => id,
-                    id => new CatalogProductLookupItem(id, $"Product {id:N}", $"SKU-{id:N}")));
-    }
 }

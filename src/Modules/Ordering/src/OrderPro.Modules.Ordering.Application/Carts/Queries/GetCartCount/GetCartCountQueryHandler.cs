@@ -1,10 +1,4 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartCount;
 
@@ -30,9 +24,8 @@ internal sealed class GetCartCountQueryHandler(IDbConnectionFactory dbConnection
             ) THEN 1 ELSE 0 END;
             """;
 
-        int exists = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            existsSql,
-            new { request.CartId, request.ActorUserId }, cancellationToken: cancellationToken));
+        int exists = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(existsSql, new { request.CartId, request.ActorUserId }, cancellationToken: cancellationToken));
 
         if (exists == 0)
         {
@@ -40,15 +33,16 @@ internal sealed class GetCartCountQueryHandler(IDbConnectionFactory dbConnection
         }
 
         const string sql =
-            """
+            $"""
             SELECT
-                COUNT(*) AS LineCount,
-                ISNULL(SUM(Quantity), 0) AS TotalQuantity
+                COUNT(*) AS {nameof(CartCountResponse.LineCount)},
+                ISNULL(SUM(Quantity), 0) AS {nameof(CartCountResponse.TotalQuantity)}
             FROM [ordering].CartItems
-            WHERE CartId = @CartId;
+            WHERE [CartId] = @CartId;
             """;
 
-        CartCountResponse row = await connection.QuerySingleAsync<CartCountResponse>(new CommandDefinition(sql, new { request.CartId }, cancellationToken: cancellationToken));
+        CartCountResponse row = await connection.QuerySingleAsync<CartCountResponse>(
+            new CommandDefinition(sql, new { request.CartId }, cancellationToken: cancellationToken));
         return row;
     }
 }
