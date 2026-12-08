@@ -39,19 +39,32 @@ internal sealed class GetProductSchemesQueryHandler(
             .Select(x =>
             {
                 HashSet<Guid> focusCategories = [.. request.CategoryIds ?? []];
-                int volumeQuantity = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
-                    x,
-                    request.ProductId,
-                    focusCategories,
-                    Math.Max(0, request.Quantity),
-                    request.CartProductIds ?? [],
-                    request.CartProductQuantities ?? []);
-                LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                    x,
-                    volumeQuantity,
-                    Math.Max(0, request.PiecesPerCarton),
-                    Math.Max(0, request.CartSubtotalMinorUnits),
-                    (request.CartProductIds ?? []).ToHashSet());
+                IReadOnlyList<Guid> cartProductIds = request.CartProductIds ?? [];
+                IReadOnlyList<int> cartProductQuantities = request.CartProductQuantities ?? [];
+                IReadOnlyList<int> cartProductPiecesPerCarton = request.CartProductPiecesPerCarton ?? [];
+                LadderProgress? progress =
+                    DiscountProgressPolicy.ProductSchemesCartonProgress(
+                        x,
+                        request.ProductId,
+                        focusCategories,
+                        Math.Max(0, request.Quantity),
+                        Math.Max(0, request.PiecesPerCarton),
+                        cartProductIds,
+                        cartProductQuantities,
+                        cartProductPiecesPerCarton,
+                        Math.Max(0, request.CartSubtotalMinorUnits))
+                    ?? DiscountProgressPolicy.Calculate(
+                        x,
+                        DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+                            x,
+                            request.ProductId,
+                            focusCategories,
+                            Math.Max(0, request.Quantity),
+                            cartProductIds,
+                            cartProductQuantities),
+                        Math.Max(0, request.PiecesPerCarton),
+                        Math.Max(0, request.CartSubtotalMinorUnits),
+                        cartProductIds.ToHashSet());
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(

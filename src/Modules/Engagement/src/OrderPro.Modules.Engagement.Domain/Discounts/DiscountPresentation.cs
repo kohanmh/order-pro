@@ -32,9 +32,9 @@ public static class DiscountProgressPolicy
     private static readonly HashSet<Guid> EmptyCategories = [];
 
     /// <summary>
-    /// Piece-volume product-schemes must count every eligible cart line (same rule as
-    /// cart pricing / mobile promotion status). Carton volume stays focus-product-only
-    /// here because packaging facts for sibling lines are not on this query.
+    /// Piece-volume product-schemes count every cart line in the scheme product set
+    /// (same idea as cart pricing). Carton schemes use
+    /// <see cref="ProductSchemesCartonProgress"/> when packaging facts are present.
     /// Missing or mismatched quantity arrays keep the legacy single-product count.
     /// </summary>
     public static int ProductSchemesVolumeQuantity(
@@ -68,7 +68,7 @@ public static class DiscountProgressPolicy
                 includedFocus = true;
             }
 
-            if (!DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categories))
+            if (!CountsTowardProductSchemesVolume(candidate, productId, categories))
             {
                 continue;
             }
@@ -77,13 +77,97 @@ public static class DiscountProgressPolicy
         }
 
         if (!includedFocus
-            && DiscountEngine.MatchesProductOrVolumeTarget(candidate, focusProductId, focusCategoryIds))
+            && CountsTowardProductSchemesVolume(candidate, focusProductId, focusCategoryIds))
         {
             sum = checked(sum + focus);
         }
 
         return sum;
     }
+
+    /// <summary>
+    /// Carton-volume progress across eligible cart lines when each line has packaging.
+    /// Returns null to keep the legacy focus-product Calculate path.
+    /// </summary>
+    public static LadderProgress? ProductSchemesCartonProgress(
+        DiscountCandidate candidate,
+        Guid focusProductId,
+        IReadOnlySet<Guid> focusCategoryIds,
+        int focusQuantity,
+        int focusPiecesPerCarton,
+        IReadOnlyList<Guid> cartProductIds,
+        IReadOnlyList<int> cartProductQuantities,
+        IReadOnlyList<int> cartProductPiecesPerCarton,
+        long cartSubtotalMinorUnits)
+    {
+        if (candidate.Scheme.Category != DiscountCategory.Volume
+            || !VolumeQuantityPolicy.IsCarton(candidate.Scheme)
+            || cartProductIds.Count == 0
+            || cartProductIds.Count != cartProductQuantities.Count
+            || cartProductIds.Count != cartProductPiecesPerCarton.Count)
+        {
+            return null;
+        }
+
+        var shares = new List<(int Quantity, int PiecesPerCarton)>(cartProductIds.Count);
+        bool includedFocus = false;
+        for (int index = 0; index < cartProductIds.Count; index++)
+        {
+            Guid productId = cartProductIds[index];
+            int quantity = Math.Max(0, cartProductQuantities[index]);
+            int piecesPerCarton = Math.Max(0, cartProductPiecesPerCarton[index]);
+            IReadOnlySet<Guid> categories = EmptyCategories;
+            if (productId == focusProductId)
+            {
+                quantity = Math.Max(0, focusQuantity);
+                piecesPerCarton = Math.Max(0, focusPiecesPerCarton);
+                categories = focusCategoryIds;
+                includedFocus = true;
+            }
+
+            if (piecesPerCarton <= 0
+                || !CountsTowardProductSchemesVolume(candidate, productId, categories))
+            {
+                continue;
+            }
+
+            shares.Add((quantity, piecesPerCarton));
+        }
+
+        if (!includedFocus
+            && Math.Max(0, focusPiecesPerCarton) > 0
+            && CountsTowardProductSchemesVolume(candidate, focusProductId, focusCategoryIds))
+        {
+            shares.Add((Math.Max(0, focusQuantity), Math.Max(0, focusPiecesPerCarton)));
+        }
+
+        if (shares.Count == 0)
+        {
+            return null;
+        }
+
+        (BigInteger numerator, BigInteger denominator) =
+            PositiveFractionMath.Sum(shares.Select(share => (share.Quantity, share.PiecesPerCarton)));
+        return LadderProgressPolicy.CalculateCartonAggregate(
+            candidate.Scheme,
+            candidate.Tiers,
+            numerator,
+            denominator,
+            Math.Max(0, cartSubtotalMinorUnits));
+    }
+
+    /// <summary>
+    /// Product-list volume schemes: membership in ProductIds is enough. Sibling cart
+    /// lines on product-schemes do not carry category facts, so requiring category
+    /// overlap would drop them and leave progress stuck on the focus SKU only.
+    /// </summary>
+    private static bool CountsTowardProductSchemesVolume(
+        DiscountCandidate candidate,
+        Guid productId,
+        IReadOnlySet<Guid> categoryIds) =>
+        candidate.ProductIds.Count > 0
+            ? candidate.ProductIds.Contains(productId)
+            : DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categoryIds);
 
     public static LadderProgress? Calculate(
         DiscountCandidate candidate,

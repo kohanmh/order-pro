@@ -13,4 +13,5 @@ public sealed record GetProductSchemesQuery(
     IReadOnlyList<Guid> StoreCategoryIds,
     long CartSubtotalMinorUnits,
     IReadOnlyList<Guid> CartProductIds,
-    IReadOnlyList<int> CartProductQuantities) : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
+    IReadOnlyList<int> CartProductQuantities,
+    IReadOnlyList<int> CartProductPiecesPerCarton) : IQuery<IReadOnlyList<PromotionDiscoveryResponse>>;
