@@ -1,17 +1,19 @@
 using MediatR;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetPromotionCart;
 
 internal sealed class GetPromotionCartQueryHandler(
     ISender sender,
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogRuleClient catalogRules,
-    IPricingQuoteClient pricing)
+    ICatalogApi catalog,
+    IPricingApi pricing)
     : IQueryHandler<GetPromotionCartQuery, PromotionCartSnapshot>
 {
     public async Task<Result<PromotionCartSnapshot>> Handle(
@@ -57,23 +59,35 @@ internal sealed class GetPromotionCartQueryHandler(
         }
 
         Guid[] productIds = [.. items.Select(x => x.Item.Product.Id).Distinct()];
-        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> facts = await catalogRules.GetManyAsync(
-            productIds, cart.CustomerId, cart.StoreId, request.BearerToken, cancellationToken);
-        if (facts.IsFailure)
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
+            await catalog.GetProductDiscountFactsManyAsync(
+                productIds,
+                cart.CustomerId,
+                request.StoreId,
+                request.ActorUserId,
+                cancellationToken);
+        if (catalogFacts.IsFailure)
         {
-            return Result.Failure<PromotionCartSnapshot>(facts.Error);
+            return Result.Failure<PromotionCartSnapshot>(catalogFacts.Error);
         }
-        if (productIds.Any(id => !facts.Value.ContainsKey(id)))
+
+        var facts = catalogFacts.Value
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => Map(group.First()));
+        if (productIds.Any(id => !facts.ContainsKey(id)))
         {
             return Result.Failure<PromotionCartSnapshot>(OrderingErrors.CatalogFactsFailed);
         }
 
-        VerifiedQuoteRequest[] quoteRequests =
+        PricingVerifiedOfferRequest[] quoteRequests =
         [
-            .. items.Select(x => new VerifiedQuoteRequest(x.Item.VendorProductId, x.Item.Quantity)).Distinct()
+            .. items.Select(x => new PricingVerifiedOfferRequest(x.Item.VendorProductId, x.Item.Quantity)).Distinct()
         ];
-        Result<IReadOnlyList<VerifiedQuote>> quoteResult = await pricing.ResolveManyAsync(
+        Result<IReadOnlyList<PricingVerifiedOffer>> offerResult = await pricing.ResolveVerifiedOffersAsync(
             cart.CustomerId, request.StoreId, quoteRequests, request.BearerToken, cancellationToken);
+        Result<IReadOnlyList<VerifiedQuote>> quoteResult = offerResult.IsFailure
+            ? Result.Failure<IReadOnlyList<VerifiedQuote>>(offerResult.Error)
+            : Result.Success<IReadOnlyList<VerifiedQuote>>([.. offerResult.Value.Select(Map)]);
         if (quoteResult.IsFailure)
         {
             if (!request.AllowIncompletePricing)
@@ -97,8 +111,11 @@ internal sealed class GetPromotionCartQueryHandler(
             quoteResult = Result.Success<IReadOnlyList<VerifiedQuote>>([]);
         }
 
-        var quotes = quoteRequests.Zip(quoteResult.Value)
-            .ToDictionary(pair => pair.First, pair => pair.Second);
+        var quotes = quoteRequests
+            .Zip(quoteResult.Value)
+            .ToDictionary(
+                pair => new VerifiedQuoteRequest(pair.First.VendorProductId, pair.First.Quantity),
+                pair => pair.Second);
         bool pricingComplete = cart.PricingComplete && completeQuotes;
         foreach ((CartVendorBranchResponse branch, CartItemResponse item) in items)
         {
@@ -147,7 +164,7 @@ internal sealed class GetPromotionCartQueryHandler(
         [
             .. items.Select(x =>
             {
-                CatalogDiscountFacts fact = facts.Value[x.Item.Product.Id];
+                CatalogDiscountFacts fact = facts[x.Item.Product.Id];
                 return new PromotionCartLine(
                     x.Item.Id,
                     x.Item.Product.Id,
@@ -193,6 +210,41 @@ internal sealed class GetPromotionCartQueryHandler(
         item.Price.Id == Guid.Empty
         && quote.PriceId == Guid.Empty
         && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 
     private async Task<bool> VersionMatchesAsync(
         GetPromotionCartQuery request,

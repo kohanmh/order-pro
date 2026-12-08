@@ -56,21 +56,44 @@ internal static class RateLimitingConfiguration
                     return RateLimitPartition.GetNoLimiter("unauthenticated");
                 }
 
+                // Cart mutations must not share the browse/read bucket: storefront listing
+                // and search exhaust tokens quickly and were blocking add-to-basket with 429.
+                if (IsCartMutationPath(httpContext.Request.Path))
+                {
+                    return RateLimitPartition.GetTokenBucketLimiter(
+                        $"cart:{userId}",
+                        static _ => new TokenBucketRateLimiterOptions
+                        {
+                            TokenLimit = 120,
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0,
+                            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                            TokensPerPeriod = 120,
+                            AutoReplenishment = true
+                        });
+                }
+
                 return RateLimitPartition.GetTokenBucketLimiter(
                     userId,
                     static _ => new TokenBucketRateLimiterOptions
                     {
-                        TokenLimit = 100,
+                        TokenLimit = 600,
                         QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 0,
                         ReplenishmentPeriod = TimeSpan.FromMinutes(1),
-                        TokensPerPeriod = 25,
+                        TokensPerPeriod = 300,
                         AutoReplenishment = true
                     });
             });
         });
 
         return services;
+    }
+
+    private static bool IsCartMutationPath(PathString path)
+    {
+        string value = path.Value ?? string.Empty;
+        return value.Contains("/ordering/carts", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ResolveAuthenticatedUserId(ClaimsPrincipal user)
