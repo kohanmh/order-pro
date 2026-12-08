@@ -1,8 +1,5 @@
 using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
@@ -49,7 +46,7 @@ internal sealed class LoginUserCommandHandler(
         }
 
         DateTime now = clock.UtcNow;
-        Result<(global::OrderPro.Modules.Identity.Domain.Sessions.Session Session, TimeSpan Ttl)> started =
+        Result<(Domain.Sessions.Session Session, TimeSpan Ttl)> started =
             AuthSessionFactory.Start(
                 user,
                 tokens.Value,

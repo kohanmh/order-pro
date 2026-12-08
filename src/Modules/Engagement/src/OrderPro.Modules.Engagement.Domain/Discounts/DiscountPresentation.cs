@@ -87,6 +87,8 @@ public static class DiscountProgressPolicy
 
     /// <summary>
     /// Carton-volume progress across eligible cart lines when each line has packaging.
+    /// Tier unlock uses shared carton share; remaining copy for PDP is focus-product
+    /// pieces with unit "عدد" (not milli-cartons / "کارتن").
     /// Returns null to keep the legacy focus-product Calculate path.
     /// </summary>
     public static LadderProgress? ProductSchemesCartonProgress(
@@ -148,12 +150,72 @@ public static class DiscountProgressPolicy
 
         (BigInteger numerator, BigInteger denominator) =
             PositiveFractionMath.Sum(shares.Select(share => (share.Quantity, share.PiecesPerCarton)));
-        return LadderProgressPolicy.CalculateCartonAggregate(
+        LadderProgress? aggregate = LadderProgressPolicy.CalculateCartonAggregate(
             candidate.Scheme,
             candidate.Tiers,
             numerator,
             denominator,
             Math.Max(0, cartSubtotalMinorUnits));
+        return aggregate is null
+            ? null
+            : ToProductSchemesCartonPieceDisplay(
+                aggregate,
+                focusPiecesPerCarton,
+                numerator,
+                denominator);
+    }
+
+    /// <summary>
+    /// Maps carton-share progress to focus-SKU piece counts for PDP copy.
+    /// Remaining uses exact fraction math (same contract as cart suggestions) so
+    /// milli RoundScaled + ceil cannot inflate pieces (e.g. 1/12 → 11, not 12).
+    /// </summary>
+    private static LadderProgress ToProductSchemesCartonPieceDisplay(
+        LadderProgress aggregate,
+        int focusPiecesPerCarton,
+        BigInteger shareNumerator,
+        BigInteger shareDenominator)
+    {
+        int piecesPerCarton = Math.Max(0, focusPiecesPerCarton);
+        if (piecesPerCarton <= 0
+            || shareDenominator <= 0
+            || !string.Equals(
+                aggregate.Metric,
+                DiscountProgressMetrics.CartonShare,
+                StringComparison.Ordinal))
+        {
+            return aggregate;
+        }
+
+        long countedPieces = (long)(shareNumerator * piecesPerCarton / shareDenominator);
+        long? targetPieces = null;
+        long remainingPieces = 0;
+        if (aggregate.TargetQuantity is long targetMilli && targetMilli > 0)
+        {
+            decimal nextMinimum = targetMilli / 1000m;
+            targetPieces = PositiveFractionMath.UnitsToReachMinimum(
+                BigInteger.Zero,
+                BigInteger.One,
+                nextMinimum,
+                piecesPerCarton) ?? 0;
+            if (aggregate.RemainingQuantity > 0)
+            {
+                remainingPieces = PositiveFractionMath.UnitsToReachMinimum(
+                    shareNumerator,
+                    shareDenominator,
+                    nextMinimum,
+                    piecesPerCarton) ?? 0;
+            }
+        }
+
+        return aggregate with
+        {
+            Metric = DiscountProgressMetrics.Quantity,
+            UnitLabel = "عدد",
+            CountedQuantity = countedPieces,
+            TargetQuantity = targetPieces,
+            RemainingQuantity = remainingPieces
+        };
     }
 
     /// <summary>
