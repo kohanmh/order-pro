@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 
 internal sealed class LoginUserCommandValidator : AbstractValidator<LoginUserCommand>

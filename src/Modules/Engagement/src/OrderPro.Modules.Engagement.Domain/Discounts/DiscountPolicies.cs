@@ -1,6 +1,7 @@
-using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Numerics;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
@@ -241,33 +242,48 @@ public static class VolumeQuantityPolicy
     public static string Describe(Discount discount, IReadOnlyList<DiscountTier> tiers)
     {
         string unit = PersianUnit(discount);
-        const string english = "units";
+        string rewardSuffix = discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال";
         if (tiers.Count == 0)
         {
-            return $"Buy at least {discount.MinimumQuantity} {english} ({unit}) and receive {discount.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "%" : " IRR")} off";
+            return $"خرید حداقل {FormatQuantity(discount.MinimumQuantity)} {unit} و دریافت {discount.Value:0.##}{rewardSuffix} تخفیف";
         }
 
-        IEnumerable<string> steps = tiers.OrderBy(x => x.EffectiveMinimum).ThenBy(x => x.MinAmount).Select(x =>
-        {
-            string condition = DescribeTierCondition(discount, x, unit);
-            return $"{condition}: {x.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
-        });
+        IEnumerable<string> steps = tiers
+            .OrderBy(x => x.EffectiveMinimum)
+            .ThenBy(x => x.MinAmount)
+            .Select(x =>
+            {
+                string condition = DescribeTierCondition(discount, x, unit);
+                return $"{condition}: {x.Value:0.##}{rewardSuffix}";
+            });
 
-        return $"خرید پلکانی ({english}) — {string.Join("، ", steps)}";
+        return $"خرید پلکانی ({unit}) — {string.Join("، ", steps)}";
     }
 
     private static string DescribeTierCondition(Discount discount, DiscountTier tier, string unit)
     {
+        string min = FormatQuantity(tier.MinQuantity ?? 0);
         if (IsCarton(discount))
         {
-            decimal min = tier.MinQuantity ?? 0;
             return tier.MaxQuantity is { } max
-                ? $"{min} تا {max} {unit}"
+                ? $"{min} تا {FormatQuantity(max)} {unit}"
                 : $"از {min} {unit} به بالا";
         }
 
         return tier.MaxQuantity is > 0
-            ? $"{tier.MinQuantity} تا {tier.MaxQuantity} {unit}"
-            : $"از {tier.MinQuantity} {unit} به بالا";
+            ? $"{min} تا {FormatQuantity(tier.MaxQuantity.Value)} {unit}"
+            : $"از {min} {unit} به بالا";
+    }
+
+    /// <summary>Drops trailing zeros so 1.000000 / 9999.000000 render as 1 / 9999.</summary>
+    private static string FormatQuantity(decimal value)
+    {
+        string text = value.ToString("0.######", CultureInfo.InvariantCulture);
+        if (text.Contains('.', StringComparison.Ordinal))
+        {
+            text = text.TrimEnd('0').TrimEnd('.');
+        }
+
+        return text.Length == 0 ? "0" : text;
     }
 }

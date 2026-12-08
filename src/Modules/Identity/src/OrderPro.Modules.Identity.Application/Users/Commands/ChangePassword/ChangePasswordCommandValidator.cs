@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Users.Commands.ChangePassword;
 
 internal sealed class ChangePasswordCommandValidator : AbstractValidator<ChangePasswordCommand>

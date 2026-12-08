@@ -1,12 +1,8 @@
 using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
-using OrderPro.Modules.Identity.Domain.Users.ValueObjects;
 using System.Security.Cryptography;
 using System.Text;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
@@ -55,7 +51,7 @@ internal sealed class ChangePasswordCommandHandler(
         DateTime now = dateTimeProvider.UtcNow;
         user.SetPasswordHash(encryptionService.Encrypt(request.NewPassword), now);
 
-        IReadOnlyList<global::OrderPro.Modules.Identity.Domain.Sessions.Session> activeSessions =
+        IReadOnlyList<Domain.Sessions.Session> activeSessions =
             await sessions.ListActiveByUserAsync(user.Id, cancellationToken);
         UserSessionTerminator.RevokeAll(
             activeSessions,

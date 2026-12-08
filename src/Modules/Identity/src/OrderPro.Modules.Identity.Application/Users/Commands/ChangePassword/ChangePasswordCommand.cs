@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Identity.Application.Users.Commands.ChangePassword;
 
 public sealed record ChangePasswordCommand(

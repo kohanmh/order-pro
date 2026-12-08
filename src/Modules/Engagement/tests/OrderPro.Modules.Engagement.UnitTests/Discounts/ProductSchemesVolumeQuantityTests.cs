@@ -119,6 +119,92 @@ public sealed class ProductSchemesVolumeQuantityTests
         Assert.Equal(100, progress.ProgressPercent);
         Assert.Equal("7٪", progress.ActiveLabel);
         Assert.Equal(0, progress.RemainingQuantity);
+        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
+        Assert.Equal("عدد", progress.UnitLabel);
+    }
+
+    [Fact]
+    public void Carton_aggregate_remaining_is_focus_pieces_not_milli_cartons()
+    {
+        var focus = Guid.NewGuid();
+        var sibling = Guid.NewGuid();
+        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
+        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, null, 0, 0, 7m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
+        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+
+        // Focus 1×10 + sibling 5×10 = 0.6 carton → 0.4 carton left = 4 pieces @ ppc 10.
+        LadderProgress? progress = DiscountProgressPolicy.ProductSchemesCartonProgress(
+            candidate,
+            focus,
+            new HashSet<Guid>(),
+            focusQuantity: 1,
+            focusPiecesPerCarton: 10,
+            cartProductIds: [focus, sibling],
+            cartProductQuantities: [1, 5],
+            cartProductPiecesPerCarton: [10, 10],
+            cartSubtotalMinorUnits: 0);
+
+        Assert.NotNull(progress);
+        Assert.False(progress.IsActive);
+        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
+        Assert.Equal("عدد", progress.UnitLabel);
+        Assert.Equal(4, progress.RemainingQuantity);
+        Assert.Equal("7٪", progress.TargetReward);
+    }
+
+    [Fact]
+    public void Carton_ladder_description_uses_persian_unit_without_padded_decimals()
+    {
+        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
+        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, 9999m, 0, 0, 7m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
+
+        string description = VolumeQuantityPolicy.Describe(scheme, [.. scheme.Tiers]);
+
+        Assert.Equal("خرید پلکانی (کارتن) — 1 تا 9999 کارتن: 7٪", description);
+        Assert.DoesNotContain("units", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("000000", description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 11)]
+    [InlineData(2, 10)]
+    [InlineData(4, 8)]
+    public void Carton_remaining_uses_exact_share_not_milli_ceil(
+        int siblingQuantity,
+        int expectedRemaining)
+    {
+        var focus = Guid.NewGuid();
+        var sibling = Guid.NewGuid();
+        Discount scheme = Scheme(DiscountQuantityUnit.Carton);
+        Result<DiscountTier> tier = DiscountTier.Create(scheme.Id, 1m, null, 0, 0, 7m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(scheme.ReplaceTiers([tier.Value]).IsSuccess);
+        DiscountCandidate candidate = Candidate(scheme, productIds: [focus, sibling]);
+
+        // Focus qty 0 on PDP; sibling alone contributes siblingQuantity/12 toward 1 carton.
+        LadderProgress? progress = DiscountProgressPolicy.ProductSchemesCartonProgress(
+            candidate,
+            focus,
+            new HashSet<Guid>(),
+            focusQuantity: 0,
+            focusPiecesPerCarton: 12,
+            cartProductIds: [focus, sibling],
+            cartProductQuantities: [0, siblingQuantity],
+            cartProductPiecesPerCarton: [12, 12],
+            cartSubtotalMinorUnits: 0);
+
+        Assert.NotNull(progress);
+        Assert.False(progress.IsActive);
+        Assert.Equal(DiscountProgressMetrics.Quantity, progress.Metric);
+        Assert.Equal("عدد", progress.UnitLabel);
+        Assert.Equal(expectedRemaining, progress.RemainingQuantity);
+        Assert.Equal(12, progress.TargetQuantity);
+        Assert.Equal(siblingQuantity, progress.CountedQuantity);
+        Assert.Equal("7٪", progress.TargetReward);
     }
 
     [Fact]

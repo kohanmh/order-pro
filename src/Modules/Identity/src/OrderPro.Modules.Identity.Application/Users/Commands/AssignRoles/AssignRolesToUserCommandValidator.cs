@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Identity.Application.Users.Commands.AssignRoles;
 
 internal sealed class AssignRolesToUserCommandValidator : AbstractValidator<AssignRolesToUserCommand>
