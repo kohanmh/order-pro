@@ -40,37 +40,19 @@ public sealed class CartonVolumeDiscountTests
         Assert.Null(empty);
         Assert.False(DiscountQuantityText.TryParse("5.00", false, out _));
         Assert.False(DiscountQuantityText.TryParse("2147483648", false, out _));
-        Assert.True(DiscountTierInputRules.IsValid("Piece", new DiscountTierInput("0", "5", 0, 0, 10)));
-        Assert.False(DiscountTierInputRules.IsValid("Piece", new DiscountTierInput(null, null, 0, 0, 10)));
+        Assert.True(DiscountTierInputRules.IsValid("Piece", new DiscountTierInput("5", null, "Percent", 10, null, null)));
+        Assert.False(DiscountTierInputRules.IsValid("Piece", new DiscountTierInput(null, null, "Percent", 10, null, null)));
     }
 
     [Fact]
-    public void Min_and_max_round_half_up_to_two_pieces()
+    public void Exact_carton_share_does_not_treat_a_rounded_piece_count_as_the_bound()
     {
         Result<DiscountTier> created = DiscountTier.Create(Guid.NewGuid(), 0.125m, 0.125m, 0, 0, 10);
         Assert.True(created.IsSuccess);
         DiscountTier tier = created.Value;
-        Assert.Equal(2, tier.FirstPiecesForMinimum(12));
         Assert.False(tier.QualifiesCarton(1, 12, 0));
-        Assert.True(tier.QualifiesCarton(2, 12, 0));
-        Assert.False(tier.QualifiesCarton(3, 12, 0));
-    }
-
-    [Theory]
-    [InlineData(0.20, 12, 2)]
-    [InlineData(0.33, 12, 4)]
-    [InlineData(0.125, 12, 2)]
-    [InlineData(0.20, 24, 5)]
-    public void Carton_minimum_and_maximum_are_inclusive_after_half_up_conversion(
-        double bound, int piecesPerCarton, int expectedPieces)
-    {
-        Result<DiscountTier> created = DiscountTier.Create(Guid.NewGuid(), (decimal)bound, (decimal)bound, 0, 0, 10);
-        Assert.True(created.IsSuccess);
-        DiscountTier tier = created.Value;
-        Assert.Equal(expectedPieces, tier.FirstPiecesForMinimum(piecesPerCarton));
-        Assert.False(tier.QualifiesCarton(expectedPieces - 1, piecesPerCarton, 0));
-        Assert.True(tier.QualifiesCarton(expectedPieces, piecesPerCarton, 0));
-        Assert.False(tier.QualifiesCarton(expectedPieces + 1, piecesPerCarton, 0));
+        Assert.False(tier.QualifiesCarton(2, 12, 0));
+        Assert.True(tier.QualifiesCartonShare(1, 8, 0));
     }
 
     [Fact]
@@ -281,10 +263,10 @@ public sealed class CartonVolumeDiscountTests
         Assert.True(discount.ReplaceTiers([created.Value]).IsSuccess);
 
         Assert.Null(VolumeQuantityPolicy.SelectTierFor(discount, discount.Tiers, 1, 12, 10_000));
-        Assert.Same(created.Value, VolumeQuantityPolicy.SelectTierFor(discount, discount.Tiers, 2, 12, 20_000));
+        Assert.Null(VolumeQuantityPolicy.SelectTierFor(discount, discount.Tiers, 2, 12, 20_000));
         Assert.Null(VolumeQuantityPolicy.SelectTierFor(discount, discount.Tiers, 3, 12, 30_000));
         Assert.Equal(false, LadderProgressPolicy.Calculate(discount, [.. discount.Tiers], 1, 12)?.IsActive);
-        Assert.Equal(true, LadderProgressPolicy.Calculate(discount, [.. discount.Tiers], 2, 12)?.IsActive);
+        Assert.Equal(false, LadderProgressPolicy.Calculate(discount, [.. discount.Tiers], 2, 12)?.IsActive);
         Assert.Equal(false, LadderProgressPolicy.Calculate(discount, [.. discount.Tiers], 3, 12)?.IsActive);
         // Exact carton-share engine: 2/12 ≈ 0.166 exceeds MaxQuantity 0.125.
         Assert.Equal(0, Evaluate(discount, 2));
@@ -540,18 +522,15 @@ public sealed class CartonVolumeDiscountTests
     }
 
     [Fact]
-    public void Fixed_amount_tier_also_requires_its_amount_bounds()
+    public void Carton_basis_does_not_also_require_an_amount_bound()
     {
         Discount discount = CartonFixedScheme(50_000m);
         Result<DiscountTier> tier = DiscountTier.Create(discount.Id, 1.00m, null, 100_000m, 0, 50_000m);
         Assert.True(tier.IsSuccess);
         Assert.True(discount.ReplaceTiers([tier.Value]).IsSuccess);
 
-        DiscountLine lowAmount = new(Guid.NewGuid(), Guid.NewGuid(), null, 12, 5_000, 12, new HashSet<Guid>());
-        Assert.Equal(0, EvaluateDetailed(discount, [lowAmount]).DiscountMinorUnits);
-
-        DiscountLine enoughAmount = new(Guid.NewGuid(), Guid.NewGuid(), null, 12, 10_000, 12, new HashSet<Guid>());
-        Assert.Equal(50_000, EvaluateDetailed(discount, [enoughAmount]).DiscountMinorUnits);
+        DiscountLine oneCarton = new(Guid.NewGuid(), Guid.NewGuid(), null, 12, 5_000, 12, new HashSet<Guid>());
+        Assert.Equal(50_000, EvaluateDetailed(discount, [oneCarton]).DiscountMinorUnits);
     }
 
     [Fact]

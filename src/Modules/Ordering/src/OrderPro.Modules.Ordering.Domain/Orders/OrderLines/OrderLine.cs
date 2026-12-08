@@ -110,10 +110,14 @@ public sealed class OrderLine : AggregateRoot
             normalizedPricingSource,
             "base_price",
             StringComparison.OrdinalIgnoreCase);
+        bool isVolumeGift = string.Equals(
+            normalizedPricingSource,
+            "volume_gift",
+            StringComparison.OrdinalIgnoreCase);
 
         if (productId == Guid.Empty
             || vendorProductId == Guid.Empty
-            || priceId == Guid.Empty && !usesCatalogBasePrice)
+            || priceId == Guid.Empty && !usesCatalogBasePrice && !isVolumeGift)
         {
             return Result.Failure<OrderLine>(OrderErrors.LineIdentifiersRequired);
         }

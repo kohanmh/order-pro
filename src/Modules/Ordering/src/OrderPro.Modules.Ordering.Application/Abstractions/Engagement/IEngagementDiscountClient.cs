@@ -22,11 +22,28 @@ public sealed record AppliedCheckoutDiscount(
     decimal? AppliedTierPercent = null,
     long? AppliedTierFixedAmountMinorUnits = null);
 
+public sealed record CheckoutVolumeGiftItem(Guid ProductId, int Quantity, string Unit);
+
+public sealed record CheckoutVolumeGiftOption(Guid OptionId, IReadOnlyList<CheckoutVolumeGiftItem> Items);
+
+public sealed record CheckoutVolumeReward(
+    Guid DiscountId,
+    Guid? VendorId,
+    Guid TierId,
+    string Basis,
+    string RewardKind,
+    decimal? Percent,
+    long? FixedAmountMinorUnits,
+    IReadOnlyList<CheckoutVolumeGiftOption> GiftOptions);
+
 public sealed record CheckoutDiscountQuote(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TotalMinorUnits,
-    IReadOnlyList<AppliedCheckoutDiscount> Applied);
+    IReadOnlyList<AppliedCheckoutDiscount> Applied)
+{
+    public IReadOnlyList<CheckoutVolumeReward> VolumeRewards { get; init; } = [];
+}
 
 public sealed record DiscountQuoteAlternative(
     Guid Key,

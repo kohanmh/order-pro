@@ -30,8 +30,25 @@ public sealed record AppliedDiscountResponse(
     decimal? AppliedTierPercent = null,
     long? AppliedTierFixedAmountMinorUnits = null);
 
+public sealed record VolumeGiftItemResponse(Guid ProductId, int Quantity, string Unit);
+
+public sealed record VolumeGiftOptionResponse(Guid OptionId, IReadOnlyList<VolumeGiftItemResponse> Items);
+
+public sealed record VolumeRewardResponse(
+    Guid DiscountId,
+    Guid? VendorId,
+    Guid TierId,
+    string Basis,
+    string RewardKind,
+    decimal? Percent,
+    long? FixedAmountMinorUnits,
+    IReadOnlyList<VolumeGiftOptionResponse> GiftOptions);
+
 public sealed record DiscountQuoteResponse(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TotalMinorUnits,
-    IReadOnlyList<AppliedDiscountResponse> Applied);
+    IReadOnlyList<AppliedDiscountResponse> Applied)
+{
+    public IReadOnlyList<VolumeRewardResponse> VolumeRewards { get; init; } = [];
+}

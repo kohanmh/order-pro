@@ -117,4 +117,19 @@ public static class OrderingErrors
 
     public static readonly Error ExternalCallFailed =
         Error.Problem("Ordering.ExternalCallFailed", "ارتباط با سرویس های خارجی با خطا مواجه شد.");
+
+    public static readonly Error VolumeGiftChoiceInvalid =
+        Error.Problem("Ordering.VolumeGiftChoiceInvalid", "انتخاب جایزه با این سبد و پله همخوان نیست.");
+
+    public static readonly Error VolumeGiftSelectionRequired =
+        Error.Problem("Ordering.VolumeGiftSelectionRequired", "قبل از ثبت سفارش یکی از گزینه های جایزه را انتخاب کنید.");
+
+    public static readonly Error VolumeGiftWaiverRequired =
+        Error.Problem("Ordering.VolumeGiftWaiverRequired", "به پله جایزه رسیده اید، اما فعلا هیچ یک از گزینه های جایزه موجود نیست.");
+
+    public static readonly Error VolumeGiftSelectionStale =
+        Error.Problem("Ordering.VolumeGiftSelectionStale", "گزینه انتخاب شده دیگر موجود نیست. گزینه دیگری انتخاب کنید.");
+
+    public static readonly Error VolumeGiftInventoryFailed =
+        Error.Problem("Ordering.VolumeGiftInventoryFailed", "بررسی موجودی جایزه ناموفق بود. دوباره تلاش کنید.");
 }

@@ -1,5 +1,7 @@
 
 
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
+
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
 public interface IOrderRepository
@@ -17,6 +19,8 @@ public interface IOrderRepository
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 
     void Insert(Order order);
+
+    void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision);
 
     void Delete(Order order);
 }

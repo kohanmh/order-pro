@@ -124,13 +124,17 @@ internal static class AmazingProductCandidateLoader
 
             SELECT
                 tier.DiscountId,
-                tier.MinQuantity,
-                tier.MaxQuantity,
-                tier.MinAmount,
-                tier.Value
+                tier.ThresholdFrom AS MinQuantity,
+                tier.ThresholdTo AS MaxQuantity,
+                CAST(0 AS decimal(18, 2)) AS MinAmount,
+                CASE tier.RewardKind
+                    WHEN N'FixedAmount' THEN tier.FixedAmount
+                    WHEN N'Percent' THEN tier.PercentValue
+                    ELSE CAST(0 AS decimal(18, 2))
+                END AS Value
             FROM [engagement].DiscountTiers AS tier
             INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = tier.DiscountId
-            ORDER BY tier.DiscountId, tier.MinQuantity, tier.MinAmount, tier.Id;
+            ORDER BY tier.DiscountId, tier.ThresholdFrom, tier.Id;
 
             SELECT
                 product.DiscountId,

@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
@@ -38,4 +39,11 @@ public interface ICartRepository
     void RemoveItem(CartItem item);
 
     void RemoveItems(IEnumerable<CartItem> items);
+
+    Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
+        Guid cartId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default);
+
+    void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice);
 }

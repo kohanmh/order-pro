@@ -221,7 +221,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             cart?.CouponCodes ?? [],
             comboPurchaseMet);
         bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
-            || candidate.Tiers.Any(tier => tier.MinAmount > 0);
+            || VolumeQuantityPolicy.IsRial(candidate.Scheme);
         if (cart is { PricingComplete: false } && amountDependsOnPricing)
         {
             statusCode = MobilePromotionStatusCodes.Unavailable;
@@ -333,6 +333,34 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             items.Add((null, string.Empty, progress, 0, 0));
         }
 
+        if (scheme.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsRial(scheme))
+        {
+            long eligibleAmount = PromotionStatusCartScope.Subtotal(
+                [.. eligibleLines.Where(line => line.Quantity > 0)]);
+            DiscountTier? active = VolumeQuantityPolicy.SelectTierFor(
+                scheme, candidate.Tiers, 0, 0, eligibleAmount);
+            DiscountTier? next = candidate.Tiers
+                .Where(tier => tier.ThresholdFrom > eligibleAmount)
+                .OrderBy(tier => tier.ThresholdFrom)
+                .ThenBy(tier => tier.Id)
+                .FirstOrDefault();
+            long? target = next is null ? null : decimal.ToInt64(decimal.Ceiling(next.ThresholdFrom));
+            items.Add((null, string.Empty, new LadderProgress(
+                true,
+                active is not null,
+                DiscountProgressMetrics.Amount,
+                eligibleAmount,
+                "ریال",
+                target,
+                next is null ? string.Empty : VolumeQuantityPolicy.RewardText(next),
+                target is long goal ? Math.Max(0, goal - eligibleAmount) : 0,
+                target is null || eligibleAmount >= target
+                    ? 100
+                    : (int)Math.Min(99, eligibleAmount * 100m / Math.Max(1, target.Value)),
+                active is null ? string.Empty : VolumeQuantityPolicy.RewardText(active)), 0, 0));
+            return items;
+        }
+
         if (scheme.Category == DiscountCategory.Volume && !VolumeQuantityPolicy.IsCarton(scheme))
         {
             // A quantity ladder evaluates all eligible products together inside each
@@ -353,20 +381,6 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                     progress = progress with { IsActive = false, ActiveLabel = string.Empty };
                 }
                 items.Add((null, string.Empty, progress, 0, 0));
-                DiscountTier? amountTier = candidate.Tiers
-                    .Where(tier => tier.MinAmount > 0 && quantity >= (tier.MinQuantity ?? 0))
-                    .OrderBy(tier => tier.MinAmount)
-                    .FirstOrDefault();
-                if (amountTier is not null)
-                {
-                    long target = decimal.ToInt64(decimal.Ceiling(amountTier.MinAmount));
-                    items.Add((null, string.Empty, new LadderProgress(
-                        true, eligibleAmount >= target && progress?.IsActive == true, DiscountProgressMetrics.Amount,
-                        eligibleAmount, "ریال", target, string.Empty,
-                        Math.Max(0, target - eligibleAmount),
-                        eligibleAmount >= target ? 100 : (int)Math.Min(99, eligibleAmount * 100m / target),
-                        string.Empty), 0, 0));
-                }
             }
 
             if (items.Count == 0)

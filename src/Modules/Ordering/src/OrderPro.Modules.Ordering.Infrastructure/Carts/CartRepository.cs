@@ -1,5 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
@@ -62,4 +63,31 @@ internal sealed class CartRepository(OrderingDbContext context) : ICartRepositor
     public void RemoveItem(CartItem item) => context.CartItems.Remove(item);
 
     public void RemoveItems(IEnumerable<CartItem> items) => context.CartItems.RemoveRange(items);
+
+    public async Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
+        Guid cartId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default) =>
+        await context.CartVolumeGiftChoices
+            .Where(choice => choice.CartId == cartId && choice.VendorBranchId == vendorBranchId)
+            .ToListAsync(cancellationToken);
+
+    public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice)
+    {
+        CartVolumeGiftChoice? existing = context.CartVolumeGiftChoices.Local.FirstOrDefault(row =>
+            row.CartId == choice.CartId
+            && row.VendorBranchId == choice.VendorBranchId
+            && row.DiscountId == choice.DiscountId);
+        existing ??= context.CartVolumeGiftChoices.FirstOrDefault(row =>
+            row.CartId == choice.CartId
+            && row.VendorBranchId == choice.VendorBranchId
+            && row.DiscountId == choice.DiscountId);
+        if (existing is null)
+        {
+            context.CartVolumeGiftChoices.Add(choice);
+            return;
+        }
+
+        existing.Replace(choice.TierId, choice.OptionId, choice.Waived, choice.ChosenAtUtc);
+    }
 }

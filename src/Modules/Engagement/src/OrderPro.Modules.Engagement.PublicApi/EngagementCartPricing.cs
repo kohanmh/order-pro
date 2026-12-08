@@ -34,11 +34,28 @@ public sealed record EngagementAppliedCartDiscount(
     decimal? AppliedTierPercent = null,
     long? AppliedTierFixedAmountMinorUnits = null);
 
+public sealed record EngagementVolumeGiftItem(Guid ProductId, int Quantity, string Unit);
+
+public sealed record EngagementVolumeGiftOption(Guid OptionId, IReadOnlyList<EngagementVolumeGiftItem> Items);
+
+public sealed record EngagementVolumeReward(
+    Guid DiscountId,
+    Guid? VendorId,
+    Guid TierId,
+    string Basis,
+    string RewardKind,
+    decimal? Percent,
+    long? FixedAmountMinorUnits,
+    IReadOnlyList<EngagementVolumeGiftOption> GiftOptions);
+
 public sealed record EngagementCartQuote(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TotalMinorUnits,
-    IReadOnlyList<EngagementAppliedCartDiscount> Applied);
+    IReadOnlyList<EngagementAppliedCartDiscount> Applied)
+{
+    public IReadOnlyList<EngagementVolumeReward> VolumeRewards { get; init; } = [];
+}
 
 public sealed record EngagementCartPricingResult(
     bool Succeeded,

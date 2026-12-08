@@ -74,7 +74,15 @@ public static class VolumeQuantityPolicy
         lines.Sum(x => x.Quantity);
 
     public static string PersianUnit(Discount discount) =>
-        discount.QuantityUnit == DiscountQuantityUnit.Carton ? "کارتن" : "قوطی";
+        discount.QuantityUnit switch
+        {
+            DiscountQuantityUnit.Carton => "کارتن",
+            DiscountQuantityUnit.Rial => "ریال",
+            _ => "قوطی"
+        };
+
+    public static bool IsRial(Discount discount) =>
+        discount.QuantityUnit == DiscountQuantityUnit.Rial;
 
     public static bool IsCarton(Discount discount) =>
         discount.QuantityUnit == DiscountQuantityUnit.Carton;
@@ -94,7 +102,6 @@ public static class VolumeQuantityPolicy
         tiers
             .Where(x => x.Qualifies(quantity, amount))
             .OrderByDescending(x => x.MinQuantity)
-            .ThenByDescending(x => x.MinAmount)
             .ThenBy(x => x.Id)
             .FirstOrDefault();
 
@@ -109,14 +116,20 @@ public static class VolumeQuantityPolicy
         int quantity,
         int piecesPerCarton,
         decimal amount) =>
-        IsCarton(discount)
-            ? tiers
+        discount.QuantityUnit switch
+        {
+            DiscountQuantityUnit.Carton => tiers
                 .Where(x => x.QualifiesCarton(quantity, piecesPerCarton, amount))
                 .OrderByDescending(x => x.EffectiveMinimum)
-                .ThenByDescending(x => x.MinAmount)
                 .ThenBy(x => x.Id)
-                .FirstOrDefault()
-            : SelectTier(tiers, quantity, amount);
+                .FirstOrDefault(),
+            DiscountQuantityUnit.Rial => tiers
+                .Where(x => x.Covers(amount))
+                .OrderByDescending(x => x.EffectiveMinimum)
+                .ThenBy(x => x.Id)
+                .FirstOrDefault(),
+            _ => SelectTier(tiers, quantity, amount)
+        };
 
     /// <summary>
     /// Carton volume schemes (percent or fixed): one tier for the exact aggregate
@@ -137,7 +150,6 @@ public static class VolumeQuantityPolicy
         return tiers
             .Where(x => x.QualifiesCartonShare(shareNumerator, shareDenominator, amount))
             .OrderByDescending(x => x.EffectiveMinimum)
-            .ThenByDescending(x => x.MinAmount)
             .ThenBy(x => x.Id)
             .FirstOrDefault();
     }
@@ -184,9 +196,8 @@ public static class VolumeQuantityPolicy
 
     public static DiscountTier? NextTier(IEnumerable<DiscountTier> tiers, int quantity, decimal amount) =>
         tiers
-            .Where(x => !x.Qualifies(quantity, amount) && (x.MinQuantity > quantity || x.MinAmount > amount))
+            .Where(x => !x.Qualifies(quantity, amount) && x.MinQuantity > quantity)
             .OrderBy(x => x.MinQuantity > quantity ? x.MinQuantity.Value - quantity : decimal.MaxValue)
-            .ThenBy(x => x.MinAmount > amount ? x.MinAmount - amount : decimal.MaxValue)
             .ThenBy(x => x.Id)
             .FirstOrDefault();
 
@@ -199,7 +210,7 @@ public static class VolumeQuantityPolicy
         }
 
         int missingQuantity = (int)Math.Max(0, (next.MinQuantity ?? 0) - quantity);
-        string reward = $"{next.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+        string reward = RewardText(next);
         return missingQuantity > 0
             ? $"{missingQuantity} {PersianUnit(discount)} دیگر تا {reward} تخفیف"
             : $"با افزایش مبلغ سبد، {reward} تخفیف";
@@ -233,7 +244,7 @@ public static class VolumeQuantityPolicy
 
         int? target = FirstPiecesForTierMinimum(discount, next, piecesPerCarton);
         int missing = target is { } pieces ? Math.Max(0, pieces - quantity) : 0;
-        string reward = $"{next.Value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
+        string reward = RewardText(next);
         return missing > 0
             ? $"{missing} عدد دیگر تا {reward} تخفیف"
             : $"با افزایش مبلغ سبد، {reward} تخفیف";
@@ -250,11 +261,10 @@ public static class VolumeQuantityPolicy
 
         IEnumerable<string> steps = tiers
             .OrderBy(x => x.EffectiveMinimum)
-            .ThenBy(x => x.MinAmount)
             .Select(x =>
             {
                 string condition = DescribeTierCondition(discount, x, unit);
-                return $"{condition}: {x.Value:0.##}{rewardSuffix}";
+                return $"{condition}: {RewardText(x)}";
             });
 
         return $"خرید پلکانی ({unit}) — {string.Join("، ", steps)}";
@@ -274,6 +284,13 @@ public static class VolumeQuantityPolicy
             ? $"{min} تا {FormatQuantity(tier.MaxQuantity.Value)} {unit}"
             : $"از {min} {unit} به بالا";
     }
+
+    public static string RewardText(DiscountTier tier) => tier.RewardKind switch
+    {
+        VolumeTierRewardKind.FixedAmount => $"{tier.FixedAmount.GetValueOrDefault():0} ریال",
+        VolumeTierRewardKind.GiftChoice => "جایزه کالایی",
+        _ => $"{tier.Percent.GetValueOrDefault():0.##}٪"
+    };
 
     /// <summary>Drops trailing zeros so 1.000000 / 9999.000000 render as 1 / 9999.</summary>
     private static string FormatQuantity(decimal value)

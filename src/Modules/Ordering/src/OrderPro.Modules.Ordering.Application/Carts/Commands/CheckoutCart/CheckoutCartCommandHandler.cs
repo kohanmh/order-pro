@@ -1,9 +1,11 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Domain.VendorOrders;
@@ -16,6 +18,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 using Microsoft.Extensions.Logging;
 
@@ -31,6 +34,7 @@ internal sealed class CheckoutCartCommandHandler(
     ICustomerApi customers,
     ICatalogApi catalog,
     IPricingApi pricing,
+    IInventoryApi inventory,
     IEngagementApi engagement,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -339,7 +343,26 @@ internal sealed class CheckoutCartCommandHandler(
                         ],
                         applied.AppliedTierPercent,
                         applied.AppliedTierFixedAmountMinorUnits))
-                ]));
+                ])
+            {
+                VolumeRewards =
+                [
+                    .. reserved.Quote.VolumeRewards.Select(reward => new CheckoutVolumeReward(
+                        reward.DiscountId,
+                        reward.VendorId,
+                        reward.TierId,
+                        reward.Basis,
+                        reward.RewardKind,
+                        reward.Percent,
+                        reward.FixedAmountMinorUnits,
+                        [
+                            .. reward.GiftOptions.Select(option => new CheckoutVolumeGiftOption(
+                                option.OptionId,
+                                [.. option.Items.Select(item =>
+                                    new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))]))
+                        ]))
+                ]
+            });
 
     private async Task<Result<CheckoutResponse>> PersistAsync(
         CheckoutCartCommand request,
@@ -451,6 +474,19 @@ internal sealed class CheckoutCartCommandHandler(
             }
         }
 
+        Result gifts = await ApplyVolumeGiftsAsync(
+            request,
+            cart,
+            scoped.Value,
+            order,
+            reservation,
+            now,
+            cancellationToken);
+        if (gifts.IsFailure)
+        {
+            return Result.Failure<CheckoutResponse>(gifts.Error);
+        }
+
         if (order.SubtotalMinorUnits != reservation.Quote.SubtotalMinorUnits
             || order.DiscountMinorUnits != reservation.Quote.DiscountMinorUnits
             || reservation.Quote.TotalMinorUnits != order.SubtotalMinorUnits - order.DiscountMinorUnits)
@@ -557,5 +593,170 @@ internal sealed class CheckoutCartCommandHandler(
 
         cart.Touch(now);
         return CheckoutResponse.PendingReservation(order.Id);
+    }
+
+    private async Task<Result> ApplyVolumeGiftsAsync(
+        CheckoutCartCommand request,
+        Cart cart,
+        IReadOnlyList<CartItem> items,
+        Order order,
+        CheckoutDiscountReservation reservation,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        CheckoutVolumeReward[] gifts =
+        [
+            .. reservation.Quote.VolumeRewards.Where(reward =>
+                string.Equals(reward.RewardKind, "GiftChoice", StringComparison.Ordinal))
+        ];
+        if (gifts.Length == 0)
+        {
+            return Result.Success();
+        }
+
+        Guid? branch = request.VendorBranchId is Guid requested && requested != Guid.Empty
+            ? requested
+            : null;
+        if (branch is null && items.Select(item => item.VendorBranchId).Distinct().Count() == 1)
+        {
+            branch = items[0].VendorBranchId;
+        }
+        if (branch is not Guid vendorBranchId)
+        {
+            return Result.Failure(CartErrors.VendorBranchRequired);
+        }
+
+        IReadOnlyList<CartVolumeGiftChoice> choices = await carts.ListVolumeGiftChoicesAsync(
+            cart.Id,
+            vendorBranchId,
+            cancellationToken);
+        foreach (CheckoutVolumeReward reward in gifts)
+        {
+            Result<IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability>> states = await VolumeGiftStock.EvaluateAsync(
+                reward,
+                items,
+                cart.StoreId,
+                vendorBranchId,
+                cart.CustomerId,
+                request.BearerToken,
+                pricing,
+                inventory,
+                cancellationToken);
+            if (states.IsFailure)
+            {
+                return Result.Failure(states.Error);
+            }
+
+            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
+            VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, states.Value);
+            switch (action)
+            {
+                case VolumeGiftCheckoutAction.None:
+                case VolumeGiftCheckoutAction.ConfirmWaiver:
+                    orders.InsertVolumeGiftDecision(OrderVolumeGiftDecision.Confirmed(
+                        order.Id, vendorBranchId, reward.DiscountId, reward.TierId, null, waived: true));
+                    break;
+                case VolumeGiftCheckoutAction.ConfirmGift:
+                    Result lines = await AddGiftLinesAsync(
+                        request, cart, order, reward, choice!, vendorBranchId, now, cancellationToken);
+                    if (lines.IsFailure)
+                    {
+                        return lines;
+                    }
+
+                    orders.InsertVolumeGiftDecision(OrderVolumeGiftDecision.Confirmed(
+                        order.Id, vendorBranchId, reward.DiscountId, reward.TierId, choice!.OptionId, waived: false));
+                    break;
+                case VolumeGiftCheckoutAction.RequireSelection:
+                    return Result.Failure(OrderingErrors.VolumeGiftSelectionRequired);
+                case VolumeGiftCheckoutAction.RequireWaiver:
+                    return Result.Failure(OrderingErrors.VolumeGiftWaiverRequired);
+                case VolumeGiftCheckoutAction.SelectionStale:
+                    return Result.Failure(OrderingErrors.VolumeGiftSelectionStale);
+                case VolumeGiftCheckoutAction.InventoryError:
+                    return Result.Failure(OrderingErrors.VolumeGiftInventoryFailed);
+            }
+        }
+
+        return Result.Success();
+    }
+
+    private async Task<Result> AddGiftLinesAsync(
+        CheckoutCartCommand request,
+        Cart cart,
+        Order order,
+        CheckoutVolumeReward reward,
+        CartVolumeGiftChoice choice,
+        Guid vendorBranchId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        CheckoutVolumeGiftOption? option = reward.GiftOptions.FirstOrDefault(item => item.OptionId == choice.OptionId);
+        if (option is null || cart.StoreId is not Guid storeId)
+        {
+            return Result.Failure(OrderingErrors.VolumeGiftSelectionStale);
+        }
+
+        Guid[] productIds = [.. option.Items.Select(item => item.ProductId).Distinct()];
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts = await catalog.GetProductDiscountFactsManyAsync(
+            productIds,
+            cart.CustomerId,
+            storeId,
+            request.ActorUserId,
+            cancellationToken);
+        Dictionary<Guid, CatalogProductDiscountFacts> byProduct = facts.IsSuccess
+            ? facts.Value.ToDictionary(fact => fact.ProductId)
+            : [];
+        string currency = order.Lines.FirstOrDefault()?.Currency ?? "IRR";
+        foreach (IGrouping<Guid, CheckoutVolumeGiftItem> product in option.Items.GroupBy(item => item.ProductId))
+        {
+            int quantity = product.Sum(item => item.Quantity);
+            int demand = VolumeGiftCheckout.Demand([], product.Key, quantity);
+            Result<IReadOnlyList<PricingResolvedProductOffer>> offers = await pricing.ResolveProductOffersAsync(
+                cart.CustomerId,
+                storeId,
+                [new PricingProductOfferLine(product.Key, demand)],
+                request.BearerToken,
+                cancellationToken);
+            PricingVerifiedOffer? offer = offers.IsSuccess
+                ? offers.Value.FirstOrDefault(row => row.ProductId == product.Key)?.Offer
+                : null;
+            if (offer is null || offer.VendorBranchId != vendorBranchId)
+            {
+                return Result.Failure(OrderingErrors.VolumeGiftSelectionStale);
+            }
+
+            byProduct.TryGetValue(product.Key, out CatalogProductDiscountFacts? fact);
+            string unit = product.Select(item => item.Unit).FirstOrDefault(text => !string.IsNullOrWhiteSpace(text))
+                ?? fact?.Unit
+                ?? string.Empty;
+            Result added = order.AddQuotedLine(
+                product.Key,
+                offer.VendorProductId,
+                Guid.Empty,
+                quantity,
+                0,
+                currency,
+                now,
+                now,
+                null,
+                vendorBranchId,
+                0,
+                "volume_gift",
+                $"volume-gift:{reward.DiscountId:N}:{reward.TierId:N}:{option.OptionId:N}",
+                fact?.ProductName ?? string.Empty,
+                fact?.ProductSku ?? string.Empty,
+                unit,
+                offer.VendorName,
+                0,
+                0,
+                0);
+            if (added.IsFailure)
+            {
+                return added;
+            }
+        }
+
+        return Result.Success();
     }
 }

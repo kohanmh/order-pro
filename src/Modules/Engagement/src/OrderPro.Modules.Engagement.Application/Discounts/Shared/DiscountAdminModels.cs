@@ -2,12 +2,17 @@ using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
+public sealed record DiscountTierGiftItemInput(Guid ProductId, int Quantity, string? Unit);
+
+public sealed record DiscountTierGiftOptionInput(IReadOnlyList<DiscountTierGiftItemInput>? Items);
+
 public sealed record DiscountTierInput(
     string? MinQuantity,
     string? MaxQuantity,
-    decimal MinAmount,
-    decimal MaxAmount,
-    decimal Value);
+    string? RewardKind,
+    decimal? Percent,
+    decimal? FixedAmount,
+    IReadOnlyList<DiscountTierGiftOptionInput>? GiftOptions);
 
 public sealed record DiscountProductRequirementInput(Guid ProductId, int Quantity);
 
@@ -23,7 +28,20 @@ public static class DiscountProductRequirementInputs
                 .ToArray();
 }
 
-public sealed record DiscountTierAdminResponse(decimal? MinQuantity, decimal? MaxQuantity, decimal MinAmount, decimal MaxAmount, decimal Value);
+public sealed record DiscountTierAdminResponse(
+    Guid Id,
+    decimal? MinQuantity,
+    decimal? MaxQuantity,
+    string RewardKind,
+    decimal? Percent,
+    decimal? FixedAmount,
+    IReadOnlyList<DiscountTierGiftOptionResponse> GiftOptions);
+
+public sealed record DiscountTierGiftOptionResponse(
+    Guid Id,
+    IReadOnlyList<DiscountTierGiftItemResponse> Items);
+
+public sealed record DiscountTierGiftItemResponse(Guid ProductId, int Quantity, string Unit);
 
 /// <summary>
 /// Form-facing tier bound rules shared by the create/update validators. The domain
@@ -41,8 +59,9 @@ public static class DiscountTierInputRules
         bool carton = unit == DiscountQuantityUnit.Carton;
         return DiscountQuantityText.TryParse(tier.MinQuantity, carton, out decimal? min)
             && DiscountQuantityText.TryParse(tier.MaxQuantity, carton, out decimal? max)
-            && (max is null || max >= (min ?? 0))
-            && ((min ?? 0) > 0 || max is not null || tier.MinAmount + tier.MaxAmount != 0);
+            && min is > 0
+            && (max is null || max >= min)
+            && VolumeTierRewardKinds.TryParse(tier.RewardKind, out _);
     }
 }
 

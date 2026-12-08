@@ -60,14 +60,41 @@ internal static class DiscountSchemeLoader
             row.ComboRulesJson is { } json ? JsonSerializer.Deserialize<ComboDiscountRules>(json) : null);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
-        DiscountTier.Rehydrate(
+        RehydrateTier(row, [], []);
+
+    private static DiscountTier RehydrateTier(
+        DiscountTierDataRow row,
+        IReadOnlyList<DiscountTierGiftOptionDataRow> options,
+        IReadOnlyList<DiscountTierGiftItemDataRow> items)
+    {
+        DiscountTierGiftOption[] gifts =
+        [
+            .. options.Where(option => option.TierId == row.Id).Select(option =>
+                DiscountTierGiftOption.Rehydrate(
+                    option.Id,
+                    option.TierId,
+                    option.SortOrder,
+                    items.Where(item => item.OptionId == option.Id)
+                        .Select(item => DiscountTierGiftOptionItem.Rehydrate(
+                            item.Id,
+                            item.OptionId,
+                            item.ProductId,
+                            item.Quantity,
+                            item.Unit))
+                        .ToArray()))
+        ];
+        return DiscountTier.Rehydrate(
             row.Id,
             row.DiscountId,
-            row.MinQuantity,
-            row.MaxQuantity,
-            row.MinAmount,
-            row.MaxAmount,
-            row.Value);
+            row.ThresholdFrom,
+            row.ThresholdTo,
+            VolumeTierRewardKinds.TryParse(row.RewardKind, out VolumeTierRewardKind kind)
+                ? kind
+                : VolumeTierRewardKind.Percent,
+            row.PercentValue,
+            row.FixedAmount,
+            gifts);
+    }
 
     public static async Task<IReadOnlyList<DiscountCandidate>> LoadRunningAsync(
         DbConnection connection,
@@ -244,7 +271,32 @@ internal static class DiscountSchemeLoader
 
         Guid[] discountIds = [.. rows.Select(x => x.Id)];
         List<DiscountTierDataRow> tierRows = await LoadTiersAsync(connection, discountIds, cancellationToken);
-        ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(x => x.DiscountId, RehydrateTier);
+        List<DiscountTierGiftOptionDataRow> optionRows = await QueryBatchesAsync<DiscountTierGiftOptionDataRow>(
+            connection,
+            """
+            SELECT o.Id, o.TierId, o.SortOrder
+            FROM [engagement].DiscountTierGiftOptions AS o
+            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
+            WHERE t.DiscountId IN @Ids
+            ORDER BY o.SortOrder, o.Id
+            """,
+            discountIds,
+            cancellationToken);
+        List<DiscountTierGiftItemDataRow> itemRows = await QueryBatchesAsync<DiscountTierGiftItemDataRow>(
+            connection,
+            """
+            SELECT i.Id, i.OptionId, i.ProductId, i.Quantity, i.Unit
+            FROM [engagement].DiscountTierGiftOptionItems AS i
+            INNER JOIN [engagement].DiscountTierGiftOptions AS o ON o.Id = i.OptionId
+            INNER JOIN [engagement].DiscountTiers AS t ON t.Id = o.TierId
+            WHERE t.DiscountId IN @Ids
+            ORDER BY i.Id
+            """,
+            discountIds,
+            cancellationToken);
+        ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(
+            x => x.DiscountId,
+            row => RehydrateTier(row, optionRows, itemRows));
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await LoadTargetSetsAsync(connection, discountIds, cancellationToken);
 
@@ -274,10 +326,10 @@ internal static class DiscountSchemeLoader
     {
         const string sql =
             """
-            SELECT t.Id, t.DiscountId, t.MinQuantity, t.MaxQuantity, t.MinAmount, t.MaxAmount, t.Value
+            SELECT t.Id, t.DiscountId, t.ThresholdFrom, t.ThresholdTo, t.RewardKind, t.PercentValue, t.FixedAmount
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId IN @Ids
-            ORDER BY t.MinQuantity, t.MinAmount, t.Id;
+            ORDER BY t.ThresholdFrom, t.Id;
             """;
 
         return await QueryBatchesAsync<DiscountTierDataRow>(connection, sql, discountIds, cancellationToken);

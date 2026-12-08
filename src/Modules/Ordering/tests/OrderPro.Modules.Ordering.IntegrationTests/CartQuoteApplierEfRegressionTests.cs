@@ -13,6 +13,7 @@ using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 using OrderPro.Modules.Catalog.PublicApi;
@@ -863,6 +864,10 @@ public sealed class CartQuoteApplierEfRegressionTests
         public void InsertItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItems(IEnumerable<CartItem> items) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
+            Guid cartId, Guid vendorBranchId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice) => throw new NotSupportedException();
     }
 
     private sealed class PreviewPaymentMethods(PaymentMethod payment) : IPaymentMethodRepository

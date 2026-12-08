@@ -25,7 +25,43 @@ public enum DiscountCategory
 public enum DiscountQuantityUnit
 {
     Piece,
-    Carton
+    Carton,
+    Rial
+}
+
+public enum VolumeTierRewardKind
+{
+    Percent = 1,
+    FixedAmount = 2,
+    GiftChoice = 3
+}
+
+public static class VolumeTierRewardKinds
+{
+    public static bool TryParse(string? value, out VolumeTierRewardKind kind)
+    {
+        string text = (value ?? string.Empty).Trim();
+        if (text.Equals(nameof(VolumeTierRewardKind.Percent), StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VolumeTierRewardKind.Percent;
+            return true;
+        }
+
+        if (text.Equals(nameof(VolumeTierRewardKind.FixedAmount), StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VolumeTierRewardKind.FixedAmount;
+            return true;
+        }
+
+        if (text.Equals(nameof(VolumeTierRewardKind.GiftChoice), StringComparison.OrdinalIgnoreCase))
+        {
+            kind = VolumeTierRewardKind.GiftChoice;
+            return true;
+        }
+
+        kind = default;
+        return false;
+    }
 }
 
 public static class DiscountQuantityUnits
@@ -42,6 +78,12 @@ public static class DiscountQuantityUnits
         if (text.Equals(nameof(DiscountQuantityUnit.Carton), StringComparison.OrdinalIgnoreCase))
         {
             unit = DiscountQuantityUnit.Carton;
+            return true;
+        }
+
+        if (text.Equals(nameof(DiscountQuantityUnit.Rial), StringComparison.OrdinalIgnoreCase))
+        {
+            unit = DiscountQuantityUnit.Rial;
             return true;
         }
 

@@ -34,6 +34,8 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 {
     internal DbSet<Discount> Discounts { get; set; }
     internal DbSet<DiscountTier> DiscountTiers { get; set; }
+    internal DbSet<DiscountTierGiftOption> DiscountTierGiftOptions { get; set; }
+    internal DbSet<DiscountTierGiftOptionItem> DiscountTierGiftOptionItems { get; set; }
     internal DbSet<DiscountProduct> DiscountProducts { get; set; }
     internal DbSet<DiscountCatalogCategory> DiscountCatalogCategories { get; set; }
     internal DbSet<DiscountCustomer> DiscountCustomers { get; set; }

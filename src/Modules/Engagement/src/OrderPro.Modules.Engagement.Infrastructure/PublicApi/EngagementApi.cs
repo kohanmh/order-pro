@@ -563,5 +563,22 @@ internal sealed class EngagementApi(
                         ],
                         applied.AppliedTierPercent,
                         applied.AppliedTierFixedAmountMinorUnits))
-                ]);
+                ])
+            {
+                VolumeRewards =
+                [
+                    .. quote.VolumeRewards.Select(reward => new EngagementVolumeReward(
+                        reward.DiscountId,
+                        reward.VendorId,
+                        reward.TierId,
+                        reward.Basis,
+                        reward.RewardKind,
+                        reward.Percent,
+                        reward.FixedAmountMinorUnits,
+                        reward.GiftOptions.Select(option => new EngagementVolumeGiftOption(
+                            option.OptionId,
+                            option.Items.Select(item => new EngagementVolumeGiftItem(item.ProductId, item.Quantity, item.Unit)).ToArray()))
+                            .ToArray()))
+                ]
+            };
 }

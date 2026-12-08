@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using Microsoft.EntityFrameworkCore;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 
@@ -42,6 +43,9 @@ internal sealed class OrderRepository(OrderingDbContext context) : IOrderReposit
         context.Orders.AnyAsync(x => x.Id == id, cancellationToken);
 
     public void Insert(Order order) => context.Orders.Add(order);
+
+    public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) =>
+        context.OrderVolumeGiftDecisions.Add(decision);
 
     public void Delete(Order order) => context.Orders.Remove(order);
 }
