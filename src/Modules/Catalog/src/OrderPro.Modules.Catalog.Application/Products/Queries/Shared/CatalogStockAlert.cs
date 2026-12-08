@@ -11,13 +11,13 @@ internal static class CatalogStockAlert
             ? id
             : null;
 
-    public static ProductStockAlertState? Resolve(
+    public static ProductStockAlertState Resolve(
         ProductCardResponse card,
         IReadOnlySet<Guid> pendingVendorProductIds)
     {
         if (EligibleVendorProductId(card) is not Guid id)
         {
-            return null;
+            return ProductStockAlertState.NotApplicable;
         }
 
         return pendingVendorProductIds.Contains(id)

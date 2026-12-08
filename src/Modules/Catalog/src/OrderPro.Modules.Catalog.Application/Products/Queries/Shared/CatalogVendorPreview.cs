@@ -9,8 +9,22 @@ namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class CatalogVendorPreview
 {
-    public static bool CanShow(int selectedVendorCount, Guid? visitorBranchId, IReadOnlySet<Guid>? visitorProductIds) =>
-        selectedVendorCount > 0 && visitorBranchId is null && visitorProductIds is null;
+    public static bool CanShow(Guid? visitorBranchId, IReadOnlySet<Guid>? visitorProductIds) =>
+        visitorBranchId is null && visitorProductIds is null;
+
+    public static async Task<Guid[]> ResolveVendorIdsAsync(
+        IPricingApi pricingApi,
+        IReadOnlyCollection<Guid> selectedVendorIds,
+        CancellationToken cancellationToken)
+    {
+        if (selectedVendorIds.Count > 0)
+        {
+            return [.. await pricingApi.GetActiveVendorIdsAsync(selectedVendorIds, cancellationToken)];
+        }
+
+        IReadOnlyList<VendorLookup> vendors = await pricingApi.GetVendorsAsync(cancellationToken);
+        return [.. vendors.Where(vendor => vendor.IsActive).Select(vendor => vendor.Id)];
+    }
 
     public static async Task<IReadOnlyDictionary<Guid, Guid>> LoadOwnersAsync(
         DbConnection connection,

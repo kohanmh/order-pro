@@ -55,7 +55,7 @@ public sealed record ProductCardResponse
     public bool IsWishlisted { get; init; }
     public ProductAccessRequestState AccessRequestState { get; init; } = ProductAccessRequestState.ActivationRequired;
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public ProductStockAlertState? StockAlertState { get; init; }
+    public ProductStockAlertState StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; } = false;
     [JsonIgnore]
