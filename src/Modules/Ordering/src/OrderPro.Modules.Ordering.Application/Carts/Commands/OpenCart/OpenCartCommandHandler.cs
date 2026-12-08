@@ -1,30 +1,31 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.OpenCart;
 
 internal sealed class OpenCartCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    ICustomerRuleClient customerRules,
+    ICustomerApi customers,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<OpenCartCommand, CartResponse>
 {
     public async Task<Result<CartResponse>> Handle(OpenCartCommand request, CancellationToken cancellationToken)
     {
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+        CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
+            request.ActorUserId,
             request.CustomerId,
             request.StoreId,
-            request.BearerToken,
+            delegated: false,
             cancellationToken);
 
-        if (audience.IsFailure)
+        if (!audience.Succeeded || audience.Audience is null)
         {
-            return Result.Failure<CartResponse>(audience.Error);
+            return Result.Failure<CartResponse>(OrderingErrors.CustomerFactsFailed);
         }
 
         var fingerprint = new { request.CustomerId, request.StoreId };

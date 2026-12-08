@@ -503,6 +503,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 baselineQuote,
                 currentCandidates))
             .Where(item => item.IncrementalSavingsMinorUnits > 0)
+            .Where(item => item.IsConfirmedForIntendedDiscount())
             .OrderBy(item => item.AdditionalPurchaseMinorUnits)
             .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
             .ThenBy(item => item.Key)
@@ -542,11 +543,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         // Keep every confirmed quote until after stock; then pick the nearest
-        // purchasable carton tier so a sold-out nearer step can fall through.
-        var nearestPurchasableTierByDiscount = purchasable
+        // purchasable carton tier per discount+branch so a sold-out nearer step
+        // can fall through without promoting a farther tier while a nearer one exists.
+        var nearestPurchasableTierByDiscountBranch = purchasable
             .Where(item => item.Target.CartonDiscountId.HasValue
                 && item.Target.TargetCartonShare is decimal)
-            .GroupBy(item => item.Target.CartonDiscountId!.Value)
+            .GroupBy(item => (item.Target.CartonDiscountId!.Value, item.Target.Offer.VendorBranchId))
             .ToDictionary(
                 group => group.Key,
                 group => group.Min(item => item.Target.TargetCartonShare!.Value));
@@ -554,7 +556,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CandidateSaving[] confirmed = purchasable
             .Where(item => item.Target.CartonDiscountId is not Guid discountId
                 || item.Target.TargetCartonShare is not decimal targetShare
-                || nearestPurchasableTierByDiscount[discountId] == targetShare)
+                || nearestPurchasableTierByDiscountBranch[(discountId, item.Target.Offer.VendorBranchId)]
+                    == targetShare)
             .GroupBy(item => DiscountSuggestionDeduplicationPolicy.Key(
                 item.Targets.Select(target => new DiscountSuggestionTargetIdentity(
                     target.Offer.VendorProductId,
@@ -562,8 +565,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     target.TargetQuantity))))
             .Select(group =>
             {
-                CandidateSaving first = group.First();
-                CartDiscountSuggestionReasonResponse[] reasons = group
+                CandidateSaving[] ranked =
+                [
+                    .. group
+                        .OrderBy(item => item.AdditionalPurchaseMinorUnits)
+                        .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
+                        .ThenBy(item => item.Key)
+                ];
+                CandidateSaving first = ranked[0];
+                CartDiscountSuggestionReasonResponse[] reasons = ranked
                     .SelectMany(item => item.Reasons)
                     .GroupBy(reason => (reason.Type, reason.DiscountId))
                     .Select(reasonGroup => reasonGroup.First())
@@ -1802,7 +1812,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long AdditionalSpendMinorUnits,
         long AdditionalPurchaseMinorUnits,
         Guid? ReasonDiscountId,
-        IReadOnlyList<CartDiscountSuggestionReasonResponse> Reasons,
+        CartDiscountSuggestionReasonResponse[] Reasons,
         IReadOnlyList<CandidateBenefit> Benefits)
     {
         internal static CandidateSaving FromPreview(
@@ -1823,8 +1833,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 * target.TargetQuantity);
             long currentSaving = CalculateSaving(currentSubtotal, currentPercent);
             long targetSaving = CalculateSaving(targetSubtotal, targetPercent);
+            // Quote/suggestion identity must be unique per option in one request.
+            // Cart line identity stays on Candidate.ItemId for allocations.
             return new CandidateSaving(
-                target.Candidate.ItemId,
+                Guid.NewGuid(),
                 target.Candidate,
                 target,
                 [target],
@@ -1892,6 +1904,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     Candidate.Facts.TaxPercent)
                 * TargetQuantity);
             CandidateBenefit[] benefits = BuildBenefits(targetQuote, baselineQuote, currentCandidates);
+            CartDiscountSuggestionReasonResponse[] reasons = BuildReasons(
+                targetQuote,
+                baselineQuote,
+                benefits);
             return this with
             {
                 DiscountPercent = targetSubtotal <= 0
@@ -1904,9 +1920,51 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 AdditionalSpendMinorUnits = benefit.AdditionalPayableMinorUnits,
                 AdditionalPurchaseMinorUnits = CalculateAdditionalPurchaseMinorUnits(),
                 FinalPriceMinorUnits = Math.Max(0, targetSubtotal - targetLineDiscount),
-                Reasons = BuildReasons(targetQuote, baselineQuote, benefits),
+                Reasons = reasons,
                 Benefits = benefits
             };
+        }
+
+        /// <summary>
+        /// Carton/combo options must improve their intended discount. Savings that
+        /// only come from a different applied scheme do not confirm the option.
+        /// When the quote applies a different tier than planned (e.g. pack jump),
+        /// the option is not treated as reaching the planned nearer tier.
+        /// </summary>
+        internal bool IsConfirmedForIntendedDiscount()
+        {
+            if (Target.CartonDiscountId is Guid cartonDiscountId)
+            {
+                CartDiscountSuggestionReasonResponse? reason = Reasons.FirstOrDefault(
+                    item => item.DiscountId == cartonDiscountId);
+                if (reason is null)
+                {
+                    return false;
+                }
+
+                if (Target.TierPercent is decimal plannedPercent
+                    && reason.TierPercent is decimal appliedPercent
+                    && plannedPercent != appliedPercent)
+                {
+                    return false;
+                }
+
+                if (Target.TierFixedAmountMinorUnits is long plannedFixed
+                    && reason.TierFixedAmountMinorUnits is long appliedFixed
+                    && plannedFixed != appliedFixed)
+                {
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (ReasonDiscountId is Guid intendedDiscountId)
+            {
+                return Reasons.Any(item => item.DiscountId == intendedDiscountId);
+            }
+
+            return Reasons.Length > 0;
         }
 
         private long CalculateAdditionalPurchaseMinorUnits() =>
@@ -2099,12 +2157,24 @@ internal static class DiscountSuggestionQuoteDeduplication
             string signature = JsonSerializer.Serialize(alternative.Lines);
             if (!byLines.TryGetValue(signature, out Guid canonicalKey))
             {
+                if (keys.ContainsKey(alternative.Key))
+                {
+                    throw new InvalidOperationException(
+                        $"Discount suggestion quote key '{alternative.Key:D}' maps to conflicting line signatures.");
+                }
+
                 canonicalKey = alternative.Key;
                 byLines.Add(signature, canonicalKey);
                 distinct.Add(alternative);
             }
+            else if (keys.TryGetValue(alternative.Key, out Guid existingCanonical)
+                && existingCanonical != canonicalKey)
+            {
+                throw new InvalidOperationException(
+                    $"Discount suggestion quote key '{alternative.Key:D}' maps to conflicting line signatures.");
+            }
 
-            keys.Add(alternative.Key, canonicalKey);
+            keys[alternative.Key] = canonicalKey;
         }
 
         return ([.. distinct], keys);

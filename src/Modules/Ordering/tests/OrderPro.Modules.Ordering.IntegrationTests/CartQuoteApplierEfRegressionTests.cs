@@ -184,7 +184,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             snapshot,
             new FactsClient(),
             new CustomerClient(),
-            new InProcessEngagementDiscountClient(new FourPercentThresholdEngagement()),
+            new FourPercentThresholdEngagement(),
+            UserId,
             string.Empty,
             CancellationToken.None);
 
@@ -244,12 +245,11 @@ public sealed class CartQuoteApplierEfRegressionTests
         var customer = new CustomerClient();
         var pricing = new CheckoutPricingClient();
         var engagement = new FourPercentThresholdEngagement();
-        var discounts = new InProcessEngagementDiscountClient(engagement);
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         CartResponse displayed = await CartDisplayPriceApplier.ApplyCartAsync(
             CartResponseFactory.Create(cart, items, replayed: false),
-            catalog, customer, discounts, "token", cancellationToken);
+            catalog, customer, engagement, UserId, "token", cancellationToken);
         DiscountQuoteLine[] displayLines = [.. engagement.LastQuoteLines.OrderBy(line => line.ItemId)];
 
         PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
@@ -309,7 +309,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             response,
             new FactsClient(),
             new CustomerClient(),
-            new InProcessEngagementDiscountClient(new FourPercentThresholdEngagement()),
+            new FourPercentThresholdEngagement(),
+            UserId,
             "token",
             CancellationToken.None);
     }

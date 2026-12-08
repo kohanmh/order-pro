@@ -1,8 +1,10 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
@@ -10,9 +12,10 @@ internal static class CartDisplayPriceApplier
 {
     public static async Task<IReadOnlyList<CartResponse>> ApplyAsync(
         IReadOnlyList<CartResponse> carts,
-        ICatalogRuleClient catalogRules,
-        ICustomerRuleClient customerRules,
-        IEngagementDiscountClient discounts,
+        ICatalogApi catalog,
+        ICustomerApi customers,
+        IEngagementApi engagement,
+        Guid actorUserId,
         string bearer,
         CancellationToken cancellationToken)
     {
@@ -26,9 +29,10 @@ internal static class CartDisplayPriceApplier
         {
             priced.Add(await ApplyCartAsync(
                 cart,
-                catalogRules,
-                customerRules,
-                discounts,
+                catalog,
+                customers,
+                engagement,
+                actorUserId,
                 bearer,
                 cancellationToken));
         }
@@ -38,9 +42,10 @@ internal static class CartDisplayPriceApplier
 
     public static async Task<CartResponse> ApplyCartAsync(
         CartResponse cart,
-        ICatalogRuleClient catalogRules,
-        ICustomerRuleClient customerRules,
-        IEngagementDiscountClient discounts,
+        ICatalogApi catalog,
+        ICustomerApi customers,
+        IEngagementApi engagement,
+        Guid actorUserId,
         string bearer,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<Guid, CatalogDiscountFacts>? knownFacts = null,
@@ -70,47 +75,58 @@ internal static class CartDisplayPriceApplier
             ? []
             : knownFacts.Where(pair => productIds.Contains(pair.Key))
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
-        foreach (Guid[] group in productIds.Where(id => !facts.ContainsKey(id)).Chunk(100))
+
+        if (cart.StoreId is Guid storeId && storeId != Guid.Empty)
         {
-            factBatches++;
-            Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> batch = await catalogRules.GetManyAsync(
-                group,
-                cart.CustomerId,
-                cart.StoreId,
-                bearer,
-                cancellationToken);
-            if (batch.IsFailure)
+            foreach (Guid[] group in productIds.Where(id => !facts.ContainsKey(id)).Chunk(100))
             {
-                continue;
+                factBatches++;
+                Result<IReadOnlyList<CatalogProductDiscountFacts>> batch =
+                    await catalog.GetProductDiscountFactsManyAsync(
+                        group,
+                        cart.CustomerId,
+                        storeId,
+                        actorUserId,
+                        cancellationToken);
+                if (batch.IsFailure)
+                {
+                    continue;
+                }
+
+                foreach (CatalogProductDiscountFacts fact in batch.Value)
+                {
+                    if (group.Contains(fact.ProductId))
+                    {
+                        facts[fact.ProductId] = Map(fact);
+                    }
+                }
             }
 
-            foreach ((Guid productId, CatalogDiscountFacts fact) in batch.Value)
+            // Older Catalog deployments can omit rows from a batch response.
+            // Retain the previous per-product fallback only for missing facts.
+            stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, factBatches == 0 ? "reused" : "success");
+            stageWatch.Restart();
+            foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
             {
-                if (group.Contains(productId))
+                factFallbacks++;
+                Result<CatalogProductDiscountFacts> fact = await catalog.GetProductDiscountFactsAsync(
+                    productId,
+                    cart.CustomerId,
+                    storeId,
+                    actorUserId,
+                    cancellationToken);
+                if (fact.IsSuccess)
                 {
-                    facts[productId] = fact;
+                    facts[productId] = Map(fact.Value);
                 }
             }
         }
-
-        // Older Catalog deployments can omit rows from a batch response.
-        // Retain the previous per-product fallback only for missing facts.
-        stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, factBatches == 0 ? "reused" : "success");
-        stageWatch.Restart();
-        foreach (Guid productId in productIds.Where(id => !facts.ContainsKey(id)))
+        else
         {
-            factFallbacks++;
-            Result<CatalogDiscountFacts> fact = await catalogRules.GetAsync(
-                productId,
-                cart.CustomerId,
-                cart.StoreId,
-                bearer,
-                cancellationToken);
-            if (fact.IsSuccess)
-            {
-                facts[productId] = fact.Value;
-            }
+            stage?.Invoke("catalog-rules", stageWatch.ElapsedMilliseconds, "store-missing");
+            stageWatch.Restart();
         }
+
         stage?.Invoke("catalog-fact-fallback", stageWatch.ElapsedMilliseconds, $"count={factFallbacks}");
         if (productIds.Any(id => !facts.ContainsKey(id)))
         {
@@ -122,15 +138,16 @@ internal static class CartDisplayPriceApplier
         IReadOnlyList<Guid> storeCategories = [];
         if (cart.CustomerId != Guid.Empty)
         {
-            Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+            CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
+                actorUserId,
                 cart.CustomerId,
                 cart.StoreId,
-                bearer,
+                delegated: false,
                 cancellationToken);
-            if (audience.IsSuccess)
+            if (audience.Succeeded && audience.Audience is not null)
             {
-                customerCategories = audience.Value.CustomerCategoryIds;
-                storeCategories = audience.Value.StoreCategoryIds;
+                customerCategories = audience.Audience.CustomerCategoryIds;
+                storeCategories = audience.Audience.StoreCategoryIds;
             }
             else
             {
@@ -180,6 +197,7 @@ internal static class CartDisplayPriceApplier
             }
         }
 
+        var discounts = new InProcessEngagementDiscountClient(engagement);
         Dictionary<Guid, CartPricePreviewResult> previewsByItem = [];
         Dictionary<Guid, long> quotedDiscountsByItem = [];
         Dictionary<Guid, CartLineDiscountAllocation[]> quotedDiscountDetailsByItem = [];
@@ -373,6 +391,21 @@ internal static class CartDisplayPriceApplier
 
         return WithTotals(cart, branches, linePrices) with { PricingComplete = pricingComplete };
     }
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
 
     private static decimal ResolveLineDiscount(
         long listedUnitMinorUnits,

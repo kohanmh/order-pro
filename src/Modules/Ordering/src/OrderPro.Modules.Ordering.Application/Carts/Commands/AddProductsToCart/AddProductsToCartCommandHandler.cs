@@ -145,8 +145,6 @@ internal sealed class AddProductsToCartCommandHandler(
             return result;
         }
 
-        var pricingClient = new InProcessEngagementDiscountClient(engagement);
-
         try
         {
             Cart? cart = committedCart;
@@ -186,9 +184,10 @@ internal sealed class AddProductsToCartCommandHandler(
             CartResponse snapshot = CartResponseFactory.Create(cart, items, result.Replayed, products, branches);
             CartResponse priced = await CartDisplayPriceApplier.ApplyCartAsync(
                 snapshot,
-                reads,
-                reads,
-                pricingClient,
+                catalog,
+                customers,
+                engagement,
+                request.ActorUserId,
                 request.BearerToken,
                 cancellationToken,
                 knownFacts);
