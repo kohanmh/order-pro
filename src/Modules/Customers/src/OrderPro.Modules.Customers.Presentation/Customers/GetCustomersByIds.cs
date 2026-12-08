@@ -22,8 +22,5 @@ internal sealed class GetCustomersByIds : IEndpoint
         .WithTags(Tags.Customers);
     }
 
-    internal sealed class Request
-    {
-        public IReadOnlyList<Guid>? Ids { get; init; }
-    }
+    internal sealed record Request(IReadOnlyList<Guid>? Ids);
 }

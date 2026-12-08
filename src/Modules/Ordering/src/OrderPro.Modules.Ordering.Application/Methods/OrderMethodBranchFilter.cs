@@ -1,14 +1,14 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Methods;
 
 internal static class OrderMethodBranchFilter
 {
     public static async Task<Result<Guid[]?>> AllowedIdsAsync(
-        IPricingQuoteClient pricing,
+        IPricingApi pricing,
         Guid? vendorBranchId,
-        string bearer,
         bool payment,
         CancellationToken cancellationToken)
     {
@@ -17,11 +17,11 @@ internal static class OrderMethodBranchFilter
             return Result.Success<Guid[]?>(null);
         }
 
-        Result<VendorBranchMethodRestrictions> restrictions =
-            await pricing.GetMethodRestrictionsAsync(id, bearer, cancellationToken);
+        Result<PricingVendorBranchMethodRestrictions> restrictions =
+            await pricing.GetVendorBranchMethodRestrictionsAsync(id, cancellationToken);
         if (restrictions.IsFailure)
         {
-            return Result.Failure<Guid[]?>(restrictions.Error);
+            return Result.Failure<Guid[]?>(OrderingErrors.PricingQuoteFailed);
         }
 
         IReadOnlyList<Guid>? ids = payment

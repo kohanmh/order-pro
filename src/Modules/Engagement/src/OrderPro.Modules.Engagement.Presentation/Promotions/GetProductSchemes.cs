@@ -24,6 +24,8 @@ internal sealed class GetProductSchemes : IEndpoint
             Guid[]? storeCategoryIds,
             long? cartSubtotalMinorUnits,
             Guid[]? cartProductIds,
+            int[]? cartProductQuantities,
+            int[]? cartProductPiecesPerCarton,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -37,7 +39,9 @@ internal sealed class GetProductSchemes : IEndpoint
                     customerCategoryIds ?? [],
                     storeCategoryIds ?? [],
                     Math.Max(0, cartSubtotalMinorUnits ?? 0),
-                    cartProductIds ?? []),
+                    cartProductIds ?? [],
+                    cartProductQuantities ?? [],
+                    cartProductPiecesPerCarton ?? []),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

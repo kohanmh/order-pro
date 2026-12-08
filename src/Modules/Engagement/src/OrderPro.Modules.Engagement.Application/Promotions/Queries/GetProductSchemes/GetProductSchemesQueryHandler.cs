@@ -38,12 +38,33 @@ internal sealed class GetProductSchemesQueryHandler(
             .Where(x => DiscountEngine.AudienceMatches(x, audience))
             .Select(x =>
             {
-                LadderProgress? progress = DiscountProgressPolicy.Calculate(
-                    x,
-                    Math.Max(0, request.Quantity),
-                    Math.Max(0, request.PiecesPerCarton),
-                    Math.Max(0, request.CartSubtotalMinorUnits),
-                    request.CartProductIds.ToHashSet());
+                HashSet<Guid> focusCategories = [.. request.CategoryIds ?? []];
+                IReadOnlyList<Guid> cartProductIds = request.CartProductIds ?? [];
+                IReadOnlyList<int> cartProductQuantities = request.CartProductQuantities ?? [];
+                IReadOnlyList<int> cartProductPiecesPerCarton = request.CartProductPiecesPerCarton ?? [];
+                LadderProgress? progress =
+                    DiscountProgressPolicy.ProductSchemesCartonProgress(
+                        x,
+                        request.ProductId,
+                        focusCategories,
+                        Math.Max(0, request.Quantity),
+                        Math.Max(0, request.PiecesPerCarton),
+                        cartProductIds,
+                        cartProductQuantities,
+                        cartProductPiecesPerCarton,
+                        Math.Max(0, request.CartSubtotalMinorUnits))
+                    ?? DiscountProgressPolicy.Calculate(
+                        x,
+                        DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+                            x,
+                            request.ProductId,
+                            focusCategories,
+                            Math.Max(0, request.Quantity),
+                            cartProductIds,
+                            cartProductQuantities),
+                        Math.Max(0, request.PiecesPerCarton),
+                        Math.Max(0, request.CartSubtotalMinorUnits),
+                        cartProductIds.ToHashSet());
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(

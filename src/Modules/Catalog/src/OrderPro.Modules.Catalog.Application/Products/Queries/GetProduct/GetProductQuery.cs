@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetProduct;
 
 public sealed record GetProductQuery(

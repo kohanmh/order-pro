@@ -4,9 +4,9 @@ using OrderPro.Modules.Ordering.Domain.DeliverySlots;
 using OrderPro.Modules.Ordering.Domain.RouteStops;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain.ValueObjects;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Routing;
 
@@ -109,9 +109,8 @@ internal static class RoutingMaps
 
     public static async Task<IReadOnlyList<DeliveryRouteResponse>> WithPartyNamesAsync(
         IReadOnlyList<DeliveryRouteResponse> routes,
-        IVendorBranchLookupClient vendorBranches,
-        IUserDirectoryClient users,
-        string accessToken,
+        IPricingApi pricing,
+        IIdentityApi identity,
         CancellationToken cancellationToken)
     {
         if (routes.Count == 0)
@@ -119,20 +118,25 @@ internal static class RoutingMaps
             return routes;
         }
 
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches = await vendorBranches.GetByIdsAsync(
-            [.. routes.Select(route => route.VendorBranch.Id).Distinct()],
-            accessToken,
-            cancellationToken);
-        IReadOnlyDictionary<Guid, UserDirectoryItem> drivers = await users.GetByIdsAsync(
-            [.. routes.Select(route => route.Driver.Id).Distinct()],
-            accessToken,
-            cancellationToken);
+        Guid[] branchIds = [.. routes.Select(route => route.VendorBranch.Id).Where(id => id != Guid.Empty).Distinct()];
+        Guid[] driverIds = [.. routes.Select(route => route.Driver.Id).Where(id => id != Guid.Empty).Distinct()];
+
+        Dictionary<Guid, PricingVendorBranchLookup> branches = branchIds.Length == 0
+            ? []
+            : (await pricing.LookupVendorBranchesAsync(branchIds, cancellationToken))
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+        IReadOnlyDictionary<Guid, IdentityUserLookup> drivers = driverIds.Length == 0
+            ? new Dictionary<Guid, IdentityUserLookup>()
+            : await identity.GetUsersByIdsAsync(driverIds, cancellationToken);
 
         return [.. routes.Select(route => route with
         {
             VendorBranch = new DeliveryRoutePartyRef(
                 route.VendorBranch.Id,
-                branches.TryGetValue(route.VendorBranch.Id, out VendorBranchLookupItem? branch)
+                branches.TryGetValue(route.VendorBranch.Id, out PricingVendorBranchLookup? branch)
                     ? branch.Name
                     : string.Empty),
             Driver = new DeliveryRoutePartyRef(route.Driver.Id, DriverName(drivers, route.Driver.Id))
@@ -141,23 +145,21 @@ internal static class RoutingMaps
 
     public static async Task<DeliveryRouteResponse> WithPartyNamesAsync(
         DeliveryRouteResponse route,
-        IVendorBranchLookupClient vendorBranches,
-        IUserDirectoryClient users,
-        string accessToken,
+        IPricingApi pricing,
+        IIdentityApi identity,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<DeliveryRouteResponse> enriched = await WithPartyNamesAsync(
             [route],
-            vendorBranches,
-            users,
-            accessToken,
+            pricing,
+            identity,
             cancellationToken);
         return enriched[0];
     }
 
-    private static string DriverName(IReadOnlyDictionary<Guid, UserDirectoryItem> drivers, Guid driverId)
+    private static string DriverName(IReadOnlyDictionary<Guid, IdentityUserLookup> drivers, Guid driverId)
     {
-        if (!drivers.TryGetValue(driverId, out UserDirectoryItem? driver))
+        if (!drivers.TryGetValue(driverId, out IdentityUserLookup? driver))
         {
             return string.Empty;
         }

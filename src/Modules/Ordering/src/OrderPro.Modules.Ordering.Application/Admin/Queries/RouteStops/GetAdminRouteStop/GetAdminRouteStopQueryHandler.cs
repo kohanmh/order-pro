@@ -1,20 +1,12 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
-using OrderPro.Modules.Ordering.Domain.RouteStops;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminRouteStop;
 
 internal sealed class GetAdminRouteStopQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users)
+    IIdentityApi identity)
     : IQueryHandler<GetAdminRouteStopQuery, AdminRouteStopDetailResponse>
 {
     public async Task<Result<AdminRouteStopDetailResponse>> Handle(
@@ -61,14 +53,15 @@ internal sealed class GetAdminRouteStopQueryHandler(
             return Result.Failure<AdminRouteStopDetailResponse>(RoutingErrors.StopNotFound(request.Id));
         }
 
-        IReadOnlyDictionary<Guid, UserDirectoryItem> drivers = await users.GetByIdsAsync(
-            [row.DriverId],
-            request.AccessToken,
-            cancellationToken);
         string driverName = string.Empty;
-        if (drivers.TryGetValue(row.DriverId, out UserDirectoryItem? driver))
+        if (row.DriverId != Guid.Empty)
         {
-            driverName = $"{driver.FirstName} {driver.LastName}".Trim();
+            IReadOnlyDictionary<Guid, IdentityUserLookup> drivers =
+                await identity.GetUsersByIdsAsync([row.DriverId], cancellationToken);
+            if (drivers.TryGetValue(row.DriverId, out IdentityUserLookup? driver))
+            {
+                driverName = $"{driver.FirstName} {driver.LastName}".Trim();
+            }
         }
 
         return new AdminRouteStopDetailResponse(

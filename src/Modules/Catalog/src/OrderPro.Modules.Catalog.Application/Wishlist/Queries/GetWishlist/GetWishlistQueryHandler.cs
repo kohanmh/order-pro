@@ -1,10 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Catalog.Application.Abstractions.Pricing;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
@@ -44,14 +38,18 @@ internal sealed class GetWishlistQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string wishSql =
             """
-            SELECT ProductId
+            SELECT 
+                [ProductId]
             FROM [catalog].WishlistItems
-            WHERE UserId = @UserId
-            ORDER BY CreatedAtUtc DESC;
+            WHERE [UserId] = @UserId
+            ORDER BY [CreatedAtUtc] DESC;
             """;
 
-        Guid[] ids = (await connection.QueryAsync<Guid>(new CommandDefinition(wishSql, new { request.UserId }, cancellationToken: cancellationToken))).AsList().ToArray();
+        Guid[] ids = (await connection.QueryAsync<Guid>(
+            new CommandDefinition(wishSql, new { request.UserId }, cancellationToken: cancellationToken))).AsList().ToArray();
+
         ids = await CatalogStorefrontScope.FilterAllowedIdsAsync(connection, ids, storefront.Value, cancellationToken);
+
         if (request.VisitorProductIds is not null)
         {
             ids = [.. ids.Where(request.VisitorProductIds.Contains)];
