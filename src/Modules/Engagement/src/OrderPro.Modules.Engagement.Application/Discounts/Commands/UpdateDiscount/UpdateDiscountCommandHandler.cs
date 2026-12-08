@@ -36,6 +36,14 @@ internal sealed class UpdateDiscountCommandHandler(
             return Result.Failure(DiscountErrors.InvalidScheme);
         }
 
+        if (request.ComboRules is not null
+            && (category != DiscountCategory.Combo
+                || !request.ComboRules.IsValid(productIds.ToHashSet())
+                || request.ProductIds is { } rawIds && rawIds.Distinct().Count() != rawIds.Count))
+        {
+            return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
         Result configuration = DiscountConfigurationPolicy.Validate(
             category,
             request.PaymentMethodId,
@@ -87,6 +95,10 @@ internal sealed class UpdateDiscountCommandHandler(
             request.IsActive,
             request.OutsourceId,
             request.OutsourceProductDiscountGroupId);
+        if (request.ComboRules is not null)
+        {
+            fingerprint = IdempotencyFingerprint.Compute(fingerprint, JsonSerializer.Serialize(request.ComboRules));
+        }
 
         IdempotencyDecision replay = await IdempotencyGuard.EvaluateAsync(
             receiptRepository,
@@ -161,6 +173,12 @@ internal sealed class UpdateDiscountCommandHandler(
         if (productQuantities.IsFailure)
         {
             return productQuantities;
+        }
+
+        Result comboRules = discount.ConfigureComboRules(request.ComboRules);
+        if (comboRules.IsFailure)
+        {
+            return Result.Failure(comboRules.Error);
         }
 
         Result tiers = CreateDiscountCommandHandler.ReplaceTiers(discount, request.Tiers, unit);

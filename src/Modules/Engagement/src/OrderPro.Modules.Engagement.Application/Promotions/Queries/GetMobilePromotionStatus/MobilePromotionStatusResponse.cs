@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
@@ -35,4 +37,5 @@ public sealed record MobilePromotionStatusResponse(
     IReadOnlyList<Guid> CategoryIds,
     string Name,
     string Category,
-    string QuantityUnit);
+    string QuantityUnit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComboQualification? ComboQualification = null);

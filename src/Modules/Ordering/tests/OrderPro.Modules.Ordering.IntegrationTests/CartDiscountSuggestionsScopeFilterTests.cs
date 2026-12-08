@@ -240,6 +240,61 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     }
 
     [Fact]
+    public async Task Conditional_combo_suggests_only_orderable_optional_products_that_unlock_the_quote()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            return;
+        }
+
+        var discountId = Guid.NewGuid();
+        Guid cartId = await harness.SeedCartAsync([(ExistingProduct, 2)]);
+        var catalog = new FakeCatalog(
+            [ExistingProduct, ValidProduct, DeniedProduct, BlockedProduct],
+            [ExistingProduct, ValidProduct, DeniedProduct, BlockedProduct]);
+        var engagement = new FakeEngagement(
+            [ValidProduct, DeniedProduct, BlockedProduct],
+            [
+                new DiscountComboCandidate(discountId, "Conditional combo",
+                    [
+                        new DiscountComboProductRequirement(ExistingProduct, 2, IsExact: false),
+                        new DiscountComboProductRequirement(ValidProduct, 1, IsRequired: false),
+                        new DiscountComboProductRequirement(DeniedProduct, 1, IsRequired: false),
+                        new DiscountComboProductRequirement(BlockedProduct, 1, IsRequired: false)
+                    ],
+                    MinimumDistinctProducts: 2,
+                    MaximumDistinctProducts: 2)
+            ])
+        {
+            SuggestTargets = false,
+            QuoteOverride = lines =>
+            {
+                long subtotal = lines.Sum(line => line.UnitPriceMinorUnits * line.Quantity);
+                EngagementCartPriceLine? qualifying = lines.FirstOrDefault(line =>
+                    (line.ProductId == ValidProduct || line.ProductId == BlockedProduct) && line.Quantity == 1);
+                return qualifying is null
+                    ? new EngagementCartQuote(subtotal, 0, subtotal, [])
+                    : new EngagementCartQuote(subtotal, 40_000, subtotal - 40_000,
+                        [new EngagementAppliedCartDiscount(discountId, "Conditional combo", string.Empty, 40_000, 0,
+                            [new EngagementCartDiscountAllocation(qualifying.ItemId, 40_000)])]);
+            }
+        };
+        var pricing = new FakePricing { OtherBranchProductId = DeniedProduct };
+        var inventory = new FakeInventory { OutOfStockProductId = BlockedProduct };
+        GetCartDiscountSuggestionsQueryHandler handler = harness.CreateHandler(catalog, engagement, pricing, inventory);
+
+        Result<CartDiscountSuggestionsPageResponse> result = await handler.Handle(
+            new GetCartDiscountSuggestionsQuery(ActorId, cartId, "token", VendorBranchId: BranchId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ValidProduct, Assert.Single(result.Value.Suggestions).ProductId);
+        Assert.DoesNotContain(DeniedProduct, inventory.RequestedProductIds);
+        Assert.Contains(BlockedProduct, inventory.RequestedProductIds);
+    }
+
+    [Fact]
     public async Task Branch_request_reads_only_cart_items_from_requested_branch()
     {
         await using Harness? harness = await Harness.CreateAsync();
@@ -638,6 +693,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
         IReadOnlyList<DiscountComboCandidate> combos) : IEngagementApi
     {
         public bool SuggestTargets { get; set; } = true;
+        public Func<IReadOnlyList<EngagementCartPriceLine>, EngagementCartQuote>? QuoteOverride { get; init; }
         public int CandidateCalls { get; private set; }
         public List<int> PreviewBatchSizes { get; } = [];
         public Guid? LastStoreId { get; private set; }
@@ -666,8 +722,11 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                         candidate.Name,
                         [
                             .. candidate.Products.Select(product =>
-                                new EngagementComboProductRequirement(product.ProductId, product.Quantity))
-                        ]))
+                                new EngagementComboProductRequirement(
+                                    product.ProductId, product.Quantity, product.IsRequired, product.IsExact))
+                        ],
+                        candidate.MinimumDistinctProducts,
+                        candidate.MaximumDistinctProducts))
                 ],
                 []));
         }
@@ -714,7 +773,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                 true,
                 [
                     .. alternatives.Select(alternative =>
-                        new EngagementQuoteAlternativeResult(alternative.Key, Quote(alternative.Lines)))
+                        new EngagementQuoteAlternativeResult(alternative.Key, QuoteOverride?.Invoke(alternative.Lines) ?? Quote(alternative.Lines)))
                 ]));
 
         public Task<IReadOnlyList<EngagementStaleReservation>> ListStaleReservationsAsync(
@@ -814,6 +873,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     {
         public List<Guid[]> ResolveProductsRequestIds { get; } = [];
         public bool FailProductOffers { get; set; }
+        public Guid? OtherBranchProductId { get; init; }
 
         public Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
             Guid customerId,
@@ -950,11 +1010,11 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             _ => DeniedProduct
         };
 
-        private static PricingVerifiedOffer Quote(Guid productId, Guid vendorProductId) => new(
+        private PricingVerifiedOffer Quote(Guid productId, Guid vendorProductId) => new(
             vendorProductId,
             productId,
             VendorId,
-            BranchId,
+            productId == OtherBranchProductId ? OtherBranchId : BranchId,
             Guid.Parse("60000000-0000-0000-0000-000000000001"),
             100_000m,
             90_000m,
@@ -973,6 +1033,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     private sealed class FakeInventory : IInventoryApi
     {
         public List<Guid> RequestedProductIds { get; } = [];
+        public Guid? OutOfStockProductId { get; init; }
 
         public Task<Result<decimal>> GetAvailableQuantityAsync(
             Guid productId,
@@ -981,7 +1042,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             CancellationToken cancellationToken = default)
         {
             RequestedProductIds.Add(productId);
-            return Task.FromResult(Result.Success(1_000m));
+            return Task.FromResult(Result.Success(productId == OutOfStockProductId ? 0m : 1_000m));
         }
 
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(

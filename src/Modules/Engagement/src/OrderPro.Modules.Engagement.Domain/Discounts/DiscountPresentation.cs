@@ -246,7 +246,8 @@ public static class DiscountProgressPolicy
                 piecesPerCarton,
                 cartSubtotalMinorUnits),
             DiscountCategory.Cart => Cart(candidate.Scheme, cartSubtotalMinorUnits),
-            DiscountCategory.Combo => Combo(candidate.Scheme, candidate.ProductIds, cartProductIds),
+            DiscountCategory.Combo when candidate.Scheme.ComboRules is null =>
+                Combo(candidate.Scheme, candidate.ProductIds, cartProductIds),
             _ => null
         };
 
@@ -695,6 +696,7 @@ public static class ProductPricePreviewPolicy
                 vendor,
                 atUtc))];
         foreach (IGrouping<int, DiscountCandidate> group in comboCandidates
+            .Where(candidate => candidate.Scheme.ComboRules is null)
             .Select(candidate => new
             {
                 Candidate = candidate,

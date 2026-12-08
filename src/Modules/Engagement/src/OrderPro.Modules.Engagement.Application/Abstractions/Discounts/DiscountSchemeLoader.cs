@@ -1,6 +1,7 @@
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using System.Data.Common;
+using System.Text.Json;
 using Dapper;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 
@@ -46,7 +47,7 @@ internal static class DiscountSchemeLoader
         d.OutsourceId,
         d.OutsourceProductDiscountGroupId, 
         d.CreatedAtUtc,
-        d.RowVersion
+        d.RowVersion, d.ComboRulesJson
         """;
 
     public static Discount Rehydrate(DiscountDataRow row, IReadOnlyList<DiscountTier> tiers) =>
@@ -55,7 +56,8 @@ internal static class DiscountSchemeLoader
             row.MinimumCartAmount, row.MaximumDiscountAmount, row.PaymentMethodId, row.ReadQuantityUnit(),
             row.MinimumQuantity, row.IsExclusive, row.IsActive, row.StartsAtUtc, row.EndsAtUtc,
             row.Priority, row.UsageLimit, row.UsageCount, row.ReservedUsageCount,
-            row.MaximumDiscountedQuantity, row.DiscountedQuantity, row.ReservedDiscountedQuantity, tiers);
+            row.MaximumDiscountedQuantity, row.DiscountedQuantity, row.ReservedDiscountedQuantity, tiers,
+            row.ComboRulesJson is { } json ? JsonSerializer.Deserialize<ComboDiscountRules>(json) : null);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
         DiscountTier.Rehydrate(
@@ -90,7 +92,7 @@ internal static class DiscountSchemeLoader
                        d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                        d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                        d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                       d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
+                       d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
                 FROM [engagement].Discounts AS d
                 WHERE d.Id IN @Ids
                 ORDER BY d.Priority DESC, d.Id ASC;
@@ -111,7 +113,7 @@ internal static class DiscountSchemeLoader
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
@@ -145,7 +147,7 @@ internal static class DiscountSchemeLoader
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
             FROM [engagement].Discounts AS d
             WHERE d.Id = @DiscountId;
             """;

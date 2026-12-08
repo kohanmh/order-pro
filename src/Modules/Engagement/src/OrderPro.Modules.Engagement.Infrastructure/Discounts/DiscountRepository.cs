@@ -150,6 +150,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .SetProperty(x => x.Priority, discount.Priority)
                     .SetProperty(x => x.UsageLimit, discount.UsageLimit)
                     .SetProperty(x => x.MaximumDiscountedQuantity, discount.MaximumDiscountedQuantity)
+                    .SetProperty(x => x.ComboRules, discount.ComboRules)
                     .SetProperty(x => x.OutsourceId, discount.OutsourceId)
                     .SetProperty(x => x.OutsourceProductDiscountGroupId, discount.OutsourceProductDiscountGroupId)
                     .SetProperty(x => x.OutsourceProductId, discount.OutsourceProductId),

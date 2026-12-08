@@ -25,6 +25,9 @@ public sealed record AmazingProductCandidatesResponse(
 public sealed record AmazingComboCandidateResponse(
     Guid DiscountId,
     string Name,
-    IReadOnlyList<AmazingComboProductResponse> Products);
+    IReadOnlyList<AmazingComboProductResponse> Products,
+    int? MinimumDistinctProducts = null,
+    int? MaximumDistinctProducts = null);
 
-public sealed record AmazingComboProductResponse(Guid ProductId, int Quantity);
+public sealed record AmazingComboProductResponse(
+    Guid ProductId, int Quantity, bool IsRequired = true, bool IsExact = true);

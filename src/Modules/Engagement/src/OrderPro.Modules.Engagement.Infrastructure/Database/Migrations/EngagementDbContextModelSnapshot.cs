@@ -451,6 +451,10 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("ComboRules")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("ComboRulesJson");
+
                     b.Property<decimal?>("OutsourceProductDiscountGroupId")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");

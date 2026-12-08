@@ -369,6 +369,32 @@ public static class DiscountEngine
             }
 
             DiscountLine[] eligible = EligibleLines(discount.Category, candidate, scope);
+            ComboDiscountRules? comboRules = discount.ComboRules;
+            if (comboRules is not null)
+            {
+                DiscountLine[] comboLines = EligibleLines(discount.Category, candidate, qualificationScope);
+                ComboQualification qualification = comboRules.Evaluate(comboLines);
+                if (!qualification.IsEligible)
+                {
+                    continue;
+                }
+
+                if (comboRules.RewardScope == ComboRewardScope.QualifiedProducts)
+                {
+                    var qualifiedProducts = qualification.Products
+                        .Where(product => product.Status == ComboProductConditionStatus.Met)
+                        .Select(product => product.ProductId)
+                        .ToHashSet();
+                    eligible = eligible.Where(line => qualifiedProducts.Contains(line.ProductId)).ToArray();
+                    comboLines = comboLines.Where(line => qualifiedProducts.Contains(line.ProductId)).ToArray();
+                }
+
+                if (discount.ValueKind == PromotionValueKind.Fixed
+                    && !ContainsFixedComboAnchor(candidate, eligible, comboLines))
+                {
+                    continue;
+                }
+            }
 
             if (eligible.Length == 0)
             {
@@ -376,15 +402,10 @@ public static class DiscountEngine
             }
 
             if (discount.Category == DiscountCategory.Combo
-                && candidate.ProductIds.Count > 0
-                && !ComboQuantitiesMatch(candidate, qualificationScope))
-            {
-                continue;
-            }
-
-            if (discount.Category == DiscountCategory.Combo
-                && discount.ValueKind == PromotionValueKind.Fixed
-                && !ContainsFixedComboAnchor(candidate, scope, qualificationScope))
+                && comboRules is null
+                && (candidate.ProductIds.Count > 0 && !ComboQuantitiesMatch(candidate, qualificationScope)
+                    || discount.ValueKind == PromotionValueKind.Fixed
+                        && !ContainsFixedComboAnchor(candidate, scope, qualificationScope)))
             {
                 continue;
             }

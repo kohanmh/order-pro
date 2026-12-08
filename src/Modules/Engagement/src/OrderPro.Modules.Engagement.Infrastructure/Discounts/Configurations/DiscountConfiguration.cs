@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,11 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.Property(x => x.OutsourceProductDiscountGroupId).HasPrecision(18, 3);
         builder.Property(x => x.OutsourceProductId).HasPrecision(18, 3);
         builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.ComboRules)
+            .HasColumnName("ComboRulesJson")
+            .HasConversion(
+                rules => JsonSerializer.Serialize(rules, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<ComboDiscountRules>(json, (JsonSerializerOptions?)null));
 
         builder.Navigation(x => x.Tiers).HasField("_tiers");
         builder.HasMany(x => x.Tiers)

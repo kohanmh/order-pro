@@ -125,6 +125,7 @@ public sealed class CartonTierLoadingSqlTests
                 MaximumDiscountedQuantity int NOT NULL,
                 DiscountedQuantity int NOT NULL,
                 ReservedDiscountedQuantity int NOT NULL,
+                ComboRulesJson nvarchar(max) NULL,
                 OutsourceId decimal(18,2) NULL,
                 OutsourceProductDiscountGroupId decimal(18,2) NULL,
                 CreatedAtUtc datetime2 NOT NULL,

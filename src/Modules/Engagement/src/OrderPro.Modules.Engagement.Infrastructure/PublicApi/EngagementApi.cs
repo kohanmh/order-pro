@@ -428,8 +428,11 @@ internal sealed class EngagementApi(
                     candidate.Name,
                     [
                         .. candidate.Products.Select(product =>
-                            new EngagementComboProductRequirement(product.ProductId, product.Quantity))
-                    ]))
+                            new EngagementComboProductRequirement(
+                                product.ProductId, product.Quantity, product.IsRequired, product.IsExact))
+                    ],
+                    candidate.MinimumDistinctProducts,
+                    candidate.MaximumDistinctProducts))
             ],
             [
                 .. (body.CartonVolumeCandidates ?? []).Select(candidate => new EngagementCartonVolumeCandidate(

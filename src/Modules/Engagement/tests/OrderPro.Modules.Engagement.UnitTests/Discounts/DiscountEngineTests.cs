@@ -212,6 +212,82 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Conditional_combo_counts_distinct_products_and_rejects_missing_required_or_excess_matches()
+    {
+        Guid[] products = [.. Enumerable.Range(0, 10).Select(_ => Guid.NewGuid())];
+        var rules = new ComboDiscountRules(4, 6, ComboRewardScope.QualifiedProducts,
+            [
+                new ComboProductCondition(products[0], true, ComboQuantityComparison.AtLeast, 2),
+                new ComboProductCondition(products[1], false, ComboQuantityComparison.Exact, 1),
+                .. products.Skip(2).Select(id => new ComboProductCondition(id, false, ComboQuantityComparison.AnyPositive, null))
+            ]);
+        Discount scheme = Scheme("conditional-combo", DiscountCategory.Combo, 3m);
+        Assert.True(scheme.ReplaceTargets(products, [], [], [], [], []).IsSuccess);
+        Assert.True(scheme.ConfigureComboRules(rules).IsSuccess);
+        DiscountCandidate candidate = Candidate(scheme, products.ToHashSet());
+
+        DiscountLine[] optional = [.. products.Skip(2).Select(id => Line(id, unitPrice: 1_000))];
+        DiscountLine required = Line(products[0], quantity: 3, unitPrice: 1_000);
+        DiscountLine outside = Line(unitPrice: 50_000);
+        Assert.Equal(0, EvaluateMany([candidate], Audience(), [required, .. optional.Take(2)]).DiscountMinorUnits);
+        Assert.Equal(180, EvaluateMany([candidate], Audience(), [required, .. optional.Take(3), outside]).DiscountMinorUnits);
+        Assert.Equal(240, EvaluateMany([candidate], Audience(), [required, .. optional.Take(5)]).DiscountMinorUnits);
+        Assert.Equal(0, EvaluateMany([candidate], Audience(), [required, .. optional.Take(6)]).DiscountMinorUnits);
+
+        DiscountLine[] insufficient = [required with { Quantity = 1 }, .. optional.Take(4)];
+        ComboQualification insufficientProgress = rules.Evaluate(insufficient);
+        Assert.Equal(4, insufficientProgress.QualifiedCount);
+        Assert.False(insufficientProgress.RequiredMet);
+        Assert.Equal(ComboProductConditionStatus.AddQuantity, insufficientProgress.Products[0].Status);
+        Assert.Equal(0, EvaluateMany([candidate], Audience(), insufficient).DiscountMinorUnits);
+
+        DiscountLine[] split =
+        [
+            required with { Quantity = 1, VendorBranchId = Guid.NewGuid() },
+            Line(products[0], unitPrice: 1_000, vendorBranchId: Guid.NewGuid()),
+            .. optional.Take(3)
+        ];
+        Assert.Equal(4, rules.Evaluate(split).QualifiedCount);
+        Assert.Equal(150, EvaluateMany([candidate], Audience(), split).DiscountMinorUnits);
+
+        DiscountLine excessiveOptional = Line(products[1], quantity: 2, unitPrice: 1_000);
+        DiscountLine[] basket = [required, excessiveOptional, .. optional.Take(3)];
+        Assert.Equal(ComboProductConditionStatus.ReduceQuantity, rules.Evaluate(basket).Products[1].Status);
+        Assert.Equal(180, EvaluateMany([candidate], Audience(), basket).DiscountMinorUnits);
+        Assert.True(scheme.ConfigureComboRules(rules with { RewardScope = ComboRewardScope.AllPresentProducts }).IsSuccess);
+        Assert.Equal(240, EvaluateMany([candidate], Audience(), basket).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Conditional_fixed_combo_is_applied_once_and_only_to_rewarded_lines()
+    {
+        Guid[] products = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        Result<Discount> created = Discount.Create("fixed combo", "fixed-combo", DiscountCategory.Combo,
+            PromotionValueKind.Fixed, 700, 0, 500, 0, false, false, 1, 0, null, null, At);
+        Assert.True(created.IsSuccess);
+        Discount scheme = created.Value;
+        Assert.True(scheme.ReplaceTargets(products, [], [], [], [], []).IsSuccess);
+        Assert.True(scheme.ConfigureComboRules(new ComboDiscountRules(2, null, ComboRewardScope.QualifiedProducts,
+            [
+                new ComboProductCondition(products[0], false, ComboQuantityComparison.Exact, 1),
+                new ComboProductCondition(products[1], false, ComboQuantityComparison.AnyPositive, null),
+                new ComboProductCondition(products[2], false, ComboQuantityComparison.AnyPositive, null)
+            ])).IsSuccess);
+        var unqualifiedItemId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        DiscountLine[] lines =
+        [
+            Line(products[0], quantity: 2, vendorBranchId: Guid.NewGuid()) with { ItemId = unqualifiedItemId },
+            Line(products[1], vendorBranchId: Guid.NewGuid()),
+            Line(products[2], vendorBranchId: Guid.NewGuid())
+        ];
+        DiscountEvaluation result = Evaluate(scheme, Audience(), lines, products.ToHashSet());
+        AppliedDiscount applied = Assert.Single(result.Applied);
+        Assert.Equal(500, applied.AmountMinorUnits);
+        Assert.Equal(applied.AmountMinorUnits, applied.Allocations.Sum(line => line.AmountMinorUnits));
+        Assert.DoesNotContain(applied.Allocations, line => line.ItemId == unqualifiedItemId && line.AmountMinorUnits > 0);
+    }
+
+    [Fact]
     public void Stacked_combo_keeps_its_percent_equal_across_eligible_lines()
     {
         var coffeeId = Guid.NewGuid();

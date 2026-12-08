@@ -1067,8 +1067,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     candidate.Name,
                     [
                         .. candidate.Products.Select(product =>
-                            new DiscountComboProductRequirement(product.ProductId, product.Quantity))
-                    ]))
+                            new DiscountComboProductRequirement(
+                                product.ProductId, product.Quantity, product.IsRequired, product.IsExact))
+                    ],
+                    candidate.MinimumDistinctProducts,
+                    candidate.MaximumDistinctProducts))
             ],
             [
                 .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(
@@ -1447,9 +1450,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         return repriced.Any(target => target is null)
             ? null
             : new ComboCandidateTarget(
-                plan.Key,
+                plan.DiscountId,
                 plan.Name,
-                repriced.OfType<CandidateTarget>().ToArray());
+                repriced.OfType<CandidateTarget>().ToArray(),
+                plan.AlternativeKey);
     }
 
     private readonly record struct PreviewLookupKey(Guid ItemId, int Quantity);
@@ -1678,6 +1682,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         var plans = new List<ComboTargetPlan>();
         foreach (DiscountComboCandidate combo in comboCandidates)
         {
+            if (combo.MinimumDistinctProducts.HasValue)
+            {
+                plans.AddRange(BuildConditionalComboPlans(combo, candidates, vendorBranchId, allowedProductIds));
+                continue;
+            }
+
             var targets = new List<CandidateTargetPlan>(combo.Products.Count);
             bool valid = true;
             bool changed = false;
@@ -1732,6 +1742,104 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         return plans.ToArray();
     }
 
+    private static IEnumerable<ComboTargetPlan> BuildConditionalComboPlans(
+        DiscountComboCandidate combo,
+        IReadOnlyList<Candidate> candidates,
+        Guid? vendorBranchId,
+        IReadOnlySet<Guid>? allowedProductIds)
+    {
+        ILookup<Guid, Candidate> candidatesByProduct = candidates.ToLookup(candidate => candidate.Offer.ProductId);
+        Guid[] branches = vendorBranchId is Guid branch
+            ? [branch]
+            : [.. candidates.Select(candidate => candidate.Offer.VendorBranchId).Distinct()];
+        foreach (Guid branchId in branches)
+        {
+            var requiredTargets = new List<CandidateTargetPlan>();
+            var optionalTargets = new List<CandidateTargetPlan>();
+            int present = 0;
+            bool missingRequired = false;
+            foreach (DiscountComboProductRequirement product in combo.Products)
+            {
+                IEnumerable<Candidate> productCandidates = candidatesByProduct[product.ProductId];
+                long actual = productCandidates.Sum(candidate => (long)candidate.CurrentQuantity);
+                if (actual == product.Quantity || !product.IsExact && actual > product.Quantity)
+                {
+                    present++;
+                    continue;
+                }
+
+                CandidateTargetPlan? target = actual < product.Quantity
+                    && (allowedProductIds is null || allowedProductIds.Contains(product.ProductId))
+                    ? FindComboPurchaseTarget(product, productCandidates, actual, branchId)
+                    : null;
+                if (product.IsRequired && target is null)
+                {
+                    missingRequired = true;
+                    break;
+                }
+
+                if (target is not null)
+                {
+                    (product.IsRequired ? requiredTargets : optionalTargets).Add(target);
+                }
+            }
+
+            int afterRequired = present + requiredTargets.Count;
+            int needed = Math.Max(0, combo.MinimumDistinctProducts.GetValueOrDefault() - afterRequired);
+            if (missingRequired || afterRequired > combo.MaximumDistinctProducts.GetValueOrDefault(int.MaxValue)
+                || needed > optionalTargets.Count || needed == 0 && requiredTargets.Count == 0)
+            {
+                continue;
+            }
+
+            CandidateTargetPlan[] orderedOptional = optionalTargets
+                .OrderBy(item => (decimal)item.Candidate.UnitPriceMinorUnits * (item.TargetQuantity - item.Candidate.CurrentQuantity))
+                .ThenBy(item => item.Candidate.Offer.ProductId)
+                .ToArray();
+            // Quote and check stock for alternatives in the existing batches.
+            int variantCount = needed == 0 ? 1 : Math.Min(orderedOptional.Length, 8);
+            for (int offset = 0; offset < variantCount; offset++)
+            {
+                CandidateTargetPlan[] changes =
+                [
+                    .. requiredTargets,
+                    .. Enumerable.Range(offset, needed).Select(index => orderedOptional[index % orderedOptional.Length])
+                ];
+                yield return new ComboTargetPlan(combo.DiscountId, combo.Name, changes, Guid.NewGuid());
+            }
+        }
+    }
+
+    private static CandidateTargetPlan? FindComboPurchaseTarget(
+        DiscountComboProductRequirement product,
+        IEnumerable<Candidate> candidates,
+        long actual,
+        Guid branchId)
+    {
+        foreach (Candidate candidate in candidates.Where(item => item.Offer.VendorBranchId == branchId)
+            .OrderByDescending(item => item.IsExisting).ThenBy(item => item.Offer.VendorProductId))
+        {
+            long exactTarget = candidate.CurrentQuantity + (long)product.Quantity - actual;
+            if (exactTarget > int.MaxValue)
+            {
+                continue;
+            }
+
+            int minimum = CartPricing.EffectiveMinimumQuantity(candidate.Facts, candidate.Offer);
+            int target = product.IsExact
+                ? (int)exactTarget
+                : DiscountSuggestionTargetPolicy.Resolve(
+                    candidate.IsExisting, candidate.CurrentQuantity, candidate.Quantity, Math.Max((int)exactTarget, minimum),
+                    candidate.Facts.PackSize, candidate.Facts.MaxOrderQuantity);
+            if (target >= exactTarget && CartPricing.ValidateQuantity(candidate.Facts, candidate.Offer, target).IsSuccess)
+            {
+                return new CandidateTargetPlan(candidate, target);
+            }
+        }
+
+        return null;
+    }
+
     private static string[] ParseCoupons(string? value) =>
         (value ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -1765,9 +1873,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long? TierFixedAmountMinorUnits = null);
 
     private sealed record ComboTargetPlan(
-        Guid Key,
+        Guid DiscountId,
         string Name,
-        IReadOnlyList<CandidateTargetPlan> Targets);
+        IReadOnlyList<CandidateTargetPlan> Targets,
+        Guid? AlternativeKey = null);
 
     private sealed record CandidateTarget(
         Candidate Candidate,
@@ -1795,9 +1904,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     }
 
     private sealed record ComboCandidateTarget(
-        Guid Key,
+        Guid DiscountId,
         string Name,
-        IReadOnlyList<CandidateTarget> Targets);
+        IReadOnlyList<CandidateTarget> Targets,
+        Guid? AlternativeKey = null);
 
     private sealed record CandidateSaving(
         Guid Key,
@@ -1872,7 +1982,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     primary.Candidate.Facts.TaxPercent)
                 * primary.TargetQuantity);
             return new CandidateSaving(
-                combo.Key,
+                combo.AlternativeKey ?? combo.DiscountId,
                 primary.Candidate,
                 primary,
                 combo.Targets,
@@ -1883,7 +1993,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 primarySubtotal,
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
                 Math.Max(0, checked(targetSubtotal - currentSubtotal)),
-                combo.Key,
+                combo.DiscountId,
                 [],
                 []);
         }

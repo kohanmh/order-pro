@@ -57,6 +57,9 @@ public static class DiscountErrors
     public static readonly Error CodeAlreadyExists =
         Error.Conflict("Discounts.CodeAlreadyExists", "Discount code already exists");
 
+    public static readonly Error StorageSchemaOutOfDate =
+        Error.Failure("Discounts.StorageSchemaOutOfDate", "The discount database schema is out of date");
+
     public static readonly Error ConcurrencyConflict =
         Error.Conflict("Discounts.ConcurrencyConflict", "Discount changed since it was loaded");
 
