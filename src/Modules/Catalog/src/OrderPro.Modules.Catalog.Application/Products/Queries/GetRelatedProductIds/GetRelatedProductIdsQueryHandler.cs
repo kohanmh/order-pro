@@ -7,6 +7,7 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.GetRelatedProductIds;
 
@@ -14,6 +15,7 @@ internal sealed class GetRelatedProductIdsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
     IStorefrontProductPricing storefrontPricing,
+    IPricingApi pricingApi,
     IInventoryApi inventoryApi)
     : IQueryHandler<GetRelatedProductIdsQuery, IReadOnlyList<Guid>>
 {
@@ -73,7 +75,7 @@ internal sealed class GetRelatedProductIdsQueryHandler(
 
         const string candidateSql =
             """
-            SELECT DISTINCT p.Id, p.BrandId, p.MinOrderQuantity, p.PackSize
+            SELECT DISTINCT p.Id, p.BrandId, p.MinOrderQuantity, p.MaxOrderQuantity, p.PackSize
             FROM [catalog].Products AS p
             INNER JOIN [catalog].ProductCategories AS pc ON pc.ProductId = p.Id
             WHERE p.IsActive = 1
@@ -104,49 +106,25 @@ internal sealed class GetRelatedProductIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
-        IReadOnlyDictionary<Guid, bool> stock = await LoadStockAsync(
-            eligible, scope, storefront.Value, cancellationToken);
+        IReadOnlyList<ProductCardResponse> rankedStock = await StorefrontStock.ForRankingAsync(
+            inventoryApi, pricingApi, storefront.Value, scope,
+            [.. eligible.Select(row => new ProductCardResponse
+            {
+                Id = row.Id,
+                MinOrderQuantity = row.MinOrderQuantity,
+                MaxOrderQuantity = row.MaxOrderQuantity,
+                PackSize = row.PackSize,
+                FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
+            })],
+            cancellationToken);
+        HashSet<Guid> stockedIds = [.. rankedStock.Where(card => card.InStock == true).Select(card => card.Id)];
         return eligible
-            .OrderByDescending(item => stock.GetValueOrDefault(item.Id))
+            .OrderByDescending(item => stockedIds.Contains(item.Id))
             .ThenBy(item => item.BrandId == product.BrandId ? 0 : 1)
             .ThenBy(item => item.Id)
             .Take(limit)
             .Select(item => item.Id)
             .ToArray();
-    }
-
-    private async Task<IReadOnlyDictionary<Guid, bool>> LoadStockAsync(
-        CandidateRow[] candidates,
-        StoreProductScope scope,
-        CatalogStorefrontContext storefront,
-        CancellationToken cancellationToken)
-    {
-        HashSet<Guid> ambiguousIds = [.. scope.Offers.GroupBy(offer => offer.ProductId)
-            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-            .Select(group => group.Key)];
-        List<InventoryBranchProductScope> branchScopes = StoreBranchProductResolver.AvailabilityScopes(
-            scope, candidates.Where(row => !ambiguousIds.Contains(row.Id)).Select(row => row.Id)).ToList();
-
-        if (ambiguousIds.Count > 0)
-        {
-            ProductCardResponse[] cards = [.. candidates.Where(row => ambiguousIds.Contains(row.Id))
-                .Select(row => new ProductCardResponse
-                {
-                    Id = row.Id,
-                    MinOrderQuantity = row.MinOrderQuantity,
-                    PackSize = Math.Max(1, row.PackSize),
-                    FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
-                })];
-            // Match by-ids hydration when the same product is offered by multiple branches.
-            IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
-                cards, storefront, scope, storefront.CustomerId, storefront.StoreId,
-                vendorId: null, quantities: null, cancellationToken);
-            branchScopes.AddRange(priced.Where(card => card.ListedVendorBranchId.HasValue)
-                .GroupBy(card => card.ListedVendorBranchId.GetValueOrDefault())
-                .Select(group => new InventoryBranchProductScope(group.Key, [.. group.Select(card => card.Id)])));
-        }
-
-        return await inventoryApi.GetPositiveStockMapAsync(storefront.StoreId, branchScopes, cancellationToken);
     }
 
     private static Guid[] LowestCategoryIds(
@@ -189,5 +167,5 @@ internal sealed class GetRelatedProductIdsQueryHandler(
     private sealed record ProductBrandRow(Guid? BrandId);
     private sealed record CategoryLink(Guid CategoryId, Guid? ParentId);
     private sealed record CategoryNode(Guid Id, Guid? ParentId);
-    private sealed record CandidateRow(Guid Id, Guid? BrandId, int MinOrderQuantity, int PackSize);
+    private sealed record CandidateRow(Guid Id, Guid? BrandId, int MinOrderQuantity, int MaxOrderQuantity, int PackSize);
 }

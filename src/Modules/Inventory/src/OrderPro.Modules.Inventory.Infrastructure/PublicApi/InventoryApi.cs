@@ -39,9 +39,18 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
             .. (branchProducts ?? [])
                 .Where(scope => scope.VendorBranchId != Guid.Empty && scope.ProductIds is not null)
                 .GroupBy(scope => scope.VendorBranchId)
-                .Select(group => new InventoryBranchProductScope(
-                    group.Key,
-                    [.. group.SelectMany(scope => scope.ProductIds).Where(id => id != Guid.Empty).Distinct()]))
+                .Select(group =>
+                {
+                    var minimums = group.SelectMany(scope => scope.ProductIds
+                            .Where(id => id != Guid.Empty)
+                            .Select(id => (Id: id, Minimum: scope.MinimumQuantities?.GetValueOrDefault(id) ?? 0)))
+                        .GroupBy(item => item.Id)
+                        .ToDictionary(items => items.Key, items => items.Min(item => item.Minimum));
+                    return new InventoryBranchProductScope(group.Key, [.. minimums.Keys])
+                    {
+                        MinimumQuantities = minimums
+                    };
+                })
                 .Where(scope => scope.ProductIds.Count > 0)
         ];
         if (scopes.Length == 0)
@@ -50,23 +59,22 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         }
 
         const int chunkSize = 500;
-        var requests = new List<(Guid VendorBranchId, Guid[] ProductIds)>();
+        var requests = new List<InventoryBranchProductScope>();
         foreach (InventoryBranchProductScope scope in scopes)
         {
             for (int offset = 0; offset < scope.ProductIds.Count; offset += chunkSize)
             {
-                requests.Add((
+                requests.Add(new InventoryBranchProductScope(
                     scope.VendorBranchId,
-                    scope.ProductIds.Skip(offset).Take(chunkSize).ToArray()));
+                    scope.ProductIds.Skip(offset).Take(chunkSize).ToArray())
+                {
+                    MinimumQuantities = scope.MinimumQuantities
+                });
             }
         }
 
         IReadOnlyDictionary<Guid, bool>[] chunks = await Task.WhenAll(
-            requests.Select(request => FetchChunkAsync(
-                storeId,
-                request.ProductIds,
-                request.VendorBranchId,
-                cancellationToken)));
+            requests.Select(request => FetchChunkAsync(storeId, request, cancellationToken)));
 
         var merged = scopes
             .SelectMany(scope => scope.ProductIds)
@@ -85,12 +93,11 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
 
     private async Task<IReadOnlyDictionary<Guid, bool>> FetchChunkAsync(
         Guid storeId,
-        IReadOnlyList<Guid> productIds,
-        Guid vendorBranchId,
+        InventoryBranchProductScope scope,
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
-            new GetStoreProductsAvailabilityQuery(storeId, productIds, vendorBranchId),
+            new GetStoreProductsAvailabilityQuery(storeId, scope.ProductIds, scope.VendorBranchId),
             cancellationToken);
         if (result.IsFailure)
         {
@@ -102,12 +109,12 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
                     result.Error.Description);
             }
 
-            return productIds.ToDictionary(id => id, _ => false);
+            return scope.ProductIds.ToDictionary(id => id, _ => false);
         }
 
         return result.Value
             .Where(row => row.ProductId != Guid.Empty)
-            .GroupBy(row => row.ProductId)
-            .ToDictionary(group => group.Key, group => group.First().Available > 0);
+            .ToDictionary(row => row.ProductId, row => row.Available > 0
+                && row.Available >= (scope.MinimumQuantities?.GetValueOrDefault(row.ProductId) ?? 0));
     }
 }

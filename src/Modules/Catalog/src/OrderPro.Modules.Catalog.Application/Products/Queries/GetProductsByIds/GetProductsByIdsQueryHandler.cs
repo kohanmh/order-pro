@@ -46,8 +46,8 @@ internal sealed class GetProductsByIdsQueryHandler(
         }
 
         HashSet<Guid> selectedVendorIds = [.. (request.VendorIds ?? []).Where(id => id != Guid.Empty)];
-        bool includeCatalogPreview = CatalogVendorPreview.CanShow(
-            selectedVendorIds.Count, request.VisitorVendorBranchId, request.VisitorProductIds);
+        bool includeCatalogPreview = storefront.Value is not null && CatalogVendorPreview.CanShow(
+            request.VisitorVendorBranchId, request.VisitorProductIds);
         if (storefront.Value is null && (request.StoreId != Guid.Empty || selectedVendorIds.Count > 0))
         {
             return Array.Empty<GetProductsByIdsResponse>();
@@ -63,6 +63,14 @@ internal sealed class GetProductsByIdsQueryHandler(
             }
         }
 
+        HashSet<Guid> catalogVendorIds = includeCatalogPreview
+            ? (await CatalogVendorPreview.ResolveVendorIdsAsync(pricingApi, selectedVendorIds, cancellationToken)).ToHashSet()
+            : selectedVendorIds;
+        if (includeCatalogPreview && catalogVendorIds.Count == 0)
+        {
+            return Array.Empty<GetProductsByIdsResponse>();
+        }
+
         StoreProductScope storeProducts = StoreProductScope.Empty;
         if (storefront.Value is { } ctx)
         {
@@ -73,7 +81,7 @@ internal sealed class GetProductsByIdsQueryHandler(
                 ids,
                 request.VisitorProductIds,
                 cancellationToken);
-            storeProducts = storeProducts.RestrictToVendors(selectedVendorIds);
+            storeProducts = storeProducts.RestrictToVendors(catalogVendorIds);
             if (!includeCatalogPreview)
             {
                 ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
@@ -97,6 +105,11 @@ internal sealed class GetProductsByIdsQueryHandler(
                 requireActiveCategory: request.CustomerId != Guid.Empty || storefront.Value is not null
                     || request.VisitorVendorBranchId.HasValue || request.VisitorProductIds is not null,
                 cancellationToken: cancellationToken);
+        if (includeCatalogPreview)
+        {
+            rows = [.. rows.Where(row => row.VendorId is Guid owner && catalogVendorIds.Contains(owner))];
+        }
+
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);
 
@@ -112,28 +125,7 @@ internal sealed class GetProductsByIdsQueryHandler(
 
         if (storefront.Value is not null)
         {
-            IReadOnlyDictionary<Guid, bool> stock = await inventoryApi.GetPositiveStockMapAsync(
-                request.StoreId,
-                [
-                    .. StoreBranchProductResolver.AvailabilityScopes(storeProducts, priced.Select(card => card.Id))
-                        .Select(scope => new InventoryBranchProductScope(
-                            scope.VendorBranchId,
-                            scope.ProductIds))
-                ],
-                cancellationToken);
-
-            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
-            var stocked = new List<ProductCardResponse>(priced.Count);
-            foreach (ProductCardResponse card in priced)
-            {
-                bool? available = !ambiguousProductIds.Contains(card.Id) && !stock.ContainsKey(card.Id)
-                    ? null
-                    : await StorefrontStock.ForSelectedOfferAsync(
-                        inventoryApi, request.StoreId, card, stock, ambiguousProductIds, cancellationToken);
-                stocked.Add(card with { InStock = available });
-            }
-
-            priced = stocked;
+            priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
         }
 
         bool storeScoped = storefront.Value is not null;
@@ -152,9 +144,8 @@ internal sealed class GetProductsByIdsQueryHandler(
                 storeScoped ? CatalogStockAlert.Resolve(card, pendingVendorProductIds) : ProductStockAlertState.NotApplicable));
         if (includeCatalogPreview && storefront.Value is { } previewStorefront)
         {
-            IReadOnlyDictionary<Guid, Guid> owners = await CatalogVendorPreview.LoadOwnersAsync(
-                connection, [.. composed.Where(card => !map.ContainsKey(card.Id)).Select(card => card.Id)],
-                selectedVendorIds, cancellationToken);
+            var owners = rows.Where(row => !map.ContainsKey(row.Id) && row.VendorId.HasValue)
+                .ToDictionary(row => row.Id, row => row.VendorId.GetValueOrDefault());
             IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
                 customerApi, pricingApi, previewStorefront, owners.Values, cancellationToken);
             foreach (ProductCardResponse card in composed)

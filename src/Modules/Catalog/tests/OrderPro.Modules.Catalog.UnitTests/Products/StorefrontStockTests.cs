@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Inventory.PublicApi;
 
@@ -7,18 +6,29 @@ namespace OrderPro.Modules.Catalog.UnitTests.Products;
 public sealed class StorefrontStockTests
 {
     [Fact]
-    public async Task Single_branch_uses_the_grouped_stock_result()
+    public async Task Grouped_stock_must_cover_the_first_orderable_pack()
     {
         var productId = Guid.NewGuid();
-        var inventory = new RecordingInventory();
-        var card = new ProductCardResponse { Id = productId, ListedVendorBranchId = Guid.NewGuid() };
+        var card = new ProductCardResponse
+        {
+            Id = productId,
+            ListedVendorBranchId = Guid.NewGuid(),
+            ListedVendorProductId = Guid.NewGuid(),
+            MinOrderQuantity = 4,
+            OfferMinimumQuantity = 6,
+            PackSize = 4
+        };
+        var inventory = new RecordingInventory { Available = 7m };
 
-        bool inStock = await StorefrontStock.ForSelectedOfferAsync(
-            inventory, Guid.NewGuid(), card, new Dictionary<Guid, bool> { [productId] = true },
-            new HashSet<Guid>(), CancellationToken.None);
+        Assert.False(Assert.Single(await StorefrontStock.ApplyAsync(
+            inventory, Guid.NewGuid(), [card], CancellationToken.None)).InStock);
+        Assert.Equal(8, Assert.Single(inventory.SeenScopes).MinimumQuantities![productId]);
 
-        Assert.True(inStock);
-        Assert.Equal(0, inventory.SingleCalls);
+        inventory.Available = 8m;
+        Assert.True(Assert.Single(await StorefrontStock.ApplyAsync(
+            inventory, Guid.NewGuid(), [card], CancellationToken.None)).InStock);
+        Assert.False(Assert.Single(await StorefrontStock.ApplyAsync(
+            inventory, Guid.NewGuid(), [card with { MaxOrderQuantity = 7 }], CancellationToken.None)).InStock);
     }
 
     [Fact]
@@ -27,42 +37,35 @@ public sealed class StorefrontStockTests
         var productId = Guid.NewGuid();
         var chosenBranch = Guid.NewGuid();
         var inventory = new RecordingInventory { Available = 0m };
-        var card = new ProductCardResponse { Id = productId, ListedVendorBranchId = chosenBranch };
-        var grouped = new Dictionary<Guid, bool> { [productId] = true };
-        var ambiguous = new HashSet<Guid> { productId };
+        var card = new ProductCardResponse
+        {
+            Id = productId,
+            ListedVendorBranchId = chosenBranch,
+            ListedVendorProductId = Guid.NewGuid()
+        };
 
-        bool inStock = await StorefrontStock.ForSelectedOfferAsync(
-            inventory, Guid.NewGuid(), card, grouped, ambiguous, CancellationToken.None);
-
-        Assert.False(inStock);
-        Assert.Equal(chosenBranch, inventory.SeenBranch);
-        Assert.Equal(1, inventory.SingleCalls);
-        Assert.False(await StorefrontStock.ForSelectedOfferAsync(
-            inventory, Guid.NewGuid(), card with { ListedVendorBranchId = null },
-            grouped, ambiguous, CancellationToken.None));
-        Assert.Equal(1, inventory.SingleCalls);
+        Assert.False(Assert.Single(await StorefrontStock.ApplyAsync(
+            inventory, Guid.NewGuid(), [card], CancellationToken.None)).InStock);
+        Assert.Equal(chosenBranch, Assert.Single(inventory.SeenScopes).VendorBranchId);
+        Assert.False(Assert.Single(await StorefrontStock.ApplyAsync(
+            inventory, Guid.NewGuid(), [card with { ListedVendorBranchId = null }], CancellationToken.None)).InStock);
     }
 
     private sealed class RecordingInventory : IInventoryApi
     {
-        public decimal Available { get; init; }
-        public int SingleCalls { get; private set; }
-        public Guid? SeenBranch { get; private set; }
-
-        public Task<Result<decimal>> GetAvailableQuantityAsync(
-            Guid productId,
-            Guid storeId,
-            Guid? vendorBranchId = null,
-            CancellationToken cancellationToken = default)
-        {
-            SingleCalls++;
-            SeenBranch = vendorBranchId;
-            return Task.FromResult(Result.Success(Available));
-        }
+        public decimal Available { get; set; }
+        public IReadOnlyList<InventoryBranchProductScope> SeenScopes { get; private set; } = [];
 
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,
             IReadOnlyList<InventoryBranchProductScope> branchProducts,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            CancellationToken cancellationToken = default)
+        {
+            SeenScopes = branchProducts;
+            IReadOnlyDictionary<Guid, bool> stock = branchProducts.SelectMany(scope => scope.ProductIds
+                    .Select(id => (Id: id, MeetsMinimum: Available >= scope.MinimumQuantities![id])))
+                .ToDictionary(item => item.Id, item => item.MeetsMinimum);
+            return Task.FromResult(stock);
+        }
     }
 }

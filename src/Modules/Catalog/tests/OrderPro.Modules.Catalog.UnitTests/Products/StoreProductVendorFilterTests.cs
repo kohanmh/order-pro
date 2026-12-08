@@ -18,12 +18,11 @@ public sealed class StoreProductVendorFilterTests
     }
 
     [Fact]
-    public void Catalog_preview_does_not_expand_a_visitor_scope_or_an_unfiltered_list()
+    public void Catalog_preview_does_not_expand_a_visitor_scope()
     {
-        Assert.True(CatalogVendorPreview.CanShow(1, null, null));
-        Assert.False(CatalogVendorPreview.CanShow(0, null, null));
-        Assert.False(CatalogVendorPreview.CanShow(1, Guid.NewGuid(), null));
-        Assert.False(CatalogVendorPreview.CanShow(1, null, new HashSet<Guid>()));
+        Assert.True(CatalogVendorPreview.CanShow(null, null));
+        Assert.False(CatalogVendorPreview.CanShow(Guid.NewGuid(), null));
+        Assert.False(CatalogVendorPreview.CanShow(null, new HashSet<Guid>()));
     }
 
     [Fact]

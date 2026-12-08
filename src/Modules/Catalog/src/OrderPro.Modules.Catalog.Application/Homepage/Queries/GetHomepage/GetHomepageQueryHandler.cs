@@ -262,25 +262,8 @@ internal sealed class GetHomepageQueryHandler(
                     request.StoreId, vendorId: null, request.VisitorVendorBranchId,
                     [.. accessible.Select(card => card.Id)], request.VisitorProductIds,
                     cancellationToken);
-            IReadOnlyDictionary<Guid, bool> stockByProduct = request.StoreId == Guid.Empty
-                || accessible.Length == 0
-                ? new Dictionary<Guid, bool>()
-                : await inventoryApi.GetPositiveStockMapAsync(
-                    request.StoreId,
-                    StoreBranchProductResolver.AvailabilityScopes(
-                        storeProducts, accessible.Select(card => card.Id)),
-                    cancellationToken);
-            ProductCardResponse[] eligible = request.StoreId == Guid.Empty
-                ? accessible
-                : [.. accessible.Where(card => stockByProduct.GetValueOrDefault(card.Id))];
-            if (eligible.Length == 0)
-            {
-                processedIds.UnionWith(productBatch);
-                continue;
-            }
-
             IReadOnlyList<ProductCardResponse> priced = await storefrontPricing.ApplyAsync(
-                eligible,
+                accessible,
                 homepageStorefront,
                 storeProducts,
                 request.CustomerId,
@@ -288,32 +271,23 @@ internal sealed class GetHomepageQueryHandler(
                 vendorId: null,
                 quantities: null,
                 cancellationToken);
-            HashSet<Guid> ambiguousProductIds = StorefrontStock.AmbiguousProductIds(storeProducts);
+            if (storefront is not null)
+            {
+                priced = await StorefrontStock.ApplyAsync(inventoryApi, request.StoreId, priced, cancellationToken);
+            }
+
             foreach (ProductCardResponse card in priced)
             {
-                if (request.StoreId != Guid.Empty && card.BasePrice <= 0 && card.FinalPrice <= 0)
+                if (storefront is not null && (card.InStock != true || card.BasePrice <= 0 && card.FinalPrice <= 0))
                 {
                     continue;
-                }
-
-                if (request.StoreId != Guid.Empty && ambiguousProductIds.Contains(card.Id))
-                {
-                    bool selectedStock = await StorefrontStock.ForSelectedOfferAsync(
-                        inventoryApi, request.StoreId, card, stockByProduct,
-                        ambiguousProductIds, cancellationToken);
-                    if (!selectedStock)
-                    {
-                        continue;
-                    }
                 }
 
                 cardMap[card.Id] = card with
                 {
                     AccessRequestState = storefront is null
                         ? ProductAccessRequestState.ActivationRequired
-                        : ProductAccessRequestState.Active,
-                    // Store-scoped cards reach this point only after stock is confirmed.
-                    StockAlertState = ProductStockAlertState.NotApplicable
+                        : ProductAccessRequestState.Active
                 };
             }
 
@@ -332,7 +306,7 @@ internal sealed class GetHomepageQueryHandler(
             }
 
             IReadOnlyList<ProductCardResponse> products = HomepageCardSelection.Select(
-                ids, section.MaxProducts, cardMap, request.StoreId != Guid.Empty);
+                ids, section.MaxProducts, cardMap);
 
             if (products.Count == 0)
             {

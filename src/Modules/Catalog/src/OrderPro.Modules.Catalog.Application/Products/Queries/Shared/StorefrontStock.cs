@@ -1,35 +1,61 @@
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 
 internal static class StorefrontStock
 {
-    public static HashSet<Guid> AmbiguousProductIds(StoreProductScope scope) =>
-        [.. scope.Offers.GroupBy(offer => offer.ProductId)
-            .Where(group => group.Select(offer => offer.VendorBranchId).Distinct().Skip(1).Any())
-            .Select(group => group.Key)];
-
-    public static async Task<bool> ForSelectedOfferAsync(
+    public static async Task<IReadOnlyList<ProductCardResponse>> ApplyAsync(
         IInventoryApi inventory,
         Guid storeId,
-        ProductCardResponse card,
-        IReadOnlyDictionary<Guid, bool> stockByProduct,
-        IReadOnlySet<Guid> ambiguousProductIds,
+        IReadOnlyList<ProductCardResponse> cards,
         CancellationToken cancellationToken)
     {
-        if (!ambiguousProductIds.Contains(card.Id))
+        InventoryBranchProductScope[] scopes =
+        [
+            .. cards.Where(card => card.ListedVendorBranchId.GetValueOrDefault() != Guid.Empty
+                    && card.ListedVendorProductId.GetValueOrDefault() != Guid.Empty)
+                .Select(card => (Card: card, Required: RequiredQuantity(card)))
+                .Where(item => item.Card.MaxOrderQuantity <= 0 || item.Required <= item.Card.MaxOrderQuantity)
+                .GroupBy(item => item.Card.ListedVendorBranchId.GetValueOrDefault())
+                .Select(group => new InventoryBranchProductScope(group.Key, [.. group.Select(item => item.Card.Id)])
+                {
+                    MinimumQuantities = group.ToDictionary(item => item.Card.Id, item => item.Required)
+                })
+        ];
+        if (scopes.Length == 0)
         {
-            return stockByProduct.GetValueOrDefault(card.Id);
+            return [.. cards.Select(card => card with { InStock = false })];
         }
 
-        if (card.ListedVendorBranchId is not Guid selectedBranch)
-        {
-            return false;
-        }
-
-        Result<decimal> available = await inventory.GetAvailableQuantityAsync(
-            card.Id, storeId, selectedBranch, cancellationToken);
-        return available.IsSuccess && available.Value > 0;
+        IReadOnlyDictionary<Guid, bool> stock = await inventory.GetPositiveStockMapAsync(storeId, scopes, cancellationToken);
+        return [.. cards.Select(card => card with { InStock = stock.GetValueOrDefault(card.Id) })];
     }
+
+    public static async Task<IReadOnlyList<ProductCardResponse>> ForRankingAsync(
+        IInventoryApi inventory,
+        IPricingApi pricing,
+        CatalogStorefrontContext storefront,
+        StoreProductScope scope,
+        IReadOnlyList<ProductCardResponse> cards,
+        CancellationToken cancellationToken)
+    {
+        // A single active offer can be assigned without a price lookup. Several
+        // offers must go through the same selection used for the displayed card.
+        HashSet<Guid> multipleOffers = [.. scope.Offers.GroupBy(offer => offer.ProductId)
+            .Where(group => group.Skip(1).Any()).Select(group => group.Key)];
+        IReadOnlyList<ProductCardResponse> priced = await ProductCardVendorPrices.ApplyScopedAsync(
+            pricing, [.. cards.Where(card => multipleOffers.Contains(card.Id))], scope,
+            storefront.CustomerId, storefront.StoreId, cancellationToken);
+        var pricedById = priced.ToDictionary(card => card.Id);
+        ProductCardResponse[] selected = [.. cards.Select(card => pricedById.GetValueOrDefault(card.Id) ?? card)];
+        return await ApplyAsync(inventory, storefront.StoreId,
+            StorefrontProductPricing.CompleteOfferDetails(selected, scope), cancellationToken);
+    }
+
+    internal static int RequiredQuantity(ProductCardResponse card) =>
+        Product.FirstPackMultiple(
+            Math.Max(1, Math.Max(card.MinOrderQuantity, card.OfferMinimumQuantity)),
+            Math.Max(1, card.PackSize));
 }

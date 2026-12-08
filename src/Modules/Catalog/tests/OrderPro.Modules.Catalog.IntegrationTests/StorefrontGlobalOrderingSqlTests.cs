@@ -19,7 +19,7 @@ namespace OrderPro.Modules.Catalog.IntegrationTests;
 /// <summary>
 /// Regression for the Stage category-ordering defect (page-local stock rank,
 /// no stock rank at all for price sorts): the whole filtered result must be
-/// ordered in-stock → unknown → definitely out-of-stock before paging, with
+/// ordered orderable → unavailable before paging, with
 /// the selected sort inside each group, for a real SQL catalog.
 /// </summary>
 public sealed class StorefrontGlobalOrderingSqlTests
@@ -31,6 +31,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
     private static readonly Guid UserId = Guid.Parse("10000000-0000-0000-0000-0000000000c3");
     private static readonly Guid BranchId = Guid.Parse("10000000-0000-0000-0000-0000000000b1");
     private static readonly Guid VendorId = Guid.Parse("10000000-0000-0000-0000-0000000000a1");
+    private static readonly Guid UnassignedVendorId = Guid.Parse("10000000-0000-0000-0000-0000000000a2");
     private static readonly Guid CategoryId = Guid.Parse("10000000-0000-0000-0000-0000000000d1");
     private static readonly Guid OtherCategoryId = Guid.Parse("10000000-0000-0000-0000-0000000000d2");
     private static readonly Guid BrandA = Guid.Parse("10000000-0000-0000-0000-0000000000e1");
@@ -57,9 +58,9 @@ public sealed class StorefrontGlobalOrderingSqlTests
         (12, "Cheese C", 600, BrandB, true, false),
         // Positive stock only in another store's branch: still out of stock here.
         (13, "Yogurt Pro", 350, BrandA, true, false),
-        // No inventory tracking row: unknown, distinct from definitely out.
+        // No inventory tracking row: ordering availability cannot be confirmed.
         (14, "Mystery", 450, BrandB, true, null),
-        // Offered only outside the store branch scope: not eligible at all.
+        // The supplier is in the catalog but has not been activated for this store.
         (15, "Foreign", 250, BrandA, false, true),
         (17, "C One", 100, BrandC, true, false),
         (18, "C Two", 200, BrandC, true, false),
@@ -79,11 +80,11 @@ public sealed class StorefrontGlobalOrderingSqlTests
         GetProductsQueryHandler handler = harness.CreateHandler();
 
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null,
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 17, 18, 12, 11, 19, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 17, 18, 12, 15, 11, 14, 19, 13, 10]);
         await AssertGlobalOrderAsync(handler, sortBy: "price", sortDirection: "asc",
-            expected: [2, 7, 5, 1, 6, 8, 3, 4, 14, 9, 17, 19, 18, 13, 11, 12, 10]);
+            expected: [2, 7, 5, 1, 6, 8, 3, 4, 9, 17, 19, 18, 15, 13, 11, 14, 12, 10]);
         await AssertGlobalOrderAsync(handler, sortBy: "price", sortDirection: "desc",
-            expected: [3, 4, 8, 6, 1, 5, 7, 2, 14, 10, 12, 11, 13, 18, 19, 17, 9]);
+            expected: [3, 4, 8, 6, 1, 5, 7, 2, 10, 12, 14, 11, 13, 15, 18, 19, 17, 9]);
 
         // Stock states reported on the cards match the ordering groups.
         PaginatedResult<GetProductsItemResponse> firstPage = await PageAsync(handler, 1, null, null, null);
@@ -108,19 +109,34 @@ public sealed class StorefrontGlobalOrderingSqlTests
             request, TestContext.Current.CancellationToken);
 
         Assert.True(selected.IsSuccess);
-        Assert.Equal(Fixture.Length, selected.Value.TotalCount);
-        GetProductsItemResponse preview = Assert.Single(selected.Value.Items, item => item.Id == P(15));
-        Assert.False(preview.InStock);
-        Assert.Equal(VendorId, preview.VendorId);
-        Assert.Null(preview.VendorProductId);
-        Assert.Equal(ProductAccessRequestState.Active, preview.AccessRequestState);
-        Assert.Contains(selected.Value.Items, item => item.InStock == false);
+        Assert.Equal(Fixture.Length - 1, selected.Value.TotalCount);
+        Assert.DoesNotContain(selected.Value.Items, item => item.Id == P(15));
+        GetProductsItemResponse outOfStock = Assert.Single(selected.Value.Items, item => item.Id == P(9));
+        Assert.False(outOfStock.InStock);
+        Assert.Equal(ProductAccessRequestState.Active, outOfStock.AccessRequestState);
 
         Result<PaginatedResult<GetProductsItemResponse>> unassigned = await handler.Handle(
-            request with { VendorIds = [Guid.NewGuid()] }, TestContext.Current.CancellationToken);
+            request with { VendorIds = [UnassignedVendorId] }, TestContext.Current.CancellationToken);
         Assert.True(unassigned.IsSuccess);
-        Assert.Empty(unassigned.Value.Items);
-        Assert.Equal(0, unassigned.Value.TotalCount);
+        GetProductsItemResponse preview = Assert.Single(unassigned.Value.Items);
+        Assert.Equal(P(15), preview.Id);
+        Assert.False(preview.InStock);
+        Assert.Equal(UnassignedVendorId, preview.VendorId);
+        Assert.Null(preview.VendorProductId);
+        Assert.Equal(ProductAccessRequestState.ActivationRequired, preview.AccessRequestState);
+
+        Result<PaginatedResult<GetProductsItemResponse>> all = await handler.Handle(
+            request with { VendorIds = [] }, TestContext.Current.CancellationToken);
+        Assert.True(all.IsSuccess);
+        Assert.Equal(Fixture.Length, all.Value.TotalCount);
+        Assert.Equal(ProductAccessRequestState.ActivationRequired,
+            Assert.Single(all.Value.Items, item => item.Id == P(15)).AccessRequestState);
+
+        Result<PaginatedResult<GetProductsItemResponse>> unknown = await handler.Handle(
+            request with { VendorIds = [Guid.NewGuid()] }, TestContext.Current.CancellationToken);
+        Assert.True(unknown.IsSuccess);
+        Assert.Empty(unknown.Value.Items);
+        Assert.Equal(0, unknown.Value.TotalCount);
     }
 
     [Fact]
@@ -134,16 +150,15 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
         GetProductsQueryHandler handler = harness.CreateHandler();
 
-        // One brand: only that brand inside the category (product 15 has no
-        // store offer, product 16 lives in another category).
+        // One brand inside the category, including products awaiting vendor activation.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA],
-            expected: [7, 1, 2, 5, 9, 11, 13]);
+            expected: [7, 1, 2, 5, 9, 15, 11, 13]);
         // Several brands keep the same global order over the combined result.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, BrandB],
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 12, 11, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 12, 15, 11, 14, 13, 10]);
         // An unknown ID does not disable the known brand filter.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [BrandA, Guid.NewGuid()],
-            expected: [7, 1, 2, 5, 9, 11, 13]);
+            expected: [7, 1, 2, 5, 9, 15, 11, 13]);
         // A brand whose products are all out of stock: valid empty-stock page.
         PaginatedResult<GetProductsItemResponse> allOut = await PageAsync(handler, 1, null, null, [BrandC]);
         Assert.Equal(2, allOut.TotalCount);
@@ -154,7 +169,7 @@ public sealed class StorefrontGlobalOrderingSqlTests
         Assert.Empty(inactive.Items);
         // Cleared brand filter restores the full category.
         await AssertGlobalOrderAsync(handler, sortBy: null, sortDirection: null, brandIds: [],
-            expected: [6, 3, 4, 7, 8, 1, 2, 5, 14, 9, 17, 18, 12, 11, 19, 13, 10]);
+            expected: [6, 3, 4, 7, 8, 1, 2, 5, 9, 17, 18, 12, 15, 11, 14, 19, 13, 10]);
     }
 
     private static async Task AssertGlobalOrderAsync(
@@ -182,15 +197,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             expected.Select(P).ToArray(),
             concatenated.Select(item => item.Id).ToArray());
 
-        // Group invariant over the glued pages: in-stock (0) → unknown (1) →
-        // definitely out of stock (2); never an in-stock product after an
-        // out-of-stock one, and no repeats or drops.
-        int[] groups = [.. concatenated.Select(item => item.InStock switch
-        {
-            true => 0,
-            null => 1,
-            false => 2
-        })];
+        Assert.All(concatenated, item => Assert.NotNull(item.InStock));
+        int[] groups = [.. concatenated.Select(item => item.InStock == true ? 0 : 1)];
         Assert.Equal(groups.Order().ToArray(), groups);
         Assert.Equal(concatenated.Count, concatenated.Select(item => item.Id).Distinct().Count());
     }
@@ -345,7 +353,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
                             1, 1000, 1, 1, @Price, 1, 0, 0, '2026-01-01');
                     INSERT INTO [catalog].ProductCategories (ProductId, CategoryId) VALUES (@Id, @Cat);
                     """,
-                    new { Id = P(n), Name = name, Sku = $"SKU-{n}", Brand = brand, VendorId, Price = price, Cat = CategoryId });
+                    new { Id = P(n), Name = name, Sku = $"SKU-{n}", Brand = brand,
+                        VendorId = n == 15 ? UnassignedVendorId : VendorId, Price = price, Cat = CategoryId });
             }
 
             // Brand-A product in another category: brand must not pull it in.
@@ -383,6 +392,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
 
     private sealed class FakeCustomers : ICustomerApi
     {
+        public Task<VendorBranchAccessRequestStatus?> GetLatestVendorBranchAccessRequestStatusAsync(
+            Guid storeId, Guid customerId, Guid vendorId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<VendorBranchAccessRequestStatus?>(null);
+
         public Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(
             Guid storeId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Guid>>([VendorId]);
@@ -441,7 +454,13 @@ public sealed class StorefrontGlobalOrderingSqlTests
         public Task<PricingBranchProductIdsLookup> GetActiveProductIdsForBranchAsync(Guid vendorBranchId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(IReadOnlyCollection<Guid> vendorBranchIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VendorLookup>>(
+                [new(VendorId, "A", "Assigned", true), new(UnassignedVendorId, "B", "Unassigned", true)]);
+
+        public Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
+            IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([.. vendorIds.Where(id => id == VendorId || id == UnassignedVendorId)]);
     }
 
     private sealed class FakeStorefrontPricing : IStorefrontProductPricing
@@ -506,7 +525,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? vendorId,
             IReadOnlyDictionary<Guid, int>? quantities,
             CancellationToken cancellationToken) =>
-            Task.FromResult(products);
+            Task.FromResult(StorefrontProductPricing.CompleteOfferDetails(
+                products.Where(product => scope.ProductIds.Contains(product.Id)).ToArray(), scope));
     }
 
     private sealed class FakeInventory : IInventoryApi
