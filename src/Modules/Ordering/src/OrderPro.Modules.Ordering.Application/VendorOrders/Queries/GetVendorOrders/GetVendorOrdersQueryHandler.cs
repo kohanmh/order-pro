@@ -52,21 +52,19 @@ internal sealed class GetVendorOrdersQueryHandler(
             $"""
             SELECT
                 v.Id AS {nameof(Row.Id)},
-                v.OrderId,
-                v.VendorBranchId,
-                v.Status,
-                v.PaymentMethodId,
-                v.DeliveryMethodId,
-                v.SubtotalMinorUnits,
-                v.Notes,
-                v.RowVersion,
-                v.CreatedAtUtc,
-                pm.Name AS PaymentMethodName,
-                dm.Name AS DeliveryMethodName,
-                o.CustomerId,
-                o.StoreId,
-                o.CustomerNameSnapshot AS CustomerName,
-                o.StoreNameSnapshot AS StoreName
+                v.VendorBranchId AS {nameof(Row.VendorBranchId)},
+                v.Status AS {nameof(Row.Status)},
+                v.PaymentMethodId AS {nameof(Row.PaymentMethodId)},
+                v.DeliveryMethodId AS {nameof(Row.DeliveryMethodId)},
+                v.SubtotalMinorUnits AS {nameof(Row.SubtotalMinorUnits)},
+                v.RowVersion AS {nameof(Row.RowVersion)},
+                v.CreatedAtUtc AS {nameof(Row.CreatedAtUtc)},
+                pm.Name AS {nameof(Row.PaymentMethodName)},
+                dm.Name AS {nameof(Row.DeliveryMethodName)},
+                o.CustomerId AS {nameof(Row.CustomerId)},
+                o.StoreId AS {nameof(Row.StoreId)},
+                o.CustomerNameSnapshot AS {nameof(Row.CustomerName)},
+                o.StoreNameSnapshot AS {nameof(Row.StoreName)}
             {baseSql}
             ORDER BY v.CreatedAtUtc DESC, v.Id DESC
             OFFSET @Offset ROWS
@@ -113,12 +111,9 @@ internal sealed class GetVendorOrdersQueryHandler(
 
         return new VendorOrderListItemResponse(
             row.Id,
-            row.OrderId,
             OrderingStatusDisplay.VendorOrder(row.Status),
             row.SubtotalMinorUnits,
-            row.Notes,
             RowVersionParser.ToBase64(row.RowVersion),
-            false,
             row.CreatedAtUtc,
             vendorBranch,
             new VendorOrderNamedRef(row.PaymentMethodId, row.PaymentMethodName ?? string.Empty),
@@ -134,13 +129,11 @@ internal sealed class GetVendorOrdersQueryHandler(
 
     private sealed record Row(
         Guid Id,
-        Guid OrderId,
         Guid VendorBranchId,
         string Status,
         Guid PaymentMethodId,
         Guid DeliveryMethodId,
         long SubtotalMinorUnits,
-        string Notes,
         byte[] RowVersion,
         DateTime CreatedAtUtc,
         string? PaymentMethodName,

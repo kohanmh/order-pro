@@ -1,10 +1,5 @@
 using OrderPro.Modules.Catalog.Domain.Categories;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Ordering;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategory;
@@ -21,37 +16,43 @@ internal sealed class GetAdminCategoryQueryHandler(
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                c.[Id],
-                c.[Name],
-                c.[Slug],
+                c.[Id] AS {nameof(CategoryRow.Id)},
+                c.[Name] AS {nameof(CategoryRow.Name)},
+                c.[Slug] AS {nameof(CategoryRow.Slug)},
                 CASE
                     WHEN c.[ParentId] IS NULL
                         OR c.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
                     THEN NULL
                     ELSE c.[ParentId]
-                END AS ParentId,
-                p.[Name] AS ParentName,
+                END AS {nameof(CategoryRow.ParentId)},
+                p.[Name] AS {nameof(CategoryRow.ParentName)},
                 CASE
                     WHEN p.[ParentId] IS NULL
                         OR p.[ParentId] = CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000')
                     THEN NULL
                     ELSE p.[ParentId]
-                END AS GrandparentId,
-                gp.[Name] AS GrandparentName,
-                c.[ImagePath],
-                c.[SortOrder],
-                c.[TaxRateId],
-                c.[IsActive],
-                c.[CreatedAtUtc],
-                c.[RowVersion]
+                END AS {nameof(CategoryRow.GrandparentId)},
+                gp.[Name] AS {nameof(CategoryRow.GrandparentName)},
+                c.[ImagePath] AS {nameof(CategoryRow.ImagePath)},
+                c.[SortOrder] AS {nameof(CategoryRow.SortOrder)},
+                c.[TaxRateId] AS {nameof(CategoryRow.TaxRateId)},
+                t.[Name] AS {nameof(CategoryRow.TaxName)},
+                t.[Percent] AS {nameof(CategoryRow.TaxPercent)},
+                c.[IsActive] AS {nameof(CategoryRow.IsActive)},
+                c.[CreatedAtUtc] AS {nameof(CategoryRow.CreatedAtUtc)},
+                c.[RowVersion] AS {nameof(CategoryRow.RowVersion)}
             FROM [catalog].Categories AS c
-            LEFT JOIN [catalog].Categories AS p ON p.Id = c.ParentId
-            LEFT JOIN [catalog].Categories AS gp ON gp.Id = p.ParentId
-            WHERE c.Id = @Id;
+            LEFT JOIN [catalog].Categories AS p ON p.[Id] = c.[ParentId]
+            LEFT JOIN [catalog].Categories AS gp ON gp.[Id] = p.[ParentId]
+            LEFT JOIN [catalog].TaxRates AS t ON t.[Id] = c.[TaxRateId]
+            WHERE c.[Id] = @Id;
 
-            SELECT [CategoryId], [Kind], [MethodId]
+            SELECT 
+                [CategoryId], 
+                [Kind], 
+                [MethodId]
             FROM [catalog].CategoryMethodRestrictions
             WHERE [CategoryId] = @Id;
             """;
@@ -69,9 +70,12 @@ internal sealed class GetAdminCategoryQueryHandler(
 
         Task<IReadOnlyDictionary<Guid, string>> paymentNamesTask =
             orderMethodLookup.GetPaymentMethodNamesAsync(paymentIds, cancellationToken);
+
         Task<IReadOnlyDictionary<Guid, string>> deliveryNamesTask =
             orderMethodLookup.GetDeliveryMethodNamesAsync(deliveryIds, cancellationToken);
+
         await Task.WhenAll(paymentNamesTask, deliveryNamesTask);
+
         IReadOnlyDictionary<Guid, string> paymentNames = await paymentNamesTask;
         IReadOnlyDictionary<Guid, string> deliveryNames = await deliveryNamesTask;
 
@@ -81,16 +85,26 @@ internal sealed class GetAdminCategoryQueryHandler(
             row.Slug,
             storage.ToPublicPath(row.ImagePath),
             row.SortOrder,
-            row.TaxRateId,
             row.IsActive,
             row.CreatedAtUtc,
             Convert.ToBase64String(row.RowVersion),
+            MapParent(row.ParentId, row.ParentName, row.GrandparentId, row.GrandparentName),
+            MapTax(row.TaxRateId, row.TaxName, row.TaxPercent),
             Named(paymentIds, paymentNames),
-            Named(deliveryIds, deliveryNames),
-            MapParent(row.ParentId, row.ParentName, row.GrandparentId, row.GrandparentName));
+            Named(deliveryIds, deliveryNames));
     }
 
-    private static CategoryAdminParentRef? MapParent(
+    private static CategoryAdminTaxRef? MapTax(Guid? taxRateId, string? taxName, decimal? taxPercent)
+    {
+        if (taxRateId is not Guid id || id == Guid.Empty)
+        {
+            return null;
+        }
+
+        return new CategoryAdminTaxRef(id, taxName ?? string.Empty, taxPercent ?? 0m);
+    }
+
+    private static CategoryAdminNamedRef? MapParent(
         Guid? parentId,
         string? parentName,
         Guid? grandparentId,
@@ -105,7 +119,7 @@ internal sealed class GetAdminCategoryQueryHandler(
             ? new CategoryAdminNamedRef(gpId, grandparentName ?? string.Empty)
             : null;
 
-        return new CategoryAdminParentRef(id, parentName ?? string.Empty, grandparent);
+        return new CategoryAdminNamedRef(id, parentName ?? string.Empty, grandparent);
     }
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>
@@ -127,6 +141,8 @@ internal sealed class GetAdminCategoryQueryHandler(
         string ImagePath,
         int SortOrder,
         Guid? TaxRateId,
+        string? TaxName,
+        decimal? TaxPercent,
         bool IsActive,
         DateTime CreatedAtUtc,
         byte[] RowVersion);

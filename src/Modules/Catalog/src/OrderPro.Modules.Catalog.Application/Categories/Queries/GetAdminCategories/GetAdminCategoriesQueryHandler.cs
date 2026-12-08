@@ -1,12 +1,6 @@
-using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Search;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Catalog.Application.Categories.Queries.GetAdminCategories;
 
@@ -30,37 +24,19 @@ internal sealed class GetAdminCategoriesQueryHandler(
         const string sql =
             $"""
             SELECT
-                c.[Id]           AS {nameof(CategoryRow.Id)},
-                c.[Name]         AS {nameof(CategoryRow.Name)},
-                c.[Slug]         AS {nameof(CategoryRow.Slug)},
-                c.[ParentId]     AS {nameof(CategoryRow.ParentId)},
-                c.[ImagePath]    AS {nameof(CategoryRow.ImagePath)},
-                c.[SortOrder]    AS {nameof(CategoryRow.SortOrder)},
-                c.[TaxRateId]    AS {nameof(CategoryRow.TaxRateId)},
-                c.[IsActive]     AS {nameof(CategoryRow.IsActive)},
-                c.[CreatedAtUtc] AS {nameof(CategoryRow.CreatedAtUtc)},
-                c.[RowVersion]   AS {nameof(CategoryRow.RowVersion)}
+                c.[Id]         AS {nameof(CategoryRow.Id)},
+                c.[Name]       AS {nameof(CategoryRow.Name)},
+                c.[Slug]       AS {nameof(CategoryRow.Slug)},
+                c.[ParentId]   AS {nameof(CategoryRow.ParentId)},
+                c.[ImagePath]  AS {nameof(CategoryRow.ImagePath)},
+                c.[IsActive]   AS {nameof(CategoryRow.IsActive)},
+                c.[RowVersion] AS {nameof(CategoryRow.RowVersion)}
             FROM [catalog].[Categories] AS c
             ORDER BY c.[SortOrder] ASC, c.[Name] ASC;
             """;
 
         List<CategoryRow> rows = (await connection.QueryAsync<CategoryRow>(
             new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
-
-        List<RestrictionRow> restrictions = [];
-        if (rows.Count > 0)
-        {
-            const string restrictionSql =
-                """
-                SELECT CategoryId, Kind, MethodId
-                FROM [catalog].CategoryMethodRestrictions
-                WHERE CategoryId IN @Ids
-                """;
-
-            restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
-                restrictionSql,
-                new { Ids = rows.Select(x => x.Id).ToArray() }, cancellationToken: cancellationToken))).AsList();
-        }
 
         HashSet<Guid> ids = [.. rows.Select(x => x.Id)];
         ILookup<Guid?, CategoryRow> byParent = rows.ToLookup<CategoryRow, Guid?>(x =>
@@ -97,7 +73,15 @@ internal sealed class GetAdminCategoriesQueryHandler(
                 visiting.Remove(row.Id);
             }
 
-            return ToResponse(row, restrictions, children, storage);
+            return new CategoryAdminResponse(
+                row.Id,
+                row.Name,
+                row.Slug,
+                row.ParentId,
+                storage.ToPublicPath(row.ImagePath),
+                row.IsActive,
+                Convert.ToBase64String(row.RowVersion),
+                children);
         }
     }
 
@@ -134,40 +118,12 @@ internal sealed class GetAdminCategoriesQueryHandler(
         return PersianSearchNormalizer.NormalizeCollapsed(name).Contains(normalized, StringComparison.Ordinal);
     }
 
-    private static CategoryAdminResponse ToResponse(
-        CategoryRow row,
-        IReadOnlyList<RestrictionRow> restrictions,
-        IReadOnlyList<CategoryAdminResponse> children,
-        IStorageProvider storage) =>
-        new(
-            row.Id,
-            row.Name,
-            row.Slug,
-            row.ParentId,
-            storage.ToPublicPath(row.ImagePath),
-            row.SortOrder,
-            row.TaxRateId,
-            row.IsActive,
-            row.CreatedAtUtc,
-            Convert.ToBase64String(row.RowVersion),
-            Methods(restrictions, row.Id, nameof(CatalogMethodKind.Payment)),
-            Methods(restrictions, row.Id, nameof(CatalogMethodKind.Delivery)),
-            children);
-
-    private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid categoryId, string kind) =>
-        [.. restrictions.Where(x => x.CategoryId == categoryId && x.Kind == kind).Select(x => x.MethodId)];
-
     private sealed record CategoryRow(
         Guid Id,
         string Name,
         string Slug,
         Guid? ParentId,
         string ImagePath,
-        int SortOrder,
-        Guid? TaxRateId,
         bool IsActive,
-        DateTime CreatedAtUtc,
         byte[] RowVersion);
-
-    private sealed record RestrictionRow(Guid CategoryId, string Kind, Guid MethodId);
 }
