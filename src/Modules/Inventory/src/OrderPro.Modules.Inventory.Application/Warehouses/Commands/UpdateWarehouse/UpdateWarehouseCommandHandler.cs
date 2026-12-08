@@ -1,26 +1,20 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
-using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
-using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
-using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWarehouse;
 
 internal sealed class UpdateWarehouseCommandHandler(
     IWarehouseRepository warehouseRepository,
-    IVendorBranchLookupClient vendorBranches,
-    IUnitOfWork unitOfWork) : ICommandHandler<UpdateWarehouseCommand, WarehouseResponse>
+    IUnitOfWork unitOfWork) : ICommandHandler<UpdateWarehouseCommand>
 {
-    public async Task<Result<WarehouseResponse>> Handle(
+    public async Task<Result> Handle(
         UpdateWarehouseCommand request,
         CancellationToken cancellationToken)
     {
         Warehouse? warehouse = await warehouseRepository.GetAsync(request.WarehouseId, cancellationToken);
         if (warehouse is null)
         {
-            return Result.Failure<WarehouseResponse>(WarehouseErrors.NotFound(request.WarehouseId));
+            return Result.Failure(WarehouseErrors.NotFound(request.WarehouseId));
         }
 
         bool occupancyLock = await warehouseRepository.HasOccupancyAsync(warehouse.Id, cancellationToken);
@@ -32,21 +26,16 @@ internal sealed class UpdateWarehouseCommandHandler(
             occupancyLock);
         if (update.IsFailure)
         {
-            return Result.Failure<WarehouseResponse>(update.Error);
+            return update;
         }
 
         if (await warehouseRepository.IsCodeTakenAsync(warehouse.Code, warehouse.Id, cancellationToken))
         {
-            return Result.Failure<WarehouseResponse>(WarehouseErrors.CodeAlreadyExists);
+            return Result.Failure(WarehouseErrors.CodeAlreadyExists);
         }
 
-        Result save = await unitOfWork.SaveAsync(
-            InventoryErrors.ConcurrencyConflict,
-            WarehouseErrors.CodeAlreadyExists,
-            cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return save.IsFailure
-            ? Result.Failure<WarehouseResponse>(save.Error)
-            : await WarehouseResponseComposer.ComposeAsync(warehouse, vendorBranches, cancellationToken);
+        return Result.Success();
     }
 }
