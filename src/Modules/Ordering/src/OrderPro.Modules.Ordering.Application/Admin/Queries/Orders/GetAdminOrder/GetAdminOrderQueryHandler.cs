@@ -10,7 +10,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Admin;
 
-namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrder;
+namespace OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrder;
 
 internal sealed class GetAdminOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,

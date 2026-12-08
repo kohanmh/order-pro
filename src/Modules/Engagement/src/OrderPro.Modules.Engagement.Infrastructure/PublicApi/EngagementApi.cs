@@ -554,6 +554,8 @@ internal sealed class EngagementApi(
                                 new EngagementCartDiscountAllocation(
                                     allocation.ItemId,
                                     allocation.AmountMinorUnits))
-                        ]))
+                        ],
+                        applied.AppliedTierPercent,
+                        applied.AppliedTierFixedAmountMinorUnits))
                 ]);
 }

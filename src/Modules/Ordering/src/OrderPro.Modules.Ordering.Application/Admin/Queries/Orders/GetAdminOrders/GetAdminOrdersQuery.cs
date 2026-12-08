@@ -1,8 +1,6 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.Modules.Ordering.Application.Admin;
 
-namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrders;
+namespace OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrders;
 
 public sealed record GetAdminOrdersQuery(
     int Page,

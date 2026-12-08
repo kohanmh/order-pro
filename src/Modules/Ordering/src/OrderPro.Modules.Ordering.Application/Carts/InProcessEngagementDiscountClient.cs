@@ -294,7 +294,9 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     [
                         .. applied.Allocations.Select(allocation =>
                             new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
-                    ]))
+                    ],
+                    applied.AppliedTierPercent,
+                    applied.AppliedTierFixedAmountMinorUnits))
             ]);
 
     private static EngagementCartPriceLine ToLine(CartPricePreviewLine line) =>

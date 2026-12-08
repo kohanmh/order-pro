@@ -337,7 +337,9 @@ internal sealed class CheckoutCartCommandHandler(
                         [
                             .. applied.Allocations.Select(allocation =>
                                 new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
-                        ]))
+                        ],
+                        applied.AppliedTierPercent,
+                        applied.AppliedTierFixedAmountMinorUnits))
                 ]));
 
     private async Task<Result<CheckoutResponse>> PersistAsync(

@@ -26,7 +26,9 @@ public sealed record AppliedDiscountResponse(
     string Code,
     long AmountMinorUnits,
     int ReservedQuantity,
-    IReadOnlyList<DiscountLineAllocationResponse> Allocations);
+    IReadOnlyList<DiscountLineAllocationResponse> Allocations,
+    decimal? AppliedTierPercent = null,
+    long? AppliedTierFixedAmountMinorUnits = null);
 
 public sealed record DiscountQuoteResponse(
     long SubtotalMinorUnits,
