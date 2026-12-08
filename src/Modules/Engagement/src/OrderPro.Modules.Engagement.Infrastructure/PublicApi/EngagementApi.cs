@@ -509,7 +509,8 @@ internal sealed class EngagementApi(
             line.PiecesPerCarton,
             line.CategoryIds ?? [],
             line.VendorId,
-            line.ItemId);
+            line.ItemId,
+            line.CorrelationId);
 
     private static QuoteDiscountLine ToQuoteLine(EngagementCartPriceLine line) =>
         new(
@@ -532,7 +533,9 @@ internal sealed class EngagementApi(
                 item.ItemId,
                 item.LineDiscountAmountMinorUnits,
                 item.FinalPriceMinorUnits,
-                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent))
+                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
+                item.Quantity,
+                item.CorrelationId))
         ];
 
     private static EngagementCartQuote? MapQuote(DiscountQuoteResponse? quote) =>

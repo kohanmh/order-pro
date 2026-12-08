@@ -1,9 +1,6 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -131,28 +128,6 @@ internal sealed class UpsertCartItemCommandHandler(
             && item.VendorBranchId == quote.VendorBranchId);
 
         bool increasing = existing is null || request.Quantity > existing.Quantity;
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            string direction = "decrease";
-            if (existing is null)
-            {
-                direction = "add";
-            }
-            else if (increasing)
-            {
-                direction = "increase";
-            }
-
-            logger.LogInformation(
-                "Cart item quantity {Direction}: cart={CartId} product={ProductId} from={FromQuantity} to={ToQuantity} stockChecked={StockChecked}",
-                direction,
-                cart.Id,
-                quote.ProductId,
-                existing?.Quantity ?? 0,
-                request.Quantity,
-                increasing);
-        }
-
         if (increasing)
         {
             Result<decimal> available = await inventory.GetAvailableQuantityAsync(
@@ -204,17 +179,6 @@ internal sealed class UpsertCartItemCommandHandler(
         if (saved.IsFailure)
         {
             return Result.Failure<CartResponse>(saved.Error);
-        }
-
-        if (string.Equals(request.MutationSource, "discount_suggestion", StringComparison.Ordinal)
-            && logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation(
-                "Applied discount suggestion for cart {CartId}, product {ProductId}, vendor product {VendorProductId}, target quantity {TargetQuantity}",
-                cart.Id,
-                quote.ProductId,
-                quote.VendorProductId,
-                request.Quantity);
         }
 
         return await BuildResponseAsync(

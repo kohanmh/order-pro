@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 
 public sealed record CheckoutPreviewAppliedDiscountResponse(

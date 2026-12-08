@@ -1,6 +1,6 @@
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
-using OrderPro.Modules.Ordering.Domain;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 namespace OrderPro.Modules.Ordering.Application.Carts;
 
@@ -29,28 +29,33 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         return Map(priced);
     }
 
-    public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+    public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
         IReadOnlyList<CartPricePreviewLine> lines,
         string bearer,
         CancellationToken cancellationToken,
-        IReadOnlyList<string>? couponCodes = null)
-    {
-        EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
-            customerId,
-            customerCategories,
-            storeCategories,
-            [.. lines.Select(ToLine)],
-            cancellationToken);
-        if (!priced.Succeeded)
-        {
-            return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
-        }
+        IReadOnlyList<string>? couponCodes = null) =>
+        DiscountSuggestionPreviewBatching.ExecuteAsync(
+            lines,
+            async (batch, ct) =>
+            {
+                EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
+                    customerId,
+                    customerCategories,
+                    storeCategories,
+                    [.. batch.Select(ToLine)],
+                    ct);
+                if (!priced.Succeeded)
+                {
+                    return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(
+                        OrderingErrors.DiscountQuoteFailed);
+                }
 
-        return Result.Success<IReadOnlyList<CartPricePreviewResult>>(MapPreviews(priced.Previews));
-    }
+                return Result.Success<IReadOnlyList<CartPricePreviewResult>>(MapPreviews(priced.Previews));
+            },
+            cancellationToken: cancellationToken);
 
     public async Task<Result<CheckoutDiscountQuote>> QuoteAsync(
         Guid customerId,
@@ -276,7 +281,9 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                 item.ItemId,
                 item.LineDiscountAmountMinorUnits,
                 item.FinalPriceMinorUnits,
-                item.MaxMarginPercent))
+                item.MaxMarginPercent,
+                item.Quantity,
+                item.CorrelationId))
         ];
 
     private static CheckoutDiscountQuote MapQuote(EngagementCartQuote quote) =>
@@ -307,7 +314,8 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
             line.Quantity,
             line.UnitPriceMinorUnits,
             line.PiecesPerCarton,
-            line.CategoryIds);
+            line.CategoryIds,
+            CorrelationId: line.CorrelationId);
 
     private static EngagementCartPriceLine ToLine(DiscountQuoteLine line) =>
         new(

@@ -13,7 +13,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;

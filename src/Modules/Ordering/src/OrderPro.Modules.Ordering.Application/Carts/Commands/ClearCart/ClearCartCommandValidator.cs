@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.ClearCart;
 
 internal sealed class ClearCartCommandValidator : AbstractValidator<ClearCartCommand>

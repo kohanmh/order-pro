@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 internal sealed class CheckoutCartCommandValidator : AbstractValidator<CheckoutCartCommand>

@@ -93,7 +93,8 @@ internal sealed class PreviewProductPricesQueryHandler(
                 value.SuggestedQuantity,
                 item.ItemId,
                 value.LineDiscountAmountMinorUnits,
-                value.MaxMarginPercent));
+                value.MaxMarginPercent,
+                item.CorrelationId));
         }
 
         return results;

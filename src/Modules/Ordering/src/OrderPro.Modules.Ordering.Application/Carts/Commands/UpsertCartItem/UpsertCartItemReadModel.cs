@@ -3,7 +3,6 @@ using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Pricing.PublicApi;
 using CartProductLookup = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 

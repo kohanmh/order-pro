@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
 
 public sealed record PreviewCheckoutCommand(

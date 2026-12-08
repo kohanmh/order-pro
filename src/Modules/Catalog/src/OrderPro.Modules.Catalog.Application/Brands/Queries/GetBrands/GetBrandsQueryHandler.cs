@@ -53,7 +53,7 @@ internal sealed class GetBrandsQueryHandler(
                 b.[ImagePath] AS {nameof(BrandRow.ImagePath)},
                 b.[IsFavourite] AS {nameof(BrandRow.IsFavourite)}
             {baseSql}
-            ORDER BY b.[IsFavourite] DESC, b.[Priority] ASC, b.[Name] ASC
+            ORDER BY b.[IsFavourite] DESC, b.[Priority] ASC, b.[Name] ASC, b.[Id] ASC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

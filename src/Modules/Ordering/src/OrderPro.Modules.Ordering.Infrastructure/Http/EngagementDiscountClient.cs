@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.Http;
 
@@ -118,7 +119,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                 .ToArray());
     }
 
-    public async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+    public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
@@ -127,59 +128,66 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         CancellationToken cancellationToken,
         IReadOnlyList<string>? couponCodes = null)
     {
-        if (lines.Count == 0 || string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
+        if (string.IsNullOrWhiteSpace(bearer) || http.BaseAddress is null)
         {
-            return Array.Empty<CartPricePreviewResult>();
+            return Task.FromResult(Result.Success<IReadOnlyList<CartPricePreviewResult>>([]));
         }
 
-        var results = new List<CartPricePreviewResult>(lines.Count);
-        foreach (CartPricePreviewLine[] chunk in lines.Chunk(100))
-        {
-            using HttpRequestMessage request = Authorized(
-                HttpMethod.Post,
-                "v1/engagement/promotions/price-previews",
-                bearer);
-            request.Content = JsonContent.Create(
-                new
-                {
-                    items = chunk.Select(line => new
-                    {
-                        line.ProductId,
-                        line.UnitPriceMinorUnits,
-                        line.Quantity,
-                        line.PiecesPerCarton,
-                        line.CategoryIds,
-                        line.VendorId,
-                        line.ItemId
-                    }),
-                    customerId,
-                    customerCategoryIds = customerCategories,
-                    storeCategoryIds = storeCategories,
-                    couponCodes = couponCodes ?? []
-                },
-                options: Json);
-
-            using HttpResponseMessage response = await http.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            PreviewBody[]? body = await response.Content.ReadFromJsonAsync<PreviewBody[]>(Json, cancellationToken);
-            if (!response.IsSuccessStatusCode || body is null)
+        return DiscountSuggestionPreviewBatching.ExecuteAsync(
+            lines,
+            async (batch, ct) =>
             {
-                return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
-            }
+                using HttpRequestMessage request = Authorized(
+                    HttpMethod.Post,
+                    "v1/engagement/promotions/price-previews",
+                    bearer);
+                request.Content = JsonContent.Create(
+                    new
+                    {
+                        items = batch.Select(line => new
+                        {
+                            line.ProductId,
+                            line.UnitPriceMinorUnits,
+                            line.Quantity,
+                            line.PiecesPerCarton,
+                            line.CategoryIds,
+                            line.VendorId,
+                            line.ItemId,
+                            line.CorrelationId
+                        }),
+                        customerId,
+                        customerCategoryIds = customerCategories,
+                        storeCategoryIds = storeCategories,
+                        couponCodes = couponCodes ?? []
+                    },
+                    options: Json);
 
-            results.AddRange(body.Select(item => new CartPricePreviewResult(
-                item.ProductId,
-                item.DiscountPercent,
-                item.SuggestedQuantity,
-                item.ItemId,
-                item.LineDiscountAmountMinorUnits,
-                item.FinalPriceMinorUnits,
-                item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent)));
-        }
+                using HttpResponseMessage response = await http.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    ct);
+                PreviewBody[]? body = await response.Content.ReadFromJsonAsync<PreviewBody[]>(Json, ct);
+                if (!response.IsSuccessStatusCode || body is null)
+                {
+                    return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(
+                        OrderingErrors.DiscountQuoteFailed);
+                }
 
-        return results;
+                return Result.Success<IReadOnlyList<CartPricePreviewResult>>(
+                [
+                    .. body.Select(item => new CartPricePreviewResult(
+                        item.ProductId,
+                        item.DiscountPercent,
+                        item.SuggestedQuantity,
+                        item.ItemId,
+                        item.LineDiscountAmountMinorUnits,
+                        item.FinalPriceMinorUnits,
+                        item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
+                        item.Quantity,
+                        item.CorrelationId))
+                ]);
+            },
+            cancellationToken: cancellationToken);
     }
 
     public async Task<Result<CartPricingBundle>> PriceCartAsync(
@@ -513,7 +521,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         Guid ItemId,
         long LineDiscountAmountMinorUnits = 0,
         long FinalPriceMinorUnits = 0,
-        decimal MaxMarginPercent = 0);
+        decimal MaxMarginPercent = 0,
+        int Quantity = 0,
+        Guid CorrelationId = default);
     private sealed record CandidateBody(
         IReadOnlyList<Guid> ProductIds,
         IReadOnlyList<ComboCandidateBody>? ComboCandidates = null,

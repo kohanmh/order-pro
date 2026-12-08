@@ -8,7 +8,8 @@ public sealed record EngagementCartPriceLine(
     long UnitPriceMinorUnits,
     int PiecesPerCarton,
     IReadOnlyList<Guid> CategoryIds,
-    Guid? VendorBranchId = null);
+    Guid? VendorBranchId = null,
+    Guid CorrelationId = default);
 
 public sealed record EngagementCartPricePreview(
     Guid ProductId,
@@ -17,7 +18,9 @@ public sealed record EngagementCartPricePreview(
     Guid ItemId,
     long LineDiscountAmountMinorUnits,
     long FinalPriceMinorUnits,
-    decimal MaxMarginPercent);
+    decimal MaxMarginPercent,
+    int Quantity = 0,
+    Guid CorrelationId = default);
 
 public sealed record EngagementCartDiscountAllocation(Guid ItemId, long AmountMinorUnits);
 

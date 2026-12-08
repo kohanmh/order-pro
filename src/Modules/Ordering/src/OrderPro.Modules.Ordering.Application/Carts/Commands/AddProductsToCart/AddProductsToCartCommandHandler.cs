@@ -1,15 +1,10 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
@@ -31,8 +26,7 @@ internal sealed class AddProductsToCartCommandHandler(
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICustomerApi? customers = null,
-    IEngagementApi? engagement = null,
-    IEngagementDiscountClient? discounts = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
+    IEngagementApi? engagement = null) : ICommandHandler<AddProductsToCartCommand, ReorderResultResponse>
 {
     public async Task<Result<ReorderResultResponse>> Handle(
         AddProductsToCartCommand request,
@@ -146,13 +140,12 @@ internal sealed class AddProductsToCartCommandHandler(
         CancellationToken cancellationToken,
         Cart? committedCart = null)
     {
-        IEngagementDiscountClient? pricingClient = engagement is not null
-            ? new InProcessEngagementDiscountClient(engagement)
-            : discounts;
-        if (customers is null || pricingClient is null)
+        if (customers is null || engagement is null)
         {
             return result;
         }
+
+        var pricingClient = new InProcessEngagementDiscountClient(engagement);
 
         try
         {

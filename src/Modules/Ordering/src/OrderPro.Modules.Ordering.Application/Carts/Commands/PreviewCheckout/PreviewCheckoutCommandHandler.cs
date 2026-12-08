@@ -1,16 +1,13 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Checkout;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
@@ -22,7 +19,7 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICustomerApi customers,
     ICatalogApi catalog,
     IPricingApi pricing,
-    IEngagementDiscountClient discounts,
+    IEngagementApi engagement,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {
     public async Task<Result<CheckoutPreviewResponse>> Handle(
@@ -111,15 +108,16 @@ internal sealed class PreviewCheckoutCommandHandler(
                 QuoteCalculated: false);
         }
 
-        Result<CheckoutDiscountQuote> quote = await discounts.QuoteAsync(
-            cart.CustomerId,
-            context.Value.Audience.CustomerCategoryIds,
-            context.Value.Audience.StoreCategoryIds,
-            cart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            context.Value.QuoteLines,
-            request.BearerToken,
-            cancellationToken,
-            paymentMethodId);
+        Result<CheckoutDiscountQuote> quote = await new InProcessEngagementDiscountClient(engagement)
+            .QuoteAsync(
+                cart.CustomerId,
+                context.Value.Audience.CustomerCategoryIds,
+                context.Value.Audience.StoreCategoryIds,
+                cart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries),
+                context.Value.QuoteLines,
+                request.BearerToken,
+                cancellationToken,
+                paymentMethodId);
 
         if (quote.IsFailure)
         {

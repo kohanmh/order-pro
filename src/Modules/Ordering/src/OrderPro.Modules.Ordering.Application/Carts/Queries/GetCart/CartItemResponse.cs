@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 
 public sealed record CartProductRef(

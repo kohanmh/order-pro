@@ -51,7 +51,8 @@ public sealed record CartPricePreviewLine(
     int PiecesPerCarton,
     IReadOnlyList<Guid> CategoryIds,
     Guid? VendorId,
-    Guid ItemId = default);
+    Guid ItemId = default,
+    Guid CorrelationId = default);
 
 public sealed record CartPricingBundle(
     IReadOnlyList<CartPricePreviewResult> Previews,
@@ -64,7 +65,9 @@ public sealed record CartPricePreviewResult(
     Guid ItemId = default,
     long LineDiscountAmountMinorUnits = 0,
     long FinalPriceMinorUnits = 0,
-    decimal MaxMarginPercent = 0);
+    decimal MaxMarginPercent = 0,
+    int Quantity = 0,
+    Guid CorrelationId = default);
 
 public sealed record DiscountComboProductRequirement(Guid ProductId, int Quantity);
 
