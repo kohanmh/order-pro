@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.CreateWarehouse;
 
 internal sealed class CreateWarehouseCommandValidator : AbstractValidator<CreateWarehouseCommand>

@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Inventory.Application.Warehouses.Commands.CreateWarehouse;
-using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
 namespace OrderPro.Modules.Inventory.Presentation.Warehouses;
 
@@ -19,11 +18,11 @@ internal sealed class CreateWarehouse : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<WarehouseResponse> result = await sender.Send(
+            Result<Guid> result = await sender.Send(
                 new CreateWarehouseCommand(request.Name, request.Code, request.VendorBranchId),
                 cancellationToken);
             return result.Match(
-                warehouse => Results.Created($"/inventory/admin/warehouses/{warehouse.Id}", warehouse),
+                id => Results.Created($"/inventory/admin/warehouses/{id}", new { id }),
                 ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ManageInventory)

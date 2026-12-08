@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWarehouse;
-using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
 
 namespace OrderPro.Modules.Inventory.Presentation.Warehouses;
 
@@ -20,10 +19,10 @@ internal sealed class UpdateWarehouse : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<WarehouseResponse> result = await sender.Send(
+            Result result = await sender.Send(
                 new UpdateWarehouseCommand(id, request.Name, request.Code, request.VendorBranchId, request.IsActive),
                 cancellationToken);
-            return result.Match(Results.Ok, ApiResults.Problem);
+            return result.Match(() => Results.NoContent(), ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.ManageInventory)
         .HasApiVersion(ApiVersions.V1)
