@@ -43,6 +43,8 @@ public sealed record GetProductsItemResponse
     public ProductStockAlertState StockAlertState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool? InStock { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ProductActionState? ProductActionState => CatalogProductAction.Resolve(AccessRequestState, InStock, StockAlertState);
     public Guid? VendorId { get; init; }
     public Guid? VendorBranchId { get; init; }
     public Guid? VendorProductId { get; init; }
