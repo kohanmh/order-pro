@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.SetCartCoupons;
 
 internal sealed class SetCartCouponsCommandValidator : AbstractValidator<SetCartCouponsCommand>

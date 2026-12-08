@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.UpsertCartItem;
 
 internal sealed class UpsertCartItemCommandValidator : AbstractValidator<UpsertCartItemCommand>

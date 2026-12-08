@@ -1,8 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
@@ -88,6 +86,6 @@ internal sealed class ClearCartCommandHandler(
 
         return saved.IsFailure
             ? Result.Failure<CartResponse>(saved.Error)
-            : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
+            : CartResponseFactory.Create(cart, [.. cart.Items], false);
     }
 }

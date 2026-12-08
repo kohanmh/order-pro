@@ -4,7 +4,6 @@ using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.IntegrationEvents;
 using OrderPro.Modules.Engagement.PublicApi;
 

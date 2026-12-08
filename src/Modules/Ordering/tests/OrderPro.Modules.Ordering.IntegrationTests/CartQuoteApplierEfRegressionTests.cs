@@ -17,6 +17,7 @@ using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
@@ -47,7 +48,7 @@ public sealed class CartQuoteApplierEfRegressionTests
 
         PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
         DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
-        var discounts = new FourPercentThresholdDiscountClient();
+        var engagement = new FourPercentThresholdEngagement();
         var handler = new PreviewCheckoutCommandHandler(
             new PreviewCartRepository(cart),
             new PreviewPaymentMethods(payment),
@@ -55,7 +56,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             new CustomerClient(),
             new FactsClient(),
             new CheckoutPricingClient(),
-            discounts,
+            engagement,
             new PreviewClock());
 
         Result<CheckoutPreviewResponse> methods = await handler.Handle(
@@ -65,14 +66,14 @@ public sealed class CartQuoteApplierEfRegressionTests
         Assert.False(methods.Value.QuoteCalculated);
         Assert.Equal(payment.Id, Assert.Single(methods.Value.PaymentMethods).Id);
         Assert.Equal(delivery.Id, Assert.Single(methods.Value.DeliveryMethods).Id);
-        Assert.Equal(0, discounts.QuoteCalls);
+        Assert.Equal(0, engagement.QuoteCalls);
 
         Result<CheckoutPreviewResponse> priced = await handler.Handle(
             new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, payment.Id, delivery.Id),
             CancellationToken.None);
         Assert.True(priced.IsSuccess);
         Assert.True(priced.Value.QuoteCalculated);
-        Assert.Equal(1, discounts.QuoteCalls);
+        Assert.Equal(1, engagement.QuoteCalls);
     }
 
     [Fact]
@@ -183,7 +184,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             snapshot,
             new FactsClient(),
             new CustomerClient(),
-            new FourPercentThresholdDiscountClient(),
+            new InProcessEngagementDiscountClient(new FourPercentThresholdEngagement()),
             string.Empty,
             CancellationToken.None);
 
@@ -242,19 +243,20 @@ public sealed class CartQuoteApplierEfRegressionTests
         var catalog = new FactsClient(useCartons: true);
         var customer = new CustomerClient();
         var pricing = new CheckoutPricingClient();
-        var discounts = new FourPercentThresholdDiscountClient();
+        var engagement = new FourPercentThresholdEngagement();
+        var discounts = new InProcessEngagementDiscountClient(engagement);
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         CartResponse displayed = await CartDisplayPriceApplier.ApplyCartAsync(
             CartResponseFactory.Create(cart, items, replayed: false),
             catalog, customer, discounts, "token", cancellationToken);
-        DiscountQuoteLine[] displayLines = [.. discounts.LastQuoteLines.OrderBy(line => line.ItemId)];
+        DiscountQuoteLine[] displayLines = [.. engagement.LastQuoteLines.OrderBy(line => line.ItemId)];
 
         PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
         DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
         var previewHandler = new PreviewCheckoutCommandHandler(
             new PreviewCartRepository(cart), new PreviewPaymentMethods(payment), new PreviewDeliveryMethods(delivery),
-            customer, catalog, pricing, discounts, new PreviewClock());
+            customer, catalog, pricing, engagement, new PreviewClock());
         Result<CheckoutPreviewResponse> preview = await previewHandler.Handle(
             new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, payment.Id, delivery.Id),
             cancellationToken);
@@ -268,7 +270,7 @@ public sealed class CartQuoteApplierEfRegressionTests
         Assert.True(submission.IsSuccess);
         Assert.Contains(displayLines, line => line.ProductId == TargetProductId && line is { Quantity: 4, PiecesPerCarton: 12 });
         Assert.Contains(displayLines, line => line.ProductId == OtherProductId && line is { Quantity: 10, PiecesPerCarton: 15 });
-        Assert.Equal(displayLines, discounts.LastQuoteLines.OrderBy(line => line.ItemId).ToArray());
+        Assert.Equal(displayLines, engagement.LastQuoteLines.OrderBy(line => line.ItemId).ToArray());
         Assert.Equal(displayLines, submission.Value.QuoteLines.OrderBy(line => line.ItemId).ToArray());
         Assert.Equal(displayed.DiscountMinorUnits, preview.Value.DiscountMinorUnits);
     }
@@ -307,7 +309,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             response,
             new FactsClient(),
             new CustomerClient(),
-            new FourPercentThresholdDiscountClient(),
+            new InProcessEngagementDiscountClient(new FourPercentThresholdEngagement()),
             "token",
             CancellationToken.None);
     }
@@ -684,52 +686,81 @@ public sealed class CartQuoteApplierEfRegressionTests
             throw new NotSupportedException();
     }
 
-    private sealed class FourPercentThresholdDiscountClient : IEngagementDiscountClient
+    private sealed class FourPercentThresholdEngagement : IEngagementApi
     {
         private static readonly Guid DiscountId = Guid.Parse("50000000-0000-0000-0000-000000000001");
         public int QuoteCalls { get; private set; }
         public IReadOnlyList<DiscountQuoteLine> LastQuoteLines { get; private set; } = [];
 
-        public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+        public Task<EngagementCartPricingResult> PriceCartAsync(
             Guid? customerId,
-            IReadOnlyList<Guid> customerCategories,
-            IReadOnlyList<Guid> storeCategories,
-            IReadOnlyList<CartPricePreviewLine> lines,
-            string bearer,
-            CancellationToken cancellationToken,
-            IReadOnlyList<string>? couponCodes = null) =>
-            Task.FromResult(Result.Success<IReadOnlyList<CartPricePreviewResult>>(
-                [.. lines.Select(line => new CartPricePreviewResult(
-                    line.ProductId,
-                    DiscountPercent: 0m,
-                    ItemId: line.ItemId,
-                    MaxMarginPercent: 4m))]));
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> previewLines,
+            IReadOnlyList<EngagementCartPriceLine> quoteLines,
+            Guid? paymentMethodId = null,
+            CancellationToken cancellationToken = default) =>
+            // Force the display path onto PreviewCartPrices + QuoteCart, matching the
+            // previous IEngagementDiscountClient default that left PriceCart unavailable.
+            Task.FromResult(new EngagementCartPricingResult(false, [], null));
 
-        public Task<Result<CheckoutDiscountQuote>> QuoteAsync(
+        public Task<EngagementCartPricingResult> PreviewCartPricesAsync(
+            Guid? customerId,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<EngagementCartPriceLine> lines,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new EngagementCartPricingResult(
+                true,
+                [
+                    .. lines.Select(line => new EngagementCartPricePreview(
+                        line.ProductId,
+                        DiscountPercent: 0m,
+                        SuggestedQuantity: 0,
+                        line.ItemId,
+                        LineDiscountAmountMinorUnits: 0,
+                        FinalPriceMinorUnits: 0,
+                        MaxMarginPercent: 4m,
+                        line.Quantity,
+                        line.CorrelationId))
+                ],
+                null));
+
+        public Task<EngagementCartPricingResult> QuoteCartAsync(
             Guid customerId,
-            IReadOnlyList<Guid> customerCategories,
-            IReadOnlyList<Guid> storeCategories,
-            IReadOnlyList<string> coupons,
-            IReadOnlyList<DiscountQuoteLine> lines,
-            string bearer,
-            CancellationToken cancellationToken,
-            Guid? paymentMethodId = null)
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> lines,
+            Guid? paymentMethodId = null,
+            CancellationToken cancellationToken = default)
         {
             QuoteCalls++;
-            LastQuoteLines = lines;
+            LastQuoteLines =
+            [
+                .. lines.Select(line => new DiscountQuoteLine(
+                    line.ItemId,
+                    line.ProductId,
+                    line.VendorId,
+                    line.Quantity,
+                    line.UnitPriceMinorUnits,
+                    line.PiecesPerCarton,
+                    line.CategoryIds,
+                    line.VendorBranchId))
+            ];
             long subtotal = lines.Sum(line => checked(line.UnitPriceMinorUnits * line.Quantity));
             if (lines.Sum(line => line.Quantity) < 4)
             {
-                return Task.FromResult(Result.Success(new CheckoutDiscountQuote(
-                    subtotal,
-                    0,
-                    subtotal,
-                    [])));
+                return Task.FromResult(new EngagementCartPricingResult(
+                    true,
+                    [],
+                    new EngagementCartQuote(subtotal, 0, subtotal, [])));
             }
 
-            DiscountAllocation[] allocations =
+            EngagementCartDiscountAllocation[] allocations =
             [
-                .. lines.Select(line => new DiscountAllocation(
+                .. lines.Select(line => new EngagementCartDiscountAllocation(
                     line.ItemId,
                     (long)decimal.Round(
                         line.UnitPriceMinorUnits * line.Quantity * 0.04m,
@@ -737,61 +768,75 @@ public sealed class CartQuoteApplierEfRegressionTests
                         MidpointRounding.AwayFromZero)))
             ];
             long discount = allocations.Sum(allocation => allocation.AmountMinorUnits);
-            AppliedCheckoutDiscount applied = new(
-                DiscountId,
-                "Volume 4%",
-                "VOL4",
-                discount,
-                lines.Sum(line => line.Quantity),
-                allocations);
-            return Task.FromResult(Result.Success(new CheckoutDiscountQuote(
-                subtotal,
-                discount,
-                subtotal - discount,
-                [applied])));
+            return Task.FromResult(new EngagementCartPricingResult(
+                true,
+                [],
+                new EngagementCartQuote(
+                    subtotal,
+                    discount,
+                    subtotal - discount,
+                    [
+                        new EngagementAppliedCartDiscount(
+                            DiscountId,
+                            "Volume 4%",
+                            "VOL4",
+                            discount,
+                            lines.Sum(line => line.Quantity),
+                            allocations)
+                    ])));
         }
 
-        public Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
-            Guid customerId,
-            IReadOnlyList<Guid> customerCategories,
-            IReadOnlyList<Guid> storeCategories,
-            string bearer,
-            CancellationToken cancellationToken,
-            IReadOnlyList<string>? couponCodes = null,
-            Guid? storeId = null) => throw new NotSupportedException();
+        public Task<IReadOnlyList<EngagementStaleReservation>> ListStaleReservationsAsync(
+            DateTime olderThanUtc,
+            int limit,
+            DateTime? afterExpiresAtUtc = null,
+            Guid? afterReservationId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
-        public Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
-            Guid customerId,
-            IReadOnlyList<Guid> customerCategories,
-            IReadOnlyList<Guid> storeCategories,
-            IReadOnlyList<string> coupons,
-            IReadOnlyList<DiscountQuoteAlternative> alternatives,
-            string bearer,
-            CancellationToken cancellationToken,
-            Guid? paymentMethodId = null) => throw new NotSupportedException();
+        public Task<EngagementReservationCommitResult> ReleaseReservationAsync(
+            Guid reservationId,
+            Guid orderId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
-        public Task<Result<CheckoutDiscountReservation>> ReserveAsync(
+        public Task<EngagementReservationCommitResult> CommitReservationAsync(
+            Guid reservationId,
+            Guid orderId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsReservationCommittedAsync(
+            Guid reservationId,
+            Guid orderId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(
+            Guid reservationId,
+            Guid orderId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<EngagementPricePreviewResult>> PreviewProductPricesAsync(
+            IReadOnlyList<EngagementPricePreviewItem> items,
+            Guid? customerId,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
+            Guid? vendorId = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<EngagementDiscountReservationResult> ReserveDiscountsAsync(
             Guid orderId,
             Guid customerId,
-            IReadOnlyList<Guid> customerCategories,
-            IReadOnlyList<Guid> storeCategories,
+            IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds,
             Guid paymentMethodId,
-            IReadOnlyList<string> coupons,
-            IReadOnlyList<DiscountQuoteLine> lines,
-            string bearer,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Result> ReleaseAsync(
-            Guid reservationId,
-            Guid orderId,
-            string bearer,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Result> CommitAsync(
-            Guid reservationId,
-            Guid orderId,
-            string bearer,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+            IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> lines,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class PreviewCartRepository(Cart cart) : ICartRepository

@@ -1,24 +1,22 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
 
 internal sealed class AddCartItemCommandHandler(
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingQuoteClient pricing,
-    ICatalogRuleClient catalogRules,
+    IPricingApi pricing,
+    ICatalogApi catalog,
     IInventoryAvailabilityClient inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<AddCartItemCommand, CartResponse>
@@ -66,10 +64,10 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<CartResponse>(CartErrors.OfferSnapshotIncomplete);
         }
 
-        Result<IReadOnlyList<ResolvedProductOffer>> discovered = await pricing.ResolveProductsAsync(
+        Result<IReadOnlyList<PricingResolvedProductOffer>> discovered = await pricing.ResolveProductOffersAsync(
             cart.CustomerId,
             storeId,
-            [new ProductOfferLine(request.ProductId, request.Quantity)],
+            [new PricingProductOfferLine(request.ProductId, request.Quantity)],
             request.BearerToken,
             cancellationToken);
 
@@ -81,7 +79,7 @@ internal sealed class AddCartItemCommandHandler(
         // Pricing / Catalog / Inventory HTTP must stay outside Serializable
         // (timeouts inside the TX previously surfaced as HTTP 500).
         CartItem? peekItem = null;
-        ResolvedProductOffer? resolved = discovered.Value.FirstOrDefault(x => x.ProductId == request.ProductId);
+        PricingResolvedProductOffer? resolved = discovered.Value.FirstOrDefault(x => x.ProductId == request.ProductId);
         if (resolved?.Offer is not null)
         {
             peekItem = await carts.GetItemByOfferAsync(
@@ -114,31 +112,33 @@ internal sealed class AddCartItemCommandHandler(
         AddCartItemCommand request,
         Cart cart,
         Guid storeId,
-        IReadOnlyList<ResolvedProductOffer> discovered,
+        IReadOnlyList<PricingResolvedProductOffer> discovered,
         CartItem? peekItem,
         CancellationToken cancellationToken)
     {
-        ResolvedProductOffer? result = discovered.FirstOrDefault(x => x.ProductId == request.ProductId);
+        PricingResolvedProductOffer? result = discovered.FirstOrDefault(x => x.ProductId == request.ProductId);
         if (result is null || result.Offer is null)
         {
             return Result.Failure<PreparedAdd>(CartErrors.OfferUnavailable);
         }
 
-        Result<CatalogDiscountFacts> facts = await catalogRules.GetAsync(
+        Result<CatalogProductDiscountFacts> catalogFacts = await catalog.GetProductDiscountFactsAsync(
             result.ProductId,
             cart.CustomerId,
             storeId,
-            request.BearerToken,
+            request.ActorUserId,
             cancellationToken);
 
-        if (facts.IsFailure)
+        if (catalogFacts.IsFailure)
         {
-            return Result.Failure<PreparedAdd>(facts.Error);
+            return Result.Failure<PreparedAdd>(catalogFacts.Error);
         }
 
+        CatalogDiscountFacts facts = Map(catalogFacts.Value);
+        VerifiedQuote discoveredOffer = Map(result.Offer);
         Result<int> rounded = CartPricing.RoundToPack(
-            Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts.Value, result.Offer)),
-            facts.Value.PackSize);
+            Math.Max(result.RequestedQuantity, CartPricing.EffectiveMinimumQuantity(facts, discoveredOffer)),
+            facts.PackSize);
 
         if (rounded.IsFailure)
         {
@@ -156,7 +156,7 @@ internal sealed class AddCartItemCommandHandler(
             return Result.Failure<PreparedAdd>(CartErrors.InvalidQuantity);
         }
 
-        Result<VerifiedQuote> quote = await pricing.ResolveAsync(
+        Result<PricingVerifiedOffer> resolvedQuote = await pricing.ResolveVerifiedOfferAsync(
             result.Offer.VendorProductId,
             combined,
             cart.CustomerId,
@@ -164,12 +164,13 @@ internal sealed class AddCartItemCommandHandler(
             request.BearerToken,
             cancellationToken);
 
-        if (quote.IsFailure)
+        if (resolvedQuote.IsFailure)
         {
-            return Result.Failure<PreparedAdd>(quote.Error);
+            return Result.Failure<PreparedAdd>(resolvedQuote.Error);
         }
 
-        Result quantityCheck = CartPricing.ValidateQuantity(facts.Value, quote.Value, combined);
+        VerifiedQuote quote = Map(resolvedQuote.Value);
+        Result quantityCheck = CartPricing.ValidateQuantity(facts, quote, combined);
         if (quantityCheck.IsFailure)
         {
             return Result.Failure<PreparedAdd>(quantityCheck.Error);
@@ -178,7 +179,7 @@ internal sealed class AddCartItemCommandHandler(
         Result<decimal> available = await inventory.GetAvailableAsync(
             result.ProductId,
             storeId,
-            quote.Value.VendorBranchId,
+            quote.VendorBranchId,
             request.BearerToken,
             cancellationToken);
         Result stock = CartInventory.EnsureAvailable(available, combined);
@@ -189,11 +190,11 @@ internal sealed class AddCartItemCommandHandler(
 
         return new PreparedAdd(
             result.ProductId,
-            quote.Value.VendorBranchId,
+            quote.VendorBranchId,
             existingQty,
             combined,
-            facts.Value,
-            quote.Value);
+            facts,
+            quote);
     }
 
     private async Task<Result<CartResponse>> PersistAsync(
@@ -248,6 +249,41 @@ internal sealed class AddCartItemCommandHandler(
             ? Result.Failure<CartResponse>(claimed.Error)
             : CartResponseFactory.Create(cart, cart.Items.ToArray(), false);
     }
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 
     private sealed record PreparedAdd(
         Guid ProductId,

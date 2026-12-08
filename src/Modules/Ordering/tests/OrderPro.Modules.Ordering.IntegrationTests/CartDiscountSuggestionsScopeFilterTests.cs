@@ -639,6 +639,7 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
     {
         public bool SuggestTargets { get; set; } = true;
         public int CandidateCalls { get; private set; }
+        public List<int> PreviewBatchSizes { get; } = [];
         public Guid? LastStoreId { get; private set; }
         public Guid? LastBranchId { get; private set; }
 
@@ -676,8 +677,15 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
             IReadOnlyList<Guid> customerCategoryIds,
             IReadOnlyList<Guid> storeCategoryIds,
             IReadOnlyList<EngagementCartPriceLine> lines,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new EngagementCartPricingResult(
+            CancellationToken cancellationToken = default)
+        {
+            PreviewBatchSizes.Add(lines.Count);
+            if (lines.Count > 100)
+            {
+                return Task.FromResult(new EngagementCartPricingResult(false, [], null));
+            }
+
+            return Task.FromResult(new EngagementCartPricingResult(
                 true,
                 [
                     .. lines.Select(line => new EngagementCartPricePreview(
@@ -687,9 +695,12 @@ public sealed class CartDiscountSuggestionsScopeFilterTests
                         line.ItemId,
                         0,
                         0,
-                        line.Quantity >= 2 ? 10m : 0m))
+                        line.Quantity >= 2 ? 10m : 0m,
+                        line.Quantity,
+                        line.CorrelationId))
                 ],
                 null));
+        }
 
         public Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAsync(
             Guid customerId,

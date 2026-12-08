@@ -303,11 +303,19 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return NoSuggestionsForDependencyFailure("current-price-preview", currentPreviewResult.Error);
         }
 
-        IReadOnlyDictionary<Guid, CartPricePreviewResult> currentPreviews = IndexPreviews(currentPreviewResult.Value);
+        if (currentPreviewResult.Value.Count != candidates.Length)
+        {
+            return NoSuggestionsForDependencyFailure(
+                "current-price-preview",
+                OrderingErrors.DiscountQuoteFailed);
+        }
+
+        IReadOnlyDictionary<PreviewLookupKey, CartPricePreviewResult> currentPreviews =
+            IndexPreviews(currentPreviewResult.Value);
         CandidateTargetPlan[] previewPlans = candidates
-            .Select(candidate => CandidateTarget.Create(
+            .Select((candidate, index) => CandidateTarget.Create(
                 candidate,
-                currentPreviews.GetValueOrDefault(candidate.ItemId)))
+                currentPreviewResult.Value[index]))
             .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
             .Where(target => request.VendorBranchId is not Guid activeBranch
                 || target.Candidate.Offer.VendorBranchId == activeBranch)
@@ -414,12 +422,21 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return NoSuggestionsForDependencyFailure("target-price-preview", targetPreviewResult.Error);
         }
 
-        IReadOnlyDictionary<Guid, CartPricePreviewResult> targetPreviews = IndexPreviews(targetPreviewResult.Value);
+        if (targetPreviewResult.Value.Count != targets.Length)
+        {
+            return NoSuggestionsForDependencyFailure(
+                "target-price-preview",
+                OrderingErrors.DiscountQuoteFailed);
+        }
+
         CandidateSaving[] preliminary = targets
-            .Select(target => CandidateSaving.FromPreview(
+            .Select((target, index) => CandidateSaving.FromPreview(
                 target,
-                currentPreviews.GetValueOrDefault(target.Candidate.ItemId),
-                targetPreviews.GetValueOrDefault(target.Candidate.ItemId)))
+                LookupPreview(
+                    currentPreviews,
+                    target.Candidate.ItemId,
+                    target.Candidate.Quantity),
+                targetPreviewResult.Value[index]))
             .Concat(comboTargets.Select(CandidateSaving.FromCombo))
             .OrderBy(item => item.AdditionalPurchaseMinorUnits)
             .ThenByDescending(item => item.PreviewIncrementalSavingsMinorUnits)
@@ -1064,40 +1081,75 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
         IReadOnlyList<CartPricePreviewLine> lines,
-        CancellationToken cancellationToken)
-    {
-        EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
-            customerId,
-            customerCategories,
-            storeCategories,
-            [
-                .. lines.Select(line => new EngagementCartPriceLine(
-                    line.ItemId,
-                    line.ProductId,
-                    line.VendorId,
-                    line.Quantity,
-                    line.UnitPriceMinorUnits,
-                    line.PiecesPerCarton,
-                    line.CategoryIds))
-            ],
-            cancellationToken);
-        if (!priced.Succeeded)
-        {
-            return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
-        }
+        CancellationToken cancellationToken) =>
+        await DiscountSuggestionPreviewBatching.ExecuteAsync(
+            lines,
+            async (batch, ct) =>
+            {
+                EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
+                    customerId,
+                    customerCategories,
+                    storeCategories,
+                    [
+                        .. batch.Select(line => new EngagementCartPriceLine(
+                            line.ItemId,
+                            line.ProductId,
+                            line.VendorId,
+                            line.Quantity,
+                            line.UnitPriceMinorUnits,
+                            line.PiecesPerCarton,
+                            line.CategoryIds,
+                            CorrelationId: line.CorrelationId))
+                    ],
+                    ct);
+                if (!priced.Succeeded)
+                {
+                    return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(
+                        OrderingErrors.DiscountQuoteFailed);
+                }
 
-        return Result.Success<IReadOnlyList<CartPricePreviewResult>>(
-        [
-            .. priced.Previews.Select(item => new CartPricePreviewResult(
-                item.ProductId,
-                item.DiscountPercent,
-                item.SuggestedQuantity,
-                item.ItemId,
-                item.LineDiscountAmountMinorUnits,
-                item.FinalPriceMinorUnits,
-                item.MaxMarginPercent))
-        ]);
-    }
+                return Result.Success<IReadOnlyList<CartPricePreviewResult>>(
+                [
+                    .. priced.Previews.Select(item => new CartPricePreviewResult(
+                        item.ProductId,
+                        item.DiscountPercent,
+                        item.SuggestedQuantity,
+                        item.ItemId,
+                        item.LineDiscountAmountMinorUnits,
+                        item.FinalPriceMinorUnits,
+                        item.MaxMarginPercent,
+                        item.Quantity,
+                        item.CorrelationId))
+                ]);
+            },
+            stage =>
+            {
+                if (!logger.IsEnabled(LogLevel.Information) && stage.ErrorCode is null)
+                {
+                    return;
+                }
+
+                if (stage.ErrorCode is null)
+                {
+                    logger.LogInformation(
+                        "Discount suggestion preview stage: SourceOptions={SourceOptions}, UniqueLines={UniqueLines}, BatchCount={BatchCount}, ElapsedMs={ElapsedMs}",
+                        stage.SourceOptionCount,
+                        stage.UniqueLineCount,
+                        stage.BatchCount,
+                        stage.ElapsedMilliseconds);
+                    return;
+                }
+
+                logger.LogWarning(
+                    "Discount suggestion preview stage failed: SourceOptions={SourceOptions}, UniqueLines={UniqueLines}, BatchCount={BatchCount}, FailedBatchSize={FailedBatchSize}, ElapsedMs={ElapsedMs}, ErrorCode={ErrorCode}",
+                    stage.SourceOptionCount,
+                    stage.UniqueLineCount,
+                    stage.BatchCount,
+                    stage.FailedBatchSize,
+                    stage.ElapsedMilliseconds,
+                    stage.ErrorCode);
+            },
+            cancellationToken);
 
     private async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
         Guid customerId,
@@ -1390,12 +1442,30 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 repriced.OfType<CandidateTarget>().ToArray());
     }
 
-    private static Dictionary<Guid, CartPricePreviewResult> IndexPreviews(
-        IReadOnlyList<CartPricePreviewResult> previews) =>
-        previews
-            .Where(item => item.ItemId != Guid.Empty)
-            .GroupBy(item => item.ItemId)
-            .ToDictionary(group => group.Key, group => group.First());
+    private readonly record struct PreviewLookupKey(Guid ItemId, int Quantity);
+
+    private static Dictionary<PreviewLookupKey, CartPricePreviewResult> IndexPreviews(
+        IReadOnlyList<CartPricePreviewResult> previews)
+    {
+        var indexed = new Dictionary<PreviewLookupKey, CartPricePreviewResult>(previews.Count);
+        foreach (CartPricePreviewResult preview in previews)
+        {
+            if (preview.ItemId == Guid.Empty)
+            {
+                continue;
+            }
+
+            indexed.TryAdd(new PreviewLookupKey(preview.ItemId, preview.Quantity), preview);
+        }
+
+        return indexed;
+    }
+
+    private static CartPricePreviewResult? LookupPreview(
+        IReadOnlyDictionary<PreviewLookupKey, CartPricePreviewResult> previews,
+        Guid itemId,
+        int quantity) =>
+        previews.GetValueOrDefault(new PreviewLookupKey(itemId, quantity));
 
     private static DiscountQuoteLine ToQuoteLine(Candidate candidate) =>
         ToQuoteLine(candidate, candidate.CurrentQuantity);

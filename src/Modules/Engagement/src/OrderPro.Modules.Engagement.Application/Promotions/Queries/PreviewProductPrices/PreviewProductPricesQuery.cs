@@ -9,7 +9,8 @@ public sealed record PreviewProductPriceItem(
     int PiecesPerCarton,
     IReadOnlyList<Guid> CategoryIds,
     Guid? VendorId = null,
-    Guid ItemId = default);
+    Guid ItemId = default,
+    Guid CorrelationId = default);
 
 public sealed record PreviewProductPricesQuery(
     IReadOnlyList<PreviewProductPriceItem> Items,
@@ -34,4 +35,5 @@ public sealed record ProductPricePreviewItemResponse(
     int SuggestedQuantity = 0,
     Guid ItemId = default,
     long LineDiscountAmountMinorUnits = 0,
-    decimal MaxMarginPercent = 0);
+    decimal MaxMarginPercent = 0,
+    Guid CorrelationId = default);

@@ -56,25 +56,26 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             request.FromUtc,
             request.ToUtc);
         string countSql = $"SELECT COUNT(*) {baseSql};";
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                o.Id,
-                o.CustomerId,
-                o.UserId,
-                o.CustomerNameSnapshot AS Customer,
-                o.StoreNameSnapshot AS Store,
-                o.Status,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc
+                o.[Id] AS {nameof(AdminOrderListRow.Id)},
+                o.[CustomerId] AS {nameof(AdminOrderListRow.CustomerId)},
+                o.[UserId] AS {nameof(AdminOrderListRow.UserId)},
+                o.[CustomerNameSnapshot] AS {nameof(AdminOrderListRow.Customer)},
+                o.[StoreNameSnapshot] AS {nameof(AdminOrderListRow.Store)},
+                o.[Status] AS {nameof(AdminOrderListRow.Status)},
+                o.[SubtotalMinorUnits] AS {nameof(AdminOrderListRow.SubtotalMinorUnits)},
+                o.[DiscountMinorUnits] AS {nameof(AdminOrderListRow.DiscountMinorUnits)},
+                o.[TaxMinorUnits] AS {nameof(AdminOrderListRow.TaxMinorUnits)},
+                o.[TotalMinorUnits] AS {nameof(AdminOrderListRow.TotalMinorUnits)},
+                o.[Currency] AS {nameof(AdminOrderListRow.Currency)},
+                o.[CreatedAtUtc] AS {nameof(AdminOrderListRow.CreatedAtUtc)}
             {baseSql}
-            ORDER BY o.CreatedAtUtc DESC, o.Id DESC
+            ORDER BY o.[CreatedAtUtc] DESC, o.[Id] DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
@@ -90,8 +91,9 @@ internal sealed class GetAdminOrdersQueryHandler(IDbConnectionFactory dbConnecti
             (page - 1) * pageSize,
             pageSize);
 
-        List<AdminOrderListRow> rows =
-            (await connection.QueryAsync<AdminOrderListRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+        List<AdminOrderListRow> rows = (await connection.QueryAsync<AdminOrderListRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
+
         List<AdminOrderListItemResponse> items =
         [
             .. rows.Select(row => new AdminOrderListItemResponse(

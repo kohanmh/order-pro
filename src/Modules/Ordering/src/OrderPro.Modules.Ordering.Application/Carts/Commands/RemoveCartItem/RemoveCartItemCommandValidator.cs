@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.RemoveCartItem;
 
 internal sealed class RemoveCartItemCommandValidator : AbstractValidator<RemoveCartItemCommand>
