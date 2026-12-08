@@ -176,8 +176,7 @@ public sealed class Discount : AggregateRoot
         DateTime? end,
         DateTime now)
     {
-        if (value <= 0
-            || valueKind == PromotionValueKind.Percent && value > 100
+        if (!SchemeValueAllowed(category, valueKind, value)
             || minCart < 0
             || maxAmount < 0
             || minQuantity < 0
@@ -331,8 +330,7 @@ public sealed class Discount : AggregateRoot
         DateTime? end,
         bool isActive)
     {
-        if (value <= 0
-            || valueKind == PromotionValueKind.Percent && value > 100
+        if (!SchemeValueAllowed(category, valueKind, value)
             || minCart < 0
             || maxAmount < 0
             || minQuantity < 0
@@ -551,36 +549,26 @@ public sealed class Discount : AggregateRoot
 
     public Result ReplaceTiers(IReadOnlyList<DiscountTier> tiers)
     {
-        DiscountTier[] incoming = [.. tiers
-            .OrderBy(x => x.EffectiveMinimum)
-            .ThenBy(x => x.MinAmount)
-            .ThenBy(x => x.MaxQuantity)
-            .ThenBy(x => x.MaxAmount)
-            .ThenBy(x => x.Value)];
-        DiscountTier[] current = [.. _tiers
-            .OrderBy(x => x.EffectiveMinimum)
-            .ThenBy(x => x.MinAmount)
-            .ThenBy(x => x.MaxQuantity)
-            .ThenBy(x => x.MaxAmount)
-            .ThenBy(x => x.Value)];
-
-        if (current.Length == incoming.Length
-            && current.Zip(incoming, (left, right) => left.HasSameBounds(right)).All(same => same))
+        DiscountTier[] incoming = [.. tiers.OrderBy(tier => tier.ThresholdFrom).ThenBy(tier => tier.Id)];
+        if (incoming.Select(tier => tier.ThresholdFrom).Distinct().Count() != incoming.Length)
         {
-            return Result.Success();
+            return Result.Failure(DiscountErrors.InvalidTier);
         }
 
-        if (current.Length == incoming.Length)
+        DiscountTier[] current = [.. _tiers.OrderBy(tier => tier.ThresholdFrom).ThenBy(tier => tier.Id)];
+        bool gifts = incoming.Any(tier => tier.GiftOptions.Count > 0)
+            || current.Any(tier => tier.GiftOptions.Count > 0);
+        if (!gifts && current.Length == incoming.Length)
         {
-            for (int i = 0; i < current.Length; i++)
+            for (int index = 0; index < current.Length; index++)
             {
-                DiscountTier next = incoming[i];
-                current[i].Apply(
-                    next.MinQuantity,
-                    next.MaxQuantity,
-                    next.MinAmount,
-                    next.MaxAmount,
-                    next.Value);
+                DiscountTier next = incoming[index];
+                current[index].Apply(
+                    next.ThresholdFrom,
+                    next.ThresholdTo,
+                    next.RewardKind,
+                    next.Percent,
+                    next.FixedAmount);
             }
 
             return Result.Success();
@@ -590,4 +578,8 @@ public sealed class Discount : AggregateRoot
         _tiers.AddRange(incoming);
         return Result.Success();
     }
+
+    private static bool SchemeValueAllowed(DiscountCategory category, PromotionValueKind valueKind, decimal value) =>
+        (category == DiscountCategory.Volume ? value >= 0 : value > 0)
+        && (valueKind != PromotionValueKind.Percent || value <= 100);
 }

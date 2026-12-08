@@ -244,6 +244,41 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.ToTable("CartItems", "ordering");
                 });
 
+            modelBuilder.Entity("OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices.CartVolumeGiftChoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CartId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChosenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OptionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TierId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Waived")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CartId", "VendorBranchId", "DiscountId")
+                        .IsUnique();
+
+                    b.ToTable("CartVolumeGiftChoices", "ordering");
+                });
+
             modelBuilder.Entity("OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -882,6 +917,38 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.HasIndex("OrderId");
 
                     b.ToTable("OrderStatusHistory", "ordering");
+                });
+
+            modelBuilder.Entity("OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions.OrderVolumeGiftDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OptionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TierId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VendorBranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Waived")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "DiscountId")
+                        .IsUnique();
+
+                    b.ToTable("OrderVolumeGiftDecisions", "ordering");
                 });
 
             modelBuilder.Entity("OrderPro.Modules.Ordering.Domain.PaymentMethods.PaymentMethod", b =>

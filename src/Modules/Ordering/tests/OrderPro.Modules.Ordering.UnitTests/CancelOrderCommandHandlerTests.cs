@@ -1,4 +1,5 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
@@ -142,6 +143,8 @@ public sealed class CancelOrderCommandHandlerTests
             Task.FromResult(id == order.Id);
 
         public void Insert(Order order) => throw new NotSupportedException();
+
+        public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
 
         public void Delete(Order order) => throw new NotSupportedException();
     }

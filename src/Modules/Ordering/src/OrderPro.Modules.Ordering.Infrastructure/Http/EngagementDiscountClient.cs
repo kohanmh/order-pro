@@ -338,7 +338,26 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                         (applied.Allocations ?? [])
                             .Select(allocation => new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
                             .ToArray()))
-                    .ToArray());
+                    .ToArray())
+            {
+                VolumeRewards = (body.Quote.VolumeRewards ?? [])
+                    .Select(reward => new CheckoutVolumeReward(
+                        reward.DiscountId,
+                        reward.VendorId,
+                        reward.TierId,
+                        reward.Basis,
+                        reward.RewardKind,
+                        reward.Percent,
+                        reward.FixedAmountMinorUnits,
+                        (reward.GiftOptions ?? [])
+                            .Select(option => new CheckoutVolumeGiftOption(
+                                option.OptionId,
+                                (option.Items ?? [])
+                                    .Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))
+                                    .ToArray()))
+                            .ToArray()))
+                    .ToArray()
+            };
         return new CartPricingBundle(previews, quote);
     }
 
@@ -509,7 +528,19 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         long SubtotalMinorUnits,
         long DiscountMinorUnits,
         long TotalMinorUnits,
-        AppliedBody[]? Applied);
+        AppliedBody[]? Applied,
+        VolumeRewardBody[]? VolumeRewards = null);
+    private sealed record VolumeRewardBody(
+        Guid DiscountId,
+        Guid? VendorId,
+        Guid TierId,
+        string Basis,
+        string RewardKind,
+        decimal? Percent,
+        long? FixedAmountMinorUnits,
+        VolumeGiftOptionBody[]? GiftOptions);
+    private sealed record VolumeGiftOptionBody(Guid OptionId, VolumeGiftItemBody[]? Items);
+    private sealed record VolumeGiftItemBody(Guid ProductId, int Quantity, string Unit);
     private sealed record AppliedBody(
         Guid DiscountId,
         string Name,

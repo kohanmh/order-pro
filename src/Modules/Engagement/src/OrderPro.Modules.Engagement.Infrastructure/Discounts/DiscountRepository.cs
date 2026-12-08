@@ -296,20 +296,42 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
 
     private async Task SyncTiersAsync(Guid discountId, DiscountTier[] tiers, CancellationToken cancellationToken)
     {
-        await context.DiscountTiers
+        Guid[] tierIds = await context.DiscountTiers
             .Where(x => x.DiscountId == discountId)
-            .ExecuteDeleteAsync(cancellationToken);
+            .Select(x => x.Id)
+            .ToArrayAsync(cancellationToken);
+        if (tierIds.Length > 0)
+        {
+            Guid[] optionIds = await context.DiscountTierGiftOptions
+                .Where(x => tierIds.Contains(x.TierId))
+                .Select(x => x.Id)
+                .ToArrayAsync(cancellationToken);
+            if (optionIds.Length > 0)
+            {
+                await context.DiscountTierGiftOptionItems
+                    .Where(x => optionIds.Contains(x.OptionId))
+                    .ExecuteDeleteAsync(cancellationToken);
+                await context.DiscountTierGiftOptions
+                    .Where(x => optionIds.Contains(x.Id))
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
+
+            await context.DiscountTiers
+                .Where(x => tierIds.Contains(x.Id))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
 
         foreach (DiscountTier tier in tiers)
         {
             context.DiscountTiers.Add(DiscountTier.Rehydrate(
                 tier.Id,
                 discountId,
-                tier.MinQuantity,
-                tier.MaxQuantity,
-                tier.MinAmount,
-                tier.MaxAmount,
-                tier.Value));
+                tier.ThresholdFrom,
+                tier.ThresholdTo,
+                tier.RewardKind,
+                tier.Percent,
+                tier.FixedAmount,
+                tier.GiftOptions.ToArray()));
         }
     }
 
@@ -317,6 +339,8 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         query
             .AsSplitQuery()
             .Include(x => x.Tiers)
+                .ThenInclude(tier => tier.GiftOptions)
+                .ThenInclude(option => option.Items)
             .Include(x => x.Products)
             .Include(x => x.CatalogCategories)
             .Include(x => x.Customers)

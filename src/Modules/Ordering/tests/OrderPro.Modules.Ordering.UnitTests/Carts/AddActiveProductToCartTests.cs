@@ -1,5 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
@@ -553,6 +554,14 @@ public sealed class AddActiveProductToCartTests
         }
 
         public void RemoveItems(IEnumerable<CartItem> items)
+        {
+        }
+
+        public Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
+            Guid cartId, Guid vendorBranchId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CartVolumeGiftChoice>>([]);
+
+        public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice)
         {
         }
     }

@@ -45,10 +45,10 @@ public sealed class CartonTierLoadingSqlTests
             // Carton tier: 0.125 to 0.125 at 10%.
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0.125, 0.125, 0, 0, 10);");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount) VALUES ('{Guid.NewGuid()}', '{cartonId}', 0.125, 0.125, N'Percent', 10, NULL);");
             await ExecuteAsync(
                 connection,
-                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, MinQuantity, MaxQuantity, MinAmount, MaxAmount, Value) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, NULL, 0, 0, 10);");
+                $"INSERT INTO [engagement].DiscountTiers (Id, DiscountId, ThresholdFrom, ThresholdTo, RewardKind, PercentValue, FixedAmount) VALUES ('{Guid.NewGuid()}', '{pieceId}', 5, NULL, N'Percent', 10, NULL);");
 
             IReadOnlyList<DiscountCandidate> candidates = await DiscountSchemeLoader.LoadRunningAsync(
                 connection,
@@ -133,11 +133,21 @@ public sealed class CartonTierLoadingSqlTests
             CREATE TABLE [engagement].DiscountTiers (
                 Id uniqueidentifier NOT NULL PRIMARY KEY,
                 DiscountId uniqueidentifier NOT NULL,
-                MinQuantity decimal(18,6) NULL,
-                MaxQuantity decimal(18,6) NULL,
-                MinAmount decimal(18,2) NOT NULL,
-                MaxAmount decimal(18,2) NOT NULL,
-                Value decimal(18,2) NOT NULL);
+                ThresholdFrom decimal(18,6) NOT NULL,
+                ThresholdTo decimal(18,6) NULL,
+                RewardKind nvarchar(20) NOT NULL,
+                PercentValue decimal(9,4) NULL,
+                FixedAmount decimal(18,2) NULL);
+            CREATE TABLE [engagement].DiscountTierGiftOptions (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                TierId uniqueidentifier NOT NULL,
+                SortOrder int NOT NULL);
+            CREATE TABLE [engagement].DiscountTierGiftOptionItems (
+                Id uniqueidentifier NOT NULL PRIMARY KEY,
+                OptionId uniqueidentifier NOT NULL,
+                ProductId uniqueidentifier NOT NULL,
+                Quantity int NOT NULL,
+                Unit nvarchar(20) NOT NULL);
             CREATE TABLE [engagement].DiscountProducts (
                 Id uniqueidentifier NOT NULL, DiscountId uniqueidentifier NOT NULL, ProductId uniqueidentifier NOT NULL, Quantity int NOT NULL);
             CREATE TABLE [engagement].DiscountCatalogCategories (

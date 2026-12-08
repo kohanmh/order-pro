@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Infrastructure.Outbox;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
@@ -158,6 +159,8 @@ public sealed class DiscountReservationReconciliationTests
             throw new NotSupportedException();
 
         public void Insert(Order order) => throw new NotSupportedException();
+
+        public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
 
         public void Delete(Order order) => throw new NotSupportedException();
     }

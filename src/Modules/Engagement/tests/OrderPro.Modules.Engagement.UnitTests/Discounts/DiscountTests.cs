@@ -37,7 +37,6 @@ public sealed class DiscountTests
         Assert.Equal(id, kept.Id);
         Assert.Equal(5, kept.Value);
         Assert.Equal(2, kept.MaxQuantity);
-        Assert.Equal(3, kept.MaxAmount);
     }
 
     private static Discount Volume()

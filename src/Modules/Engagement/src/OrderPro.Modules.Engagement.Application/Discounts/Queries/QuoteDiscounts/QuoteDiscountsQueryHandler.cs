@@ -172,5 +172,22 @@ internal static class DiscountQuoteMapper
                 x.Allocations.Select(a => new DiscountLineAllocationResponse(a.ItemId, a.AmountMinorUnits)).ToArray(),
                 x.AppliedTierPercent,
                 x.AppliedTierFixedAmountMinorUnits))
-            .ToArray());
+            .ToArray())
+        {
+            VolumeRewards =
+            [
+                .. evaluation.VolumeRewards.Select(reward => new VolumeRewardResponse(
+                    reward.DiscountId,
+                    reward.VendorId,
+                    reward.TierId,
+                    reward.Basis,
+                    reward.RewardKind,
+                    reward.Percent,
+                    reward.FixedAmountMinorUnits,
+                    reward.GiftOptions.Select(option => new VolumeGiftOptionResponse(
+                        option.OptionId,
+                        option.Items.Select(item => new VolumeGiftItemResponse(item.ProductId, item.Quantity, item.Unit)).ToArray()))
+                        .ToArray()))
+            ]
+        };
 }

@@ -50,7 +50,10 @@ public sealed record DiscountEvaluation(
     long SubtotalMinorUnits,
     long DiscountMinorUnits,
     long TotalMinorUnits,
-    IReadOnlyList<AppliedDiscount> Applied);
+    IReadOnlyList<AppliedDiscount> Applied)
+{
+    public IReadOnlyList<VolumeRewardDecision> VolumeRewards { get; init; } = [];
+}
 
 public static class DiscountAmountAllocator
 {
@@ -281,6 +284,7 @@ public static class DiscountEngine
         }
 
         var merged = new Dictionary<Guid, AppliedDiscount>();
+        var volumeRewards = new List<VolumeRewardDecision>();
         long subtotal = 0;
         foreach (IGrouping<Guid, DiscountLine> group in groups)
         {
@@ -296,6 +300,7 @@ public static class DiscountEngine
             }
 
             subtotal = checked(subtotal + part.Value.SubtotalMinorUnits);
+            volumeRewards.AddRange(part.Value.VolumeRewards);
             foreach (AppliedDiscount applied in part.Value.Applied)
             {
                 merged[applied.DiscountId] = merged.TryGetValue(applied.DiscountId, out AppliedDiscount? prior)
@@ -310,7 +315,10 @@ public static class DiscountEngine
         }
 
         long discount = merged.Values.Sum(x => x.AmountMinorUnits);
-        return new DiscountEvaluation(subtotal, discount, checked(subtotal - discount), [.. merged.Values]);
+        return new DiscountEvaluation(subtotal, discount, checked(subtotal - discount), [.. merged.Values])
+        {
+            VolumeRewards = volumeRewards
+        };
     }
 
     private static Result<DiscountEvaluation> EvaluateGroup(
@@ -411,7 +419,8 @@ public static class DiscountEngine
             }
 
             Calculated calculated = Calculate(discount, candidate.Tiers, lines, eligible, scopeSubtotal);
-            if (calculated.Amount > 0 && discount.HasReservableCapacity(calculated.ReservedQuantity))
+            bool qualified = calculated.Amount > 0 || calculated.VolumeRewards.Count > 0;
+            if (qualified && discount.HasReservableCapacity(calculated.ReservedQuantity))
             {
                 applicable.Add(calculated);
             }
@@ -475,7 +484,10 @@ public static class DiscountEngine
             granted = checked(granted + appliedAmount);
         }
 
-        return new DiscountEvaluation(subtotal, granted, subtotal - granted, applied);
+        return new DiscountEvaluation(subtotal, granted, subtotal - granted, applied)
+        {
+            VolumeRewards = [.. chosen.SelectMany(entry => entry.VolumeRewards)]
+        };
     }
 
     private static bool ComboQuantitiesMatch(DiscountCandidate candidate, IReadOnlyList<DiscountLine> scope) =>
@@ -543,6 +555,13 @@ public static class DiscountEngine
     {
         long eligibleTotal = eligible.Sum(x => x.TotalMinorUnits);
         int reservedQuantity = discount.Category == DiscountCategory.Product ? eligible.Sum(x => x.Quantity) : 0;
+
+        if (discount.Category == DiscountCategory.Volume && tiers.Count > 0)
+        {
+            return VolumeQuantityPolicy.IsCarton(discount)
+                ? CalculateCartonTiers(discount, tiers, all, eligible, reservedQuantity)
+                : CalculateScalarTiers(discount, tiers, all, eligible, eligibleTotal, reservedQuantity);
+        }
 
         if (discount.Category == DiscountCategory.Volume
             && VolumeQuantityPolicy.IsCarton(discount)
@@ -813,6 +832,189 @@ public static class DiscountEngine
             .Take(5)
             .ToHashSet(StringComparer.Ordinal);
 
+    private static Calculated CalculateScalarTiers(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        DiscountLine[] all,
+        IReadOnlyList<DiscountLine> eligible,
+        long eligibleTotal,
+        int reservedQuantity)
+    {
+        int quantity = eligible.Sum(line => line.Quantity);
+        DiscountTier? tier = VolumeQuantityPolicy.IsRial(discount)
+            ? VolumeQuantityPolicy.SelectTierFor(discount, tiers, quantity, 0, eligibleTotal)
+            : VolumeQuantityPolicy.SelectTier(tiers, quantity, eligibleTotal);
+        if (tier is null)
+        {
+            return new Calculated(discount, 0, reservedQuantity, new long[all.Length]);
+        }
+
+        return ApplyTierReward(discount, tier, all, eligible, eligibleTotal, reservedQuantity, vendorId: null);
+    }
+
+    private static Calculated CalculateCartonTiers(
+        Discount discount,
+        IReadOnlyList<DiscountTier> tiers,
+        DiscountLine[] all,
+        IReadOnlyList<DiscountLine> eligible,
+        int reservedQuantity)
+    {
+        long[] intended = new long[all.Length];
+        var rewards = new List<VolumeRewardDecision>();
+        decimal? appliedPercent = null;
+        long? appliedFixed = null;
+        foreach (IGrouping<Guid?, DiscountLine> vendor in eligible.GroupBy(line => line.VendorId))
+        {
+            DiscountLine[] vendorEligible = [.. vendor];
+            (BigInteger shareNumerator, BigInteger shareDenominator) =
+                PositiveFractionMath.Sum(vendorEligible.Select(line => (line.Quantity, line.PiecesPerCarton)));
+            long vendorTotal = vendorEligible.Sum(line => line.TotalMinorUnits);
+            DiscountTier? tier = VolumeQuantityPolicy.SelectTierForCartonShare(
+                discount,
+                tiers,
+                shareNumerator,
+                shareDenominator,
+                vendorTotal);
+            if (tier is null || vendorTotal <= 0 && tier.RewardKind != VolumeTierRewardKind.GiftChoice)
+            {
+                continue;
+            }
+
+            if (tier.RewardKind == VolumeTierRewardKind.GiftChoice)
+            {
+                rewards.Add(VolumeRewardSnapshot.Create(discount, vendor.Key, tier));
+                continue;
+            }
+
+            long grant = TierGrant(tier, vendorTotal);
+            if (grant <= 0)
+            {
+                continue;
+            }
+
+            AddGrant(all, vendorEligible, intended, grant);
+            if (tier.RewardKind == VolumeTierRewardKind.Percent)
+            {
+                decimal percent = Math.Min(100m, tier.Percent ?? 0m);
+                appliedPercent = appliedPercent is decimal current ? Math.Max(current, percent) : percent;
+            }
+            else
+            {
+                appliedFixed = appliedFixed is long current ? checked(current + grant) : grant;
+            }
+        }
+
+        long amount = intended.Sum();
+        if (discount.MaximumDiscountAmount > 0)
+        {
+            amount = Math.Min(amount, checked((long)discount.MaximumDiscountAmount));
+        }
+
+        long eligibleTotal = eligible.Sum(line => line.TotalMinorUnits);
+        amount = Math.Min(amount, eligibleTotal);
+        if (amount < intended.Sum() && intended.Sum() > 0)
+        {
+            Result<long[]> scaled = DiscountAmountAllocator.AllocatePreservingProductShares(
+                amount,
+                all,
+                intended,
+                intended.Select((value, index) => value > 0 ? all[index].TotalMinorUnits : 0L).ToArray());
+            if (scaled.IsSuccess)
+            {
+                intended = scaled.Value;
+                amount = intended.Sum();
+            }
+        }
+
+        return new Calculated(
+            discount,
+            amount,
+            reservedQuantity,
+            intended,
+            PreserveProductShares: true,
+            AppliedTierPercent: amount > 0 ? appliedPercent : null,
+            AppliedTierFixedAmountMinorUnits: amount > 0 ? appliedFixed : null,
+            VolumeRewards: rewards);
+    }
+
+    private static Calculated ApplyTierReward(
+        Discount discount,
+        DiscountTier tier,
+        DiscountLine[] all,
+        IReadOnlyList<DiscountLine> eligible,
+        long eligibleTotal,
+        int reservedQuantity,
+        Guid? vendorId)
+    {
+        long[] weights = all
+            .Select(line => eligible.Any(item => item.ItemId == line.ItemId) ? line.TotalMinorUnits : 0L)
+            .ToArray();
+        if (tier.RewardKind == VolumeTierRewardKind.GiftChoice)
+        {
+            return new Calculated(
+                discount,
+                0,
+                reservedQuantity,
+                weights,
+                VolumeRewards: [VolumeRewardSnapshot.Create(discount, vendorId, tier)]);
+        }
+
+        long amount = TierGrant(tier, eligibleTotal);
+        if (discount.MaximumDiscountAmount > 0)
+        {
+            amount = Math.Min(amount, checked((long)discount.MaximumDiscountAmount));
+        }
+
+        amount = Math.Min(amount, eligibleTotal);
+        return new Calculated(
+            discount,
+            amount,
+            reservedQuantity,
+            weights,
+            AppliedTierPercent: tier.RewardKind == VolumeTierRewardKind.Percent && amount > 0
+                ? Math.Min(100m, tier.Percent ?? 0m)
+                : null,
+            AppliedTierFixedAmountMinorUnits: tier.RewardKind == VolumeTierRewardKind.FixedAmount && amount > 0
+                ? amount
+                : null);
+    }
+
+    private static long TierGrant(DiscountTier tier, long eligibleTotal) =>
+        tier.RewardKind switch
+        {
+            VolumeTierRewardKind.Percent => checked((long)decimal.Round(
+                eligibleTotal * Math.Min(100m, tier.Percent ?? 0m) / 100m,
+                0,
+                MidpointRounding.AwayFromZero)),
+            VolumeTierRewardKind.FixedAmount => checked((long)decimal.Round(
+                tier.FixedAmount ?? 0m,
+                0,
+                MidpointRounding.AwayFromZero)),
+            _ => 0
+        };
+
+    private static void AddGrant(
+        DiscountLine[] all,
+        IReadOnlyList<DiscountLine> eligible,
+        long[] intended,
+        long grant)
+    {
+        var eligibleIds = eligible.Select(line => line.ItemId).ToHashSet();
+        long[] lineWeights = all
+            .Select(line => eligibleIds.Contains(line.ItemId) ? line.TotalMinorUnits : 0L)
+            .ToArray();
+        Result<long[]> split = DiscountAmountAllocator.Allocate(grant, lineWeights);
+        if (split.IsFailure)
+        {
+            return;
+        }
+
+        for (int index = 0; index < intended.Length; index++)
+        {
+            intended[index] += split.Value[index];
+        }
+    }
+
     private sealed record Calculated(
         Discount Discount,
         long Amount,
@@ -820,5 +1022,34 @@ public static class DiscountEngine
         IReadOnlyList<long> Weights,
         bool PreserveProductShares = false,
         decimal? AppliedTierPercent = null,
-        long? AppliedTierFixedAmountMinorUnits = null);
+        long? AppliedTierFixedAmountMinorUnits = null,
+        IReadOnlyList<VolumeRewardDecision>? VolumeRewards = null)
+    {
+        public IReadOnlyList<VolumeRewardDecision> VolumeRewards { get; init; } = VolumeRewards ?? [];
+    }
+}
+
+file static class VolumeRewardSnapshot
+{
+    public static VolumeRewardDecision Create(Discount discount, Guid? vendorId, DiscountTier tier) =>
+        new(
+            discount.Id,
+            vendorId,
+            tier.Id,
+            discount.QuantityUnit.ToString(),
+            tier.RewardKind.ToString(),
+            tier.Percent,
+            tier.RewardKind == VolumeTierRewardKind.FixedAmount
+                ? checked((long)decimal.Round(tier.FixedAmount ?? 0m, 0, MidpointRounding.AwayFromZero))
+                : null,
+            tier.GiftOptions
+                .OrderBy(option => option.SortOrder)
+                .ThenBy(option => option.Id)
+                .Select(option => new VolumeGiftOptionSnapshot(
+                    option.Id,
+                    option.Items
+                        .OrderBy(item => item.Id)
+                        .Select(item => new VolumeGiftItemSnapshot(item.ProductId, item.Quantity, item.Unit))
+                        .ToArray()))
+                .ToArray());
 }

@@ -39,4 +39,17 @@ public sealed record GetAdminDiscountProductResponse(Guid Id, string Name, int Q
 
 public sealed record GetAdminDiscountVendorResponse(Guid Id, string Name);
 
-public sealed record GetAdminDiscountTierResponse(decimal? MinQuantity, decimal? MaxQuantity, decimal MinAmount, decimal MaxAmount, decimal Value);
+public sealed record GetAdminDiscountTierResponse(
+    Guid Id,
+    decimal? MinQuantity,
+    decimal? MaxQuantity,
+    string RewardKind,
+    decimal? Percent,
+    decimal? FixedAmount,
+    IReadOnlyList<GetAdminDiscountGiftOptionResponse> GiftOptions);
+
+public sealed record GetAdminDiscountGiftOptionResponse(
+    Guid Id,
+    IReadOnlyList<GetAdminDiscountGiftItemResponse> Items);
+
+public sealed record GetAdminDiscountGiftItemResponse(Guid ProductId, string Name, int Quantity, string Unit);

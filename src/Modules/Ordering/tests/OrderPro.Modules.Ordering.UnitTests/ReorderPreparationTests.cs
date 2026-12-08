@@ -5,7 +5,9 @@ using OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Domain.Orders;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -167,6 +169,7 @@ public sealed class ReorderPreparationTests
         public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public void Insert(Order order) => throw new NotSupportedException();
+        public void InsertVolumeGiftDecision(OrderVolumeGiftDecision decision) => throw new NotSupportedException();
         public void Delete(Order order) => throw new NotSupportedException();
     }
 
@@ -195,6 +198,10 @@ public sealed class ReorderPreparationTests
         public void Insert(Cart cart) => throw new NotSupportedException();
         public void RemoveItem(CartItem item) => throw new NotSupportedException();
         public void RemoveItems(IEnumerable<CartItem> items) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CartVolumeGiftChoice>> ListVolumeGiftChoicesAsync(
+            Guid cartId, Guid vendorBranchId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public void UpsertVolumeGiftChoice(CartVolumeGiftChoice choice) => throw new NotSupportedException();
     }
 
     private sealed class FakeOperations : IRoutingOperationRepository

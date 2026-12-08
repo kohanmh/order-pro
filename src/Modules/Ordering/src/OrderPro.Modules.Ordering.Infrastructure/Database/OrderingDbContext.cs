@@ -1,5 +1,6 @@
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
 using OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
@@ -9,6 +10,7 @@ using OrderPro.Modules.Ordering.Domain.DriverLiabilities;
 using OrderPro.Modules.Ordering.Domain.OrderExceptions;
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Ordering.Domain.Orders.FulfillmentOperations;
+using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
@@ -44,6 +46,8 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
     internal DbSet<FulfillmentOperation> FulfillmentOperations { get; set; }
     internal DbSet<Cart> Carts { get; set; }
     internal DbSet<CartItem> CartItems { get; set; }
+    internal DbSet<CartVolumeGiftChoice> CartVolumeGiftChoices { get; set; }
+    internal DbSet<OrderVolumeGiftDecision> OrderVolumeGiftDecisions { get; set; }
     internal DbSet<PaymentMethod> PaymentMethods { get; set; }
     internal DbSet<DeliveryMethod> DeliveryMethods { get; set; }
     internal DbSet<VendorOrder> VendorOrders { get; set; }
