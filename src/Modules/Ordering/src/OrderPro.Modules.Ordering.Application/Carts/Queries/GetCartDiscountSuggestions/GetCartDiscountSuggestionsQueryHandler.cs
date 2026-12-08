@@ -5,12 +5,14 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
@@ -19,9 +21,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalog,
     ICustomerApi customers,
-    IPricingQuoteClient pricing,
-    IEngagementDiscountClient discounts,
-    IInventoryAvailabilityClient inventory,
+    IPricingApi pricing,
+    IEngagementApi engagement,
+    IInventoryApi inventory,
     ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, CartDiscountSuggestionsPageResponse>
 {
@@ -129,15 +131,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         var candidateTimer = Stopwatch.StartNew();
         // Store scope comes from the server-loaded cart row, never from the
         // client, so Engagement filters candidates by this store's offers.
-        Result<DiscountProductCandidates> candidateResult = request.VendorBranchId is Guid branchId
-            ? await discounts.GetProductCandidatesForBranchAsync(
-                scope.CustomerId, audience.Value.CustomerCategoryIds,
-                audience.Value.StoreCategoryIds, request.BearerToken,
-                scope.StoreId, branchId, cancellationToken, coupons)
-            : await discounts.GetProductCandidatesAsync(
-                scope.CustomerId, audience.Value.CustomerCategoryIds,
-                audience.Value.StoreCategoryIds, request.BearerToken,
-                cancellationToken, coupons, scope.StoreId);
+        Result<DiscountProductCandidates> candidateResult = await LoadProductCandidatesAsync(
+            scope.CustomerId,
+            audience.Value.CustomerCategoryIds,
+            audience.Value.StoreCategoryIds,
+            coupons,
+            scope.StoreId,
+            request.VendorBranchId,
+            cancellationToken);
         long candidateMs = candidateTimer.ElapsedMilliseconds;
         if (candidateResult.IsFailure)
         {
@@ -237,7 +238,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .. currentItems.Select(item => new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)).Distinct()
         ];
         var currentQuoteTimer = Stopwatch.StartNew();
-        Result<IReadOnlyList<VerifiedQuote>> currentQuoteResult = await pricing.ResolveManyAsync(
+        Result<IReadOnlyList<VerifiedQuote>> currentQuoteResult = await ResolveVerifiedQuotesAsync(
             scope.CustomerId, scope.StoreId, currentQuoteRequests, request.BearerToken, cancellationToken);
         long currentQuoteMs = currentQuoteTimer.ElapsedMilliseconds;
         Dictionary<VerifiedQuoteRequest, VerifiedQuote> currentQuotes =
@@ -295,8 +296,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 candidates,
                 audience.Value,
                 scope,
-                request.BearerToken,
-                coupons,
                 cancellationToken);
         long currentPreviewMs = currentPreviewTimer.ElapsedMilliseconds;
         if (currentPreviewResult.IsFailure)
@@ -346,7 +345,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         foreach (VerifiedQuoteRequest[] batch in quoteRequests.Chunk(500))
         {
             targetBatchCount++;
-            Result<IReadOnlyList<VerifiedQuote>> batchResult = await pricing.ResolveManyAsync(
+            Result<IReadOnlyList<VerifiedQuote>> batchResult = await ResolveVerifiedQuotesAsync(
                 scope.CustomerId, scope.StoreId, batch, request.BearerToken, cancellationToken);
             if (batchResult.IsFailure || batchResult.Value.Count != batch.Length
                 || batchResult.Value.Where((quote, index) =>
@@ -408,8 +407,6 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 targets,
                 audience.Value,
                 scope,
-                request.BearerToken,
-                coupons,
                 cancellationToken);
         long targetPreviewMs = targetPreviewTimer.ElapsedMilliseconds;
         if (targetPreviewResult.IsFailure)
@@ -455,15 +452,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             DiscountSuggestionQuoteDeduplication.Deduplicate(alternatives);
         var alternativeQuoteTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<DiscountQuoteAlternativeResult>> quoteResult =
-            await discounts.QuoteAlternativesAsync(
+            await QuoteAlternativesAsync(
                 scope.CustomerId,
                 audience.Value.CustomerCategoryIds,
                 audience.Value.StoreCategoryIds,
                 coupons,
                 distinctAlternatives,
-                request.BearerToken,
-                cancellationToken,
-                request.PaymentMethodId);
+                request.PaymentMethodId,
+                cancellationToken);
         long alternativeQuoteMs = alternativeQuoteTimer.ElapsedMilliseconds;
         if (quoteResult.IsFailure)
         {
@@ -530,13 +526,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         var available = new List<CandidateSaving>();
         var stockTimer = Stopwatch.StartNew();
         IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> availableStock =
-            await inventory.GetAvailableManyAsync(
+            await LoadAvailableStockAsync(
                 scope.StoreId,
                 ranked.SelectMany(item => item.Targets)
                     .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
                     .Select(target => (target.Offer.ProductId, target.Offer.VendorBranchId))
                     .Distinct().ToArray(),
-                request.BearerToken,
                 cancellationToken);
         long stockMs = stockTimer.ElapsedMilliseconds;
         var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
@@ -895,10 +890,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         foreach (Guid[] chunk in candidatePool.Chunk(100))
         {
-            Result<IReadOnlyList<ResolvedProductOffer>> resolved = await pricing.ResolveProductsAsync(
+            Result<IReadOnlyList<PricingResolvedProductOffer>> resolved = await pricing.ResolveProductOffersAsync(
                 scope.CustomerId,
                 scope.StoreId,
-                chunk.Select(id => new ProductOfferLine(id, 1)).ToArray(),
+                chunk.Select(id => new PricingProductOfferLine(id, 1)).ToArray(),
                 bearer,
                 cancellationToken);
             if (resolved.IsFailure)
@@ -907,16 +902,17 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     resolved.Error);
             }
 
-            foreach (ResolvedProductOffer item in resolved.Value)
+            foreach (PricingResolvedProductOffer item in resolved.Value)
             {
-                if (item.Offer is null || offers.ContainsKey(item.ProductId)
-                    || vendorBranchId is Guid branch && item.Offer.VendorBranchId != branch)
+                ResolvedProductOffer mapped = Map(item);
+                if (mapped.Offer is null || offers.ContainsKey(mapped.ProductId)
+                    || vendorBranchId is Guid branch && mapped.Offer.VendorBranchId != branch)
                 {
                     continue;
                 }
 
-                offers[item.ProductId] = item;
-                orderable.Add(item.ProductId);
+                offers[mapped.ProductId] = mapped;
+                orderable.Add(mapped.ProductId);
                 if (orderable.Count >= limit)
                 {
                     return (orderable.ToArray(), offers);
@@ -947,7 +943,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     {
         Result<VerifiedQuote> resolved = batchQuote is not null
             ? Result.Success(batchQuote)
-            : await pricing.ResolveAsync(
+            : await ResolveVerifiedQuoteAsync(
             item.VendorProductId,
             item.Quantity,
             scope.CustomerId,
@@ -984,10 +980,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         IReadOnlyList<Candidate> candidates,
         CustomerDiscountFacts audience,
         CartScope scope,
-        string bearer,
-        IReadOnlyList<string> couponCodes,
         CancellationToken cancellationToken) =>
-        await discounts.PreviewPricesAsync(
+        await PreviewPricesAsync(
             scope.CustomerId,
             audience.CustomerCategoryIds,
             audience.StoreCategoryIds,
@@ -1001,18 +995,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 candidate.Facts.CategoryIds,
                 candidate.Offer.VendorId,
                 candidate.ItemId)).ToArray(),
-            bearer,
-            cancellationToken,
-            couponCodes);
+            cancellationToken);
 
     private async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewTargetsAsync(
         IReadOnlyList<CandidateTarget> targets,
         CustomerDiscountFacts audience,
         CartScope scope,
-        string bearer,
-        IReadOnlyList<string> couponCodes,
         CancellationToken cancellationToken) =>
-        await discounts.PreviewPricesAsync(
+        await PreviewPricesAsync(
             scope.CustomerId,
             audience.CustomerCategoryIds,
             audience.StoreCategoryIds,
@@ -1026,9 +1016,244 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 target.Candidate.Facts.CategoryIds,
                 target.Offer.VendorId,
                 target.Candidate.ItemId)).ToArray(),
+            cancellationToken);
+
+    private async Task<Result<DiscountProductCandidates>> LoadProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        Guid storeId,
+        Guid? vendorBranchId,
+        CancellationToken cancellationToken)
+    {
+        EngagementAmazingCandidatesResult loaded = await engagement.GetAmazingProductCandidatesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            coupons,
+            storeId,
+            vendorBranchId,
+            page: 1,
+            pageSize: 100,
+            cancellationToken);
+        if (!loaded.Succeeded)
+        {
+            return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return new DiscountProductCandidates(
+            loaded.ProductIds,
+            [
+                .. loaded.ComboCandidates.Select(candidate => new DiscountComboCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    [
+                        .. candidate.Products.Select(product =>
+                            new DiscountComboProductRequirement(product.ProductId, product.Quantity))
+                    ]))
+            ],
+            [
+                .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    candidate.ProductIds,
+                    [
+                        .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
+                            tier.MinQuantity,
+                            tier.MaxQuantity,
+                            tier.MinAmount,
+                            tier.Value))
+                    ],
+                    candidate.IsPercentReward))
+            ]);
+    }
+
+    private async Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<CartPricePreviewLine> lines,
+        CancellationToken cancellationToken)
+    {
+        EngagementCartPricingResult priced = await engagement.PreviewCartPricesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            [
+                .. lines.Select(line => new EngagementCartPriceLine(
+                    line.ItemId,
+                    line.ProductId,
+                    line.VendorId,
+                    line.Quantity,
+                    line.UnitPriceMinorUnits,
+                    line.PiecesPerCarton,
+                    line.CategoryIds))
+            ],
+            cancellationToken);
+        if (!priced.Succeeded)
+        {
+            return Result.Failure<IReadOnlyList<CartPricePreviewResult>>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return Result.Success<IReadOnlyList<CartPricePreviewResult>>(
+        [
+            .. priced.Previews.Select(item => new CartPricePreviewResult(
+                item.ProductId,
+                item.DiscountPercent,
+                item.SuggestedQuantity,
+                item.ItemId,
+                item.LineDiscountAmountMinorUnits,
+                item.FinalPriceMinorUnits,
+                item.MaxMarginPercent))
+        ]);
+    }
+
+    private async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        IReadOnlyList<string> coupons,
+        IReadOnlyList<DiscountQuoteAlternative> alternatives,
+        Guid? paymentMethodId,
+        CancellationToken cancellationToken)
+    {
+        EngagementQuoteAlternativesResult quoted = await engagement.QuoteCartAlternativesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            coupons,
+            [
+                .. alternatives.Select(alternative => new EngagementQuoteAlternative(
+                    alternative.Key,
+                    [
+                        .. alternative.Lines.Select(line => new EngagementCartPriceLine(
+                            line.ItemId,
+                            line.ProductId,
+                            line.VendorId,
+                            line.Quantity,
+                            line.UnitPriceMinorUnits,
+                            line.PiecesPerCarton,
+                            line.CategoryIds,
+                            line.VendorBranchId))
+                    ]))
+            ],
+            paymentMethodId,
+            cancellationToken);
+        if (!quoted.Succeeded)
+        {
+            return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResult>>(
+                OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return Result.Success<IReadOnlyList<DiscountQuoteAlternativeResult>>(
+        [
+            .. quoted.Alternatives.Select(item => new DiscountQuoteAlternativeResult(
+                item.Key,
+                MapQuote(item.Quote)))
+        ]);
+    }
+
+    private static CheckoutDiscountQuote MapQuote(EngagementCartQuote quote) =>
+        new(
+            quote.SubtotalMinorUnits,
+            quote.DiscountMinorUnits,
+            quote.TotalMinorUnits,
+            [
+                .. quote.Applied.Select(applied => new AppliedCheckoutDiscount(
+                    applied.DiscountId,
+                    applied.Name,
+                    applied.Code,
+                    applied.AmountMinorUnits,
+                    applied.ReservedQuantity,
+                    [
+                        .. applied.Allocations.Select(allocation =>
+                            new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
+                    ]))
+            ]);
+
+    private async Task<IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal>> LoadAvailableStockAsync(
+        Guid storeId,
+        IReadOnlyCollection<(Guid ProductId, Guid VendorBranchId)> products,
+        CancellationToken cancellationToken)
+    {
+        var available = new Dictionary<(Guid ProductId, Guid VendorBranchId), decimal>();
+        foreach ((Guid productId, Guid vendorBranchId) in products.Distinct())
+        {
+            Result<decimal> result = await inventory.GetAvailableQuantityAsync(
+                productId,
+                storeId,
+                vendorBranchId,
+                cancellationToken);
+            if (result.IsSuccess)
+            {
+                available[(productId, vendorBranchId)] = result.Value;
+            }
+        }
+
+        return available;
+    }
+
+    private async Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveVerifiedQuotesAsync(
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<VerifiedQuoteRequest> items,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        Result<IReadOnlyList<PricingVerifiedOffer>> offers = await pricing.ResolveVerifiedOffersAsync(
+            customerId,
+            storeId,
+            [.. items.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity))],
             bearer,
-            cancellationToken,
-            couponCodes);
+            cancellationToken);
+        return offers.IsFailure
+            ? Result.Failure<IReadOnlyList<VerifiedQuote>>(offers.Error)
+            : Result.Success<IReadOnlyList<VerifiedQuote>>([.. offers.Value.Select(Map)]);
+    }
+
+    private async Task<Result<VerifiedQuote>> ResolveVerifiedQuoteAsync(
+        Guid vendorProductId,
+        int quantity,
+        Guid customerId,
+        Guid? storeId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        Result<PricingVerifiedOffer> offer = await pricing.ResolveVerifiedOfferAsync(
+            vendorProductId,
+            quantity,
+            customerId,
+            storeId,
+            bearer,
+            cancellationToken);
+        return offer.IsFailure
+            ? Result.Failure<VerifiedQuote>(offer.Error)
+            : Result.Success(Map(offer.Value));
+    }
+
+    private static ResolvedProductOffer Map(PricingResolvedProductOffer offer) =>
+        new(offer.ProductId, offer.RequestedQuantity, offer.Offer is null ? null : Map(offer.Offer), offer.SkipReason);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 
     private async Task<CandidateTarget?> RepriceTargetAsync(
         CandidateTargetPlan plan,
@@ -1043,7 +1268,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         {
             Result<VerifiedQuote> quote = await targetQuotes.GetAsync(
                 (plan.Candidate.Offer.VendorProductId, plan.TargetQuantity),
-                () => pricing.ResolveAsync(
+                () => ResolveVerifiedQuoteAsync(
                     plan.Candidate.Offer.VendorProductId,
                     plan.TargetQuantity,
                     scope.CustomerId,
@@ -1073,7 +1298,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     plan.CartonDiscountName,
                     plan.CurrentCartonShare,
                     plan.TargetCartonShare,
-                    plan.TierPercent);
+                    plan.TierPercent,
+                    plan.TierFixedAmountMinorUnits);
         }
         finally
         {
@@ -1282,8 +1508,19 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     continue;
                 }
 
+                decimal? tierPercent = scheme.IsPercentReward ? nextTier.Value : null;
+                long? tierFixedAmount = scheme.IsPercentReward
+                    ? null
+                    : checked((long)decimal.Round(nextTier.Value, 0, MidpointRounding.AwayFromZero));
                 plans.Add(new CandidateTargetPlan(
-                    candidate, target, scheme.DiscountId, scheme.Name, currentShare, targetShare, nextTier.Value));
+                    candidate,
+                    target,
+                    scheme.DiscountId,
+                    scheme.Name,
+                    currentShare,
+                    targetShare,
+                    tierPercent,
+                    tierFixedAmount));
             }
         }
     }
@@ -1383,7 +1620,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         string? CartonDiscountName = null,
         decimal? CurrentCartonShare = null,
         decimal? TargetCartonShare = null,
-        decimal? TierPercent = null);
+        decimal? TierPercent = null,
+        long? TierFixedAmountMinorUnits = null);
 
     private sealed record ComboTargetPlan(
         Guid Key,
@@ -1399,7 +1637,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         string? CartonDiscountName = null,
         decimal? CurrentCartonShare = null,
         decimal? TargetCartonShare = null,
-        decimal? TierPercent = null)
+        decimal? TierPercent = null,
+        long? TierFixedAmountMinorUnits = null)
     {
         internal static CandidateTargetPlan Create(Candidate candidate, CartPricePreviewResult? preview)
         {
@@ -1613,7 +1852,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         actualBenefitProductIds.Length > 0 ? actualBenefitProductIds : benefitProductIds,
                         isCarton ? Target.CurrentCartonShare : null,
                         isCarton ? Target.TargetCartonShare : null,
-                        isCarton ? Target.TierPercent : null);
+                        isCarton ? Target.TierPercent : null,
+                        isCarton ? Target.TierFixedAmountMinorUnits : null);
                 })
                 .ToArray();
         }

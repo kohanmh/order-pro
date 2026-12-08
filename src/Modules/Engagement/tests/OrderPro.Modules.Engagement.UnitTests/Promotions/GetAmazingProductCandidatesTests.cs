@@ -216,21 +216,32 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal([targetedProductId], targeted.ProductIds);
         Assert.Equal(2, targeted.Tiers.Count);
         Assert.Equal(8, targeted.Tiers[0].Value);
+        Assert.True(targeted.IsPercentReward);
         AmazingCartonVolumeCandidateResponse open = response.CartonVolumeCandidates
             .Single(candidate => candidate.DiscountId == openVolumeId);
         Assert.Empty(open.ProductIds);
         AmazingCartonVolumeTierResponse singleTier = Assert.Single(open.Tiers);
         Assert.Equal(3, singleTier.MinQuantity);
         Assert.Equal(10, singleTier.Value);
+        Assert.True(open.IsPercentReward);
     }
 
     [Fact]
-    public void BuildResponse_ignores_non_carton_percent_volume_for_carton_volume_candidates()
+    public void BuildResponse_emits_carton_fixed_volume_candidates_and_ignores_piece_unit()
     {
+        var fixedId = Guid.Parse("30000000-0000-0000-0000-000000000010");
         AmazingDiscountCandidate[] candidates =
         [
-            Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Fixed,
-                DiscountQuantityUnit.Carton, 1, [], [], new Dictionary<Guid, int>()),
+            Candidate(
+                fixedId,
+                DiscountCategory.Volume,
+                50_000,
+                PromotionValueKind.Fixed,
+                DiscountQuantityUnit.Carton,
+                minimumQuantity: 1,
+                tierValues: [],
+                tiers: [new AmazingDiscountTierCandidate(1.00m, null, 0, 50_000)],
+                products: new Dictionary<Guid, int>()),
             Candidate(Guid.NewGuid(), DiscountCategory.Volume, 10, PromotionValueKind.Percent,
                 DiscountQuantityUnit.Piece, 1, [], [], new Dictionary<Guid, int>())
         ];
@@ -238,7 +249,10 @@ public sealed class GetAmazingProductCandidatesTests
         AmazingProductCandidatesResponse response =
             GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
 
-        Assert.Empty(response.CartonVolumeCandidates);
+        AmazingCartonVolumeCandidateResponse fixedCandidate = Assert.Single(response.CartonVolumeCandidates);
+        Assert.Equal(fixedId, fixedCandidate.DiscountId);
+        Assert.False(fixedCandidate.IsPercentReward);
+        Assert.Equal(50_000, Assert.Single(fixedCandidate.Tiers).Value);
     }
 
     private static AmazingDiscountCandidate Candidate(

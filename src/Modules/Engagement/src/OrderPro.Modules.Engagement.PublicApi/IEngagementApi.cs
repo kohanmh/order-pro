@@ -75,6 +75,34 @@ public interface IEngagementApi
         IReadOnlyList<string> couponCodes,
         IReadOnlyList<EngagementCartPriceLine> lines,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// In-process amazing-candidates pool (same contract as HTTP amazing-candidates).
+    /// </summary>
+    Task<EngagementAmazingCandidatesResult> GetAmazingProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        Guid? storeId = null,
+        Guid? vendorBranchId = null,
+        int page = 1,
+        int pageSize = 100,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(EngagementAmazingCandidatesResult.Failed());
+
+    /// <summary>
+    /// In-process multi-scenario quote (same contract as HTTP quote-alternatives).
+    /// </summary>
+    Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementQuoteAlternative> alternatives,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(EngagementQuoteAlternativesResult.Failed());
 }
 
 public sealed record EngagementReservationCommitResult(bool Succeeded, bool IsTerminal, string? ErrorCode);

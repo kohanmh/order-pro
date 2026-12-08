@@ -169,7 +169,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
         AmazingCartonVolumeCandidateResponse[] cartonVolumeCandidates = candidates
             .Where(candidate => candidate.Category == DiscountCategory.Volume
                 && candidate.QuantityUnit == DiscountQuantityUnit.Carton
-                && candidate.ValueKind == PromotionValueKind.Percent)
+                && (candidate.ValueKind == PromotionValueKind.Percent
+                    || candidate.ValueKind == PromotionValueKind.Fixed))
             .Select(candidate =>
             {
                 bool openTarget = candidate.ProductQuantities.Count == 0;
@@ -207,7 +208,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
                     candidate.DiscountId,
                     candidate.Name,
                     productIds,
-                    tiers);
+                    tiers,
+                    candidate.ValueKind == PromotionValueKind.Percent);
             })
             .OfType<AmazingCartonVolumeCandidateResponse>()
             .ToArray();

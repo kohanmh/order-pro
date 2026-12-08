@@ -171,7 +171,7 @@ public sealed class CartonShareSuggestionMathTests
     }
 
     private static DiscountCartonVolumeCandidate Scheme(Guid[] products, decimal minimum, decimal? maximum) =>
-        new(Guid.NewGuid(), "Carton volume", products, [new DiscountCartonVolumeTier(minimum, maximum, 0m, 10m)]);
+        new(Guid.NewGuid(), "Carton volume", products, [new DiscountCartonVolumeTier(minimum, maximum, 0m, 10m)], true);
 
     private static Candidate Line(Guid product, Guid vendor, Guid branch, int quantity, int cartonSize, int packStep = 1)
     {

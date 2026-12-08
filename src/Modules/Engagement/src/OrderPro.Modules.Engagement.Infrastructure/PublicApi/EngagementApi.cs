@@ -9,6 +9,7 @@ using OrderPro.Modules.Engagement.Application.Discounts.Commands.ReserveDiscount
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.PriceCart;
 using OrderPro.Modules.Engagement.Application.Discounts.Queries.QuoteDiscounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetAmazingProductCandidates;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Infrastructure.Database;
 using OrderPro.Modules.Engagement.PublicApi;
@@ -382,6 +383,114 @@ internal sealed class EngagementApi(
             reserved.ExpiresAtUtc,
             reserved.Replayed,
             MapQuote(reserved.Quote));
+    }
+
+    public async Task<EngagementAmazingCandidatesResult> GetAmazingProductCandidatesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        Guid? storeId = null,
+        Guid? vendorBranchId = null,
+        int page = 1,
+        int pageSize = 100,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty)
+        {
+            return EngagementAmazingCandidatesResult.Failed();
+        }
+
+        Result<AmazingProductCandidatesResponse> result = await sender.Send(
+            new GetAmazingProductCandidatesQuery(
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                couponCodes ?? [],
+                storeId,
+                page,
+                pageSize,
+                VendorBranchId: vendorBranchId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogPricingFailure("GetAmazingProductCandidates", result.Error.Code);
+            return EngagementAmazingCandidatesResult.Failed();
+        }
+
+        AmazingProductCandidatesResponse body = result.Value;
+        return new EngagementAmazingCandidatesResult(
+            true,
+            body.ProductIds ?? [],
+            [
+                .. (body.ComboCandidates ?? []).Select(candidate => new EngagementComboCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    [
+                        .. candidate.Products.Select(product =>
+                            new EngagementComboProductRequirement(product.ProductId, product.Quantity))
+                    ]))
+            ],
+            [
+                .. (body.CartonVolumeCandidates ?? []).Select(candidate => new EngagementCartonVolumeCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    candidate.ProductIds ?? [],
+                    [
+                        .. candidate.Tiers.Select(tier => new EngagementCartonVolumeTier(
+                            tier.MinQuantity,
+                            tier.MaxQuantity,
+                            tier.MinAmount,
+                            tier.Value))
+                    ],
+                    candidate.IsPercentReward))
+            ]);
+    }
+
+    public async Task<EngagementQuoteAlternativesResult> QuoteCartAlternativesAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        IReadOnlyList<string> couponCodes,
+        IReadOnlyList<EngagementQuoteAlternative> alternatives,
+        Guid? paymentMethodId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementQuoteAlternative> items = alternatives ?? [];
+        if (customerId == Guid.Empty || items.Count == 0)
+        {
+            return EngagementQuoteAlternativesResult.Failed();
+        }
+
+        DiscountQuoteAlternative[] mapped =
+        [
+            .. items.Select(item => new DiscountQuoteAlternative(
+                item.Key,
+                new QuoteDiscountsInput(
+                    customerId,
+                    customerCategoryIds ?? [],
+                    storeCategoryIds ?? [],
+                    paymentMethodId,
+                    couponCodes ?? [],
+                    [.. (item.Lines ?? []).Select(ToQuoteLine)])))
+        ];
+
+        Result<IReadOnlyList<DiscountQuoteAlternativeResponse>> result = await sender.Send(
+            new QuoteDiscountAlternativesQuery(mapped),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogPricingFailure("QuoteCartAlternatives", result.Error.Code);
+            return EngagementQuoteAlternativesResult.Failed();
+        }
+
+        return new EngagementQuoteAlternativesResult(
+            true,
+            [
+                .. result.Value.Select(item => new EngagementQuoteAlternativeResult(
+                    item.Key,
+                    MapQuote(item.Quote)!))
+            ]);
     }
 
     private void LogPricingFailure(string operation, string errorCode)
