@@ -3,20 +3,23 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
-using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
+using OrderPro.Modules.Ordering.Application.Carts;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
+using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminCart;
 
 internal sealed class GetAdminCartQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users,
-    ICustomerDirectoryClient directory,
-    IVendorBranchLookupClient vendorBranches,
-    ICatalogProductLookupClient products)
+    IIdentityApi identity,
+    ICustomerApi customers,
+    IPricingApi pricing,
+    ICatalogApi catalog)
     : IQueryHandler<GetAdminCartQuery, AdminCartDetailResponse>
 {
     public async Task<Result<AdminCartDetailResponse>> Handle(
@@ -88,18 +91,20 @@ internal sealed class GetAdminCartQueryHandler(
                 .Distinct()
         ];
 
-        IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
-            await users.GetByIdsAsync(userIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, string> customerMap =
-            await directory.GetCustomerNamesAsync(customerIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, string> storeMap =
-            await directory.GetStoreNamesAsync(storeIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branchMap =
-            await vendorBranches.GetByIdsAsync(branchIds, request.AccessToken, cancellationToken);
-        IReadOnlyDictionary<Guid, CatalogProductLookupItem> productMap =
-            await products.GetByIdsAsync(productIds, request.AccessToken, cancellationToken);
+        IReadOnlyDictionary<Guid, IdentityUserLookup> userMap = userIds.Length == 0
+            ? new Dictionary<Guid, IdentityUserLookup>()
+            : await identity.GetUsersByIdsAsync(userIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> customerMap = customerIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await customers.GetCustomerNamesAsync(customerIds, cancellationToken);
+        IReadOnlyDictionary<Guid, string> storeMap = storeIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await customers.GetStoreNamesAsync(storeIds, cancellationToken);
+        (IReadOnlyDictionary<Guid, CatalogProductLookupItem> productMap,
+            IReadOnlyDictionary<Guid, VendorBranchLookupItem> branchMap) =
+            await CartLookups.LoadAsync(catalog, pricing, productIds, branchIds, cancellationToken);
 
-        userMap.TryGetValue(cart.UserId, out UserDirectoryItem? user);
+        userMap.TryGetValue(cart.UserId, out IdentityUserLookup? user);
         string userName = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
         customerMap.TryGetValue(cart.CustomerId, out string? customerName);
 

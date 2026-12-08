@@ -1,10 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCreditLimit;
 
 namespace OrderPro.Modules.Customers.Presentation.Customers;
@@ -33,10 +28,8 @@ internal sealed class SetCustomerCreditLimit : IEndpoint
         .WithTags(Tags.Customers);
     }
 
-    internal sealed class Request
-    {
-        public decimal CreditLimit { get; init; }
-        public string RowVersion { get; init; } = string.Empty;
-        public string IdempotencyKey { get; init; } = string.Empty;
-    }
+    internal sealed record Request(
+        decimal CreditLimit,
+        string RowVersion,
+        string IdempotencyKey);
 }

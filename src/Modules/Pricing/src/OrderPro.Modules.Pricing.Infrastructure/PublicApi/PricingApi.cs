@@ -7,6 +7,7 @@ using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQu
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuotes;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProducts;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
@@ -658,5 +659,30 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 item.VendorName ?? string.Empty,
                 item.IsActive))
         ];
+    }
+
+    public async Task<Result<PricingVendorBranchMethodRestrictions>> GetVendorBranchMethodRestrictionsAsync(
+        Guid vendorBranchId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<VendorBranchMethodRestrictionsResponse> result = await sender.Send(
+            new GetVendorBranchMethodRestrictionsQuery(vendorBranchId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "PricingApi GetVendorBranchMethodRestrictionsAsync failed: {ErrorCode}",
+                    result.Error.Code);
+            }
+
+            return Result.Failure<PricingVendorBranchMethodRestrictions>(result.Error);
+        }
+
+        return new PricingVendorBranchMethodRestrictions(
+            result.Value.VendorBranchId,
+            result.Value.PaymentMethodIds,
+            result.Value.DeliveryMethodIds);
     }
 }

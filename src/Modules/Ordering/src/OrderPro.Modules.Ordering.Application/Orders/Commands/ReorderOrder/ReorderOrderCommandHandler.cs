@@ -6,10 +6,12 @@ using OrderPro.Modules.Ordering.Domain.RoutingOperations;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
 
@@ -17,9 +19,9 @@ internal sealed class ReorderOrderCommandHandler(
     IOrderRepository orders,
     ICartRepository carts,
     IRoutingOperationRepository operations,
-    IPricingQuoteClient pricing,
-    ICatalogRuleClient catalogRules,
-    IInventoryAvailabilityClient inventory,
+    IPricingApi pricing,
+    ICatalogApi catalog,
+    IInventoryApi inventory,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider) : ICommandHandler<ReorderOrderCommand, ReorderResultResponse>
 {
@@ -108,8 +110,12 @@ internal sealed class ReorderOrderCommandHandler(
         var initialQuotes = new Dictionary<VerifiedQuoteRequest, VerifiedQuote>();
         foreach (VerifiedQuoteRequest[] batch in initialRequests.Chunk(500))
         {
-            Result<IReadOnlyList<VerifiedQuote>> resolved = await pricing.ResolveManyAsync(
-                order.CustomerId, request.StoreId, batch, request.BearerToken, cancellationToken);
+            Result<IReadOnlyList<PricingVerifiedOffer>> resolved = await pricing.ResolveVerifiedOffersAsync(
+                order.CustomerId,
+                request.StoreId,
+                [.. batch.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity))],
+                request.BearerToken,
+                cancellationToken);
             if (resolved.IsFailure || resolved.Value.Count != batch.Length
                 || resolved.Value.Where((quote, index) =>
                     quote.VendorProductId != batch[index].VendorProductId).Any())
@@ -119,13 +125,23 @@ internal sealed class ReorderOrderCommandHandler(
 
             for (int index = 0; index < batch.Length; index++)
             {
-                initialQuotes[batch[index]] = resolved.Value[index];
+                initialQuotes[batch[index]] = Map(resolved.Value[index]);
             }
         }
 
-        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> allFacts =
-            await catalogRules.GetManyAsync(order.Lines.Select(line => line.ProductId).Distinct().ToArray(),
-                order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
+            await catalog.GetProductDiscountFactsManyAsync(
+                [.. order.Lines.Select(line => line.ProductId).Distinct()],
+                order.CustomerId,
+                request.StoreId,
+                request.ActorUserId,
+                cancellationToken);
+        Dictionary<Guid, CatalogDiscountFacts> allFacts = catalogFacts.IsSuccess
+            ? catalogFacts.Value
+                .GroupBy(item => item.ProductId)
+                .ToDictionary(group => group.Key, group => Map(group.First()))
+            : [];
+
         foreach (IGrouping<Guid, OrderLine> source in groups)
         {
             Guid vendorProductId = source.Key;
@@ -154,8 +170,13 @@ internal sealed class ReorderOrderCommandHandler(
             Result<VerifiedQuote> quote = initialQuotes.TryGetValue(
                 new VerifiedQuoteRequest(vendorProductId, quantity), out VerifiedQuote? initialQuote)
                 ? Result.Success(initialQuote)
-                : await pricing.ResolveAsync(vendorProductId, quantity,
-                    order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
+                : await ResolveQuoteAsync(
+                    vendorProductId,
+                    quantity,
+                    order.CustomerId,
+                    request.StoreId,
+                    request.BearerToken,
+                    cancellationToken);
 
             if (quote.IsFailure)
             {
@@ -181,11 +202,15 @@ internal sealed class ReorderOrderCommandHandler(
                 continue;
             }
 
-            Result<CatalogDiscountFacts> facts = allFacts.IsSuccess
-                && allFacts.Value.TryGetValue(quote.Value.ProductId, out CatalogDiscountFacts? fact)
+            Result<CatalogDiscountFacts> facts = allFacts.TryGetValue(
+                quote.Value.ProductId, out CatalogDiscountFacts? fact)
                 ? Result.Success(fact)
-                : await catalogRules.GetAsync(quote.Value.ProductId,
-                    order.CustomerId, request.StoreId, request.BearerToken, cancellationToken);
+                : await ResolveFactsAsync(
+                    quote.Value.ProductId,
+                    order.CustomerId,
+                    request.StoreId,
+                    request.ActorUserId,
+                    cancellationToken);
 
             if (facts.IsFailure)
             {
@@ -218,7 +243,7 @@ internal sealed class ReorderOrderCommandHandler(
                     continue;
                 }
 
-                quote = await pricing.ResolveAsync(
+                quote = await ResolveQuoteAsync(
                     vendorProductId,
                     quantity,
                     order.CustomerId,
@@ -262,20 +287,33 @@ internal sealed class ReorderOrderCommandHandler(
                 existing?.Id, existing?.Quantity ?? 0, quote.Value, facts.Value));
         }
 
-        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> stockByOffer =
-            await inventory.GetAvailableManyAsync(
+        Dictionary<(Guid ProductId, Guid VendorBranchId), decimal> stockByOffer = [];
+        foreach ((Guid ProductId, Guid VendorBranchId) key in plans
+            .Select(plan => (plan.Quote.ProductId, plan.Quote.VendorBranchId))
+            .Distinct())
+        {
+            Result<decimal> stocked = await inventory.GetAvailableQuantityAsync(
+                key.ProductId,
                 request.StoreId,
-                plans.Select(plan => (plan.Quote.ProductId, plan.Quote.VendorBranchId)).Distinct().ToArray(),
-                request.BearerToken,
+                key.VendorBranchId,
                 cancellationToken);
+            if (stocked.IsSuccess)
+            {
+                stockByOffer[key] = stocked.Value;
+            }
+        }
+
         var availablePlans = new List<PreparedLine>(plans.Count);
         foreach (PreparedLine plan in plans)
         {
             Result<decimal> available = stockByOffer.TryGetValue(
                 (plan.Quote.ProductId, plan.Quote.VendorBranchId), out decimal stocked)
                 ? Result.Success(stocked)
-                : await inventory.GetAvailableAsync(plan.Quote.ProductId, request.StoreId,
-                    plan.Quote.VendorBranchId, request.BearerToken, cancellationToken);
+                : await inventory.GetAvailableQuantityAsync(
+                    plan.Quote.ProductId,
+                    request.StoreId,
+                    plan.Quote.VendorBranchId,
+                    cancellationToken);
             Result stock = CartInventory.EnsureAvailable(available, plan.Quantity);
             if (stock.IsSuccess)
             {
@@ -364,9 +402,82 @@ internal sealed class ReorderOrderCommandHandler(
             : new ReorderResultResponse(cart.Id, added, skipped, false);
     }
 
+    private async Task<Result<VerifiedQuote>> ResolveQuoteAsync(
+        Guid vendorProductId,
+        int quantity,
+        Guid customerId,
+        Guid storeId,
+        string bearer,
+        CancellationToken cancellationToken)
+    {
+        Result<PricingVerifiedOffer> offer = await pricing.ResolveVerifiedOfferAsync(
+            vendorProductId,
+            quantity,
+            customerId,
+            storeId,
+            bearer,
+            cancellationToken);
+        return offer.IsFailure
+            ? Result.Failure<VerifiedQuote>(offer.Error)
+            : Map(offer.Value);
+    }
+
+    private async Task<Result<CatalogDiscountFacts>> ResolveFactsAsync(
+        Guid productId,
+        Guid customerId,
+        Guid storeId,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        Result<CatalogProductDiscountFacts> facts = await catalog.GetProductDiscountFactsAsync(
+            productId,
+            customerId,
+            storeId,
+            actorUserId,
+            cancellationToken);
+        return facts.IsFailure
+            ? Result.Failure<CatalogDiscountFacts>(facts.Error)
+            : Map(facts.Value);
+    }
+
     private static string SnapshotItems(IEnumerable<CartItem> items) => string.Join('|', items
         .OrderBy(item => item.Id)
         .Select(item => $"{item.Id:N}:{item.VendorProductId:N}:{item.VendorBranchId:N}:{item.Quantity}:{item.PriceId:N}:{item.UnitPriceMinorUnits}"));
+
+    private static CatalogDiscountFacts Map(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
+
+    private static VerifiedQuote Map(PricingVerifiedOffer quote) =>
+        new(
+            quote.VendorProductId,
+            quote.ProductId,
+            quote.VendorId,
+            quote.VendorBranchId,
+            quote.PriceId,
+            quote.SellPrice,
+            quote.UnitCost,
+            quote.PricingSource,
+            quote.PricingReference,
+            quote.VendorName,
+            quote.Currency,
+            quote.PricedAtUtc,
+            quote.ValidFromUtc,
+            quote.ValidUntilUtc,
+            quote.OfferMinimumQuantity,
+            quote.SupportedPaymentMethodIds,
+            quote.SupportedDeliveryMethodIds);
 
     private sealed record PreparedLine(Guid ProductId, int AddedQuantity, int Quantity,
         Guid? ExistingItemId, int ExpectedQuantity, VerifiedQuote Quote, CatalogDiscountFacts Facts);

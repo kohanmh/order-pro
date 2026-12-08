@@ -1,21 +1,14 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
-using OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrder;
 
 internal sealed class GetAdminOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IUserDirectoryClient users,
-    IVendorBranchLookupClient vendorBranches)
+    IIdentityApi identity,
+    IPricingApi pricing)
     : IQueryHandler<GetAdminOrderQuery, AdminOrderDetailResponse>
 {
     public async Task<Result<AdminOrderDetailResponse>> Handle(
@@ -25,64 +18,64 @@ internal sealed class GetAdminOrderQueryHandler(
         cancellationToken.ThrowIfCancellationRequested();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                o.Id,
-                o.CustomerId,
-                o.UserId,
-                o.StoreId,
-                o.Status,
-                o.SubtotalMinorUnits,
-                o.DiscountMinorUnits,
-                o.TaxMinorUnits,
-                o.TotalMinorUnits,
-                o.Currency,
-                o.CreatedAtUtc,
-                o.DiscountReservationId,
-                o.RowVersion,
-                o.CustomerNameSnapshot,
-                o.StoreNameSnapshot,
-                o.VendorNameSnapshot,
-                o.RecipientNameSnapshot,
-                o.RecipientPhoneSnapshot,
-                o.DeliveryAddressSnapshot
+                o.[Id]                      AS {nameof(OrderRow.Id)},
+                o.[CustomerId]              AS {nameof(OrderRow.CustomerId)},
+                o.[UserId]                  AS {nameof(OrderRow.UserId)},
+                o.[StoreId]                 AS {nameof(OrderRow.StoreId)},
+                o.[Status]                  AS {nameof(OrderRow.Status)},
+                o.[SubtotalMinorUnits]      AS {nameof(OrderRow.SubtotalMinorUnits)},
+                o.[DiscountMinorUnits]      AS {nameof(OrderRow.DiscountMinorUnits)},
+                o.[TaxMinorUnits]           AS {nameof(OrderRow.TaxMinorUnits)},
+                o.[TotalMinorUnits]         AS {nameof(OrderRow.TotalMinorUnits)},
+                o.[Currency]                AS {nameof(OrderRow.Currency)},
+                o.[CreatedAtUtc]            AS {nameof(OrderRow.CreatedAtUtc)},
+                o.[DiscountReservationId]   AS {nameof(OrderRow.DiscountReservationId)},
+                o.[RowVersion]              AS {nameof(OrderRow.RowVersion)},
+                o.[CustomerNameSnapshot]    AS {nameof(OrderRow.CustomerNameSnapshot)},
+                o.[StoreNameSnapshot]       AS {nameof(OrderRow.StoreNameSnapshot)},
+                o.[VendorNameSnapshot]      AS {nameof(OrderRow.VendorNameSnapshot)},
+                o.[RecipientNameSnapshot]   AS {nameof(OrderRow.RecipientNameSnapshot)},
+                o.[RecipientPhoneSnapshot]  AS {nameof(OrderRow.RecipientPhoneSnapshot)},
+                o.[DeliveryAddressSnapshot] AS {nameof(OrderRow.DeliveryAddressSnapshot)}
             FROM [ordering].Orders AS o
             WHERE o.Id = @OrderId;
 
             SELECT
-                l.Id,
-                l.ProductId,
-                l.VendorProductId,
-                l.VendorBranchId,
-                l.PriceId,
-                l.Quantity,
-                l.UnitPriceMinorUnits,
-                l.UnitCostMinorUnits,
-                l.DiscountMinorUnits,
-                l.TaxPercent,
-                l.TaxMinorUnits,
-                l.Currency,
-                l.PricingSource,
-                l.PricingReference,
-                l.ProductNameSnapshot,
-                l.ProductSkuSnapshot,
-                l.UnitSnapshot,
-                l.VendorNameSnapshot,
-                l.PricedAtUtc,
-                l.PriceValidFromUtc,
-                l.PriceValidUntilUtc,
-                l.FulfilledQuantity,
-                l.BackorderedQuantity,
-                l.DamagedQuantity
+                l.[Id]                      AS {nameof(LineRow.Id)},
+                l.[ProductId]               AS {nameof(LineRow.ProductId)},
+                l.[VendorProductId]         AS {nameof(LineRow.VendorProductId)},
+                l.[VendorBranchId]          AS {nameof(LineRow.VendorBranchId)},
+                l.[PriceId]                 AS {nameof(LineRow.PriceId)},
+                l.[Quantity]                AS {nameof(LineRow.Quantity)},
+                l.[UnitPriceMinorUnits]     AS {nameof(LineRow.UnitPriceMinorUnits)},
+                l.[UnitCostMinorUnits]      AS {nameof(LineRow.UnitCostMinorUnits)},
+                l.[DiscountMinorUnits]      AS {nameof(LineRow.DiscountMinorUnits)},
+                l.[TaxPercent]              AS {nameof(LineRow.TaxPercent)},
+                l.[TaxMinorUnits]           AS {nameof(LineRow.TaxMinorUnits)},
+                l.[Currency]                AS {nameof(LineRow.Currency)},
+                l.[PricingSource]           AS {nameof(LineRow.PricingSource)},
+                l.[PricingReference]        AS {nameof(LineRow.PricingReference)},
+                l.[ProductNameSnapshot]     AS {nameof(LineRow.ProductNameSnapshot)},
+                l.[ProductSkuSnapshot]      AS {nameof(LineRow.ProductSkuSnapshot)},
+                l.[UnitSnapshot]            AS {nameof(LineRow.UnitSnapshot)},
+                l.[VendorNameSnapshot]      AS {nameof(LineRow.VendorNameSnapshot)},
+                l.[PricedAtUtc]             AS {nameof(LineRow.PricedAtUtc)},
+                l.[PriceValidFromUtc]       AS {nameof(LineRow.PriceValidFromUtc)},
+                l.[PriceValidUntilUtc]      AS {nameof(LineRow.PriceValidUntilUtc)},
+                l.[FulfilledQuantity]       AS {nameof(LineRow.FulfilledQuantity)},
+                l.[BackorderedQuantity]     AS {nameof(LineRow.BackorderedQuantity)},
+                l.[DamagedQuantity]         AS {nameof(LineRow.DamagedQuantity)}
             FROM [ordering].OrderLines AS l
             WHERE l.OrderId = @OrderId
             ORDER BY l.VendorBranchId, l.Id;
 
             SELECT
-                h.Id,
-                h.FromStatus,
-                h.ToStatus,
-                h.OccurredAtUtc
+                h.[Id]                AS {nameof(StatusHistoryRow.Id)},
+                h.[FromStatus]        AS {nameof(StatusHistoryRow.FromStatus)},
+                h.[ToStatus]          AS {nameof(StatusHistoryRow.ToStatus)},
+                h.[OccurredAtUtc]     AS {nameof(StatusHistoryRow.OccurredAtUtc)}
             FROM [ordering].OrderStatusHistory AS h
             WHERE h.OrderId = @OrderId
             ORDER BY h.OccurredAtUtc, h.Id;
@@ -112,9 +105,9 @@ internal sealed class GetAdminOrderQueryHandler(
         string userName = string.Empty;
         if (order.UserId != Guid.Empty)
         {
-            IReadOnlyDictionary<Guid, UserDirectoryItem> userMap =
-                await users.GetByIdsAsync([order.UserId], request.AccessToken, cancellationToken);
-            if (userMap.TryGetValue(order.UserId, out UserDirectoryItem? user))
+            IReadOnlyDictionary<Guid, IdentityUserLookup> userMap =
+                await identity.GetUsersByIdsAsync([order.UserId], cancellationToken);
+            if (userMap.TryGetValue(order.UserId, out IdentityUserLookup? user))
             {
                 userName = $"{user.FirstName} {user.LastName}".Trim();
             }
@@ -127,8 +120,12 @@ internal sealed class GetAdminOrderQueryHandler(
                 .Select(line => line.VendorBranchId!.Value)
                 .Distinct()
         ];
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches =
-            await vendorBranches.GetByIdsAsync(branchIds, request.AccessToken, cancellationToken);
+        Dictionary<Guid, PricingVendorBranchLookup> branches = branchIds.Length == 0
+            ? []
+            : (await pricing.LookupVendorBranchesAsync(branchIds, cancellationToken))
+                .Where(item => item.Id != Guid.Empty)
+                .GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First());
 
         List<AdminOrderVendorGroupResponse> orderLines = [.. lineRows
             .GroupBy(line => VendorKey(line, branches))
@@ -174,33 +171,33 @@ internal sealed class GetAdminOrderQueryHandler(
             history);
     }
 
-    private static Guid VendorKey(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+    private static Guid VendorKey(LineRow line, Dictionary<Guid, PricingVendorBranchLookup> branches)
     {
         Guid vendorId = ResolveVendorId(line, branches);
         return vendorId != Guid.Empty ? vendorId : line.VendorBranchId ?? Guid.Empty;
     }
 
-    private static Guid ResolveVendorId(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) =>
+    private static Guid ResolveVendorId(LineRow line, Dictionary<Guid, PricingVendorBranchLookup> branches) =>
         line.VendorBranchId is Guid branchId
-        && branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+        && branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch)
             ? branch.VendorId
             : Guid.Empty;
 
-    private static string? LookupVendorName(LineRow line, IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches) =>
+    private static string? LookupVendorName(LineRow line, Dictionary<Guid, PricingVendorBranchLookup> branches) =>
         line.VendorBranchId is Guid branchId
-        && branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+        && branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch)
         && !string.IsNullOrWhiteSpace(branch.VendorName)
             ? branch.VendorName
             : null;
 
     private static AdminOrderLineResponse MapLine(
         LineRow line,
-        IReadOnlyDictionary<Guid, VendorBranchLookupItem> branches)
+        Dictionary<Guid, PricingVendorBranchLookup> branches)
     {
         AdminOrderNamedRef? vendorBranch = null;
         if (line.VendorBranchId is Guid branchId && branchId != Guid.Empty)
         {
-            string branchName = branches.TryGetValue(branchId, out VendorBranchLookupItem? branch)
+            string branchName = branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch)
                 ? branch.Name
                 : string.Empty;
             vendorBranch = new AdminOrderNamedRef(branchId, branchName);

@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.Admin;
 
 public sealed record AdminCartUserResponse(

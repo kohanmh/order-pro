@@ -6,8 +6,6 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddCartItem;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
@@ -276,7 +274,7 @@ public sealed class AddActiveProductToCartTests
         }
     }
 
-    private sealed class MemoryInventory(Result<decimal> stock) : IInventoryAvailabilityClient, IInventoryApi
+    private sealed class MemoryInventory(Result<decimal> stock) : IInventoryApi
     {
         public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
             Guid storeId,
@@ -289,14 +287,6 @@ public sealed class AddActiveProductToCartTests
             Guid storeId,
             Guid? vendorBranchId = null,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(stock);
-
-        public Task<Result<decimal>> GetAvailableAsync(
-            Guid productId,
-            Guid storeId,
-            Guid? vendorBranchId,
-            string bearer,
-            CancellationToken cancellationToken) =>
             Task.FromResult(stock);
     }
 
@@ -371,7 +361,7 @@ public sealed class AddActiveProductToCartTests
             new(ProductId, "QA", "SKU", "piece", 1, 0, packSize, 1, 0m, [], null, null);
     }
 
-    private sealed class MemoryPricing(bool offer) : IPricingQuoteClient, IPricingApi
+    private sealed class MemoryPricing(bool offer) : IPricingApi
     {
         public bool Tiered { get; init; }
         public List<int> SelectedQuantities { get; } = [];
@@ -490,55 +480,6 @@ public sealed class AddActiveProductToCartTests
                 : selectedOffer;
             return Task.FromResult(Result.Success(verified));
         }
-
-        public Task<Result<IReadOnlyList<ResolvedProductOffer>>> ResolveProductsAsync(
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<ProductOfferLine> lines,
-            string bearer,
-            CancellationToken cancellationToken)
-        {
-            IReadOnlyList<ResolvedProductOffer> resolved =
-            [
-                new(ProductId, 1, offer ? Quote() : null, offer ? null : "offer_unavailable")
-            ];
-            return Task.FromResult(Result.Success(resolved));
-        }
-
-        public Task<Result<VerifiedQuote>> ResolveAsync(
-            Guid vendorProductId,
-            int quantity,
-            Guid customerId,
-            Guid? storeId,
-            string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(Quote()));
-
-        public Task<Result<VendorBranchMethodRestrictions>> GetMethodRestrictionsAsync(
-            Guid vendorBranchId,
-            string bearer,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success(new VendorBranchMethodRestrictions(vendorBranchId, null, null)));
-
-        private static VerifiedQuote Quote() =>
-            new(
-                Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                ProductId,
-                Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                Guid.Parse("33333333-3333-3333-3333-333333333333"),
-                Guid.Parse("44444444-4444-4444-4444-444444444444"),
-                1000m,
-                0m,
-                "vendor_price",
-                "vendor-price:test",
-                "Vendor",
-                "IRR",
-                At,
-                At,
-                null,
-                1,
-                null,
-                null);
 
         private static PricingVerifiedOffer PublicQuote() =>
             new(

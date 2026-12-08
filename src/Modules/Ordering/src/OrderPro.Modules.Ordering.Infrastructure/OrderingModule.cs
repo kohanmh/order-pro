@@ -21,8 +21,6 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.CartCache;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
-using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
-using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Data;
 using OrderPro.Modules.Ordering.Application.Abstractions.DiscountRecovery;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
@@ -144,7 +142,6 @@ public static class OrderingModule
 
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)
     {
-        AddClient<IPricingQuoteClient, PricingQuoteClient>(services, configuration, "Ordering:Pricing:BaseUrl");
         AddClient<IVendorBranchLookupClient, VendorBranchLookupClient>(
             services,
             configuration,
@@ -158,16 +155,10 @@ public static class OrderingModule
             "Ordering.Catalog.Products");
 
         AddClient<ICustomerRuleClient, CustomerRuleClient>(services, configuration, "Ordering:Customers:BaseUrl");
-        AddClient<ICustomerDirectoryClient, CustomerDirectoryClient>(services, configuration, "Ordering:Customers:BaseUrl");
-        AddClient<IUserDirectoryClient, UserDirectoryClient>(services, configuration, "Ordering:Identity:BaseUrl");
         AddClient<IEngagementDiscountClient, EngagementDiscountClient>(
             services,
             configuration,
             "Ordering:Engagement:BaseUrl");
-        AddClient<IInventoryAvailabilityClient, InventoryAvailabilityClient>(
-            services,
-            configuration,
-            "Ordering:Inventory:BaseUrl");
     }
 
     private static void AddClient<TClient, TImplementation>(
