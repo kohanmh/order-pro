@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Inventory.Application.Warehouses.Queries.GetWarehouses;
-
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWarehouse;
 
 public sealed record UpdateWarehouseCommand(
@@ -8,4 +5,4 @@ public sealed record UpdateWarehouseCommand(
     string Name,
     string Code,
     Guid? VendorBranchId = null,
-    bool IsActive = true) : ICommand<WarehouseResponse>;
+    bool IsActive = true) : ICommand;

@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Inventory.Application.Warehouses.Commands.UpdateWarehouse;
 
 internal sealed class UpdateWarehouseCommandValidator : AbstractValidator<UpdateWarehouseCommand>
