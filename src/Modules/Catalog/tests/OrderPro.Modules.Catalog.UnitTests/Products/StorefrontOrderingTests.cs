@@ -9,6 +9,37 @@ public sealed class StorefrontOrderingTests
     private static StorefrontOrderRow Row(int number, string name, decimal price) =>
         new(Id(number), name, price, 1, 1);
 
+    [Theory]
+    [InlineData(true, StorefrontOrdering.InStockGroup)]
+    [InlineData(null, StorefrontOrdering.UnknownStockGroup)]
+    [InlineData(false, StorefrontOrdering.OutOfStockGroup)]
+    public void StockGroup_maps_nullable_in_stock_to_storefront_buckets(bool? inStock, int expected)
+    {
+        Assert.Equal(expected, StorefrontOrdering.StockGroup(inStock));
+    }
+
+    [Fact]
+    public void StockGroup_order_puts_out_of_stock_last_and_keeps_relative_order()
+    {
+        (Guid Id, bool? InStock)[] cards =
+        [
+            (Id(1), false),
+            (Id(2), true),
+            (Id(3), null),
+            (Id(4), false),
+            (Id(5), true)
+        ];
+
+        Guid[] ordered =
+        [
+            .. cards
+                .OrderBy(card => StorefrontOrdering.StockGroup(card.InStock))
+                .Select(card => card.Id)
+        ];
+
+        Assert.Equal([Id(2), Id(5), Id(3), Id(1), Id(4)], ordered);
+    }
+
     [Fact]
     public void Default_sort_puts_in_stock_then_unknown_then_out_of_stock_globally()
     {
