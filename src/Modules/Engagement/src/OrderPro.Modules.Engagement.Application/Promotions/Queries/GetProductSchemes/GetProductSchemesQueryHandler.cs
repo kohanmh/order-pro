@@ -38,12 +38,20 @@ internal sealed class GetProductSchemesQueryHandler(
             .Where(x => DiscountEngine.AudienceMatches(x, audience))
             .Select(x =>
             {
+                HashSet<Guid> focusCategories = [.. request.CategoryIds ?? []];
+                int volumeQuantity = DiscountProgressPolicy.ProductSchemesVolumeQuantity(
+                    x,
+                    request.ProductId,
+                    focusCategories,
+                    Math.Max(0, request.Quantity),
+                    request.CartProductIds ?? [],
+                    request.CartProductQuantities ?? []);
                 LadderProgress? progress = DiscountProgressPolicy.Calculate(
                     x,
-                    Math.Max(0, request.Quantity),
+                    volumeQuantity,
                     Math.Max(0, request.PiecesPerCarton),
                     Math.Max(0, request.CartSubtotalMinorUnits),
-                    request.CartProductIds.ToHashSet());
+                    (request.CartProductIds ?? []).ToHashSet());
                 LadderProgressResponse? progressResponse = progress is null
                     ? null
                     : new LadderProgressResponse(
