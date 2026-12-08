@@ -23,6 +23,17 @@ internal static class StorefrontOrdering
     public const int UnknownStockGroup = 1;
     public const int OutOfStockGroup = 2;
 
+    /// <summary>
+    /// Maps card <c>InStock</c> to the same buckets as the category list:
+    /// true → in stock, null → unknown, false → out of stock (last).
+    /// </summary>
+    public static int StockGroup(bool? inStock) => inStock switch
+    {
+        true => InStockGroup,
+        false => OutOfStockGroup,
+        null => UnknownStockGroup
+    };
+
     public static Guid[] Order(
         IReadOnlyList<StorefrontOrderRow> rows,
         IReadOnlyDictionary<Guid, int> stockGroups,

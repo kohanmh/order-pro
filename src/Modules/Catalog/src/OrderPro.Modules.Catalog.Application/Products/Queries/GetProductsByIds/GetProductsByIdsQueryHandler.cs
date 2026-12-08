@@ -167,8 +167,10 @@ internal sealed class GetProductsByIdsQueryHandler(
             }
         }
 
+        // Stable OrderBy: within each stock bucket, request-id order is kept.
         return ids.Where(map.ContainsKey)
             .Select(id => map[id])
+            .OrderBy(card => StorefrontOrdering.StockGroup(card.InStock))
             .ToArray();
     }
 
