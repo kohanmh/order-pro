@@ -29,6 +29,62 @@ public static class DiscountProgressMetrics
 
 public static class DiscountProgressPolicy
 {
+    private static readonly HashSet<Guid> EmptyCategories = [];
+
+    /// <summary>
+    /// Piece-volume product-schemes must count every eligible cart line (same rule as
+    /// cart pricing / mobile promotion status). Carton volume stays focus-product-only
+    /// here because packaging facts for sibling lines are not on this query.
+    /// Missing or mismatched quantity arrays keep the legacy single-product count.
+    /// </summary>
+    public static int ProductSchemesVolumeQuantity(
+        DiscountCandidate candidate,
+        Guid focusProductId,
+        IReadOnlySet<Guid> focusCategoryIds,
+        int focusQuantity,
+        IReadOnlyList<Guid> cartProductIds,
+        IReadOnlyList<int> cartProductQuantities)
+    {
+        int focus = Math.Max(0, focusQuantity);
+        if (candidate.Scheme.Category != DiscountCategory.Volume
+            || VolumeQuantityPolicy.IsCarton(candidate.Scheme)
+            || cartProductIds.Count == 0
+            || cartProductIds.Count != cartProductQuantities.Count)
+        {
+            return focus;
+        }
+
+        int sum = 0;
+        bool includedFocus = false;
+        for (int index = 0; index < cartProductIds.Count; index++)
+        {
+            Guid productId = cartProductIds[index];
+            int quantity = Math.Max(0, cartProductQuantities[index]);
+            IReadOnlySet<Guid> categories = EmptyCategories;
+            if (productId == focusProductId)
+            {
+                quantity = focus;
+                categories = focusCategoryIds;
+                includedFocus = true;
+            }
+
+            if (!DiscountEngine.MatchesProductOrVolumeTarget(candidate, productId, categories))
+            {
+                continue;
+            }
+
+            sum = checked(sum + quantity);
+        }
+
+        if (!includedFocus
+            && DiscountEngine.MatchesProductOrVolumeTarget(candidate, focusProductId, focusCategoryIds))
+        {
+            sum = checked(sum + focus);
+        }
+
+        return sum;
+    }
+
     public static LadderProgress? Calculate(
         DiscountCandidate candidate,
         int productQuantity,

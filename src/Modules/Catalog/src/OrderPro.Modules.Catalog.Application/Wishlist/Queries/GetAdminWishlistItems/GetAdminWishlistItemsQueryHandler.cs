@@ -1,11 +1,5 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Abstractions.Identity;
-using OrderPro.Modules.Catalog.Application.Abstractions.Idempotency;
 
 namespace OrderPro.Modules.Catalog.Application.Wishlist.Queries.GetAdminWishlistItems;
 
@@ -52,15 +46,17 @@ internal sealed class GetAdminWishlistItemsQueryHandler(
             PageSize = pageSize
         };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition($"SELECT COUNT(*) {baseSql};", filter, cancellationToken: cancellationToken));
+
         string dataSql =
             $"""
             SELECT
-                w.Id,
-                w.UserId,
-                w.ProductId,
-                w.CreatedAtUtc,
-                p.Name AS ProductName
+                w.[Id] AS {nameof(WishlistItemRow.Id)},
+                w.[UserId] AS {nameof(WishlistItemRow.UserId)},
+                w.[ProductId] AS {nameof(WishlistItemRow.ProductId)},
+                w.[CreatedAtUtc] AS {nameof(WishlistItemRow.CreatedAtUtc)},
+                p.[Name] AS {nameof(WishlistItemRow.ProductName)}
             {baseSql}
             ORDER BY w.CreatedAtUtc DESC
             OFFSET @Offset ROWS
