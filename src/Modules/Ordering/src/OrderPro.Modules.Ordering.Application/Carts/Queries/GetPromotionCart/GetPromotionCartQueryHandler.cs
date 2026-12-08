@@ -1,5 +1,7 @@
 using MediatR;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
@@ -13,7 +15,9 @@ internal sealed class GetPromotionCartQueryHandler(
     ISender sender,
     IDbConnectionFactory dbConnectionFactory,
     ICatalogApi catalog,
-    IPricingApi pricing)
+    IPricingApi pricing,
+    IEngagementApi engagement,
+    ICustomerApi customers)
     : IQueryHandler<GetPromotionCartQuery, PromotionCartSnapshot>
 {
     public async Task<Result<PromotionCartSnapshot>> Handle(
@@ -194,8 +198,28 @@ internal sealed class GetPromotionCartQueryHandler(
             return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
         }
 
-        PromotionCartAppliedDiscount[] applied = PromotionCartDiscounts.FromItems(
-            [.. items.Select(x => x.Item)]);
+        PromotionCartAppliedDiscount[] applied = [];
+        if (pricingComplete)
+        {
+            Result<PromotionCartAppliedDiscount[]> quotedApplied = await QuoteAppliedAsync(
+                request,
+                cart,
+                lines,
+                cancellationToken);
+            if (quotedApplied.IsFailure)
+            {
+                if (!request.AllowIncompletePricing)
+                {
+                    return Result.Failure<PromotionCartSnapshot>(quotedApplied.Error);
+                }
+
+                pricingComplete = false;
+            }
+            else
+            {
+                applied = quotedApplied.Value;
+            }
+        }
 
         return new PromotionCartSnapshot(
             cart.Id,
@@ -204,6 +228,56 @@ internal sealed class GetPromotionCartQueryHandler(
             lines,
             pricingComplete ? applied : [],
             pricingComplete);
+    }
+
+    private async Task<Result<PromotionCartAppliedDiscount[]>> QuoteAppliedAsync(
+        GetPromotionCartQuery request,
+        CartResponse cart,
+        IReadOnlyList<PromotionCartLine> lines,
+        CancellationToken cancellationToken)
+    {
+        CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
+            request.ActorUserId,
+            request.CustomerId,
+            request.StoreId,
+            delegated: false,
+            cancellationToken);
+        if (!audience.Succeeded || audience.Audience is null)
+        {
+            return Result.Failure<PromotionCartAppliedDiscount[]>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        EngagementCartPricingResult quoted = await engagement.QuoteCartAsync(
+            request.CustomerId,
+            audience.Audience.CustomerCategoryIds,
+            audience.Audience.StoreCategoryIds,
+            cart.CouponCodes,
+            [
+                .. lines.Select(line => new EngagementCartPriceLine(
+                    line.ItemId,
+                    line.ProductId,
+                    line.VendorId,
+                    line.Quantity,
+                    line.UnitPriceMinorUnits,
+                    line.PiecesPerCarton,
+                    line.CategoryIds,
+                    line.VendorBranchId))
+            ],
+            paymentMethodId: null,
+            cancellationToken);
+        if (!quoted.Succeeded || quoted.Quote is null)
+        {
+            return Result.Failure<PromotionCartAppliedDiscount[]>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return Result.Success<PromotionCartAppliedDiscount[]>(
+        [
+            .. quoted.Quote.Applied
+                .Where(discount => discount.AmountMinorUnits > 0)
+                .Select(discount => new PromotionCartAppliedDiscount(
+                    discount.DiscountId,
+                    discount.AmountMinorUnits))
+        ]);
     }
 
     private static bool catalogFallback(VerifiedQuote quote, CartItemResponse item) =>

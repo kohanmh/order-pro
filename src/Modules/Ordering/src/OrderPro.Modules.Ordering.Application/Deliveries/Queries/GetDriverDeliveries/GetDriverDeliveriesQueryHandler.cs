@@ -1,9 +1,3 @@
-using OrderPro.Modules.Ordering.Domain;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
 
 internal sealed class GetDriverDeliveriesQueryHandler(IDbConnectionFactory dbConnectionFactory)
@@ -16,13 +10,13 @@ internal sealed class GetDriverDeliveriesQueryHandler(IDbConnectionFactory dbCon
         cancellationToken.ThrowIfCancellationRequested();
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
+            $"""
             SELECT
-                a.[Id],
-                a.[OrderId],
-                a.[Status],
-                a.[ProofObjectKey],
-                a.[FailureReason]
+                a.[Id] AS {nameof(DeliveryAssignmentResponse.Id)},
+                a.[OrderId] AS {nameof(DeliveryAssignmentResponse.OrderId)},
+                a.[Status] AS {nameof(DeliveryAssignmentResponse.Status)},
+                a.[ProofObjectKey] AS {nameof(DeliveryAssignmentResponse.ProofObjectKey)},
+                a.[FailureReason] AS {nameof(DeliveryAssignmentResponse.FailureReason)}
             FROM [ordering].DeliveryAssignments AS a
             WHERE a.[DriverId] = @DriverId
             ORDER BY a.[AssignedAtUtc] DESC

@@ -42,7 +42,9 @@ public sealed record AppliedDiscount(
     string Code,
     long AmountMinorUnits,
     int ReservedQuantity,
-    IReadOnlyList<DiscountAllocation> Allocations);
+    IReadOnlyList<DiscountAllocation> Allocations,
+    decimal? AppliedTierPercent = null,
+    long? AppliedTierFixedAmountMinorUnits = null);
 
 public sealed record DiscountEvaluation(
     long SubtotalMinorUnits,
@@ -446,7 +448,9 @@ public static class DiscountEngine
                 entry.Discount.Code,
                 appliedAmount,
                 entry.ReservedQuantity,
-                allocations));
+                allocations,
+                entry.AppliedTierPercent,
+                entry.AppliedTierFixedAmountMinorUnits));
             granted = checked(granted + appliedAmount);
         }
 
@@ -523,7 +527,8 @@ public static class DiscountEngine
             && VolumeQuantityPolicy.IsCarton(discount)
             && discount.ValueKind == PromotionValueKind.Percent)
         {
-            long[] intendedByLine = CartonPercentIntendedByLine(discount, tiers, all, eligible);
+            (long[] intendedByLine, decimal? appliedPercent) =
+                CartonPercentIntendedByLine(discount, tiers, all, eligible);
             long amount = intendedByLine.Sum();
             if (discount.MaximumDiscountAmount > 0)
             {
@@ -546,15 +551,22 @@ public static class DiscountEngine
                 }
             }
 
-            return new Calculated(discount, amount, reservedQuantity, intendedByLine, PreserveProductShares: true);
+            return new Calculated(
+                discount,
+                amount,
+                reservedQuantity,
+                intendedByLine,
+                PreserveProductShares: true,
+                AppliedTierPercent: amount > 0 ? appliedPercent : null);
         }
 
         int quantity = VolumeQuantityPolicy.Count(discount, eligible);
         decimal nominal;
         HashSet<Guid> weightItemIds;
+        long? appliedFixedAmount = null;
         if (discount.Category == DiscountCategory.Volume && VolumeQuantityPolicy.IsCarton(discount))
         {
-            (nominal, weightItemIds) = CartonFixedAmount(discount, tiers, eligible);
+            (nominal, weightItemIds, appliedFixedAmount) = CartonFixedAmount(discount, tiers, eligible);
         }
         else
         {
@@ -573,7 +585,12 @@ public static class DiscountEngine
             : subtotal;
         rounded = Math.Min(rounded, cap);
         long[] weights = all.Select(x => weightItemIds.Contains(x.ItemId) ? x.TotalMinorUnits : 0).ToArray();
-        return new Calculated(discount, rounded, reservedQuantity, weights);
+        return new Calculated(
+            discount,
+            rounded,
+            reservedQuantity,
+            weights,
+            AppliedTierFixedAmountMinorUnits: rounded > 0 ? appliedFixedAmount : null);
     }
 
     /// <summary>
@@ -582,22 +599,29 @@ public static class DiscountEngine
     /// every eligible line base. Unknown packaging contributes 0 cartons and does not
     /// block measurable products; once a tier is selected it still shares in the money split.
     /// </summary>
-    private static long[] CartonPercentIntendedByLine(
+    private static (long[] Intended, decimal? AppliedPercent) CartonPercentIntendedByLine(
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         DiscountLine[] all,
         IReadOnlyList<DiscountLine> eligible)
     {
         long[] intended = new long[all.Length];
+        decimal? appliedPercent = null;
         foreach (IGrouping<Guid?, DiscountLine> vendor in eligible.GroupBy(line => line.VendorId))
         {
-            AllocateCartonPercent(discount, tiers, all, [.. vendor], intended);
+            decimal? vendorPercent = AllocateCartonPercent(discount, tiers, all, [.. vendor], intended);
+            if (vendorPercent is decimal percent)
+            {
+                appliedPercent = appliedPercent is decimal current
+                    ? Math.Max(current, percent)
+                    : percent;
+            }
         }
 
-        return intended;
+        return (intended, appliedPercent);
     }
 
-    private static void AllocateCartonPercent(
+    private static decimal? AllocateCartonPercent(
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         DiscountLine[] all,
@@ -621,7 +645,7 @@ public static class DiscountEngine
             : VolumeQuantityPolicy.MeetsSchemeMinimumShare(discount, shareNumerator, shareDenominator);
         if (!qualified || eligibleTotal <= 0)
         {
-            return;
+            return null;
         }
 
         decimal percent = Math.Min(100, tier?.Value ?? discount.Value);
@@ -631,7 +655,7 @@ public static class DiscountEngine
             MidpointRounding.AwayFromZero));
         if (schemeAmount <= 0)
         {
-            return;
+            return null;
         }
 
         var eligibleIds = eligible.Select(line => line.ItemId).ToHashSet();
@@ -641,13 +665,15 @@ public static class DiscountEngine
         Result<long[]> split = DiscountAmountAllocator.Allocate(schemeAmount, lineWeights);
         if (split.IsFailure)
         {
-            return;
+            return null;
         }
 
         for (int index = 0; index < intended.Length; index++)
         {
             intended[index] += split.Value[index];
         }
+
+        return percent;
     }
 
     /// <summary>
@@ -656,13 +682,14 @@ public static class DiscountEngine
     /// <see cref="AllocateCartonPercent"/>. The tier/scheme fixed value is granted
     /// once for that pool and later split across eligible line bases.
     /// </summary>
-    private static (decimal Nominal, HashSet<Guid> WeightItemIds) CartonFixedAmount(
+    private static (decimal Nominal, HashSet<Guid> WeightItemIds, long? AppliedFixedAmount) CartonFixedAmount(
         Discount discount,
         IReadOnlyList<DiscountTier> tiers,
         IReadOnlyList<DiscountLine> eligible)
     {
         var weightItemIds = new HashSet<Guid>();
         decimal nominal = 0m;
+        long? appliedFixedAmount = null;
         foreach (IGrouping<Guid?, DiscountLine> vendor in eligible.GroupBy(line => line.VendorId))
         {
             DiscountLine[] vendorEligible = [.. vendor];
@@ -690,10 +717,15 @@ public static class DiscountEngine
             }
 
             weightItemIds.UnionWith(vendorEligible.Select(line => line.ItemId));
-            nominal = checked(nominal + (tiers.Count > 0 ? tier!.Value : discount.Value));
+            decimal grant = tiers.Count > 0 ? tier!.Value : discount.Value;
+            nominal = checked(nominal + grant);
+            long grantMinor = checked((long)decimal.Round(grant, 0, MidpointRounding.AwayFromZero));
+            appliedFixedAmount = appliedFixedAmount is long current
+                ? checked(current + grantMinor)
+                : grantMinor;
         }
 
-        return (nominal, weightItemIds);
+        return (nominal, weightItemIds, appliedFixedAmount);
     }
 
     private static decimal NominalAmount(
@@ -765,5 +797,7 @@ public static class DiscountEngine
         long Amount,
         int ReservedQuantity,
         IReadOnlyList<long> Weights,
-        bool PreserveProductShares = false);
+        bool PreserveProductShares = false,
+        decimal? AppliedTierPercent = null,
+        long? AppliedTierFixedAmountMinorUnits = null);
 }

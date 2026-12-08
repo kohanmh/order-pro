@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Admin;
-using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrder;
+using OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrder;
 
 namespace OrderPro.Modules.Ordering.Presentation.Admin;
 

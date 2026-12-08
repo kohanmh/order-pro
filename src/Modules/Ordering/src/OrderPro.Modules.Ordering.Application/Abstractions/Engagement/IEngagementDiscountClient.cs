@@ -18,7 +18,9 @@ public sealed record AppliedCheckoutDiscount(
     string Code,
     long AmountMinorUnits,
     int ReservedQuantity,
-    IReadOnlyList<DiscountAllocation> Allocations);
+    IReadOnlyList<DiscountAllocation> Allocations,
+    decimal? AppliedTierPercent = null,
+    long? AppliedTierFixedAmountMinorUnits = null);
 
 public sealed record CheckoutDiscountQuote(
     long SubtotalMinorUnits,

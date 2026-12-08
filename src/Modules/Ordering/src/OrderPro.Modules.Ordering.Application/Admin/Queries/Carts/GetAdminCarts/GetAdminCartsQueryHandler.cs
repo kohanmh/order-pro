@@ -1,7 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
@@ -46,41 +42,46 @@ internal sealed class GetAdminCartsQueryHandler(
                         WHERE i.CartId = c.Id)
                   )
             """;
-        var parameters = new { CustomerId = customerId, OccupiedOnly = occupiedOnly ? 1 : 0, EmptyOnly = emptyOnly ? 1 : 0 };
+        var filterParameters = new
+        {
+            CustomerId = customerId,
+            OccupiedOnly = occupiedOnly ? 1 : 0,
+            EmptyOnly = emptyOnly ? 1 : 0
+        };
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) {baseSql};", parameters, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition($"SELECT COUNT(*) {baseSql};", filterParameters, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                c.Id,
-                c.UserId,
-                c.CustomerId,
-                c.StoreId,
+                c.Id AS {nameof(CartListRow.Id)},
+                c.UserId AS {nameof(CartListRow.UserId)},
+                c.CustomerId AS {nameof(CartListRow.CustomerId)},
+                c.StoreId AS {nameof(CartListRow.StoreId)},
                 (
                     SELECT COUNT(*)
                     FROM [ordering].CartItems AS i
                     WHERE i.CartId = c.Id
-                ) AS ItemCount,
-                c.CreatedAtUtc,
-                c.UpdatedAtUtc,
-                c.CouponCodes
+                ) AS {nameof(CartListRow.ItemCount)},
+                c.CreatedAtUtc AS {nameof(CartListRow.CreatedAtUtc)},
+                c.UpdatedAtUtc AS {nameof(CartListRow.UpdatedAtUtc)},
+                c.CouponCodes AS {nameof(CartListRow.CouponCodes)}
             {baseSql}
-            ORDER BY c.UpdatedAtUtc DESC, c.Id DESC
+            ORDER BY c.[UpdatedAtUtc] DESC, c.[Id] DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-
+        var pagedParameters = new
+        {
+            filterParameters.CustomerId,
+            filterParameters.OccupiedOnly,
+            filterParameters.EmptyOnly,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
         List<CartListRow> rows = (await connection.QueryAsync<CartListRow>(
-            new CommandDefinition(dataSql,
-            new
-            {
-                CustomerId = customerId,
-                OccupiedOnly = occupiedOnly ? 1 : 0,
-                EmptyOnly = emptyOnly ? 1 : 0,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            }, cancellationToken: cancellationToken))).AsList();
+            new CommandDefinition(dataSql, pagedParameters, cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {

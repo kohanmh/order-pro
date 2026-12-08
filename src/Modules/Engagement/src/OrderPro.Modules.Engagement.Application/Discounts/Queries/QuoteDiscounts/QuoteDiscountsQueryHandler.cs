@@ -169,6 +169,8 @@ internal static class DiscountQuoteMapper
                 x.Code,
                 x.AmountMinorUnits,
                 x.ReservedQuantity,
-                x.Allocations.Select(a => new DiscountLineAllocationResponse(a.ItemId, a.AmountMinorUnits)).ToArray()))
+                x.Allocations.Select(a => new DiscountLineAllocationResponse(a.ItemId, a.AmountMinorUnits)).ToArray(),
+                x.AppliedTierPercent,
+                x.AppliedTierFixedAmountMinorUnits))
             .ToArray());
 }

@@ -486,9 +486,47 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 baselineQuote,
                 currentCandidates))
             .Where(item => item.IncrementalSavingsMinorUnits > 0)
+            .OrderBy(item => item.AdditionalPurchaseMinorUnits)
+            .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
+            .ThenBy(item => item.Key)
             .ToArray();
 
-        var nearestConfirmedTierByDiscount = quoted
+        var stockTimer = Stopwatch.StartNew();
+        StockLookup availableStock = await LoadAvailableStockAsync(
+            scope.StoreId,
+            quoted.SelectMany(item => RequiredStockKeys(item, currentCandidates)).Distinct().ToArray(),
+            cancellationToken);
+        long stockMs = stockTimer.ElapsedMilliseconds;
+
+        var purchasable = new List<CandidateSaving>();
+        int stockRejectedCount = 0;
+        int stockLookupFailedCount = 0;
+        foreach (CandidateSaving item in quoted)
+        {
+            if (request.VendorBranchId is Guid activeBranch
+                && item.Target.Offer.VendorBranchId != activeBranch)
+            {
+                continue;
+            }
+
+            StockCheckOutcome stockCheck = EvaluateStock(item, currentCandidates, availableStock);
+            if (stockCheck == StockCheckOutcome.Available)
+            {
+                purchasable.Add(item);
+            }
+            else if (stockCheck == StockCheckOutcome.Insufficient)
+            {
+                stockRejectedCount++;
+            }
+            else
+            {
+                stockLookupFailedCount++;
+            }
+        }
+
+        // Keep every confirmed quote until after stock; then pick the nearest
+        // purchasable carton tier so a sold-out nearer step can fall through.
+        var nearestPurchasableTierByDiscount = purchasable
             .Where(item => item.Target.CartonDiscountId.HasValue
                 && item.Target.TargetCartonShare is decimal)
             .GroupBy(item => item.Target.CartonDiscountId!.Value)
@@ -496,10 +534,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 group => group.Key,
                 group => group.Min(item => item.Target.TargetCartonShare!.Value));
 
-        CandidateSaving[] confirmed = quoted
+        CandidateSaving[] confirmed = purchasable
             .Where(item => item.Target.CartonDiscountId is not Guid discountId
                 || item.Target.TargetCartonShare is not decimal targetShare
-                || nearestConfirmedTierByDiscount[discountId] == targetShare)
+                || nearestPurchasableTierByDiscount[discountId] == targetShare)
             .GroupBy(item => DiscountSuggestionDeduplicationPolicy.Key(
                 item.Targets.Select(target => new DiscountSuggestionTargetIdentity(
                     target.Offer.VendorProductId,
@@ -515,35 +553,17 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     .ToArray();
                 return first with { Reasons = reasons };
             })
-            .ToArray();
-
-        CandidateSaving[] ranked = confirmed
             .OrderBy(item => item.AdditionalPurchaseMinorUnits)
             .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
             .ThenBy(item => item.Key)
             .ToArray();
 
         var available = new List<CandidateSaving>();
-        var stockTimer = Stopwatch.StartNew();
-        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> availableStock =
-            await LoadAvailableStockAsync(
-                scope.StoreId,
-                ranked.SelectMany(item => item.Targets)
-                    .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
-                    .Select(target => (target.Offer.ProductId, target.Offer.VendorBranchId))
-                    .Distinct().ToArray(),
-                cancellationToken);
-        long stockMs = stockTimer.ElapsedMilliseconds;
         var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
-        int stockRejectedCount = 0;
         int finalCapRejectedCount = 0;
-        foreach (CandidateSaving item in ranked)
+        foreach (CandidateSaving item in confirmed)
         {
             Guid vendorBranchId = item.Target.Offer.VendorBranchId;
-            if (request.VendorBranchId is Guid activeBranch && vendorBranchId != activeBranch)
-            {
-                continue;
-            }
             suggestionCountsByVendorBranch.TryGetValue(vendorBranchId, out int branchSuggestionCount);
             if (branchSuggestionCount >= SuggestionCountPerVendorBranch)
             {
@@ -551,38 +571,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 continue;
             }
 
-            bool hasStock = true;
-            foreach (CandidateTarget target in item.Targets
-                .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity))
-            {
-                long requiredStock = target.TargetQuantity;
-                if (target.CartonDiscountId.HasValue)
-                {
-                    requiredStock += currentCandidates
-                        .Where(other => other.ItemId != target.Candidate.ItemId
-                            && other.Offer.ProductId == target.Offer.ProductId
-                            && other.Offer.VendorBranchId == target.Offer.VendorBranchId)
-                        .Sum(other => (long)other.CurrentQuantity);
-                }
-
-                if (!availableStock.TryGetValue(
-                        (target.Offer.ProductId, target.Offer.VendorBranchId), out decimal stock)
-                    || stock < requiredStock)
-                {
-                    hasStock = false;
-                    break;
-                }
-            }
-
-            if (hasStock)
-            {
-                available.Add(item);
-                suggestionCountsByVendorBranch[vendorBranchId] = branchSuggestionCount + 1;
-            }
-            else
-            {
-                stockRejectedCount++;
-            }
+            available.Add(item);
+            suggestionCountsByVendorBranch[vendorBranchId] = branchSuggestionCount + 1;
         }
 
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> names = await LoadProductNamesAsync(
@@ -652,9 +642,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             if (request.VendorBranchId is Guid measuredBranch)
             {
                 logger.LogInformation(
-                    "Branch discount suggestion summary: BranchId={BranchId}, CandidateCount={CandidateCount}, CategoryRejected={CategoryRejected}, OfferOrCapRejected={OfferOrCapRejected}, PricedOptions={PricedOptions}, StockRejected={StockRejected}, FinalCapRejected={FinalCapRejected}, Suggestions={Suggestions}, TotalMs={TotalMs}",
+                    "Branch discount suggestion summary: BranchId={BranchId}, CandidateCount={CandidateCount}, CategoryRejected={CategoryRejected}, OfferOrCapRejected={OfferOrCapRejected}, PricedOptions={PricedOptions}, StockRejected={StockRejected}, StockLookupFailed={StockLookupFailed}, FinalCapRejected={FinalCapRejected}, Suggestions={Suggestions}, TotalMs={TotalMs}",
                     measuredBranch, candidateResult.Value.ProductIds.Count, categoryRejectedCount,
-                    offerRejectedCount, preliminary.Length, stockRejectedCount, finalCapRejectedCount,
+                    offerRejectedCount, preliminary.Length, stockRejectedCount, stockLookupFailedCount, finalCapRejectedCount,
                     response.Length, stopwatch.ElapsedMilliseconds);
             }
         }
@@ -1169,15 +1159,18 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     [
                         .. applied.Allocations.Select(allocation =>
                             new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
-                    ]))
+                    ],
+                    applied.AppliedTierPercent,
+                    applied.AppliedTierFixedAmountMinorUnits))
             ]);
 
-    private async Task<IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal>> LoadAvailableStockAsync(
+    private async Task<StockLookup> LoadAvailableStockAsync(
         Guid storeId,
         IReadOnlyCollection<(Guid ProductId, Guid VendorBranchId)> products,
         CancellationToken cancellationToken)
     {
-        var available = new Dictionary<(Guid ProductId, Guid VendorBranchId), decimal>();
+        var quantities = new Dictionary<(Guid ProductId, Guid VendorBranchId), decimal>();
+        var failedKeys = new HashSet<(Guid ProductId, Guid VendorBranchId)>();
         foreach ((Guid productId, Guid vendorBranchId) in products.Distinct())
         {
             Result<decimal> result = await inventory.GetAvailableQuantityAsync(
@@ -1187,11 +1180,79 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 cancellationToken);
             if (result.IsSuccess)
             {
-                available[(productId, vendorBranchId)] = result.Value;
+                quantities[(productId, vendorBranchId)] = result.Value;
+            }
+            else
+            {
+                failedKeys.Add((productId, vendorBranchId));
             }
         }
 
-        return available;
+        return new StockLookup(quantities, failedKeys);
+    }
+
+    private static IEnumerable<(Guid ProductId, Guid VendorBranchId)> RequiredStockKeys(
+        CandidateSaving item,
+        IReadOnlyList<Candidate> currentCandidates)
+    {
+        var targetItemIds = item.Targets.Select(target => target.Candidate.ItemId).ToHashSet();
+        foreach (CandidateTarget target in item.Targets)
+        {
+            yield return (target.Offer.ProductId, target.Offer.VendorBranchId);
+        }
+
+        foreach (Candidate other in currentCandidates.Where(candidate => !targetItemIds.Contains(candidate.ItemId)))
+        {
+            yield return (other.Offer.ProductId, other.Offer.VendorBranchId);
+        }
+    }
+
+    private static StockCheckOutcome EvaluateStock(
+        CandidateSaving item,
+        IReadOnlyList<Candidate> currentCandidates,
+        StockLookup availableStock)
+    {
+        var targetItemIds = item.Targets.Select(target => target.Candidate.ItemId).ToHashSet();
+        var requiredByKey = new Dictionary<(Guid ProductId, Guid VendorBranchId), long>();
+
+        void AddRequired((Guid ProductId, Guid VendorBranchId) key, long quantity) =>
+            requiredByKey[key] = requiredByKey.GetValueOrDefault(key) + quantity;
+
+        foreach (CandidateTarget target in item.Targets)
+        {
+            AddRequired((target.Offer.ProductId, target.Offer.VendorBranchId), target.TargetQuantity);
+        }
+
+        foreach (Candidate other in currentCandidates.Where(candidate => !targetItemIds.Contains(candidate.ItemId)))
+        {
+            AddRequired((other.Offer.ProductId, other.Offer.VendorBranchId), other.CurrentQuantity);
+        }
+
+        foreach (((Guid ProductId, Guid VendorBranchId) key, long required) in requiredByKey)
+        {
+            if (availableStock.FailedKeys.Contains(key))
+            {
+                return StockCheckOutcome.LookupFailed;
+            }
+
+            if (!availableStock.Quantities.TryGetValue(key, out decimal stock) || stock < required)
+            {
+                return StockCheckOutcome.Insufficient;
+            }
+        }
+
+        return StockCheckOutcome.Available;
+    }
+
+    private sealed record StockLookup(
+        IReadOnlyDictionary<(Guid ProductId, Guid VendorBranchId), decimal> Quantities,
+        IReadOnlySet<(Guid ProductId, Guid VendorBranchId)> FailedKeys);
+
+    private enum StockCheckOutcome
+    {
+        Available,
+        Insufficient,
+        LookupFailed
     }
 
     private async Task<Result<IReadOnlyList<VerifiedQuote>>> ResolveVerifiedQuotesAsync(
@@ -1852,8 +1913,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         actualBenefitProductIds.Length > 0 ? actualBenefitProductIds : benefitProductIds,
                         isCarton ? Target.CurrentCartonShare : null,
                         isCarton ? Target.TargetCartonShare : null,
-                        isCarton ? Target.TierPercent : null,
-                        isCarton ? Target.TierFixedAmountMinorUnits : null);
+                        isCarton ? item.Discount.AppliedTierPercent : null,
+                        isCarton ? item.Discount.AppliedTierFixedAmountMinorUnits : null);
                 })
                 .ToArray();
         }

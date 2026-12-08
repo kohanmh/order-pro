@@ -27,7 +27,9 @@ public sealed record EngagementAppliedCartDiscount(
     string Code,
     long AmountMinorUnits,
     int ReservedQuantity,
-    IReadOnlyList<EngagementCartDiscountAllocation> Allocations);
+    IReadOnlyList<EngagementCartDiscountAllocation> Allocations,
+    decimal? AppliedTierPercent = null,
+    long? AppliedTierFixedAmountMinorUnits = null);
 
 public sealed record EngagementCartQuote(
     long SubtotalMinorUnits,
