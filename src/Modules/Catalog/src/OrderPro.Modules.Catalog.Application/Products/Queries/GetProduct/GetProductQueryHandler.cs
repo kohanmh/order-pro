@@ -95,12 +95,16 @@ internal sealed class GetProductQueryHandler(
                 accessRequestState = states[ownerId];
             }
 
-            return GetProductItemResponse.From(composed[0] with
+            ProductCardResponse preview = composed[0] with
             {
                 InStock = false,
                 ListedVendorId = null,
                 ListedPriceSource = StorefrontPriceSources.CatalogBasePrice
-            }, accessRequestState);
+            };
+            return GetProductItemResponse.From(
+                preview,
+                accessRequestState,
+                vendor: await ResolveVendorAsync(pricingApi, vendorId, cancellationToken));
         }
 
         composed = await storefrontPricing.ApplyAsync(
@@ -136,9 +140,32 @@ internal sealed class GetProductQueryHandler(
                 request.UserId, request.CustomerId, request.StoreId, [vendorProductId], cancellationToken);
         }
 
+        Guid? displayVendorId = card.ListedVendorId ?? vendorId;
         return GetProductItemResponse.From(
             card,
             ProductAccessRequestState.Active,
-            CatalogStockAlert.Resolve(card, pendingVendorProductIds));
+            CatalogStockAlert.Resolve(card, pendingVendorProductIds),
+            await ResolveVendorAsync(pricingApi, displayVendorId, cancellationToken));
+    }
+
+    private static async Task<ProductVendorSummaryResponse?> ResolveVendorAsync(
+        IPricingApi pricingApi,
+        Guid? vendorId,
+        CancellationToken cancellationToken)
+    {
+        if (vendorId is not Guid id || id == Guid.Empty)
+        {
+            return null;
+        }
+
+        IReadOnlyList<PricingVendorProfile> profiles =
+            await pricingApi.LookupVendorProfilesAsync([id], cancellationToken);
+        PricingVendorProfile? profile = profiles.FirstOrDefault(item => item.Id == id);
+        if (profile is null)
+        {
+            return new ProductVendorSummaryResponse(id, string.Empty, null);
+        }
+
+        return new ProductVendorSummaryResponse(profile.Id, profile.Name, profile.ImagePath);
     }
 }
