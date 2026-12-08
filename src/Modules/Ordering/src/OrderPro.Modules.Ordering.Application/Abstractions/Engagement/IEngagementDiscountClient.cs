@@ -69,12 +69,15 @@ public sealed record CartPricePreviewResult(
     int Quantity = 0,
     Guid CorrelationId = default);
 
-public sealed record DiscountComboProductRequirement(Guid ProductId, int Quantity);
+public sealed record DiscountComboProductRequirement(
+    Guid ProductId, int Quantity, bool IsRequired = true, bool IsExact = true);
 
 public sealed record DiscountComboCandidate(
     Guid DiscountId,
     string Name,
-    IReadOnlyList<DiscountComboProductRequirement> Products);
+    IReadOnlyList<DiscountComboProductRequirement> Products,
+    int? MinimumDistinctProducts = null,
+    int? MaximumDistinctProducts = null);
 
 public sealed record DiscountCartonVolumeTier(
     decimal? MinQuantity,

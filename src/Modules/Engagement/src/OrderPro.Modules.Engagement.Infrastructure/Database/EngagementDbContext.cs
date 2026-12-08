@@ -71,6 +71,11 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
         {
             return Result.Failure(concurrencyError);
         }
+        catch (DbUpdateException exception) when (conflictError == DiscountErrors.CodeAlreadyExists
+            && exception.InnerException is SqlException { Number: 207 or 208 })
+        {
+            return Result.Failure(DiscountErrors.StorageSchemaOutOfDate);
+        }
         catch (DbUpdateException)
         {
             return Result.Failure(conflictError);

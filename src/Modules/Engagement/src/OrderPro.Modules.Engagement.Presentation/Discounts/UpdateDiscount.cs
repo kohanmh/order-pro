@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.UpdateDiscount;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Presentation.Discounts;
 
@@ -51,7 +52,8 @@ internal sealed class UpdateDiscount : IEndpoint
                 request.Tiers,
                 request.ProductRequirements,
                 request.OutsourceId,
-                request.OutsourceProductDiscountGroupId);
+                request.OutsourceProductDiscountGroupId,
+                request.ComboRules);
 
             Result result = await sender.Send(command, cancellationToken);
 
@@ -94,5 +96,6 @@ internal sealed class UpdateDiscount : IEndpoint
         public IReadOnlyList<DiscountProductRequirementInput>? ProductRequirements { get; init; }
         public decimal? OutsourceId { get; init; }
         public decimal? OutsourceProductDiscountGroupId { get; init; }
+        public ComboDiscountRules? ComboRules { get; init; }
     }
 }

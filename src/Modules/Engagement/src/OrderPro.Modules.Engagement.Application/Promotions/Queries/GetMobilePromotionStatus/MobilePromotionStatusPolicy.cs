@@ -10,7 +10,8 @@ internal static class MobilePromotionStatusPolicy
         IReadOnlyList<(Guid? ProductId, LadderProgress? Progress)> progressItems,
         bool applied,
         Guid? paymentMethodId,
-        IReadOnlyCollection<string> couponCodes)
+        IReadOnlyCollection<string> couponCodes,
+        bool? comboPurchaseMet = null)
     {
         Discount scheme = candidate.Scheme;
         if (applied)
@@ -32,7 +33,7 @@ internal static class MobilePromotionStatusPolicy
             return MobilePromotionStatusCodes.NotMeasurable;
         }
 
-        bool purchaseMet = IsPurchaseConditionMet(scheme, progressItems);
+        bool purchaseMet = comboPurchaseMet ?? IsPurchaseConditionMet(scheme, progressItems);
         if (!purchaseMet)
         {
             return anyUnmeasurableVolume && progressItems.All(item =>

@@ -154,16 +154,8 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             .Where(candidate => candidate.Category == DiscountCategory.Combo)
             .Where(candidate => eligibleProductIds is null
                 || candidate.ProductQuantities.Keys.Any(eligibleProductIds.Contains))
-            .Where(candidate => comboEligibleProductIds is not null
-                ? candidate.ProductQuantities.Keys.All(comboEligibleProductIds.Contains)
-                : eligibleProductIds is null
-                    || candidate.ProductQuantities.Keys.All(eligibleProductIds.Contains))
-            .Select(candidate => new AmazingComboCandidateResponse(
-                candidate.DiscountId,
-                candidate.Name,
-                candidate.ProductQuantities
-                    .Select(product => new AmazingComboProductResponse(product.Key, product.Value))
-                    .ToArray()))
+            .Where(candidate => CanOfferCombo(candidate, comboEligibleProductIds ?? eligibleProductIds))
+            .Select(ToComboResponse)
             .Where(candidate => candidate.Products.Count > 0)
             .ToArray();
         AmazingCartonVolumeCandidateResponse[] cartonVolumeCandidates = candidates
@@ -223,6 +215,25 @@ internal sealed class GetAmazingProductCandidatesQueryHandler(
             normalizedPageSize,
             totalCount,
             normalizedPage * normalizedPageSize < totalCount);
+    }
+
+    private static bool CanOfferCombo(AmazingDiscountCandidate candidate, IReadOnlySet<Guid>? offered) =>
+        offered is null || (candidate.ComboRules?.CanBeOffered(offered)
+            ?? candidate.ProductQuantities.Keys.All(offered.Contains));
+
+    private static AmazingComboCandidateResponse ToComboResponse(AmazingDiscountCandidate candidate)
+    {
+        ComboDiscountRules? rules = candidate.ComboRules;
+        if (rules is null)
+        {
+            return new AmazingComboCandidateResponse(candidate.DiscountId, candidate.Name,
+                [.. candidate.ProductQuantities.Select(item => new AmazingComboProductResponse(item.Key, item.Value))]);
+        }
+
+        return new AmazingComboCandidateResponse(candidate.DiscountId, candidate.Name,
+            [.. rules.Products.Select(item => new AmazingComboProductResponse(
+                item.ProductId, item.Quantity ?? 1, item.IsRequired, item.Comparison == ComboQuantityComparison.Exact))],
+            rules.MinimumDistinctProducts, rules.MaximumDistinctProducts);
     }
 
     private sealed record ScoredCandidate(AmazingDiscountCandidate Candidate, decimal PotentialValue);

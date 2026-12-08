@@ -27,7 +27,7 @@ internal sealed class GetAdminDiscountQueryHandler(
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.MinimumQuantity,
                    d.IsExclusive, d.RequiresCode, d.Priority, d.UsageLimit,
                    d.MaximumDiscountedQuantity, d.QuantityUnit, d.PaymentMethodId,
-                   d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion
+                   d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson
             FROM [engagement].Discounts AS d
             WHERE d.Id = @Id AND (@Category IS NULL OR d.Category = @Category);
 
@@ -159,7 +159,8 @@ internal sealed class GetAdminDiscountQueryHandler(
             MapNamed(customerIds, customerNames),
             MapNamed(customerCategoryIds, customerCategoryNames),
             MapNamed(storeCategoryIds, storeCategoryNames),
-            tiers);
+            tiers,
+            row.ComboRulesJson is { } json ? System.Text.Json.JsonSerializer.Deserialize<ComboDiscountRules>(json) : null);
     }
 
     private static GetAdminDiscountTierResponse ToTierResponse(DiscountAdminTierRow row) =>
@@ -220,6 +221,7 @@ internal sealed class DiscountAdminProductRow
 
 internal sealed class DiscountAdminDetailDataRow
 {
+    public string? ComboRulesJson { get; init; }
     public Guid Id { get; init; }
     public string Name { get; init; } = string.Empty;
     public string Code { get; init; } = string.Empty;

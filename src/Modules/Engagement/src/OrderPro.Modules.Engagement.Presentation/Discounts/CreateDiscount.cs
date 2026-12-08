@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
+using OrderPro.Modules.Engagement.Domain.Discounts;
 
 namespace OrderPro.Modules.Engagement.Presentation.Discounts;
 
@@ -48,9 +49,18 @@ internal sealed class CreateDiscount : IEndpoint
                 request.Tiers,
                 request.ProductRequirements,
                 request.OutsourceId,
-                request.OutsourceProductDiscountGroupId);
+                request.OutsourceProductDiscountGroupId,
+                request.ComboRules);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
+
+            if (result.IsFailure && result.Error == DiscountErrors.StorageSchemaOutOfDate)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status500InternalServerError,
+                    title: result.Error.Code,
+                    detail: result.Error.Description);
+            }
 
             return result.Match(id => Results.Created($"/engagement/admin/discounts/{id}", new { id }), ApiResults.Problem);
         })
@@ -90,5 +100,6 @@ internal sealed class CreateDiscount : IEndpoint
         public IReadOnlyList<DiscountProductRequirementInput>? ProductRequirements { get; init; }
         public decimal? OutsourceId { get; init; }
         public decimal? OutsourceProductDiscountGroupId { get; init; }
+        public ComboDiscountRules? ComboRules { get; init; }
     }
 }

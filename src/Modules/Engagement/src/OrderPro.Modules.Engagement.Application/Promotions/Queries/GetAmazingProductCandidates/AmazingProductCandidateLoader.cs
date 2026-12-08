@@ -23,7 +23,8 @@ internal sealed record AmazingDiscountCandidate(
     int MinimumQuantity,
     IReadOnlyList<decimal> TierValues,
     IReadOnlyList<AmazingDiscountTierCandidate> Tiers,
-    IReadOnlyDictionary<Guid, int> ProductQuantities);
+    IReadOnlyDictionary<Guid, int> ProductQuantities,
+    ComboDiscountRules? ComboRules = null);
 
 internal static class AmazingProductCandidateLoader
 {
@@ -115,7 +116,8 @@ internal static class AmazingProductCandidateLoader
                 d.Value,
                 d.MaximumDiscountAmount,
                 d.MinimumQuantity,
-                d.EndsAtUtc
+                d.EndsAtUtc,
+                d.ComboRulesJson
             FROM [engagement].Discounts AS d
             INNER JOIN #EligibleDiscounts AS eligible ON eligible.Id = d.Id
             ORDER BY d.Priority DESC, d.Id ASC;
@@ -184,7 +186,10 @@ internal static class AmazingProductCandidateLoader
                         .GroupBy(product => product.ProductId)
                         .ToDictionary(
                             group => group.Key,
-                            group => Math.Max(0, group.Last().Quantity)));
+                            group => Math.Max(0, group.Last().Quantity)),
+                    discount.ComboRulesJson is null
+                        ? null
+                        : JsonSerializer.Deserialize<ComboDiscountRules>(discount.ComboRulesJson));
             })
         ];
     }
@@ -201,7 +206,8 @@ internal static class AmazingProductCandidateLoader
         decimal Value,
         decimal MaximumDiscountAmount,
         int MinimumQuantity,
-        DateTime? EndsAtUtc);
+        DateTime? EndsAtUtc,
+        string? ComboRulesJson);
 
     private sealed record TierRow(
         Guid DiscountId,

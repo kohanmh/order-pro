@@ -91,6 +91,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(offeredResult.Error);
         }
         HashSet<Guid> offeredProductIds = offeredResult.Value;
+        ComboDiscountRules? comboRules = candidate.Scheme.ComboRules;
         HashSet<Guid> assignedVendors = await LoadAssignedVendorsAsync(
             request.StoreId,
             candidate,
@@ -100,6 +101,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
         }
         if (candidate.Scheme.Category == DiscountCategory.Combo
+            && comboRules is null
             && candidate.ProductIds.Count > 0
             && candidate.ProductIds.Any(id => !offeredProductIds.Contains(id)))
         {
@@ -132,6 +134,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         IReadOnlyList<PromotionCartLine> lines = cart?.Lines ?? [];
         PromotionCartLine[] vendorLines = PromotionStatusCartScope.VendorLines(candidate, lines);
         PromotionCartLine[] eligibleLines = PromotionStatusCartScope.EligibleLines(candidate, vendorLines);
+        ComboQualification? comboQualification = comboRules?.Evaluate(
+            eligibleLines.Select(line => (line.ProductId, line.Quantity)));
         Dictionary<Guid, CatalogProductDiscountFacts> productFacts = [];
         Guid[] offeredIds = candidate.Scheme.Category == DiscountCategory.Volume
             && VolumeQuantityPolicy.IsCarton(candidate.Scheme)
@@ -156,7 +160,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         var cartProductIds = vendorLines.Select(line => line.ProductId).ToHashSet();
 
         List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> rawProgress =
-            BuildProgress(candidate, vendorLines, eligibleLines, productFacts, cartSubtotal, cartProductIds);
+            BuildProgress(candidate, vendorLines, eligibleLines, productFacts, cartSubtotal, cartProductIds, comboQualification);
         rawProgress.RemoveAll(item => item.ProductId is Guid id
             && !offeredProductIds.Contains(id));
 
@@ -205,13 +209,17 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 && entry.AmountMinorUnits > 0);
         bool applied = match is not null;
         long? appliedAmount = match?.AmountMinorUnits;
+        bool? comboPurchaseMet = comboQualification is null
+            ? null
+            : comboQualification.IsEligible && candidate.Scheme.MinimumCartAmount <= cartSubtotal;
 
         string statusCode = MobilePromotionStatusPolicy.ResolveStatusCode(
             candidate,
             [.. rawProgress.Select(item => (item.ProductId, item.Progress))],
             applied,
             null,
-            cart?.CouponCodes ?? []);
+            cart?.CouponCodes ?? [],
+            comboPurchaseMet);
         bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
             || candidate.Tiers.Any(tier => tier.MinAmount > 0);
         if (cart is { PricingComplete: false } && amountDependsOnPricing)
@@ -228,10 +236,10 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             cart?.CartRowVersion,
             cart?.PricingComplete ?? true,
             statusCode,
-            progressItems.Any(item =>
+            comboQualification is not null || progressItems.Any(item =>
                 item.Progress is { ShowProgress: true }
                 || item.Progress is { ShowProgress: false, IsActive: true }),
-            MobilePromotionStatusPolicy.IsPurchaseConditionMet(
+            comboPurchaseMet ?? MobilePromotionStatusPolicy.IsPurchaseConditionMet(
                 candidate.Scheme,
                 [.. rawProgress.Select(item => (item.ProductId, item.Progress))]),
             applied,
@@ -256,7 +264,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             [.. candidate.CategoryIds],
             candidate.Scheme.Name,
             candidate.Scheme.Category.ToString(),
-            candidate.Scheme.QuantityUnit.ToString());
+            candidate.Scheme.QuantityUnit.ToString(),
+            comboQualification);
     }
 
     private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
@@ -283,7 +292,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         PromotionCartLine[] eligibleLines,
         Dictionary<Guid, CatalogProductDiscountFacts> productFacts,
         long cartSubtotal,
-        IReadOnlySet<Guid> cartProductIds)
+        IReadOnlySet<Guid> cartProductIds,
+        ComboQualification? comboQualification = null)
     {
         var items = new List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)>();
         Discount scheme = candidate.Scheme;
@@ -457,7 +467,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 met ? 0 : 1, met ? 100 : 0, string.Empty), 0, 0));
         }
 
-        if (scheme.Category == DiscountCategory.Combo && candidate.ProductIds.Count > 0)
+        if (scheme.Category == DiscountCategory.Combo && comboQualification is null && candidate.ProductIds.Count > 0)
         {
             foreach (Guid productId in candidate.ProductIds.OrderBy(id => id))
             {
@@ -492,7 +502,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 Math.Max(0, target - cartSubtotal), percent, string.Empty), 0, 0));
         }
 
-        if (items.Count > 0)
+        if (items.Count > 0 || comboQualification is not null)
         {
             return items;
         }

@@ -63,6 +63,22 @@ public static class DiscountDiscoveryPolicy
                 long missing = checked((long)Math.Ceiling(discount.MinimumCartAmount - subtotal));
                 output.Add(new DiscountDiscoveryHint(discount.Id, discount.Name, $"{discount.Name}: مبلغ سبد را افزایش دهید", missing, 0));
             }
+            else if (discount.Category == DiscountCategory.Combo
+                && discount.ComboRules is ComboDiscountRules rules)
+            {
+                ComboQualification progress = rules.Evaluate(lines.Where(line =>
+                    (candidate.VendorIds.Count == 0
+                        || line.VendorId is Guid vendorId && candidate.VendorIds.Contains(vendorId))
+                    && (candidate.CategoryIds.Count == 0 || line.CategoryIds.Overlaps(candidate.CategoryIds))));
+                if (!progress.IsEligible)
+                {
+                    string message = progress.AboveMaximum
+                        || progress.Products.Any(product => product.IsRequired && product.Status == ComboProductConditionStatus.ReduceQuantity)
+                        ? "شرایط تعداد کالاهای طرح را بررسی کنید"
+                        : "کالاهای واجد شرایط طرح را تکمیل کنید";
+                    output.Add(new DiscountDiscoveryHint(discount.Id, discount.Name, $"{discount.Name}: {message}", 0, 0));
+                }
+            }
             else if (discount.Category == DiscountCategory.Combo && candidate.ProductIds.Except(lines.Select(x => x.ProductId)).Any())
             {
                 output.Add(new DiscountDiscoveryHint(discount.Id, discount.Name, $"{discount.Name}: کالاهای باقی\u200Cماندهٔ طرح را اضافه کنید", 0, 0));

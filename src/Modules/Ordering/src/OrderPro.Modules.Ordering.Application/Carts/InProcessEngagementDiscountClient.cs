@@ -179,8 +179,11 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     candidate.Name,
                     [
                         .. candidate.Products.Select(product =>
-                            new DiscountComboProductRequirement(product.ProductId, product.Quantity))
-                    ]))
+                            new DiscountComboProductRequirement(
+                                product.ProductId, product.Quantity, product.IsRequired, product.IsExact))
+                    ],
+                    candidate.MinimumDistinctProducts,
+                    candidate.MaximumDistinctProducts))
             ],
             [
                 .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(

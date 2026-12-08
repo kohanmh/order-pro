@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 
 public sealed record GetAdminDiscountResponse(
@@ -27,7 +30,8 @@ public sealed record GetAdminDiscountResponse(
     IReadOnlyList<GetAdminDiscountNamedRef> Customers,
     IReadOnlyList<GetAdminDiscountNamedRef> CustomerCategories,
     IReadOnlyList<GetAdminDiscountNamedRef> StoreCategories,
-    IReadOnlyList<GetAdminDiscountTierResponse> Tiers);
+    IReadOnlyList<GetAdminDiscountTierResponse> Tiers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComboDiscountRules? ComboRules = null);
 
 public sealed record GetAdminDiscountNamedRef(Guid Id, string Name);
 

@@ -94,8 +94,12 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                         .Where(product => product.ProductId != Guid.Empty && product.Quantity >= 0)
                         .Select(product => new DiscountComboProductRequirement(
                             product.ProductId,
-                            product.Quantity))
-                        .ToArray()))
+                            product.Quantity,
+                            product.IsRequired,
+                            product.IsExact))
+                        .ToArray(),
+                    candidate.MinimumDistinctProducts,
+                    candidate.MaximumDistinctProducts))
                 .Where(candidate => candidate.Products.Count > 0)
                 .ToArray(),
             (body.CartonVolumeCandidates ?? [])
@@ -546,6 +550,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
     private sealed record ComboCandidateBody(
         Guid DiscountId,
         string Name,
-        IReadOnlyList<ComboProductBody> Products);
-    private sealed record ComboProductBody(Guid ProductId, int Quantity);
+        IReadOnlyList<ComboProductBody> Products,
+        int? MinimumDistinctProducts = null,
+        int? MaximumDistinctProducts = null);
+
+    private sealed record ComboProductBody(Guid ProductId, int Quantity, bool IsRequired = true, bool IsExact = true);
 }

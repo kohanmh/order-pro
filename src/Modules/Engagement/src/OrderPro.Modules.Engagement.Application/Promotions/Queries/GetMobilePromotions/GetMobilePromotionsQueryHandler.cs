@@ -140,6 +140,11 @@ internal sealed class GetMobilePromotionsQueryHandler(
         IReadOnlySet<Guid> offeredProductIds,
         IReadOnlySet<Guid> assignedVendors)
     {
+        if (candidate.Scheme.ComboRules is ComboDiscountRules rules)
+        {
+            return rules.CanBeOffered(offeredProductIds);
+        }
+
         if (candidate.ProductIds.Count > 0)
         {
             return candidate.ProductIds.Any(offeredProductIds.Contains);

@@ -13,12 +13,15 @@ public sealed record EngagementCartonVolumeCandidate(
     IReadOnlyList<EngagementCartonVolumeTier> Tiers,
     bool IsPercentReward = true);
 
-public sealed record EngagementComboProductRequirement(Guid ProductId, int Quantity);
+public sealed record EngagementComboProductRequirement(
+    Guid ProductId, int Quantity, bool IsRequired = true, bool IsExact = true);
 
 public sealed record EngagementComboCandidate(
     Guid DiscountId,
     string Name,
-    IReadOnlyList<EngagementComboProductRequirement> Products);
+    IReadOnlyList<EngagementComboProductRequirement> Products,
+    int? MinimumDistinctProducts = null,
+    int? MaximumDistinctProducts = null);
 
 public sealed record EngagementAmazingCandidatesResult(
     bool Succeeded,

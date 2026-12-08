@@ -129,6 +129,24 @@ public sealed class Discount : AggregateRoot
     public int ReservedDiscountedQuantity { get; private set; }
     public decimal? OutsourceId { get; private set; }
     public decimal? OutsourceProductDiscountGroupId { get; private set; }
+    public ComboDiscountRules? ComboRules { get; private set; }
+
+    public Result ConfigureComboRules(ComboDiscountRules? rules)
+    {
+        rules ??= ComboRules;
+        if (rules is null)
+        {
+            return Result.Success();
+        }
+
+        if (Category != DiscountCategory.Combo || !rules.IsValid(Products.Select(item => item.ProductId).ToHashSet()))
+        {
+            return Result.Failure(DiscountErrors.InvalidTargeting);
+        }
+
+        ComboRules = rules;
+        return Result.Success();
+    }
     public decimal? OutsourceProductId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -224,7 +242,8 @@ public sealed class Discount : AggregateRoot
         int maximumDiscountedQuantity,
         int discountedQuantity,
         int reservedDiscountedQuantity,
-        IReadOnlyList<DiscountTier>? tiers = null)
+        IReadOnlyList<DiscountTier>? tiers = null,
+        ComboDiscountRules? comboRules = null)
     {
         var discount = new Discount(
             id,
@@ -249,8 +268,10 @@ public sealed class Discount : AggregateRoot
             reservedUsageCount,
             maximumDiscountedQuantity,
             discountedQuantity,
-            reservedDiscountedQuantity);
-
+            reservedDiscountedQuantity)
+        {
+            ComboRules = comboRules
+        };
         if (tiers is not null)
         {
             discount._tiers.AddRange(tiers);
