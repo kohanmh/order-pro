@@ -1,34 +1,28 @@
 ﻿using System.Numerics;
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.Carts;
-using System.Data.Common;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
-using Dapper;
 using Microsoft.Extensions.Logging;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Inventory;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Customers.PublicApi;
+using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 internal sealed class GetCartDiscountSuggestionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerRuleClient customerRules,
-    ICatalogRuleClient catalogRules,
-    ICatalogProductLookupClient catalogProducts,
+    ICatalogApi catalog,
+    ICustomerApi customers,
     IPricingQuoteClient pricing,
     IEngagementDiscountClient discounts,
     IInventoryAvailabilityClient inventory,
-    ILogger<GetCartDiscountSuggestionsQueryHandler> logger,
-    ICustomerApi? customers = null)
+    ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, CartDiscountSuggestionsPageResponse>
 {
     private const int SuggestionCountPerVendorBranch = 5;
@@ -104,7 +98,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
         if (request.VendorBranchId is Guid requestedBranch)
         {
-            if (requestedBranch == Guid.Empty || customers is null)
+            if (requestedBranch == Guid.Empty)
             {
                 return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
             }
@@ -122,10 +116,10 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         string[] coupons = ParseCoupons(scope.CouponCodes);
 
-        Result<CustomerDiscountFacts> audience = await customerRules.GetAsync(
+        Result<CustomerDiscountFacts> audience = await LoadAudienceAsync(
+            request.ActorUserId,
             scope.CustomerId,
             scope.StoreId,
-            request.BearerToken,
             cancellationToken);
         if (audience.IsFailure)
         {
@@ -171,9 +165,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         // candidate cap, full facts, quotes, or stock checks. Existing lines
         // are handled separately below: they are never silently dropped.
         Guid[] scopeCheckIds = [.. existingProductIds.Concat(candidatePool).Distinct()];
-        Result<IReadOnlyList<Guid>> permittedResult = await catalogRules.GetPermittedProductIdsAsync(
+        Result<IReadOnlyList<Guid>> permittedResult = await catalog.GetPermittedProductIdsAsync(
             scopeCheckIds,
-            request.BearerToken,
+            request.ActorUserId,
             cancellationToken);
         if (permittedResult.IsFailure)
         {
@@ -227,11 +221,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
 
         Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> factResult =
-            await catalogRules.GetManyAsync(
+            await LoadCatalogFactsAsync(
                 factProductIds,
                 scope.CustomerId,
                 scope.StoreId,
-                request.BearerToken,
+                request.ActorUserId,
                 cancellationToken);
         if (factResult.IsFailure)
         {
@@ -596,9 +590,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             }
         }
 
-        IReadOnlyDictionary<Guid, CatalogProductLookupItem> names = await catalogProducts.GetByIdsAsync(
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> names = await LoadProductNamesAsync(
             available.Select(item => item.Target.Offer.ProductId).Distinct().ToArray(),
-            request.BearerToken,
             cancellationToken);
         string cartRowVersion = Convert.ToBase64String(scope.RowVersion);
         CartDiscountSuggestionResponse[] response = available.Select(item =>
@@ -748,6 +741,115 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             exception.GetType().Name);
         return CartDiscountSuggestionsPageResponse.Unavailable();
     }
+
+    private async Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> LoadProductNamesAsync(
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, CatalogProductLookupItem>();
+        }
+
+        return (await catalog.LookupProductDisplaysAsync(ids, cancellationToken))
+            .Where(item => item.Id != Guid.Empty)
+            .GroupBy(item => item.Id)
+            .ToDictionary(
+                group => group.Key,
+                group =>
+                {
+                    CatalogProductDisplayLookup item = group.First();
+                    return new CatalogProductLookupItem(
+                        item.Id,
+                        item.Name,
+                        item.Sku,
+                        item.Unit,
+                        item.DisplayUnit);
+                });
+    }
+
+    private async Task<Result<CustomerDiscountFacts>> LoadAudienceAsync(
+        Guid actorUserId,
+        Guid customerId,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        CustomerDiscountAudienceLookup lookup = await customers.GetDiscountAudienceAsync(
+            actorUserId,
+            customerId,
+            storeId,
+            delegated: false,
+            cancellationToken);
+        if (!lookup.Succeeded || lookup.Audience is null)
+        {
+            return Result.Failure<CustomerDiscountFacts>(OrderingErrors.CustomerFactsFailed);
+        }
+
+        CustomerDiscountAudience audience = lookup.Audience;
+        return new CustomerDiscountFacts(
+            audience.CustomerId,
+            audience.StoreId,
+            audience.CustomerCategoryIds,
+            audience.StoreCategoryIds,
+            audience.AllowedPaymentMethodIds,
+            audience.AllowedDeliveryMethodIds,
+            audience.DeliveryAddressSnapshot,
+            audience.RecipientName,
+            audience.RecipientPhone,
+            audience.CustomerName,
+            audience.StoreName,
+            audience.CustomerNationalCode,
+            audience.CustomerEconomicCode,
+            audience.CustomerAddress,
+            audience.CustomerPostalCode,
+            audience.StoreAddress);
+    }
+
+    private async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> LoadCatalogFactsAsync(
+        IReadOnlyList<Guid> productIds,
+        Guid customerId,
+        Guid storeId,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                OrderingErrors.CatalogStoreRequired);
+        }
+
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
+            await catalog.GetProductDiscountFactsManyAsync(
+                productIds,
+                customerId,
+                storeId,
+                actorUserId,
+                cancellationToken);
+        if (facts.IsFailure)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(facts.Error);
+        }
+
+        return facts.Value
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => MapCatalogFacts(group.First()));
+    }
+
+    private static CatalogDiscountFacts MapCatalogFacts(CatalogProductDiscountFacts facts) =>
+        new(
+            facts.ProductId,
+            facts.ProductName,
+            facts.ProductSku,
+            facts.Unit,
+            facts.MinOrderQuantity,
+            facts.MaxOrderQuantity,
+            facts.PackSize,
+            facts.PiecesPerCarton,
+            facts.TaxPercent,
+            facts.CategoryIds,
+            facts.AllowedPaymentMethodIds,
+            facts.AllowedDeliveryMethodIds);
 
     private async Task<(CartScope? Scope, CurrentCartItem[] Items)> LoadCartAsync(
         GetCartDiscountSuggestionsQuery request,

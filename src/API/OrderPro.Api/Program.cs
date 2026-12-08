@@ -113,10 +113,6 @@ if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains(
     app.UseSwagger();
     app.UseSwaggerUI(options => options.EnablePersistAuthorization());
 }
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
-{
-    app.ApplyMigrations();
-}
 
 app.UseSerilogRequestLogging();
 

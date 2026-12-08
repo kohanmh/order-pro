@@ -1,10 +1,5 @@
-using System.Data.Common;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Identity;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Ordering.Application.Routing;
 
 namespace OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute;
 
