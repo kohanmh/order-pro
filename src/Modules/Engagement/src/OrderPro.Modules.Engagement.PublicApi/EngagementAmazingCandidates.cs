@@ -1,0 +1,47 @@
+namespace OrderPro.Modules.Engagement.PublicApi;
+
+public sealed record EngagementCartonVolumeTier(
+    decimal? MinQuantity,
+    decimal? MaxQuantity,
+    decimal MinAmount,
+    decimal Value);
+
+public sealed record EngagementCartonVolumeCandidate(
+    Guid DiscountId,
+    string Name,
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<EngagementCartonVolumeTier> Tiers,
+    bool IsPercentReward = true);
+
+public sealed record EngagementComboProductRequirement(Guid ProductId, int Quantity);
+
+public sealed record EngagementComboCandidate(
+    Guid DiscountId,
+    string Name,
+    IReadOnlyList<EngagementComboProductRequirement> Products);
+
+public sealed record EngagementAmazingCandidatesResult(
+    bool Succeeded,
+    IReadOnlyList<Guid> ProductIds,
+    IReadOnlyList<EngagementComboCandidate> ComboCandidates,
+    IReadOnlyList<EngagementCartonVolumeCandidate> CartonVolumeCandidates)
+{
+    public static EngagementAmazingCandidatesResult Failed() =>
+        new(false, [], [], []);
+}
+
+public sealed record EngagementQuoteAlternative(
+    Guid Key,
+    IReadOnlyList<EngagementCartPriceLine> Lines);
+
+public sealed record EngagementQuoteAlternativeResult(
+    Guid Key,
+    EngagementCartQuote Quote);
+
+public sealed record EngagementQuoteAlternativesResult(
+    bool Succeeded,
+    IReadOnlyList<EngagementQuoteAlternativeResult> Alternatives)
+{
+    public static EngagementQuoteAlternativesResult Failed() =>
+        new(false, []);
+}

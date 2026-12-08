@@ -112,7 +112,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                             tier.MaxQuantity,
                             tier.MinAmount,
                             tier.Value))
-                        .ToArray()))
+                        .ToArray(),
+                    candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
                 .ToArray());
     }
@@ -525,7 +526,8 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         Guid DiscountId,
         string Name,
         IReadOnlyList<Guid>? ProductIds,
-        IReadOnlyList<CartonVolumeTierBody>? Tiers);
+        IReadOnlyList<CartonVolumeTierBody>? Tiers,
+        bool IsPercentReward = true);
     private sealed record CartonVolumeTierBody(
         decimal? MinQuantity,
         decimal? MaxQuantity,

@@ -81,7 +81,8 @@ public sealed record DiscountCartonVolumeCandidate(
     Guid DiscountId,
     string Name,
     IReadOnlyList<Guid> ProductIds,
-    IReadOnlyList<DiscountCartonVolumeTier> Tiers);
+    IReadOnlyList<DiscountCartonVolumeTier> Tiers,
+    bool IsPercentReward = true);
 
 public sealed record DiscountProductCandidates(
     IReadOnlyList<Guid> ProductIds,

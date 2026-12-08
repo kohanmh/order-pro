@@ -118,8 +118,8 @@ public static class VolumeQuantityPolicy
             : SelectTier(tiers, quantity, amount);
 
     /// <summary>
-    /// Carton percent schemes: one tier for the exact aggregate carton share of every
-    /// eligible product in the same cart scope.
+    /// Carton volume schemes (percent or fixed): one tier for the exact aggregate
+    /// carton share of every eligible product in the same cart scope.
     /// </summary>
     public static DiscountTier? SelectTierForCartonShare(
         Discount discount,

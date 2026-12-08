@@ -78,17 +78,52 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         return MapQuote(priced.Quote);
     }
 
-    public Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
+    public async Task<Result<DiscountProductCandidates>> GetProductCandidatesAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
         string bearer,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? couponCodes = null,
-        Guid? storeId = null) =>
-        Task.FromResult(Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed));
+        Guid? storeId = null)
+    {
+        EngagementAmazingCandidatesResult loaded = await engagement.GetAmazingProductCandidatesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            couponCodes ?? [],
+            storeId,
+            vendorBranchId: null,
+            page: 1,
+            pageSize: 100,
+            cancellationToken);
+        return MapCandidates(loaded);
+    }
 
-    public Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
+    public async Task<Result<DiscountProductCandidates>> GetProductCandidatesForBranchAsync(
+        Guid customerId,
+        IReadOnlyList<Guid> customerCategories,
+        IReadOnlyList<Guid> storeCategories,
+        string bearer,
+        Guid storeId,
+        Guid vendorBranchId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? couponCodes = null)
+    {
+        EngagementAmazingCandidatesResult loaded = await engagement.GetAmazingProductCandidatesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            couponCodes ?? [],
+            storeId,
+            vendorBranchId,
+            page: 1,
+            pageSize: 100,
+            cancellationToken);
+        return MapCandidates(loaded);
+    }
+
+    public async Task<Result<IReadOnlyList<DiscountQuoteAlternativeResult>>> QuoteAlternativesAsync(
         Guid customerId,
         IReadOnlyList<Guid> customerCategories,
         IReadOnlyList<Guid> storeCategories,
@@ -96,9 +131,67 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
         IReadOnlyList<DiscountQuoteAlternative> alternatives,
         string bearer,
         CancellationToken cancellationToken,
-        Guid? paymentMethodId = null) =>
-        Task.FromResult(Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResult>>(
-            OrderingErrors.DiscountQuoteFailed));
+        Guid? paymentMethodId = null)
+    {
+        EngagementQuoteAlternativesResult quoted = await engagement.QuoteCartAlternativesAsync(
+            customerId,
+            customerCategories,
+            storeCategories,
+            coupons,
+            [
+                .. alternatives.Select(alternative => new EngagementQuoteAlternative(
+                    alternative.Key,
+                    [.. alternative.Lines.Select(ToLine)]))
+            ],
+            paymentMethodId,
+            cancellationToken);
+        if (!quoted.Succeeded)
+        {
+            return Result.Failure<IReadOnlyList<DiscountQuoteAlternativeResult>>(
+                OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return Result.Success<IReadOnlyList<DiscountQuoteAlternativeResult>>(
+        [
+            .. quoted.Alternatives.Select(item => new DiscountQuoteAlternativeResult(
+                item.Key,
+                MapQuote(item.Quote)))
+        ]);
+    }
+
+    private static Result<DiscountProductCandidates> MapCandidates(EngagementAmazingCandidatesResult loaded)
+    {
+        if (!loaded.Succeeded)
+        {
+            return Result.Failure<DiscountProductCandidates>(OrderingErrors.DiscountQuoteFailed);
+        }
+
+        return new DiscountProductCandidates(
+            loaded.ProductIds,
+            [
+                .. loaded.ComboCandidates.Select(candidate => new DiscountComboCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    [
+                        .. candidate.Products.Select(product =>
+                            new DiscountComboProductRequirement(product.ProductId, product.Quantity))
+                    ]))
+            ],
+            [
+                .. loaded.CartonVolumeCandidates.Select(candidate => new DiscountCartonVolumeCandidate(
+                    candidate.DiscountId,
+                    candidate.Name,
+                    candidate.ProductIds,
+                    [
+                        .. candidate.Tiers.Select(tier => new DiscountCartonVolumeTier(
+                            tier.MinQuantity,
+                            tier.MaxQuantity,
+                            tier.MinAmount,
+                            tier.Value))
+                    ],
+                    candidate.IsPercentReward))
+            ]);
+    }
 
     public async Task<Result<CheckoutDiscountReservation>> ReserveAsync(
         Guid orderId,

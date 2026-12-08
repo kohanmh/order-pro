@@ -370,10 +370,9 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         }
 
         if (scheme.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsCarton(scheme)
-            && scheme.ValueKind == PromotionValueKind.Percent)
+            && VolumeQuantityPolicy.IsCarton(scheme))
         {
-            // Carton-percent volume: one shared progress per vendor branch scope.
+            // Carton volume (percent or fixed): one shared progress per vendor branch scope.
             IGrouping<(Guid? VendorId, Guid? VendorBranchId), PromotionCartLine>[] byBranch = eligibleLines
                 .Where(line => line.Quantity > 0)
                 .GroupBy(line => (line.VendorId, line.VendorBranchId))

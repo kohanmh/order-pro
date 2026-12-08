@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetPromotionCart;

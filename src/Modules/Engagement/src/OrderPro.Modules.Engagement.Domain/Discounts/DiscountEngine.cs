@@ -651,8 +651,10 @@ public static class DiscountEngine
     }
 
     /// <summary>
-    /// Carton-unit fixed amount. Each product is judged on its own packaging; a fixed
-    /// amount is granted once for the best qualifying tier, never per product.
+    /// Carton-unit fixed amount. Eligible products in the same vendor (and branch
+    /// outer scope) pool an exact carton share to pick one tier—same gate as
+    /// <see cref="AllocateCartonPercent"/>. The tier/scheme fixed value is granted
+    /// once for that pool and later split across eligible line bases.
     /// </summary>
     private static (decimal Nominal, HashSet<Guid> WeightItemIds) CartonFixedAmount(
         Discount discount,
@@ -660,59 +662,38 @@ public static class DiscountEngine
         IReadOnlyList<DiscountLine> eligible)
     {
         var weightItemIds = new HashSet<Guid>();
-        DiscountTier? fixedTier = null;
-        bool anyQualified = false;
-        foreach (IGrouping<Guid, DiscountLine> product in eligible.GroupBy(x => x.ProductId))
+        decimal nominal = 0m;
+        foreach (IGrouping<Guid?, DiscountLine> vendor in eligible.GroupBy(line => line.VendorId))
         {
-            int piecesPerCarton = product.First().PiecesPerCarton;
-            if (piecesPerCarton <= 0)
-            {
-                continue;
-            }
+            DiscountLine[] vendorEligible = [.. vendor];
+            (BigInteger shareNumerator, BigInteger shareDenominator) =
+                PositiveFractionMath.Sum(vendorEligible.Select(line => (line.Quantity, line.PiecesPerCarton)));
+            long eligibleTotal = vendorEligible.Sum(line => line.TotalMinorUnits);
 
-            int quantity = product.Sum(x => x.Quantity);
-            long productTotal = product.Sum(x => x.TotalMinorUnits);
             DiscountTier? tier = tiers.Count > 0
-                ? VolumeQuantityPolicy.SelectTierFor(discount, tiers, quantity, piecesPerCarton, productTotal)
+                ? VolumeQuantityPolicy.SelectTierForCartonShare(
+                    discount,
+                    tiers,
+                    shareNumerator,
+                    shareDenominator,
+                    eligibleTotal)
                 : null;
             bool qualified = tiers.Count > 0
                 ? tier is not null
-                : VolumeQuantityPolicy.MeetsSchemeMinimum(discount, quantity, piecesPerCarton);
+                : VolumeQuantityPolicy.MeetsSchemeMinimumShare(
+                    discount,
+                    shareNumerator,
+                    shareDenominator);
             if (!qualified)
             {
                 continue;
             }
 
-            anyQualified = true;
-            weightItemIds.UnionWith(product.Select(x => x.ItemId));
-            if (tier is not null && (fixedTier is null || IsPreferredFixedTier(tier, fixedTier)))
-            {
-                fixedTier = tier;
-            }
+            weightItemIds.UnionWith(vendorEligible.Select(line => line.ItemId));
+            nominal = checked(nominal + (tiers.Count > 0 ? tier!.Value : discount.Value));
         }
 
-        if (!anyQualified)
-        {
-            return (0, weightItemIds);
-        }
-
-        return (tiers.Count > 0 ? fixedTier!.Value : discount.Value, weightItemIds);
-    }
-
-    private static bool IsPreferredFixedTier(DiscountTier candidate, DiscountTier current)
-    {
-        int byMinimum = candidate.EffectiveMinimum.CompareTo(current.EffectiveMinimum);
-        if (byMinimum != 0)
-        {
-            return byMinimum > 0;
-        }
-
-        if (candidate.MinAmount != current.MinAmount)
-        {
-            return candidate.MinAmount > current.MinAmount;
-        }
-
-        return candidate.Id.CompareTo(current.Id) < 0;
+        return (nominal, weightItemIds);
     }
 
     private static decimal NominalAmount(

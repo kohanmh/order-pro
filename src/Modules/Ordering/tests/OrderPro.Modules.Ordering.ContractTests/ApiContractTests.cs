@@ -129,6 +129,15 @@ public sealed class ApiContractTests
         Assert.Contains("\"currentCartonShare\":", collectiveJson, StringComparison.Ordinal);
         Assert.Contains("\"targetCartonShare\":", collectiveJson, StringComparison.Ordinal);
         Assert.Contains("\"tierPercent\":", collectiveJson, StringComparison.Ordinal);
+
+        CartDiscountSuggestionReasonResponse fixedCollective = collective with
+        {
+            TierPercent = null,
+            TierFixedAmountMinorUnits = 50_000
+        };
+        string fixedCollectiveJson = JsonSerializer.Serialize(fixedCollective, SerializerOptions);
+        Assert.Contains("\"tierFixedAmountMinorUnits\":50000", fixedCollectiveJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"tierPercent\":3", fixedCollectiveJson, StringComparison.Ordinal);
     }
 
     [Fact]

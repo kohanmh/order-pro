@@ -286,8 +286,9 @@ public static class LadderProgressPolicy
         $"{value:0.##}{(discount.ValueKind == PromotionValueKind.Percent ? "٪" : " ریال")}";
 
     /// <summary>
-    /// Shared carton-percent progress for every eligible product in one cart scope.
-    /// Counted/target use milli-cartons so 0.33 of 1.00 carton renders without inventing pieces.
+    /// Shared carton-volume progress (percent or fixed) for every eligible product
+    /// in one cart scope. Counted/target use milli-cartons so 0.33 of 1.00 carton
+    /// renders without inventing pieces.
     /// </summary>
     public static LadderProgress? CalculateCartonAggregate(
         Discount discount,

@@ -10,7 +10,8 @@ public sealed record AmazingCartonVolumeCandidateResponse(
     Guid DiscountId,
     string Name,
     IReadOnlyList<Guid> ProductIds,
-    IReadOnlyList<AmazingCartonVolumeTierResponse> Tiers);
+    IReadOnlyList<AmazingCartonVolumeTierResponse> Tiers,
+    bool IsPercentReward = true);
 
 public sealed record AmazingProductCandidatesResponse(
     IReadOnlyList<Guid> ProductIds,
