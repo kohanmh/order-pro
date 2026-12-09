@@ -10,7 +10,7 @@ public sealed record VerifiedOfferQuotesResponse(IReadOnlyList<VerifiedOfferResu
 
 public sealed record ResolveVerifiedOfferQuotesQuery(
     IReadOnlyList<VerifiedOfferRequest> Items,
-    string AccessToken,
+    Guid UserId,
     Guid CustomerId,
     Guid StoreId,
     DateTime? AtUtc,

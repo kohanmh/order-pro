@@ -3,7 +3,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOff
 public sealed record ResolveVerifiedOfferQuoteQuery(
     Guid VendorProductId,
     int Quantity,
-    string AccessToken,
+    Guid UserId,
     Guid? CustomerId,
     Guid? StoreId,
     DateTime? AtUtc,

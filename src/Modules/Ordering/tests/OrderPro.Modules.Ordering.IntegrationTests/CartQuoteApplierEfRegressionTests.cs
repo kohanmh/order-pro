@@ -466,7 +466,7 @@ public sealed class CartQuoteApplierEfRegressionTests
             [
                 .. items.Select(item => MapOffer(
                     item.VendorProductId == targetVendorProductId
-                        ? Quote(TargetProductId, TargetUnitPrice)
+                    ? Quote(TargetProductId, TargetUnitPrice)
                         : Quote(OtherProductId, 1_000_000)))
             ];
             return Task.FromResult(Result.Success(offers));
@@ -717,8 +717,8 @@ public sealed class CartQuoteApplierEfRegressionTests
                 true,
                 [
                     .. lines.Select(line => new EngagementCartPricePreview(
-                        line.ProductId,
-                        DiscountPercent: 0m,
+                    line.ProductId,
+                    DiscountPercent: 0m,
                         SuggestedQuantity: 0,
                         line.ItemId,
                         LineDiscountAmountMinorUnits: 0,
@@ -779,11 +779,11 @@ public sealed class CartQuoteApplierEfRegressionTests
                     subtotal - discount,
                     [
                         new EngagementAppliedCartDiscount(
-                            DiscountId,
-                            "Volume 4%",
-                            "VOL4",
-                            discount,
-                            lines.Sum(line => line.Quantity),
+                DiscountId,
+                "Volume 4%",
+                "VOL4",
+                discount,
+                lines.Sum(line => line.Quantity),
                             allocations)
                     ])));
         }

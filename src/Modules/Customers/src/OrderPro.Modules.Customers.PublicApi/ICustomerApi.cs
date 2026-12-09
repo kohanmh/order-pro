@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Customers.PublicApi;
 
 public interface ICustomerApi
@@ -17,6 +19,41 @@ public interface ICustomerApi
     Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Orderable vendor-branch ids for a customer/store after access checks.
+    /// </summary>
+    Task<Result<IReadOnlyList<Guid>>> GetOrderableVendorBranchIdsAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<Guid>>(
+            Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+
+    /// <summary>
+    /// Orderable branches with owning vendor ids (required for owner-scoped pricing).
+    /// </summary>
+    Task<Result<IReadOnlyList<CustomerOrderableBranch>>> GetOrderableBranchesAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+            Error.Problem("Customers.OrderableBranchesUnavailable", "Orderable branches are not available.")));
+
+    /// <summary>
+    /// Confirms customer exists and, when store is set, that the store is accessible.
+    /// </summary>
+    Task<Result> EnsurePricingScopeAsync(
+        Guid? customerId,
+        Guid? storeId,
+        Guid userId = default,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure(
+            Error.Problem("Customers.PricingScopeUnavailable", "Pricing scope is not available.")));
 
     Task<bool> IsVendorAssignedToStoreAsync(
         Guid storeId,

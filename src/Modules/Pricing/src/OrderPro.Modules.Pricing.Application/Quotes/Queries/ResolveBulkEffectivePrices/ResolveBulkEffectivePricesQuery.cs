@@ -2,4 +2,4 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveBulkEffecti
 
 public sealed record ResolveBulkEffectivePricesQuery(
     IReadOnlyList<ResolveEffectivePriceItem> Items,
-    string AccessToken) : IQuery<BulkEffectivePriceResponse>;
+    Guid UserId) : IQuery<BulkEffectivePriceResponse>;

@@ -8,7 +8,7 @@ public sealed record GetVendorListPricesQuery(
     Guid? VisitorVendorBranchId = null,
     IReadOnlySet<Guid>? VisitorProductIds = null,
     IReadOnlySet<Guid>? AllowedVendorBranchIds = null,
-    string AccessToken = "",
+    Guid UserId = default,
     IReadOnlyList<SelectedVendorListPriceOffer>? SelectedOffers = null) : IQuery<IReadOnlyList<VendorListPriceResponse>>;
 
 public sealed record SelectedVendorListPriceOffer(

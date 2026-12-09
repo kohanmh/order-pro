@@ -1,6 +1,6 @@
-using OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
+using OrderPro.Modules.Pricing.Domain.OfferDisplayPricings;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
@@ -8,11 +8,19 @@ internal static class OfferPriceBreakdown
 {
     public static OfferPriceResponse FromListed(
         decimal listedSellPrice,
-        ProductLookupDto? catalog)
+        CatalogProductLookupItem? catalog) =>
+        FromPercents(
+            listedSellPrice,
+            catalog?.TaxPercent ?? 0m,
+            catalog?.DiscountPercent ?? 0m,
+            catalog?.MaxMarginPercent ?? 0m);
+
+    private static OfferPriceResponse FromPercents(
+        decimal listedSellPrice,
+        decimal taxPercent,
+        decimal discountPercent,
+        decimal schemeMax)
     {
-        decimal taxPercent = catalog?.TaxPercent ?? 0m;
-        decimal discountPercent = catalog?.DiscountPercent ?? 0m;
-        decimal schemeMax = catalog?.MaxMarginPercent ?? 0m;
         OfferDisplayPrices prices = OfferDisplayPricing.Compute(
             listedSellPrice,
             taxPercent,

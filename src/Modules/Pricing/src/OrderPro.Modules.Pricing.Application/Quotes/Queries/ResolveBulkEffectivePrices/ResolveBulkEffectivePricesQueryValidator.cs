@@ -10,6 +10,5 @@ internal sealed class ResolveBulkEffectivePricesQueryValidator : AbstractValidat
             item.RuleFor(x => x.VendorProductId).NotEmpty();
             item.RuleFor(x => x.Quantity).GreaterThanOrEqualTo(1);
         });
-        RuleFor(x => x.AccessToken).NotEmpty();
     }
 }

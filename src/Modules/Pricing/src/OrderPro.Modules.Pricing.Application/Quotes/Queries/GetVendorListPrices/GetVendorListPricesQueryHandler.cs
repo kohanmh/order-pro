@@ -1,12 +1,12 @@
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 
 internal sealed class GetVendorListPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomersClient customersClient)
+    ICustomerApi customerApi)
     : IQueryHandler<GetVendorListPricesQuery, IReadOnlyList<VendorListPriceResponse>>
 {
     public async Task<Result<IReadOnlyList<VendorListPriceResponse>>> Handle(
@@ -47,7 +47,7 @@ internal sealed class GetVendorListPricesQueryHandler(
         IReadOnlySet<Guid>? allowedBranchScope = request.AllowedVendorBranchIds;
         if (!selectedScope && request.StoreId is Guid scopedStoreId && scopedStoreId != Guid.Empty)
         {
-            if (!string.IsNullOrWhiteSpace(request.AccessToken))
+            if (request.UserId != Guid.Empty)
             {
                 if (request.CustomerId is not Guid scopedCustomerId || scopedCustomerId == Guid.Empty)
                 {
@@ -55,14 +55,15 @@ internal sealed class GetVendorListPricesQueryHandler(
                         PricingErrors.InvalidPricingScope);
                 }
 
-                Result<IReadOnlyList<Guid>> assigned = await customersClient.GetOrderableVendorBranchIdsAsync(
+                Result<IReadOnlyList<Guid>> assigned = await customerApi.GetOrderableVendorBranchIdsAsync(
+                    request.UserId,
                     scopedCustomerId,
                     scopedStoreId,
-                    request.AccessToken,
-                    cancellationToken);
+                    cancellationToken: cancellationToken);
                 if (assigned.IsFailure)
                 {
-                    return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(assigned.Error);
+                    return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(
+                        PricingErrors.CustomerStoreAccessDenied);
                 }
 
                 HashSet<Guid> serverScope =
@@ -144,10 +145,7 @@ internal sealed class GetVendorListPricesQueryHandler(
             };
 
             List<OfferRow> newOffers = (await connection.QueryAsync<OfferRow>(
-                new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: cancellationToken))).AsList();
+                new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))).AsList();
 
             offers.AddRange(newOffers);
         }
@@ -166,9 +164,8 @@ internal sealed class GetVendorListPricesQueryHandler(
                     continue;
                 }
 
-                lookups.Add(new EffectivePriceRequest(
-                    offer.Id,
-                    offer.EffectiveQuantity ?? Math.Max(item.Quantity, offer.MinimumQuantity ?? 1)));
+                lookups.Add(
+                    new EffectivePriceRequest(offer.Id, offer.EffectiveQuantity ?? Math.Max(item.Quantity, offer.MinimumQuantity ?? 1)));
             }
         }
 

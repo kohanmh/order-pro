@@ -8,8 +8,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
@@ -28,7 +26,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
-using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Hedging;
 using OrderPro.BuildingBlocks.Infrastructure.Authentication;
@@ -54,28 +51,6 @@ public static class PricingModule
     {
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
-        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
-        services
-            .AddHttpClient<ICustomersClient, CustomersHttpClient>("Pricing.Customers", (serviceProvider, httpClient) =>
-            {
-                CustomersClientOptions options = serviceProvider
-                    .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
-                if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                {
-                    throw new InvalidOperationException("Pricing:Customers:BaseUrl is required.");
-                }
-
-                string absolute = baseAddress.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                httpClient.Timeout = TimeSpan.FromSeconds(5);
-            })
-            .AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
-
         services.AddDbContext<PricingDbContext>((sp, options) =>
             options
                 .UseSqlServer(
@@ -98,18 +73,6 @@ public static class PricingModule
         services.AddTransient<AuthTokenHandler>();
 
         services.AddHttpClient().ConfigureHttpClientDefaults(AddIdempotentRequestHedging);
-        services.AddHttpClient<ICatalogClient, CatalogClient>("Pricing.Catalog", client =>
-        {
-            client.BaseAddress = new Uri(configuration["Pricing:Catalog:BaseUrl"]!);
-        }).AddHttpMessageHandler<AuthTokenHandler>();
-        services.AddHttpClient<ICustomerLookupClient, CustomerLookupClient>("Pricing.CustomerLookup", client =>
-        {
-            client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
-        }).AddHttpMessageHandler<AuthTokenHandler>();
-        services.AddHttpClient<IStoreLookupClient, StoreLookupClient>("Pricing.StoreLookup", client =>
-        {
-            client.BaseAddress = new Uri(configuration["Pricing:Customers:BaseUrl"]!);
-        }).AddHttpMessageHandler<AuthTokenHandler>();
 
         Uri fieldSalesBaseAddress = configuration.GetValue<Uri>("Pricing:FieldSales:BaseUrl")
             ?? throw new InvalidOperationException("Pricing:FieldSales:BaseUrl is required.");

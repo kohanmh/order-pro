@@ -170,11 +170,13 @@ public sealed class MobilePromotionStatusPolicyTests
             3m);
         Assert.True(tier.IsSuccess);
 
-        LadderProgress below12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 1, 12)!;
-        LadderProgress reach12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 2, 12)!;
+        // 0.20 carton: 2/12 < 0.20 < 3/12; 4/24 < 0.20 ≤ 5/24 (exact share, not AwayFromZero).
+        LadderProgress below12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 2, 12)!;
+        LadderProgress reach12 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 3, 12)!;
         LadderProgress below24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 4, 24)!;
         LadderProgress reach24 = LadderProgressPolicy.Calculate(created.Value, [tier.Value], 5, 24)!;
 
+        Assert.Equal(3, tier.Value.FirstPiecesForMinimum(12));
         Assert.False(below12.IsActive);
         Assert.True(reach12.IsActive);
         Assert.False(below24.IsActive);

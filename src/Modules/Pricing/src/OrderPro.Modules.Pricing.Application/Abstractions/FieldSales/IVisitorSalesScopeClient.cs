@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 public sealed record VisitorSalesScope(

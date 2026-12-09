@@ -1,11 +1,11 @@
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
 
 namespace OrderPro.Modules.Pricing.Application.VendorProducts.Queries.GetAdminVendorProduct;
 
 internal sealed class GetAdminVendorProductQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalogClient)
+    ICatalogApi catalogApi)
     : IQueryHandler<GetAdminVendorProductQuery, VendorProductAdminResponse?>
 {
     public async Task<Result<VendorProductAdminResponse?>> Handle(
@@ -39,8 +39,8 @@ internal sealed class GetAdminVendorProductQueryHandler(
             return Result.Failure<VendorProductAdminResponse?>(VendorProductErrors.NotFound(request.Id));
         }
 
-        IReadOnlyList<ProductLookupDto> products =
-            await catalogClient.GetProductsAsync([row.ProductId], cancellationToken: cancellationToken);
+        IReadOnlyList<CatalogProductLookupItem> products =
+            await catalogApi.LookupProductsAsync([row.ProductId], cancellationToken);
 
         string? productName = products.FirstOrDefault(p => p.Id == row.ProductId)?.Name;
 

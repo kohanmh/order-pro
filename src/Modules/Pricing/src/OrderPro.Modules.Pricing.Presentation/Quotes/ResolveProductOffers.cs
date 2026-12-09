@@ -37,11 +37,12 @@ internal sealed class ResolveProductOffers : IEndpoint
                 return ApiResults.Problem(visitorScope);
             }
 
+            _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
             var query = new ResolveProductOffersQuery(
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 Lines: request.Lines ?? [],
-                AccessToken: AccessToken.From(httpContext),
+                UserId: userId,
                 VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
                 VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
                     ? restricted.ProductIds

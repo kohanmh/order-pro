@@ -1,4 +1,3 @@
-using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using OrderPro.Modules.Pricing.Domain.Vendors;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
@@ -44,12 +43,12 @@ internal sealed class ArchiveVendorCommandHandler(
         }
 
         vendorRepository.SetOriginalRowVersion(vendor, rowVersion.Value);
+
         vendor.Archive();
-        receiptRepository.Insert(PricingMutationReceipt.Create(
-            request.IdempotencyKey.Trim(),
-            fingerprint,
-            vendor.Id,
-            dateTimeProvider.UtcNow));
+
+        var pricingMutationReceipt = PricingMutationReceipt.Create(request.IdempotencyKey.Trim(), fingerprint, vendor.Id, dateTimeProvider.UtcNow);
+
+        receiptRepository.Insert(pricingMutationReceipt);
 
         return await unitOfWork.SaveAsync(
             VendorErrors.ConcurrencyConflict,

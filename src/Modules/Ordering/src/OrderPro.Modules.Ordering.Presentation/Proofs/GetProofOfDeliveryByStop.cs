@@ -1,10 +1,4 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 using OrderPro.Modules.Ordering.Application.Proofs.Queries.GetProofOfDeliveryByStop;
 

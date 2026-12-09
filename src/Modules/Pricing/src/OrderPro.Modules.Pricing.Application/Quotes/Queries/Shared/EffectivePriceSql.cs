@@ -14,7 +14,7 @@ internal sealed record EffectivePriceRow(
 
 internal static class EffectivePriceSql
 {
-    internal const string Select =
+    internal const string SelectSql =
         """
         SELECT TOP 1
             p.Id,
@@ -55,7 +55,7 @@ internal static class EffectivePriceSql
         DateTime atUtc,
         CancellationToken cancellationToken = default) =>
         connection.QuerySingleOrDefaultAsync<EffectivePriceRow>(new CommandDefinition(
-            Select,
+            SelectSql,
             new
             {
                 VendorProductId = vendorProductId,

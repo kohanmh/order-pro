@@ -6,7 +6,6 @@ public sealed record ResolveProductOffersQuery(
     Guid CustomerId,
     Guid StoreId,
     IReadOnlyList<ProductOfferLineRequest> Lines,
-    string AccessToken,
+    Guid UserId,
     Guid? VisitorVendorBranchId = null,
     IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<ResolvedProductOffersResponse>;
-

@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Proofs;
 
 namespace OrderPro.Modules.Ordering.Presentation.Proofs;

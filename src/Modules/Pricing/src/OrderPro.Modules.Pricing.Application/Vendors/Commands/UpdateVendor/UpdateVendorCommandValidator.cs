@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Pricing.Application.Vendors.Commands.UpdateVendor;
 
 internal sealed class UpdateVendorCommandValidator : AbstractValidator<UpdateVendorCommand>

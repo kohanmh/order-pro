@@ -1,8 +1,9 @@
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
 using OrderPro.Modules.Pricing.Application.Abstractions.Idempotency;
 
@@ -13,7 +14,7 @@ internal sealed class CreateVendorPriceCommandHandler(
     IVendorPriceRepository vendorPriceRepository,
     IVendorPriceHistoryRepository historyRepository,
     IPricingMutationReceiptRepository receiptRepository,
-    ICustomersClient customersClient,
+    ICustomerApi customerApi,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateVendorPriceCommand, Guid>
 {
@@ -47,15 +48,18 @@ internal sealed class CreateVendorPriceCommandHandler(
             return replay.ResourceId;
         }
 
-        Result scope = await customersClient.EnsurePricingScopeAsync(
+        Result scope = await customerApi.EnsurePricingScopeAsync(
             request.CustomerId,
             request.StoreId,
-            request.AccessToken,
+            request.UserId,
             cancellationToken);
 
         if (scope.IsFailure)
         {
-            return Result.Failure<Guid>(scope.Error);
+            return Result.Failure<Guid>(
+                scope.Error.Code.Contains("InvalidPricingScope", StringComparison.Ordinal)
+                    ? PricingErrors.InvalidPricingScope
+                    : scope.Error);
         }
 
         if (!await vendorProductRepository.ExistsAsync(request.VendorProductId, cancellationToken))

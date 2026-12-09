@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Presentation.Driver;
 
 internal sealed record DriverStopOutcomeRequest(

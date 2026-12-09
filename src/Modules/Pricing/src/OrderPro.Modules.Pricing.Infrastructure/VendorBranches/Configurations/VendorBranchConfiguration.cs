@@ -1,5 +1,4 @@
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
-using OrderPro.Modules.Pricing.Domain.Vendors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

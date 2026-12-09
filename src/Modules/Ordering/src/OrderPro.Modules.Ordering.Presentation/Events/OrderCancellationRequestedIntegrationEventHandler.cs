@@ -1,7 +1,5 @@
-using MediatR;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.CancelOrder;
 using OrderPro.Modules.Ordering.IntegrationEvents;
 

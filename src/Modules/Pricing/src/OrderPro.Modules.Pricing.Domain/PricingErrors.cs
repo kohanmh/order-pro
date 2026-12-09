@@ -39,9 +39,6 @@ public static class PricingErrors
     public static readonly Error BulkSizeInvalid =
         Error.Problem("Pricing.BulkSizeInvalid", "Bulk size must be 1..500");
 
-    public static readonly Error AccessTokenRequired =
-        Error.Problem("Pricing.AccessTokenRequired", "An access token is required to call Customers");
-
     public static readonly Error ProductOfferRequestInvalid =
         Error.Problem("Pricing.ProductOfferRequestInvalid", "Product offer request is invalid");
 

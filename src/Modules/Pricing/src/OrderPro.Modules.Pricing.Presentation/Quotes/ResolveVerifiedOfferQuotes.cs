@@ -35,9 +35,10 @@ internal sealed class ResolveVerifiedOfferQuotes : IEndpoint
                 return ApiResults.Problem(visitorScope);
             }
 
+            _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
             var query = new ResolveVerifiedOfferQuotesQuery(
                 request.Items,
-                AccessToken.From(httpContext),
+                userId,
                 request.CustomerId,
                 request.StoreId,
                 request.AtUtc,

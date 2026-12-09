@@ -1,11 +1,4 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.BuildingBlocks.Presentation.Results;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Orders.Commands.ReorderOrder;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 

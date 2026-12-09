@@ -11,6 +11,5 @@ internal sealed class UpdateVendorPriceCommandValidator : AbstractValidator<Upda
         RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0);
         RuleFor(x => x.RowVersion).NotEmpty();
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
-        RuleFor(x => x.AccessToken).NotEmpty();
     }
 }
