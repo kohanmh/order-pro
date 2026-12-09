@@ -63,14 +63,6 @@ internal sealed class GetProductsByIdsQueryHandler(
             }
         }
 
-        HashSet<Guid> catalogVendorIds = includeCatalogPreview
-            ? (await CatalogVendorPreview.ResolveVendorIdsAsync(pricingApi, selectedVendorIds, cancellationToken)).ToHashSet()
-            : selectedVendorIds;
-        if (includeCatalogPreview && catalogVendorIds.Count == 0)
-        {
-            return Array.Empty<GetProductsByIdsResponse>();
-        }
-
         StoreProductScope storeProducts = StoreProductScope.Empty;
         if (storefront.Value is { } ctx)
         {
@@ -81,7 +73,7 @@ internal sealed class GetProductsByIdsQueryHandler(
                 ids,
                 request.VisitorProductIds,
                 cancellationToken);
-            storeProducts = storeProducts.RestrictToVendors(catalogVendorIds);
+            storeProducts = storeProducts.RestrictToVendors(selectedVendorIds);
             if (!includeCatalogPreview)
             {
                 ids = [.. ids.Where(storeProducts.ProductIds.Contains)];
@@ -105,10 +97,8 @@ internal sealed class GetProductsByIdsQueryHandler(
                 requireActiveCategory: request.CustomerId != Guid.Empty || storefront.Value is not null
                     || request.VisitorVendorBranchId.HasValue || request.VisitorProductIds is not null,
                 cancellationToken: cancellationToken);
-        if (includeCatalogPreview)
-        {
-            rows = [.. rows.Where(row => row.VendorId is Guid owner && catalogVendorIds.Contains(owner))];
-        }
+        rows = [.. rows.Where(row => row.VendorId is Guid owner && owner != Guid.Empty
+            && (selectedVendorIds.Count == 0 || selectedVendorIds.Contains(owner)))];
 
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, compactForByIds: true, cancellationToken: cancellationToken);

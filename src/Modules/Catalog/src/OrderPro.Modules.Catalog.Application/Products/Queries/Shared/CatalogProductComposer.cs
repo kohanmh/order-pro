@@ -74,7 +74,8 @@ public sealed record ProductCardResponse
     public DateTime? ListedPriceValidFromUtc { get; init; }
     [JsonIgnore]
     public DateTime? ListedPriceValidUntilUtc { get; init; }
-    public Guid? VendorId => ListedVendorId;
+    internal Guid? OwnerVendorId { get; init; }
+    public Guid? VendorId => OwnerVendorId ?? ListedVendorId;
     public Guid? VendorBranchId => ListedVendorBranchId;
     public Guid? VendorProductId => ListedVendorProductId;
     public Guid? PriceId => ListedPriceId;
@@ -331,6 +332,7 @@ internal static class CatalogProductComposer
             return new ProductCardResponse
             {
                 Id = row.Id,
+                OwnerVendorId = row.VendorId,
                 Name = row.Name,
                 Slug = row.Slug,
                 Sku = row.Sku,

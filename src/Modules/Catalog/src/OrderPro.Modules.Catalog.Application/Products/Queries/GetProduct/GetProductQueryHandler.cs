@@ -63,12 +63,10 @@ internal sealed class GetProductQueryHandler(
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, [request.Id], cancellationToken: cancellationToken);
-        if (rows.Count == 0)
+        if (rows.Count == 0 || rows[0].VendorId is not Guid vendorId || vendorId == Guid.Empty)
         {
             return Result.Failure<GetProductItemResponse>(ProductErrors.NotFound(request.Id));
         }
-
-        Guid? vendorId = rows[0].VendorId;
 
         if (!await CatalogStorefrontScope.AllowsProductAsync(connection, request.Id, storefront.Value, cancellationToken))
         {
@@ -87,13 +85,8 @@ internal sealed class GetProductQueryHandler(
             cancellationToken);
         if (!storeProducts.ProductIds.Contains(request.Id))
         {
-            ProductAccessRequestState accessRequestState = ProductAccessRequestState.ActivationRequired;
-            if (vendorId is Guid ownerId && ownerId != Guid.Empty)
-            {
-                IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
-                    customerApi, pricingApi, storefront.Value, [ownerId], cancellationToken);
-                accessRequestState = states[ownerId];
-            }
+            IReadOnlyDictionary<Guid, ProductAccessRequestState> states = await CatalogVendorPreview.AccessStatesAsync(
+                customerApi, pricingApi, storefront.Value, [vendorId], cancellationToken);
 
             ProductCardResponse preview = composed[0] with
             {
@@ -103,7 +96,7 @@ internal sealed class GetProductQueryHandler(
             };
             return GetProductItemResponse.From(
                 preview,
-                accessRequestState,
+                states[vendorId],
                 vendor: await ResolveVendorAsync(pricingApi, vendorId, cancellationToken));
         }
 

@@ -36,7 +36,8 @@ internal static class GetProductsComposer
                 p.[IsActive] AS {nameof(GetProductsRow.IsActive)},
                 p.[IsFeatured] AS {nameof(GetProductsRow.IsFeatured)},
                 p.[SortOrder] AS {nameof(GetProductsRow.SortOrder)},
-                p.[UpdatedAtUtc] AS {nameof(GetProductsRow.UpdatedAtUtc)}
+                p.[UpdatedAtUtc] AS {nameof(GetProductsRow.UpdatedAtUtc)},
+                p.[VendorID] AS {nameof(GetProductsRow.VendorId)}
             FROM [catalog].Products AS p
             WHERE p.IsActive = 1 AND p.Id IN @Ids
             """;
@@ -149,6 +150,7 @@ internal static class GetProductsComposer
             return new ProductCardResponse
             {
                 Id = row.Id,
+                OwnerVendorId = row.VendorId,
                 Name = row.Name,
                 Brand = brand,
                 Categories = [],
@@ -191,4 +193,5 @@ internal sealed record GetProductsRow(
     bool IsActive,
     bool IsFeatured,
     int SortOrder,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    Guid? VendorId);
