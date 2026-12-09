@@ -13,6 +13,7 @@ internal static class CatalogProductAction
             (ProductAccessRequestState.ActivationRequired, _, _) => ProductActionState.RequestActivation,
             (ProductAccessRequestState.ActivationPending, _, _) => ProductActionState.ActivationPending,
             (ProductAccessRequestState.Active, true, _) => ProductActionState.ReadyToOrder,
+            (ProductAccessRequestState.Active, false, ProductStockAlertState.NotApplicable) => ProductActionState.NotifyWhenAvailable,
             (ProductAccessRequestState.Active, false, ProductStockAlertState.NotifyWhenAvailable) => ProductActionState.NotifyWhenAvailable,
             (ProductAccessRequestState.Active, false, ProductStockAlertState.RequestRegistered) => ProductActionState.StockAlertRegistered,
             _ => null
