@@ -41,6 +41,11 @@ internal sealed class CreateDiscountCommandHandler(
         {
             return Result.Failure<Guid>(DiscountErrors.InvalidTargeting);
         }
+        if (category == DiscountCategory.Combo && request.Value == 0
+            && request.ComboRules?.IsGiftChoice != true)
+        {
+            return Result.Failure<Guid>(DiscountErrors.InvalidScheme);
+        }
 
         Result configuration = DiscountConfigurationPolicy.Validate(
             category,

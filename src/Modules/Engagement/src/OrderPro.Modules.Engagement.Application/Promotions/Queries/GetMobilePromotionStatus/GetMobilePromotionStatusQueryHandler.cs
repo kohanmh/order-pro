@@ -229,6 +229,9 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
 
         bool multiTier = candidate.Tiers.Count > 1;
         PromotionDiscoveryResponse discovery = PromotionDiscoveryMapper.ToResponse(candidate, now.AddDays(3));
+        string? comboRewardKind = candidate.Scheme.Category == DiscountCategory.Combo
+            ? comboRules?.RewardKind ?? candidate.Scheme.ValueKind.ToString()
+            : null;
 
         return new MobilePromotionStatusResponse(
             candidate.Scheme.Id,
@@ -265,7 +268,9 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             candidate.Scheme.Name,
             candidate.Scheme.Category.ToString(),
             candidate.Scheme.QuantityUnit.ToString(),
-            comboQualification);
+            comboQualification,
+            comboRewardKind == "Fixed" ? "FixedAmount" : comboRewardKind,
+            comboRules?.GiftOptions);
     }
 
     private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
@@ -296,6 +301,24 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         ComboQualification? comboQualification = null)
     {
         var items = new List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)>();
+        if (candidate.Scheme.Category == DiscountCategory.Combo && comboQualification is not null)
+        {
+            int target = Math.Max(comboQualification.MinimumDistinctProducts,
+                comboQualification.Products.Count(product => product.IsRequired));
+            int qualified = comboQualification.QualifiedCount;
+            bool amountMet = candidate.Scheme.MinimumCartAmount <= cartSubtotal;
+            bool purchaseMet = comboQualification.IsEligible && amountMet;
+            int distinctPercent = Math.Min(100, qualified * 100 / target);
+            int amountPercent = candidate.Scheme.MinimumCartAmount > 0
+                ? (int)Math.Min(100m, cartSubtotal * 100m / candidate.Scheme.MinimumCartAmount)
+                : 100;
+            int percent = purchaseMet ? 100 : Math.Min(99, Math.Min(distinctPercent, amountPercent));
+            items.Add((null, string.Empty, new LadderProgress(
+                true, purchaseMet, DiscountProgressMetrics.Items,
+                qualified, "کالا", target, string.Empty,
+                Math.Max(0, target - qualified), percent, string.Empty), 0, 0));
+            return items;
+        }
         Discount scheme = candidate.Scheme;
 
         IGrouping<(Guid ProductId, Guid? VendorBranchId), PromotionCartLine>[] groups =

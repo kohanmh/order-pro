@@ -315,9 +315,13 @@ public static class DiscountEngine
         }
 
         long discount = merged.Values.Sum(x => x.AmountMinorUnits);
+        var seenComboGifts = new HashSet<Guid>();
         return new DiscountEvaluation(subtotal, discount, checked(subtotal - discount), [.. merged.Values])
         {
-            VolumeRewards = volumeRewards
+            VolumeRewards = [.. volumeRewards.Where(reward =>
+                reward.TierId != reward.DiscountId
+                || reward.RewardKind != "GiftChoice"
+                || seenComboGifts.Add(reward.DiscountId))]
         };
     }
 
@@ -397,7 +401,7 @@ public static class DiscountEngine
                     comboLines = comboLines.Where(line => qualifiedProducts.Contains(line.ProductId)).ToArray();
                 }
 
-                if (discount.ValueKind == PromotionValueKind.Fixed
+                if (!comboRules.IsGiftChoice && discount.ValueKind == PromotionValueKind.Fixed
                     && !ContainsFixedComboAnchor(candidate, eligible, comboLines))
                 {
                     continue;
@@ -418,7 +422,25 @@ public static class DiscountEngine
                 continue;
             }
 
-            Calculated calculated = Calculate(discount, candidate.Tiers, lines, eligible, scopeSubtotal);
+            Calculated calculated = comboRules is { IsGiftChoice: true }
+                ? new Calculated(
+                    discount,
+                    0,
+                    0,
+                    new long[lines.Length],
+                    VolumeRewards: [new VolumeRewardDecision(
+                        discount.Id,
+                        eligible[0].VendorId,
+                        discount.Id,
+                        "Piece",
+                        "GiftChoice",
+                        null,
+                        null,
+                        [.. (comboRules.GiftOptions ?? []).Select(option => new VolumeGiftOptionSnapshot(
+                            option.OptionId,
+                            [.. option.Items.Select(item => new VolumeGiftItemSnapshot(
+                                item.ProductId, item.Quantity, item.Unit))]))])])
+                : Calculate(discount, candidate.Tiers, lines, eligible, scopeSubtotal);
             bool qualified = calculated.Amount > 0 || calculated.VolumeRewards.Count > 0;
             if (qualified && discount.HasReservableCapacity(calculated.ReservedQuantity))
             {

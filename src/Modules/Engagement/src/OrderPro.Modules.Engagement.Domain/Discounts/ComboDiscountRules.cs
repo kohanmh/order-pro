@@ -4,8 +4,12 @@ public sealed record ComboDiscountRules(
     int MinimumDistinctProducts,
     int? MaximumDistinctProducts,
     ComboRewardScope RewardScope,
-    IReadOnlyList<ComboProductCondition> Products)
+    IReadOnlyList<ComboProductCondition> Products,
+    string? RewardKind = null,
+    IReadOnlyList<ComboGiftOption>? GiftOptions = null)
 {
+    public bool IsGiftChoice => string.Equals(RewardKind, "GiftChoice", StringComparison.Ordinal);
+
     public bool IsValid(IReadOnlySet<Guid> productIds)
     {
         return Products is { Count: > 0 }
@@ -17,6 +21,19 @@ public sealed record ComboDiscountRules(
             && (MaximumDistinctProducts is null || MaximumDistinctProducts >= MinimumDistinctProducts
                 && MaximumDistinctProducts >= Products.Count(item => item.IsRequired))
             && Enum.IsDefined(RewardScope)
+            && RewardKind is null or "Percent" or "FixedAmount" or "GiftChoice"
+            && (IsGiftChoice
+                ? GiftOptions is { Count: > 0 }
+                    && GiftOptions.All(option => option is not null
+                        && option.OptionId != Guid.Empty
+                        && option.Items is { Count: > 0 }
+                        && option.Items.All(item => item is not null
+                            && item.ProductId != Guid.Empty
+                            && item.Quantity > 0
+                            && !string.IsNullOrWhiteSpace(item.Unit)
+                            && item.Unit.Length <= 20))
+                    && GiftOptions.Select(option => option.OptionId).Distinct().Count() == GiftOptions.Count
+                : GiftOptions is null or { Count: 0 })
             && Products.All(item => item.Comparison switch
             {
                 ComboQuantityComparison.AnyPositive => item.Quantity is null,
@@ -48,6 +65,8 @@ public sealed record ComboDiscountRules(
 }
 
 public enum ComboRewardScope { QualifiedProducts = 0, AllPresentProducts = 1 }
+public sealed record ComboGiftOption(Guid OptionId, IReadOnlyList<ComboGiftItem> Items);
+public sealed record ComboGiftItem(Guid ProductId, int Quantity, string Unit);
 public enum ComboQuantityComparison { AnyPositive = 0, Exact = 1, AtLeast = 2 }
 public enum ComboProductConditionStatus { Met = 0, AddQuantity = 1, ReduceQuantity = 2 }
 

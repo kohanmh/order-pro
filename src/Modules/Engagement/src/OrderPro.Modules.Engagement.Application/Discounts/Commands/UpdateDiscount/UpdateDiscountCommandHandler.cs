@@ -120,6 +120,11 @@ internal sealed class UpdateDiscountCommandHandler(
         {
             return Result.Failure(DiscountErrors.NotFound(request.Id));
         }
+        if (category == DiscountCategory.Combo && request.Value == 0
+            && (request.ComboRules ?? discount.ComboRules)?.IsGiftChoice != true)
+        {
+            return Result.Failure(DiscountErrors.InvalidScheme);
+        }
 
         Result configured = discount.Configure(
             request.Name,
