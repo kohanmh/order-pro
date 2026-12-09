@@ -206,6 +206,56 @@ public sealed class PromotionStatusCartScopeTests
     }
 
     [Fact]
+    public void Combo_progress_waits_for_all_required_products_even_when_distinct_minimum_is_one()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var vendorId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create(
+            "combo", "COMBO-REQUIRED", DiscountCategory.Combo, PromotionValueKind.Percent,
+            1m, 0, 0, 0, false, false, 1, 0, null, null,
+            new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc));
+        Assert.True(created.IsSuccess);
+        var rules = new ComboDiscountRules(1, null, ComboRewardScope.QualifiedProducts,
+        [
+            new ComboProductCondition(firstId, true, ComboQuantityComparison.AnyPositive, null),
+            new ComboProductCondition(secondId, true, ComboQuantityComparison.Exact, 1)
+        ]);
+        var candidate = new DiscountCandidate(created.Value,
+            new HashSet<Guid> { firstId, secondId }, new HashSet<Guid>(),
+            new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(),
+            new HashSet<Guid> { vendorId }, []);
+        PromotionCartLine first = Line(firstId, vendorId, 1, 1_000);
+        PromotionCartLine second = Line(secondId, vendorId, 1, 1_000) with
+        {
+            VendorBranchId = first.VendorBranchId
+        };
+
+        ComboQualification partial = rules.Evaluate([(firstId, 1)]);
+        LadderProgress partialProgress = Assert.IsType<LadderProgress>(Assert.Single(
+            GetMobilePromotionStatusQueryHandler.BuildProgress(candidate, [first], [first], [],
+                1_000, new HashSet<Guid> { firstId }, partial)).Progress);
+        Assert.Equal(1, partial.QualifiedCount);
+        Assert.False(partialProgress.IsActive);
+        Assert.InRange(partialProgress.ProgressPercent, 1, 99);
+
+        ComboQualification complete = rules.Evaluate([(firstId, 1), (secondId, 1)]);
+        LadderProgress completeProgress = Assert.IsType<LadderProgress>(Assert.Single(
+            GetMobilePromotionStatusQueryHandler.BuildProgress(candidate, [first, second],
+                [first, second], [], 2_000, new HashSet<Guid> { firstId, secondId }, complete)).Progress);
+        Assert.True(completeProgress.IsActive);
+        Assert.Equal(100, completeProgress.ProgressPercent);
+
+        ComboQualification excess = rules.Evaluate([(firstId, 1), (secondId, 2)]);
+        LadderProgress excessProgress = Assert.IsType<LadderProgress>(Assert.Single(
+            GetMobilePromotionStatusQueryHandler.BuildProgress(candidate, [first, second with { Quantity = 2 }],
+                [first, second with { Quantity = 2 }], [], 3_000,
+                new HashSet<Guid> { firstId, secondId }, excess)).Progress);
+        Assert.False(excessProgress.IsActive);
+        Assert.True(excessProgress.ProgressPercent < 100);
+    }
+
+    [Fact]
     public void Empty_cart_does_not_claim_a_zero_minimum_volume_discount()
     {
         var product = Guid.NewGuid();

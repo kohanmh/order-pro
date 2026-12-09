@@ -288,6 +288,87 @@ public sealed class DiscountEngineTests
     }
 
     [Fact]
+    public void Gift_combo_offers_whole_options_only_after_purchase_qualifies_without_a_money_discount()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var giftId = Guid.NewGuid();
+        var optionId = Guid.NewGuid();
+        Result<Discount> created = Discount.Create("gift combo", "GIFT-COMBO", DiscountCategory.Combo,
+            PromotionValueKind.Percent, 0, 0, 0, 0, false, false, 1, 0, null, null, At);
+        Assert.True(created.IsSuccess);
+        Discount scheme = created.Value;
+        Assert.True(scheme.ReplaceTargets([firstId, secondId], [], [], [], [], []).IsSuccess);
+        var rules = new ComboDiscountRules(1, null, ComboRewardScope.QualifiedProducts,
+            [
+                new ComboProductCondition(firstId, true, ComboQuantityComparison.AnyPositive, null),
+                new ComboProductCondition(secondId, true, ComboQuantityComparison.Exact, 1)
+            ], "GiftChoice", [new ComboGiftOption(optionId, [new ComboGiftItem(giftId, 2, "عدد")])]);
+        Assert.True(scheme.ConfigureComboRules(rules).IsSuccess);
+        DiscountCandidate candidate = Candidate(scheme, new HashSet<Guid> { firstId, secondId });
+        DiscountLine first = Line(firstId, unitPrice: 1_000);
+        DiscountLine second = Line(secondId, unitPrice: 1_000, vendorBranchId: first.VendorBranchId);
+
+        DiscountEvaluation partial = EvaluateMany([candidate], Audience(), [first]);
+        Assert.Empty(partial.VolumeRewards);
+
+        DiscountEvaluation complete = EvaluateMany([candidate], Audience(), [first, second]);
+        Assert.Equal(0, complete.DiscountMinorUnits);
+        Assert.Empty(complete.Applied);
+        VolumeRewardDecision reward = Assert.Single(complete.VolumeRewards);
+        Assert.Equal(scheme.Id, reward.DiscountId);
+        Assert.Equal(optionId, Assert.Single(reward.GiftOptions).OptionId);
+        Assert.Equal(2, Assert.Single(reward.GiftOptions[0].Items).Quantity);
+
+        DiscountEvaluation excessive = EvaluateMany([candidate], Audience(),
+            [first, second with { Quantity = 2 }]);
+        Assert.Empty(excessive.VolumeRewards);
+
+        DiscountEvaluation acrossBranches = EvaluateMany([candidate], Audience(),
+            [first, second with { VendorBranchId = Guid.NewGuid() }]);
+        Assert.Single(acrossBranches.VolumeRewards);
+    }
+
+    [Fact]
+    public void Gift_combo_rejects_empty_options_and_nonpositive_item_quantity()
+    {
+        var productId = Guid.NewGuid();
+        var giftId = Guid.NewGuid();
+        var optionId = Guid.NewGuid();
+        ComboDiscountRules rules = new(1, null, ComboRewardScope.QualifiedProducts,
+            [new ComboProductCondition(productId, true, ComboQuantityComparison.AnyPositive, null)],
+            "GiftChoice", []);
+        Assert.False(rules.IsValid(new HashSet<Guid> { productId }));
+        Assert.False((rules with
+        {
+            GiftOptions = [new ComboGiftOption(optionId, [new ComboGiftItem(giftId, 0, "عدد")])]
+        }).IsValid(new HashSet<Guid> { productId }));
+        Assert.True((rules with
+        {
+            GiftOptions = [new ComboGiftOption(optionId, [new ComboGiftItem(giftId, 1, "عدد")])]
+        }).IsValid(new HashSet<Guid> { productId }));
+    }
+
+    [Fact]
+    public void Gift_combo_options_keep_their_ids_and_items_in_the_stored_json_contract()
+    {
+        var productId = Guid.NewGuid();
+        var optionId = Guid.NewGuid();
+        var giftId = Guid.NewGuid();
+        ComboDiscountRules rules = new(1, null, ComboRewardScope.QualifiedProducts,
+            [new ComboProductCondition(productId, true, ComboQuantityComparison.AnyPositive, null)],
+            "GiftChoice", [new ComboGiftOption(optionId, [new ComboGiftItem(giftId, 3, "عدد")])]);
+
+        string json = System.Text.Json.JsonSerializer.Serialize(rules);
+        ComboDiscountRules restored = Assert.IsType<ComboDiscountRules>(
+            System.Text.Json.JsonSerializer.Deserialize<ComboDiscountRules>(json));
+
+        Assert.True(restored.IsValid(new HashSet<Guid> { productId }));
+        Assert.Equal(optionId, Assert.Single(restored.GiftOptions!).OptionId);
+        Assert.Equal(3, Assert.Single(restored.GiftOptions![0].Items).Quantity);
+    }
+
+    [Fact]
     public void Stacked_combo_keeps_its_percent_equal_across_eligible_lines()
     {
         var coffeeId = Guid.NewGuid();

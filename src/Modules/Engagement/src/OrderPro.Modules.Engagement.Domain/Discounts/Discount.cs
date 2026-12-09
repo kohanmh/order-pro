@@ -139,7 +139,12 @@ public sealed class Discount : AggregateRoot
             return Result.Success();
         }
 
-        if (Category != DiscountCategory.Combo || !rules.IsValid(Products.Select(item => item.ProductId).ToHashSet()))
+        if (Category != DiscountCategory.Combo
+            || !rules.IsValid(Products.Select(item => item.ProductId).ToHashSet())
+            || rules.IsGiftChoice && (ValueKind != PromotionValueKind.Percent || Value != 0)
+            || !rules.IsGiftChoice && Value <= 0
+            || rules.RewardKind == "Percent" && ValueKind != PromotionValueKind.Percent
+            || rules.RewardKind == "FixedAmount" && ValueKind != PromotionValueKind.Fixed)
         {
             return Result.Failure(DiscountErrors.InvalidTargeting);
         }
@@ -580,6 +585,6 @@ public sealed class Discount : AggregateRoot
     }
 
     private static bool SchemeValueAllowed(DiscountCategory category, PromotionValueKind valueKind, decimal value) =>
-        (category == DiscountCategory.Volume ? value >= 0 : value > 0)
+        (category is DiscountCategory.Volume or DiscountCategory.Combo ? value >= 0 : value > 0)
         && (valueKind != PromotionValueKind.Percent || value <= 100);
 }

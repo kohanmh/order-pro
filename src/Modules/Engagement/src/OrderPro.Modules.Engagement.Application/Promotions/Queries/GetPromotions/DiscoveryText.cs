@@ -11,7 +11,11 @@ internal static class DiscoveryText
         {
             DiscountCategory.Payment => $"{FormatRate(discount.Value)}{Unit(discount)} discount for the selected payment method",
             DiscountCategory.Volume => VolumeQuantityPolicy.Describe(discount, tiers ?? []),
-            DiscountCategory.Combo => $"Bundle discount: {FormatRate(discount.Value)}{Unit(discount)}",
+            DiscountCategory.Combo when discount.ComboRules?.IsGiftChoice == true =>
+                "با تکمیل شرط خرید، یکی از جوایز را انتخاب کنید",
+            DiscountCategory.Combo when discount.ValueKind == PromotionValueKind.Percent =>
+                $"تخفیف ترکیبی {FormatRate(discount.Value)}٪",
+            DiscountCategory.Combo => $"تخفیف ترکیبی {FormatRate(discount.Value)} ریال",
             _ => $"{FormatRate(discount.Value)}{Unit(discount)} discount"
         };
 

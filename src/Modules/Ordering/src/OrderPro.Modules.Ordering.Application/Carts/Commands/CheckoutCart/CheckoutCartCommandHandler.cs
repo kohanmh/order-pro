@@ -647,7 +647,9 @@ internal sealed class CheckoutCartCommandHandler(
                 return Result.Failure(states.Error);
             }
 
-            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
+            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item =>
+                item.DiscountId == reward.DiscountId
+                && item.ChosenAtUtc >= cart.UpdatedAtUtc);
             VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, states.Value);
             switch (action)
             {
