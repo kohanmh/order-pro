@@ -50,7 +50,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = @Id;
 
             SELECT t.Id, t.ThresholdFrom AS MinQuantity, t.ThresholdTo AS MaxQuantity,
-                   t.RewardKind, t.PercentValue AS Percent, t.FixedAmount
+                   t.RewardKind, t.PercentValue AS [Percent], t.FixedAmount
             FROM [engagement].DiscountTiers AS t
             WHERE t.DiscountId = @Id
             ORDER BY t.ThresholdFrom, t.Id;
