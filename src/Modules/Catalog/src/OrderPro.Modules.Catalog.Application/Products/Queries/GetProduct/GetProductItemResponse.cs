@@ -107,7 +107,7 @@ public sealed record GetProductItemResponse
             AccessRequestState = accessRequestState,
             StockAlertState = stockAlertState,
             InStock = card.InStock,
-            VendorId = card.ListedVendorId ?? vendor?.Id,
+            VendorId = card.VendorId ?? vendor?.Id,
             Vendor = vendor,
             VendorBranchId = card.ListedVendorBranchId,
             VendorProductId = card.ListedVendorProductId,

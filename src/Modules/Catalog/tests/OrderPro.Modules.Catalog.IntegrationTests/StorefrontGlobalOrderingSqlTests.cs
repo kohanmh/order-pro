@@ -7,6 +7,7 @@ using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductsByIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
 using OrderPro.Modules.Customers.PublicApi;
@@ -69,6 +70,34 @@ public sealed class StorefrontGlobalOrderingSqlTests
     ];
 
     [Fact]
+    public async Task By_ids_keeps_inactive_supplier_products_with_their_catalog_vendor()
+    {
+        await using Harness? harness = await Harness.CreateAsync();
+        if (harness is null)
+        {
+            Assert.Skip("This check requires the local Catalog SQL test database.");
+        }
+
+        GetProductsByIdsQueryHandler handler = harness.CreateByIdsHandler();
+        var request = new GetProductsByIdsQuery(
+            [P(1), P(15)], CustomerId, StoreId, UserId, VendorIds: [VendorId, UnassignedVendorId]);
+        Result<IReadOnlyList<GetProductsByIdsResponse>> result = await handler.Handle(
+            request, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.Count);
+        GetProductsByIdsResponse preview = Assert.Single(result.Value, card => card.Id == P(15));
+        Assert.Equal(UnassignedVendorId, preview.VendorId);
+        Assert.Equal(ProductAccessRequestState.ActivationRequired, preview.AccessRequestState);
+        Assert.Null(preview.VendorProductId);
+
+        Result<IReadOnlyList<GetProductsByIdsResponse>> selected = await handler.Handle(
+            request with { VendorIds = [VendorId] }, TestContext.Current.CancellationToken);
+        Assert.True(selected.IsSuccess);
+        Assert.Equal(P(1), Assert.Single(selected.Value).Id);
+    }
+
+    [Fact]
     public async Task Global_stock_order_holds_for_default_and_price_sorts_across_pages()
     {
         await using Harness? harness = await Harness.CreateAsync();
@@ -124,6 +153,16 @@ public sealed class StorefrontGlobalOrderingSqlTests
         Assert.Equal(UnassignedVendorId, preview.VendorId);
         Assert.Null(preview.VendorProductId);
         Assert.Equal(ProductAccessRequestState.ActivationRequired, preview.AccessRequestState);
+
+        Result<PaginatedResult<GetProductsItemResponse>> multiple = await handler.Handle(
+            request with { VendorIds = [VendorId, UnassignedVendorId] }, TestContext.Current.CancellationToken);
+        Assert.True(multiple.IsSuccess);
+        Assert.Equal(Fixture.Length, multiple.Value.TotalCount);
+        GetProductsItemResponse inactiveVendorProduct = Assert.Single(multiple.Value.Items, item => item.Id == P(15));
+        Assert.Equal(UnassignedVendorId, inactiveVendorProduct.VendorId);
+        Assert.Equal(ProductAccessRequestState.ActivationRequired, inactiveVendorProduct.AccessRequestState);
+        Assert.All(multiple.Value.Items.Where(item => item.Id != P(15)),
+            item => Assert.Equal(VendorId, item.VendorId));
 
         Result<PaginatedResult<GetProductsItemResponse>> all = await handler.Handle(
             request with { VendorIds = [] }, TestContext.Current.CancellationToken);
@@ -278,6 +317,10 @@ public sealed class StorefrontGlobalOrderingSqlTests
             new FakeProductStockAlerts(),
             new FakeStorage(),
             NullLogger<GetProductsQueryHandler>.Instance);
+
+        public GetProductsByIdsQueryHandler CreateByIdsHandler() => new(
+            new SqlFactory(_connectionString), new FakeCustomers(), new FakePricing(),
+            new FakeStorefrontPricing(), new FakeInventory(), new FakeProductStockAlerts(), new FakeStorage());
 
         public async ValueTask DisposeAsync()
         {
@@ -456,11 +499,11 @@ public sealed class StorefrontGlobalOrderingSqlTests
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(IReadOnlyCollection<Guid> vendorBranchIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VendorLookup>>(
-                [new(VendorId, "A", "Assigned", true), new(UnassignedVendorId, "B", "Unassigned", true)]);
+                [new(VendorId, "A", "Assigned", true), new(UnassignedVendorId, "B", "Unassigned", false)]);
 
         public Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
             IReadOnlyCollection<Guid> vendorIds, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<Guid>>([.. vendorIds.Where(id => id == VendorId || id == UnassignedVendorId)]);
+            Task.FromResult<IReadOnlyList<Guid>>([.. vendorIds.Where(id => id == VendorId)]);
     }
 
     private sealed class FakeStorefrontPricing : IStorefrontProductPricing

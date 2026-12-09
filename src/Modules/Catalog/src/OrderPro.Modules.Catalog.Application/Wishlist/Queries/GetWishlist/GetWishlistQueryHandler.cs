@@ -79,6 +79,7 @@ internal sealed class GetWishlistQueryHandler(
 
         IReadOnlyList<ProductCardRow> rows =
             await CatalogProductComposer.LoadActiveByIdsAsync(connection, ids, cancellationToken: cancellationToken);
+        rows = [.. rows.Where(row => row.VendorId is Guid owner && owner != Guid.Empty)];
         IReadOnlyList<ProductCardResponse> composed =
             await CatalogProductComposer.ComposeAsync(connection, request.UserId, rows, storage, cancellationToken: cancellationToken);
 
