@@ -289,7 +289,7 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                 item.CorrelationId))
         ];
 
-    private static CheckoutDiscountQuote MapQuote(EngagementCartQuote quote) =>
+    internal static CheckoutDiscountQuote MapQuote(EngagementCartQuote quote) =>
         new(
             quote.SubtotalMinorUnits,
             quote.DiscountMinorUnits,
@@ -307,7 +307,18 @@ internal sealed class InProcessEngagementDiscountClient(IEngagementApi engagemen
                     ],
                     applied.AppliedTierPercent,
                     applied.AppliedTierFixedAmountMinorUnits))
-            ]);
+            ])
+        {
+            VolumeRewards =
+            [
+                .. quote.VolumeRewards.Select(reward => new CheckoutVolumeReward(
+                    reward.DiscountId, reward.VendorId, reward.TierId, reward.Basis, reward.RewardKind,
+                    reward.Percent, reward.FixedAmountMinorUnits,
+                    [.. reward.GiftOptions.Select(option => new CheckoutVolumeGiftOption(option.OptionId,
+                        [.. option.Items.Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))]))],
+                    reward.Name, reward.TierMinimum))
+            ]
+        };
 
     private static EngagementCartPriceLine ToLine(CartPricePreviewLine line) =>
         new(

@@ -262,6 +262,11 @@ namespace OrderPro.Modules.Ordering.Infrastructure.Database.Migrations
                     b.Property<Guid?>("OptionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PurchaseFingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<Guid>("TierId")
                         .HasColumnType("uniqueidentifier");
 

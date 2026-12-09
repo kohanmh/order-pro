@@ -41,7 +41,9 @@ internal sealed class ChooseCartVolumeGift : IEndpoint
                     request.DiscountId,
                     request.OptionId,
                     request.Waived,
-                    request.CartRowVersion),
+                    request.CartRowVersion,
+                    request.PaymentMethodId,
+                    request.TierId),
                 cancellationToken);
             return result.Match(Results.NoContent, ApiResults.Problem);
         })
@@ -57,5 +59,7 @@ internal sealed class ChooseCartVolumeGift : IEndpoint
         public Guid? OptionId { get; init; }
         public bool Waived { get; init; }
         public string CartRowVersion { get; init; } = string.Empty;
+        public Guid? PaymentMethodId { get; init; }
+        public Guid? TierId { get; init; }
     }
 }

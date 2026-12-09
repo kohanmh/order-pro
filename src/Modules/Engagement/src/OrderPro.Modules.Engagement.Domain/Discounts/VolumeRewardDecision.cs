@@ -16,4 +16,6 @@ public sealed record VolumeRewardDecision(
     string RewardKind,
     decimal? Percent,
     long? FixedAmountMinorUnits,
-    IReadOnlyList<VolumeGiftOptionSnapshot> GiftOptions);
+    IReadOnlyList<VolumeGiftOptionSnapshot> GiftOptions,
+    string Name = "",
+    decimal? TierMinimum = null);

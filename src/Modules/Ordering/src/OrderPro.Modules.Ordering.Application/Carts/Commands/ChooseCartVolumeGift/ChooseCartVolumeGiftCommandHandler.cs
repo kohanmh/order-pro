@@ -25,7 +25,9 @@ public sealed record ChooseCartVolumeGiftCommand(
     Guid DiscountId,
     Guid? OptionId,
     bool Waived,
-    string CartRowVersion) : ICommand;
+    string CartRowVersion,
+    Guid? PaymentMethodId = null,
+    Guid? TierId = null) : ICommand;
 
 internal sealed class ChooseCartVolumeGiftCommandHandler(
     ICartRepository carts,
@@ -75,30 +77,21 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             return Result.Failure(context.Error);
         }
 
-        EngagementCartPricingResult quoted = await engagement.QuoteCartAsync(
+        Result<CheckoutDiscountQuote> quoted = await new InProcessEngagementDiscountClient(engagement).QuoteAsync(
             cart.CustomerId,
             context.Value.Audience.CustomerCategoryIds,
             context.Value.Audience.StoreCategoryIds,
             cart.CouponCodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            [.. context.Value.QuoteLines.Select(line => new EngagementCartPriceLine(
-                line.ItemId,
-                line.ProductId,
-                line.VendorId,
-                line.Quantity,
-                line.UnitPriceMinorUnits,
-                line.PiecesPerCarton,
-                line.CategoryIds,
-                line.VendorBranchId))],
-            cancellationToken: cancellationToken);
-        if (!quoted.Succeeded || quoted.Quote is null)
+            context.Value.QuoteLines, request.BearerToken, cancellationToken, request.PaymentMethodId);
+        if (quoted.IsFailure)
         {
             return Result.Failure(OrderingErrors.DiscountQuoteFailed);
         }
 
-        EngagementVolumeReward? reward = quoted.Quote.VolumeRewards.FirstOrDefault(item =>
+        CheckoutVolumeReward? reward = quoted.Value.VolumeRewards.FirstOrDefault(item =>
             item.DiscountId == request.DiscountId
             && string.Equals(item.RewardKind, "GiftChoice", StringComparison.Ordinal));
-        if (reward is null)
+        if (reward is null || request.TierId is Guid expectedTier && expectedTier != reward.TierId)
         {
             return Result.Failure(OrderingErrors.VolumeGiftChoiceInvalid);
         }
@@ -110,19 +103,31 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             return Result.Failure(OrderingErrors.VolumeGiftChoiceInvalid);
         }
 
-        CheckoutVolumeReward checkoutReward = new(
-            reward.DiscountId,
-            reward.VendorId,
-            reward.TierId,
-            reward.Basis,
-            reward.RewardKind,
-            reward.Percent,
-            reward.FixedAmountMinorUnits,
-            [.. reward.GiftOptions.Select(option => new CheckoutVolumeGiftOption(
-                option.OptionId,
-                [.. option.Items.Select(item => new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))]))]);
-        Result<IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability>> states = await VolumeGiftStock.EvaluateAsync(
-            checkoutReward,
+        IReadOnlyList<CartVolumeGiftChoice> choices = await carts.ListVolumeGiftChoicesAsync(
+            cart.Id, request.VendorBranchId, cancellationToken);
+        var committed = new Dictionary<Guid, int>();
+        foreach (CheckoutVolumeReward preceding in quoted.Value.VolumeRewards
+            .Where(item => item.RewardKind == "GiftChoice" && item.DiscountId.CompareTo(reward.DiscountId) < 0)
+            .OrderBy(item => item.DiscountId))
+        {
+            CartVolumeGiftChoice? decision = choices.FirstOrDefault(choice => choice.DiscountId == preceding.DiscountId);
+            if (decision?.OptionId is not Guid priorOptionId)
+            {
+                continue;
+            }
+
+            VolumeGiftStockResult precedingStock = await VolumeGiftStock.EvaluateAsync(
+                preceding, scoped.Value, cart.StoreId, request.VendorBranchId, cart.CustomerId,
+                request.BearerToken, pricing, inventory, cancellationToken, committed);
+            string basis = VolumeGiftCheckout.Fingerprint(cart, context.Value, preceding, request.PaymentMethodId);
+            if (VolumeGiftCheckout.Decide(preceding, decision, precedingStock.States, basis) == VolumeGiftCheckoutAction.ConfirmGift)
+            {
+                VolumeGiftCheckout.AddDemand(committed, preceding.GiftOptions.Single(option => option.OptionId == priorOptionId));
+            }
+        }
+
+        VolumeGiftStockResult stock = await VolumeGiftStock.EvaluateAsync(
+            reward,
             scoped.Value,
             cart.StoreId,
             request.VendorBranchId,
@@ -130,31 +135,27 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             request.BearerToken,
             pricing,
             inventory,
-            cancellationToken);
-        if (states.IsFailure)
-        {
-            return Result.Failure(states.Error);
-        }
-
+            cancellationToken,
+            committed);
         if (request.Waived)
         {
-            bool selectable = states.Value.Values.Any(state => state == VolumeGiftOptionAvailability.Available);
-            bool inventoryError = states.Value.Values.Any(state => state == VolumeGiftOptionAvailability.InventoryError);
-            if (inventoryError)
-            {
-                return Result.Failure(OrderingErrors.VolumeGiftInventoryFailed);
-            }
-
-            if (selectable)
+            if (reward.GiftOptions.Any(option => stock.States.GetValueOrDefault(option.OptionId,
+                    VolumeGiftOptionAvailability.InventoryError) == VolumeGiftOptionAvailability.Available))
             {
                 return Result.Failure(OrderingErrors.VolumeGiftSelectionRequired);
             }
+
+            if (reward.GiftOptions.Count == 0 || reward.GiftOptions.Any(option => stock.States.GetValueOrDefault(option.OptionId,
+                    VolumeGiftOptionAvailability.InventoryError) == VolumeGiftOptionAvailability.InventoryError))
+            {
+                return Result.Failure(OrderingErrors.VolumeGiftInventoryFailed);
+            }
         }
         else if (request.OptionId is not Guid selectedOption
-            || states.Value.GetValueOrDefault(selectedOption) != VolumeGiftOptionAvailability.Available)
+            || stock.States.GetValueOrDefault(selectedOption, VolumeGiftOptionAvailability.InventoryError) != VolumeGiftOptionAvailability.Available)
         {
             if (request.OptionId is Guid selected
-                && states.Value.GetValueOrDefault(selected) == VolumeGiftOptionAvailability.InventoryError)
+                && stock.States.GetValueOrDefault(selected, VolumeGiftOptionAvailability.InventoryError) == VolumeGiftOptionAvailability.InventoryError)
             {
                 return Result.Failure(OrderingErrors.VolumeGiftInventoryFailed);
             }
@@ -162,6 +163,8 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             return Result.Failure(OrderingErrors.VolumeGiftSelectionStale);
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
+        string fingerprint = VolumeGiftCheckout.Fingerprint(cart, context.Value, reward, request.PaymentMethodId);
         Result<CartVolumeGiftChoice> created = CartVolumeGiftChoice.Create(
             cart.Id,
             request.VendorBranchId,
@@ -169,13 +172,22 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             reward.TierId,
             request.OptionId,
             request.Waived,
-            dateTimeProvider.UtcNow);
+            now,
+            fingerprint);
         if (created.IsFailure)
         {
             return Result.Failure(created.Error);
         }
 
+        if (choices.Any(choice => choice.DiscountId == reward.DiscountId && choice.TierId == reward.TierId
+            && choice.OptionId == request.OptionId && choice.Waived == request.Waived
+            && choice.PurchaseFingerprint == fingerprint))
+        {
+            return Result.Success();
+        }
+
         carts.UpsertVolumeGiftChoice(created.Value);
+        cart.Touch(now > cart.UpdatedAtUtc ? now : cart.UpdatedAtUtc.AddTicks(1));
         return await unitOfWork.SaveAsync(CartErrors.ConcurrencyConflict, CartErrors.Conflict, cancellationToken);
     }
 }

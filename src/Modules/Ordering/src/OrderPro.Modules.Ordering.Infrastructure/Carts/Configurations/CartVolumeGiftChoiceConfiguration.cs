@@ -10,6 +10,7 @@ internal sealed class CartVolumeGiftChoiceConfiguration : IEntityTypeConfigurati
     {
         builder.ToTable("CartVolumeGiftChoices");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.PurchaseFingerprint).HasMaxLength(64).IsUnicode(false);
         builder.HasIndex(x => new { x.CartId, x.VendorBranchId, x.DiscountId }).IsUnique();
     }
 }

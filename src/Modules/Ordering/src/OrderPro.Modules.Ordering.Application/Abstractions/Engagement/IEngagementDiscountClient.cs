@@ -34,7 +34,9 @@ public sealed record CheckoutVolumeReward(
     string RewardKind,
     decimal? Percent,
     long? FixedAmountMinorUnits,
-    IReadOnlyList<CheckoutVolumeGiftOption> GiftOptions);
+    IReadOnlyList<CheckoutVolumeGiftOption> GiftOptions,
+    string Name = "",
+    decimal? TierMinimum = null);
 
 public sealed record CheckoutDiscountQuote(
     long SubtotalMinorUnits,

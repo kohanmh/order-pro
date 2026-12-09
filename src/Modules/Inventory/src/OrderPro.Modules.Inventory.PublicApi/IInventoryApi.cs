@@ -22,4 +22,11 @@ public interface IInventoryApi
         Guid storeId,
         IReadOnlyList<InventoryBranchProductScope> branchProducts,
         CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyDictionary<Guid, decimal>>> GetAvailableQuantitiesAsync(
+        Guid storeId,
+        Guid branchId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }

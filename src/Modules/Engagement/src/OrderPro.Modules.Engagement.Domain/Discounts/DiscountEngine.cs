@@ -1073,5 +1073,5 @@ file static class VolumeRewardSnapshot
                         .OrderBy(item => item.Id)
                         .Select(item => new VolumeGiftItemSnapshot(item.ProductId, item.Quantity, item.Unit))
                         .ToArray()))
-                .ToArray());
+                .ToArray(), discount.Name, tier.MinQuantity);
 }

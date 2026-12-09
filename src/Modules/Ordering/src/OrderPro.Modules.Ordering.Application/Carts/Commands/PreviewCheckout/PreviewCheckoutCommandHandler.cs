@@ -5,9 +5,13 @@ using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
+using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
@@ -20,7 +24,8 @@ internal sealed class PreviewCheckoutCommandHandler(
     ICatalogApi catalog,
     IPricingApi pricing,
     IEngagementApi engagement,
-    IDateTimeProvider dateTimeProvider) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
+    IDateTimeProvider dateTimeProvider,
+    IInventoryApi? inventory = null) : ICommandHandler<PreviewCheckoutCommand, CheckoutPreviewResponse>
 {
     public async Task<Result<CheckoutPreviewResponse>> Handle(
         PreviewCheckoutCommand request,
@@ -234,6 +239,67 @@ internal sealed class PreviewCheckoutCommandHandler(
             groups,
             lines,
             paymentMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray(),
-            deliveryMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray());
+            deliveryMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray())
+        {
+            VolumeGifts = await LoadVolumeGiftsAsync(cart, context.Value, quote.Value, request.BearerToken,
+                paymentMethodId, cancellationToken)
+        };
+    }
+
+    private async Task<IReadOnlyList<CheckoutPreviewVolumeGiftResponse>> LoadVolumeGiftsAsync(
+        Cart cart, CheckoutContext context, CheckoutDiscountQuote quote, string bearer,
+        Guid? paymentMethodId, CancellationToken cancellationToken)
+    {
+        Guid?[] branches = [.. context.Items.Select(item => item.VendorBranchId).Distinct()];
+        CheckoutVolumeReward[] rewards = [.. quote.VolumeRewards.Where(reward => reward.RewardKind == "GiftChoice")];
+        if (rewards.Length == 0 || branches is not [Guid vendorBranchId])
+        {
+            return [];
+        }
+
+        IReadOnlyList<CartVolumeGiftChoice> choices = await carts.ListVolumeGiftChoicesAsync(cart.Id, vendorBranchId, cancellationToken);
+        Guid[] productIds = [.. rewards.SelectMany(reward => reward.GiftOptions)
+            .SelectMany(option => option.Items).Select(item => item.ProductId).Distinct()];
+        var products = new Dictionary<Guid, CatalogProductDisplayLookup>();
+        foreach (Guid[] batch in productIds.Chunk(100))
+        {
+            foreach (CatalogProductDisplayLookup product in await catalog.LookupProductDisplaysAsync(batch, cancellationToken))
+            {
+                products[product.Id] = product;
+            }
+        }
+
+        var result = new List<CheckoutPreviewVolumeGiftResponse>();
+        var committed = new Dictionary<Guid, int>();
+        foreach (CheckoutVolumeReward reward in rewards.OrderBy(reward => reward.DiscountId))
+        {
+            IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability> states = inventory is null
+                ? new Dictionary<Guid, VolumeGiftOptionAvailability>()
+                : (await VolumeGiftStock.EvaluateAsync(reward, context.Items, cart.StoreId, vendorBranchId,
+                    cart.CustomerId, bearer, pricing, inventory, cancellationToken, committed)).States;
+            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
+            VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, states,
+                VolumeGiftCheckout.Fingerprint(cart, context, reward, paymentMethodId));
+            Guid? selectedId = action == VolumeGiftCheckoutAction.ConfirmGift ? choice?.OptionId : null;
+            if (selectedId is Guid optionId)
+            {
+                VolumeGiftCheckout.AddDemand(committed, reward.GiftOptions.Single(option => option.OptionId == optionId));
+            }
+
+            CheckoutPreviewVolumeGiftOption[] options =
+            [
+                .. reward.GiftOptions.Select(option => new CheckoutPreviewVolumeGiftOption(
+                    option.OptionId,
+                    states.GetValueOrDefault(option.OptionId, VolumeGiftOptionAvailability.InventoryError).ToString(),
+                    [.. option.Items.Select(item => new CheckoutPreviewVolumeGiftItem(
+                        item.ProductId, products.GetValueOrDefault(item.ProductId)?.Name ?? string.Empty,
+                        item.Quantity, OrderUnitDisplay.ToFa(item.Unit)))]))
+            ];
+            result.Add(new CheckoutPreviewVolumeGiftResponse(
+                reward.DiscountId, reward.Name, reward.TierId, reward.TierMinimum, reward.Basis, vendorBranchId,
+                action.ToString(), selectedId, options));
+        }
+
+        return result;
     }
 }

@@ -18,4 +18,6 @@ internal sealed record OrderLineRow(
     string VendorNameSnapshot,
     long DiscountMinorUnits,
     decimal TaxPercent,
-    long TaxMinorUnits);
+    long TaxMinorUnits,
+    string PricingSource,
+    string PricingReference);

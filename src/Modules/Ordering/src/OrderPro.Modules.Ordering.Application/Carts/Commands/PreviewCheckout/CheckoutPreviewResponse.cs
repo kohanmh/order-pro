@@ -14,4 +14,7 @@ public sealed record CheckoutPreviewResponse(
     IReadOnlyList<CheckoutPreviewLineResponse> Lines,
     IReadOnlyList<CheckoutMethodRef> PaymentMethods,
     IReadOnlyList<CheckoutMethodRef> DeliveryMethods,
-    bool QuoteCalculated = true);
+    bool QuoteCalculated = true)
+{
+    public IReadOnlyList<CheckoutPreviewVolumeGiftResponse> VolumeGifts { get; init; } = [];
+}

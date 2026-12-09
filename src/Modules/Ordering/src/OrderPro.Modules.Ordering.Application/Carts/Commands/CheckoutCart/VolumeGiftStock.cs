@@ -1,14 +1,17 @@
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
-using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
+internal sealed record VolumeGiftStockResult(
+    IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability> States,
+    IReadOnlyDictionary<(Guid OptionId, Guid ProductId), PricingVerifiedOffer> Offers);
+
 internal static class VolumeGiftStock
 {
-    public static async Task<Result<IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability>>> EvaluateAsync(
+    public static async Task<VolumeGiftStockResult> EvaluateAsync(
         CheckoutVolumeReward reward,
         IReadOnlyList<CartItem> items,
         Guid? storeId,
@@ -17,82 +20,60 @@ internal static class VolumeGiftStock
         string bearer,
         IPricingApi pricing,
         IInventoryApi inventory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, int>? committedGifts = null)
     {
+        var states = new Dictionary<Guid, VolumeGiftOptionAvailability>();
+        var verified = new Dictionary<(Guid OptionId, Guid ProductId), PricingVerifiedOffer>();
         if (storeId is not Guid store || store == Guid.Empty)
         {
-            return Result.Failure<IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability>>(
-                OrderingErrors.VolumeGiftInventoryFailed);
+            return new VolumeGiftStockResult(states, verified);
         }
 
-        var states = new Dictionary<Guid, VolumeGiftOptionAvailability>();
-        foreach (CheckoutVolumeGiftOption option in reward.GiftOptions)
+        var options = reward.GiftOptions.ToDictionary(option => option.OptionId, option => option.Items
+            .GroupBy(item => item.ProductId)
+            .Select(product => new PricingProductOfferLine(product.Key,
+                VolumeGiftCheckout.Demand(items, product.Key, product.Sum(row => row.Quantity)
+                    + (committedGifts?.GetValueOrDefault(product.Key) ?? 0))))
+            .ToArray());
+        PricingProductOfferLine[] requests = [.. options.Values.SelectMany(lines => lines).Distinct()];
+        Result<IReadOnlyDictionary<Guid, decimal>> stock = await inventory.GetAvailableQuantitiesAsync(
+            store, vendorBranchId, [.. requests.Select(line => line.ProductId).Distinct()], cancellationToken);
+        var offers = new Dictionary<(Guid ProductId, int Quantity), PricingResolvedProductOffer>();
+        foreach (PricingProductOfferLine[] batch in requests.Chunk(500))
         {
-            states[option.OptionId] = await ClassifyOptionAsync(
-                option,
-                items,
-                store,
-                vendorBranchId,
-                customerId,
-                bearer,
-                pricing,
-                inventory,
-                cancellationToken);
+            Result<IReadOnlyList<PricingResolvedProductOffer>> result = await pricing.ResolveProductOffersAsync(
+                customerId, store, batch, bearer, cancellationToken);
+            if (result.IsSuccess)
+            {
+                foreach (PricingResolvedProductOffer offer in result.Value)
+                {
+                    offers[(offer.ProductId, offer.RequestedQuantity)] = offer;
+                }
+            }
         }
 
-        return states;
-    }
-
-    private static async Task<VolumeGiftOptionAvailability> ClassifyOptionAsync(
-        CheckoutVolumeGiftOption option,
-        IReadOnlyList<CartItem> items,
-        Guid storeId,
-        Guid vendorBranchId,
-        Guid customerId,
-        string bearer,
-        IPricingApi pricing,
-        IInventoryApi inventory,
-        CancellationToken cancellationToken)
-    {
-        VolumeGiftOptionAvailability state = VolumeGiftOptionAvailability.Available;
-        foreach (IGrouping<Guid, CheckoutVolumeGiftItem> product in option.Items.GroupBy(item => item.ProductId))
+        foreach ((Guid optionId, PricingProductOfferLine[] lines) in options)
         {
-            int giftQuantity = product.Sum(item => item.Quantity);
-            int demand = VolumeGiftCheckout.Demand(items, product.Key, giftQuantity);
-            Result<decimal> stock = await inventory.GetAvailableQuantityAsync(
-                product.Key,
-                storeId,
-                vendorBranchId,
-                cancellationToken);
-            if (stock.IsFailure)
+            bool unavailable = lines.Length == 0;
+            bool uncertain = false;
+            foreach (PricingProductOfferLine line in lines)
             {
-                return VolumeGiftOptionAvailability.InventoryError;
+                PricingResolvedProductOffer? row = offers.GetValueOrDefault((line.ProductId, line.Quantity));
+                PricingVerifiedOffer? offer = row?.Offer;
+                bool stockKnown = stock.IsSuccess && stock.Value.ContainsKey(line.ProductId);
+                unavailable |= stockKnown && stock.Value[line.ProductId] < line.Quantity
+                    || row is not null && (offer is null || offer.VendorBranchId != vendorBranchId);
+                uncertain |= !stockKnown || row is null;
+                if (offer is not null && offer.VendorBranchId == vendorBranchId)
+                {
+                    verified[(optionId, line.ProductId)] = offer;
+                }
             }
 
-            Result<IReadOnlyList<PricingResolvedProductOffer>> offers = await pricing.ResolveProductOffersAsync(
-                customerId,
-                storeId,
-                [new PricingProductOfferLine(product.Key, demand)],
-                bearer,
-                cancellationToken);
-            if (offers.IsFailure)
-            {
-                return VolumeGiftOptionAvailability.InventoryError;
-            }
-
-            PricingResolvedProductOffer? resolved = offers.Value.FirstOrDefault(offer => offer.ProductId == product.Key);
-            bool offerMissing = resolved?.Offer is null
-                || resolved.Offer.VendorBranchId != vendorBranchId;
-            bool stockShort = stock.Value < demand;
-            VolumeGiftOptionAvailability itemState = VolumeGiftCheckout.Classify(false, offerMissing, stockShort);
-            if (itemState == VolumeGiftOptionAvailability.Unavailable)
-            {
-                state = VolumeGiftOptionAvailability.Unavailable;
-            }
+            states[optionId] = VolumeGiftCheckout.Classify(uncertain, unavailable, false);
         }
 
-        return option.Items.Count == 0
-            ? VolumeGiftOptionAvailability.Unavailable
-            : state;
+        return new VolumeGiftStockResult(states, verified);
     }
 }

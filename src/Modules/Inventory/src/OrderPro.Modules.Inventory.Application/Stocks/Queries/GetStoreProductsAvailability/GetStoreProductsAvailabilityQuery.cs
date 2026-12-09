@@ -6,5 +6,6 @@ namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProducts
 public sealed record GetStoreProductsAvailabilityQuery(
     Guid StoreId,
     IReadOnlyList<Guid> ProductIds,
-    Guid? VendorBranchId = null)
+    Guid? VendorBranchId = null,
+    bool ForReservation = false)
     : IQuery<IReadOnlyList<StoreProductAvailabilityResponse>>;

@@ -326,43 +326,7 @@ internal sealed class CheckoutCartCommandHandler(
             reserved.State,
             reserved.ExpiresAtUtc,
             reserved.Replayed,
-            new CheckoutDiscountQuote(
-                reserved.Quote!.SubtotalMinorUnits,
-                reserved.Quote.DiscountMinorUnits,
-                reserved.Quote.TotalMinorUnits,
-                [
-                    .. reserved.Quote.Applied.Select(applied => new AppliedCheckoutDiscount(
-                        applied.DiscountId,
-                        applied.Name,
-                        applied.Code,
-                        applied.AmountMinorUnits,
-                        applied.ReservedQuantity,
-                        [
-                            .. applied.Allocations.Select(allocation =>
-                                new DiscountAllocation(allocation.ItemId, allocation.AmountMinorUnits))
-                        ],
-                        applied.AppliedTierPercent,
-                        applied.AppliedTierFixedAmountMinorUnits))
-                ])
-            {
-                VolumeRewards =
-                [
-                    .. reserved.Quote.VolumeRewards.Select(reward => new CheckoutVolumeReward(
-                        reward.DiscountId,
-                        reward.VendorId,
-                        reward.TierId,
-                        reward.Basis,
-                        reward.RewardKind,
-                        reward.Percent,
-                        reward.FixedAmountMinorUnits,
-                        [
-                            .. reward.GiftOptions.Select(option => new CheckoutVolumeGiftOption(
-                                option.OptionId,
-                                [.. option.Items.Select(item =>
-                                    new CheckoutVolumeGiftItem(item.ProductId, item.Quantity, item.Unit))]))
-                        ]))
-                ]
-            });
+            InProcessEngagementDiscountClient.MapQuote(reserved.Quote!));
 
     private async Task<Result<CheckoutResponse>> PersistAsync(
         CheckoutCartCommand request,
@@ -480,6 +444,8 @@ internal sealed class CheckoutCartCommandHandler(
             scoped.Value,
             order,
             reservation,
+            preview,
+            paymentMethodId,
             now,
             cancellationToken);
         if (gifts.IsFailure)
@@ -601,6 +567,8 @@ internal sealed class CheckoutCartCommandHandler(
         IReadOnlyList<CartItem> items,
         Order order,
         CheckoutDiscountReservation reservation,
+        CheckoutContext context,
+        Guid paymentMethodId,
         DateTime now,
         CancellationToken cancellationToken)
     {
@@ -630,9 +598,10 @@ internal sealed class CheckoutCartCommandHandler(
             cart.Id,
             vendorBranchId,
             cancellationToken);
-        foreach (CheckoutVolumeReward reward in gifts)
+        var committed = new Dictionary<Guid, int>();
+        foreach (CheckoutVolumeReward reward in gifts.OrderBy(reward => reward.DiscountId))
         {
-            Result<IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability>> states = await VolumeGiftStock.EvaluateAsync(
+            VolumeGiftStockResult stock = await VolumeGiftStock.EvaluateAsync(
                 reward,
                 items,
                 cart.StoreId,
@@ -641,16 +610,12 @@ internal sealed class CheckoutCartCommandHandler(
                 request.BearerToken,
                 pricing,
                 inventory,
-                cancellationToken);
-            if (states.IsFailure)
-            {
-                return Result.Failure(states.Error);
-            }
+                cancellationToken,
+                committed);
 
-            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item =>
-                item.DiscountId == reward.DiscountId
-                && item.ChosenAtUtc >= cart.UpdatedAtUtc);
-            VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, states.Value);
+            CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
+            VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, stock.States,
+                VolumeGiftCheckout.Fingerprint(cart, context, reward, paymentMethodId));
             switch (action)
             {
                 case VolumeGiftCheckoutAction.None:
@@ -660,12 +625,13 @@ internal sealed class CheckoutCartCommandHandler(
                     break;
                 case VolumeGiftCheckoutAction.ConfirmGift:
                     Result lines = await AddGiftLinesAsync(
-                        request, cart, order, reward, choice!, vendorBranchId, now, cancellationToken);
+                        request, cart, order, reward, choice!, stock, vendorBranchId, now, cancellationToken);
                     if (lines.IsFailure)
                     {
                         return lines;
                     }
 
+                    VolumeGiftCheckout.AddDemand(committed, reward.GiftOptions.Single(option => option.OptionId == choice!.OptionId));
                     orders.InsertVolumeGiftDecision(OrderVolumeGiftDecision.Confirmed(
                         order.Id, vendorBranchId, reward.DiscountId, reward.TierId, choice!.OptionId, waived: false));
                     break;
@@ -689,6 +655,7 @@ internal sealed class CheckoutCartCommandHandler(
         Order order,
         CheckoutVolumeReward reward,
         CartVolumeGiftChoice choice,
+        VolumeGiftStockResult stock,
         Guid vendorBranchId,
         DateTime now,
         CancellationToken cancellationToken)
@@ -713,17 +680,7 @@ internal sealed class CheckoutCartCommandHandler(
         foreach (IGrouping<Guid, CheckoutVolumeGiftItem> product in option.Items.GroupBy(item => item.ProductId))
         {
             int quantity = product.Sum(item => item.Quantity);
-            int demand = VolumeGiftCheckout.Demand([], product.Key, quantity);
-            Result<IReadOnlyList<PricingResolvedProductOffer>> offers = await pricing.ResolveProductOffersAsync(
-                cart.CustomerId,
-                storeId,
-                [new PricingProductOfferLine(product.Key, demand)],
-                request.BearerToken,
-                cancellationToken);
-            PricingVerifiedOffer? offer = offers.IsSuccess
-                ? offers.Value.FirstOrDefault(row => row.ProductId == product.Key)?.Offer
-                : null;
-            if (offer is null || offer.VendorBranchId != vendorBranchId)
+            if (!stock.Offers.TryGetValue((option.OptionId, product.Key), out PricingVerifiedOffer? offer))
             {
                 return Result.Failure(OrderingErrors.VolumeGiftSelectionStale);
             }

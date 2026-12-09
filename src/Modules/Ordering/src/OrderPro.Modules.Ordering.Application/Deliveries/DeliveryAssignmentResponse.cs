@@ -7,4 +7,10 @@ public sealed record DeliveryAssignmentResponse(
     Guid OrderId,
     string Status,
     string? ProofObjectKey,
-    string? FailureReason);
+    string? FailureReason)
+{
+    public IReadOnlyList<DeliveryGiftItemResponse> GiftItems { get; init; } = [];
+}
+
+public sealed record DeliveryGiftItemResponse(
+    Guid OrderLineId, Guid ProductId, string Name, int Quantity, string Unit, string GiftReference);

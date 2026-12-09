@@ -42,7 +42,9 @@ public sealed record VolumeRewardResponse(
     string RewardKind,
     decimal? Percent,
     long? FixedAmountMinorUnits,
-    IReadOnlyList<VolumeGiftOptionResponse> GiftOptions);
+    IReadOnlyList<VolumeGiftOptionResponse> GiftOptions,
+    string Name = "",
+    decimal? TierMinimum = null);
 
 public sealed record DiscountQuoteResponse(
     long SubtotalMinorUnits,

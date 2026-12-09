@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
@@ -8,17 +11,28 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCart;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.PreviewCheckout;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.ChooseCartVolumeGift;
+using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
+using OrderPro.Modules.Ordering.Application.Deliveries;
+using OrderPro.Modules.Ordering.Application.Deliveries.Queries.GetDriverDeliveries;
 using OrderPro.Modules.Ordering.Domain.PaymentMethods;
 using OrderPro.Modules.Ordering.Domain.DeliveryMethods;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 using OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
+using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
 using OrderPro.Modules.Ordering.Infrastructure.Carts;
 using OrderPro.Modules.Ordering.Infrastructure.Database;
+using OrderPro.Modules.Ordering.Infrastructure.Orders;
+using OrderPro.Modules.Ordering.Infrastructure.Routing;
+using OrderPro.Modules.Ordering.Infrastructure.VendorOrders;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
+using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Ordering.IntegrationTests;
@@ -35,6 +49,150 @@ public sealed class CartQuoteApplierEfRegressionTests
     private static readonly Guid VendorBranchId = Guid.Parse("10000000-0000-0000-0000-000000000005");
     private static readonly Guid TargetProductId = Guid.Parse("20000000-0000-0000-0000-000000000001");
     private static readonly Guid OtherProductId = Guid.Parse("20000000-0000-0000-0000-000000000002");
+
+    [Fact]
+    public async Task Volume_gift_preview_choice_checkout_and_order_read_use_same_purchase()
+    {
+        string? server = Environment.GetEnvironmentVariable("ORDERPRO_ORDERING_TEST_SQLSERVER");
+        if (string.IsNullOrWhiteSpace(server))
+        {
+            Assert.Skip("ORDERPRO_ORDERING_TEST_SQLSERVER is not set.");
+        }
+
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var db = new SqlConnectionStringBuilder(server) { InitialCatalog = $"OrderPro_VolumeGift_{Guid.NewGuid():N}" };
+        DbContextOptions<OrderingDbContext> options = new DbContextOptionsBuilder<OrderingDbContext>()
+            .UseSqlServer(db.ConnectionString).Options;
+        await using var context = new OrderingDbContext(options);
+        try
+        {
+            await context.Database.MigrateAsync("20261208165619_AddVolumeGiftChoices", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT INTO [ordering].[CartVolumeGiftChoices]
+                  ([Id],[CartId],[VendorBranchId],[DiscountId],[TierId],[Waived],[ChosenAtUtc])
+                VALUES (NEWID(),NEWID(),NEWID(),NEWID(),NEWID(),1,SYSUTCDATETIME());
+                """, ct);
+            await context.Database.MigrateAsync(ct);
+            Assert.Null((await context.Set<CartVolumeGiftChoice>().SingleAsync(ct)).PurchaseFingerprint);
+
+            (Cart cart, CartRepository repository) = CreateTrackedCart(context);
+            Assert.True(CartQuoteApplier.Apply(repository, cart, null, Quote(TargetProductId, TargetUnitPrice),
+                Facts(TargetProductId, TargetBarcode) with { PiecesPerCarton = 12 }, 120).IsSuccess);
+            PaymentMethod payment = PaymentMethod.Create("cash", "Cash", "", 0, true, true, false, false, At).Value;
+            DeliveryMethod delivery = DeliveryMethod.Create("courier", "Courier", "", 0, true, true, At).Value;
+            context.AddRange(payment, delivery);
+            await context.SaveChangesAsync(ct);
+            context.ChangeTracker.Clear();
+
+            var reward = new EngagementVolumeReward(Guid.NewGuid(), VendorId, Guid.NewGuid(), "Carton", "GiftChoice",
+                null, null,
+                [
+                    new EngagementVolumeGiftOption(Guid.NewGuid(),
+                        [new EngagementVolumeGiftItem(TargetProductId, 1, "Piece"), new EngagementVolumeGiftItem(OtherProductId, 2, "Piece")]),
+                    new EngagementVolumeGiftOption(Guid.NewGuid(), [new EngagementVolumeGiftItem(OtherProductId, 5, "Piece")])
+                ], "Gift tier", 10m);
+            var engagement = new FourPercentThresholdEngagement { GiftReward = reward };
+            var customer = new CustomerClient();
+            var catalog = new FactsClient(useCartons: true);
+            var pricing = new CheckoutPricingClient();
+            var stock = new GiftStock();
+            var clock = new PreviewClock();
+            var payments = new PreviewPaymentMethods(payment);
+            var deliveries = new PreviewDeliveryMethods(delivery);
+            var previewHandler = new PreviewCheckoutCommandHandler(
+                repository, payments, deliveries, customer, catalog, pricing, engagement, clock, stock);
+            var previewCommand = new PreviewCheckoutCommand(UserId, "token", cart.Id, VendorId, VendorBranchId, payment.Id, delivery.Id);
+            Result<CheckoutPreviewResponse> initial = await previewHandler.Handle(previewCommand, ct);
+            Assert.True(initial.IsSuccess, initial.Error.ToString());
+            CheckoutPreviewVolumeGiftResponse gift = Assert.Single(initial.Value.VolumeGifts);
+            Assert.Equal("RequireSelection", gift.Status);
+            Assert.Equal(0, initial.Value.DiscountMinorUnits);
+            Assert.Equal(2, gift.Options[0].Items.Count);
+            Assert.All(gift.Options[0].Items, line => Assert.NotEmpty(line.Name));
+
+            var chooseHandler = new ChooseCartVolumeGiftCommandHandler(repository, customer, catalog, pricing, stock,
+                engagement, context, clock);
+            stock.UnknownProductId = TargetProductId;
+            Result<CheckoutPreviewResponse> partial = await previewHandler.Handle(previewCommand, ct);
+            Assert.Equal(["InventoryError", "Available"],
+                Assert.Single(partial.Value.VolumeGifts).Options.Select(option => option.Availability).ToArray());
+            stock.UnknownProductId = null;
+            stock.UnavailableProductId = OtherProductId;
+            Result<CheckoutPreviewResponse> unavailable = await previewHandler.Handle(previewCommand, ct);
+            Assert.Equal("RequireWaiver", Assert.Single(unavailable.Value.VolumeGifts).Status);
+            var waive = new ChooseCartVolumeGiftCommand(UserId, "token", cart.Id, VendorBranchId, reward.DiscountId,
+                null, true, unavailable.Value.CartRowVersion, payment.Id, reward.TierId);
+            Assert.True((await chooseHandler.Handle(waive, ct)).IsSuccess);
+            Result<CheckoutPreviewResponse> waived = await previewHandler.Handle(previewCommand, ct);
+            Assert.Equal("ConfirmWaiver", Assert.Single(waived.Value.VolumeGifts).Status);
+            Cart loadedCart = (await repository.GetOwnedAsync(UserId, cart.Id, ct))!;
+            CartItem adjusted = Assert.Single(loadedCart.Items);
+            Assert.True(adjusted.ReplaceQuote(132, adjusted.PriceId, adjusted.UnitPriceMinorUnits, adjusted.Currency,
+                adjusted.PricedAtUtc, adjusted.PriceValidFromUtc, adjusted.PriceValidUntilUtc).IsSuccess);
+            loadedCart.Touch(loadedCart.UpdatedAtUtc.AddSeconds(1));
+            await context.SaveChangesAsync(ct);
+            context.ChangeTracker.Clear();
+            Result<CheckoutPreviewResponse> changed = await previewHandler.Handle(previewCommand, ct);
+            Assert.Equal("RequireWaiver", Assert.Single(changed.Value.VolumeGifts).Status);
+            Assert.True((await chooseHandler.Handle(waive, ct)).IsFailure);
+
+            stock.UnavailableProductId = null;
+            Result<CheckoutPreviewResponse> restored = await previewHandler.Handle(previewCommand, ct);
+            var decision = new ChooseCartVolumeGiftCommand(UserId, "token", cart.Id, VendorBranchId, reward.DiscountId,
+                gift.Options[0].OptionId, false, restored.Value.CartRowVersion, payment.Id, reward.TierId);
+            Result chosen = await chooseHandler.Handle(decision, ct);
+            Assert.True(chosen.IsSuccess, chosen.Error.ToString());
+            context.ChangeTracker.Clear();
+            Assert.True((await chooseHandler.Handle(decision, ct)).IsFailure);
+
+            Result<CheckoutPreviewResponse> updated = await previewHandler.Handle(previewCommand, ct);
+            Assert.True(updated.IsSuccess, updated.Error.ToString());
+            Assert.NotEqual(restored.Value.CartRowVersion, updated.Value.CartRowVersion);
+            Assert.Equal("ConfirmGift", Assert.Single(updated.Value.VolumeGifts).Status);
+
+            var checkoutHandler = new CheckoutCartCommandHandler(repository, new OrderRepository(context),
+                new VendorOrderRepository(context), new RoutingOperationRepository(context),
+                payments, deliveries, customer, catalog, pricing, stock, engagement, context,
+                clock, NullLogger<CheckoutCartCommandHandler>.Instance);
+            var checkout = new CheckoutCartCommand(UserId, UserId, null, "token", cart.Id, payment.Id,
+                delivery.Id, VendorId, VendorBranchId, null, updated.Value.CartRowVersion, "gift-checkout-integration");
+            context.ChangeTracker.Clear();
+            Result<CheckoutResponse> submitted = await checkoutHandler.Handle(checkout, ct);
+            Assert.True(submitted.IsSuccess, submitted.Error.ToString());
+            Result<CheckoutResponse> replay = await checkoutHandler.Handle(checkout, ct);
+            Assert.True(replay.IsSuccess, replay.Error.ToString());
+            Assert.Equal(submitted.Value.OrderId, replay.Value.OrderId);
+            Assert.Equal(1, engagement.ReserveCalls);
+
+            var orderReader = new GetOrderQueryHandler(new DbConnectionFactory(db.ConnectionString), new GiftIdentity());
+            Result<OrderResponse> read = await orderReader.Handle(
+                new GetOrderQuery(UserId, UserId, submitted.Value.OrderId, CustomerId, StoreId, true, "token"), ct);
+            Assert.True(read.IsSuccess, read.Error.ToString());
+            OrderLineResponse[] gifts = [.. read.Value.Lines.Where(line => line.IsVolumeGift)];
+            Assert.Equal(2, gifts.Length);
+            Assert.All(gifts, line =>
+            {
+                Assert.Equal(0, line.TotalMinorUnits);
+                Assert.Contains(gift.Options[0].OptionId.ToString("N"), line.GiftReference);
+            });
+            Assert.Contains(gifts, line => line.ProductId == TargetProductId && line.Quantity == 1);
+            Assert.Contains(gifts, line => line.ProductId == OtherProductId && line.Quantity == 2);
+            Assert.Equal(updated.Value.PayableMinorUnits, read.Value.TotalMinorUnits);
+            var driverId = Guid.NewGuid();
+            context.Add(DeliveryAssignment.Assign(submitted.Value.OrderId, driverId, At).Value);
+            await context.SaveChangesAsync(ct);
+            var deliveriesReader = new GetDriverDeliveriesQueryHandler(new DbConnectionFactory(db.ConnectionString));
+            Result<IReadOnlyList<DeliveryAssignmentResponse>> delivered = await deliveriesReader.Handle(
+                new GetDriverDeliveriesQuery(driverId), ct);
+            Assert.True(delivered.IsSuccess, delivered.Error.ToString());
+            Assert.Equal(gifts.Select(line => line.Id).Order(),
+                Assert.Single(delivered.Value).GiftItems.Select(line => line.OrderLineId).Order());
+        }
+        finally
+        {
+            await context.Database.EnsureDeletedAsync(CancellationToken.None);
+        }
+    }
 
     [Fact]
     public async Task Methods_only_preview_does_not_calculate_discount_quote()
@@ -348,6 +506,11 @@ public sealed class CartQuoteApplierEfRegressionTests
         public int BulkCalls { get; private set; }
         public int SingleCalls { get; private set; }
 
+        public Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(
+            IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductDisplayLookup>>(
+                [.. productIds.Select(id => new CatalogProductDisplayLookup(id, "Product", "", "Piece", "Piece"))]);
+
         public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
             IReadOnlyList<Guid> productIds,
             Guid customerId,
@@ -451,6 +614,13 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
         public int BatchCalls { get; private set; }
         public int LastBatchSize { get; private set; }
+
+        public Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
+            Guid customerId, Guid storeId, IReadOnlyList<PricingProductOfferLine> lines, string accessToken,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<PricingResolvedProductOffer>>(
+                [.. lines.Select(line => new PricingResolvedProductOffer(line.ProductId, line.Quantity,
+                    MapOffer(Quote(line.ProductId, 1_000)), null))]));
 
         public Task<Result<IReadOnlyList<PricingVerifiedOffer>>> ResolveVerifiedOffersAsync(
             Guid customerId,
@@ -692,6 +862,8 @@ public sealed class CartQuoteApplierEfRegressionTests
     {
         private static readonly Guid DiscountId = Guid.Parse("50000000-0000-0000-0000-000000000001");
         public int QuoteCalls { get; private set; }
+        public int ReserveCalls { get; private set; }
+        public EngagementVolumeReward? GiftReward { get; init; }
         public IReadOnlyList<DiscountQuoteLine> LastQuoteLines { get; private set; } = [];
 
         public Task<EngagementCartPricingResult> PriceCartAsync(
@@ -752,6 +924,12 @@ public sealed class CartQuoteApplierEfRegressionTests
                     line.VendorBranchId))
             ];
             long subtotal = lines.Sum(line => checked(line.UnitPriceMinorUnits * line.Quantity));
+            if (GiftReward is { } reward)
+            {
+                return Task.FromResult(new EngagementCartPricingResult(true, [],
+                    new EngagementCartQuote(subtotal, 0, subtotal, []) { VolumeRewards = [reward] }));
+            }
+
             if (lines.Sum(line => line.Quantity) < 4)
             {
                 return Task.FromResult(new EngagementCartPricingResult(
@@ -806,13 +984,13 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid reservationId,
             Guid orderId,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(new EngagementReservationCommitResult(true, true, null));
 
         public Task<bool> IsReservationCommittedAsync(
             Guid reservationId,
             Guid orderId,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(true);
 
         public Task<EngagementReservationRecoveryStatus> GetReservationRecoveryStatusAsync(
             Guid reservationId,
@@ -838,7 +1016,42 @@ public sealed class CartQuoteApplierEfRegressionTests
             IReadOnlyList<string> couponCodes,
             IReadOnlyList<EngagementCartPriceLine> lines,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            BuildReservationAsync(orderId, customerId, customerCategoryIds, storeCategoryIds,
+                paymentMethodId, couponCodes, lines, cancellationToken);
+
+        private async Task<EngagementDiscountReservationResult> BuildReservationAsync(
+            Guid orderId, Guid customerId, IReadOnlyList<Guid> customerCategoryIds,
+            IReadOnlyList<Guid> storeCategoryIds, Guid paymentMethodId, IReadOnlyList<string> couponCodes,
+            IReadOnlyList<EngagementCartPriceLine> lines, CancellationToken cancellationToken)
+        {
+            ReserveCalls++;
+            EngagementCartPricingResult quote = await QuoteCartAsync(customerId, customerCategoryIds,
+                storeCategoryIds, couponCodes, lines, paymentMethodId, cancellationToken);
+            return new EngagementDiscountReservationResult(true, null, Guid.NewGuid(), orderId, "Reserved",
+                At.AddMinutes(30), false, quote.Quote);
+        }
+    }
+
+    private sealed class GiftStock : IInventoryApi
+    {
+        public Guid? UnknownProductId { get; set; }
+        public Guid? UnavailableProductId { get; set; }
+
+        public Task<Result<IReadOnlyDictionary<Guid, decimal>>> GetAvailableQuantitiesAsync(
+            Guid storeId, Guid branchId, IReadOnlyList<Guid> productIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, decimal>>(
+                productIds.Where(id => id != UnknownProductId)
+                    .ToDictionary(id => id, id => id == UnavailableProductId ? 0m : 1_000m)));
+
+        public Task<IReadOnlyDictionary<Guid, bool>> GetPositiveStockMapAsync(
+            Guid storeId, IReadOnlyList<InventoryBranchProductScope> branchProducts,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class GiftIdentity : IIdentityApi
+    {
+        public Task<IdentityProductCategoryGrant> GetUserProductCategoryGrantAsync(
+            Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class PreviewCartRepository(Cart cart) : ICartRepository
