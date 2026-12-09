@@ -83,7 +83,9 @@ internal sealed class GetOrderQueryHandler(
                 l.VendorNameSnapshot,
                 l.DiscountMinorUnits,
                 l.TaxPercent,
-                l.TaxMinorUnits
+                l.TaxMinorUnits,
+                l.PricingSource,
+                l.PricingReference
             FROM [ordering].OrderLines AS l
             WHERE l.OrderId = @OrderId
             ORDER BY l.Id;

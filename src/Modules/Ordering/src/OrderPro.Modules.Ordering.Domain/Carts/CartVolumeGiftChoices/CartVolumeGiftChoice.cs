@@ -16,7 +16,8 @@ public sealed class CartVolumeGiftChoice : Entity
         Guid tierId,
         Guid? optionId,
         bool waived,
-        DateTime chosenAtUtc) : base(id)
+        DateTime chosenAtUtc,
+        string? purchaseFingerprint) : base(id)
     {
         CartId = cartId;
         VendorBranchId = vendorBranchId;
@@ -25,6 +26,7 @@ public sealed class CartVolumeGiftChoice : Entity
         OptionId = optionId;
         Waived = waived;
         ChosenAtUtc = chosenAtUtc;
+        PurchaseFingerprint = purchaseFingerprint;
     }
 
     public Guid CartId { get; private set; }
@@ -34,6 +36,7 @@ public sealed class CartVolumeGiftChoice : Entity
     public Guid? OptionId { get; private set; }
     public bool Waived { get; private set; }
     public DateTime ChosenAtUtc { get; private set; }
+    public string? PurchaseFingerprint { get; private set; }
 
     public static Result<CartVolumeGiftChoice> Create(
         Guid cartId,
@@ -42,7 +45,8 @@ public sealed class CartVolumeGiftChoice : Entity
         Guid tierId,
         Guid? optionId,
         bool waived,
-        DateTime chosenAtUtc)
+        DateTime chosenAtUtc,
+        string? purchaseFingerprint = null)
     {
         if (cartId == Guid.Empty || vendorBranchId == Guid.Empty || discountId == Guid.Empty || tierId == Guid.Empty)
         {
@@ -62,14 +66,16 @@ public sealed class CartVolumeGiftChoice : Entity
             tierId,
             waived ? null : optionId,
             waived,
-            chosenAtUtc);
+            chosenAtUtc,
+            purchaseFingerprint);
     }
 
-    public void Replace(Guid tierId, Guid? optionId, bool waived, DateTime chosenAtUtc)
+    public void Replace(Guid tierId, Guid? optionId, bool waived, DateTime chosenAtUtc, string? purchaseFingerprint)
     {
         TierId = tierId;
         OptionId = waived ? null : optionId;
         Waived = waived;
         ChosenAtUtc = chosenAtUtc;
+        PurchaseFingerprint = purchaseFingerprint;
     }
 }

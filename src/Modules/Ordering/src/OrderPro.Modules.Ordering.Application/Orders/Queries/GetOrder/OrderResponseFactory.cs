@@ -43,6 +43,7 @@ internal static class OrderResponseFactory
     public static OrderLineResponse MapLine(OrderLineRow line)
     {
         string unit = line.UnitSnapshot ?? string.Empty;
+        bool gift = string.Equals(line.PricingSource, "volume_gift", StringComparison.Ordinal);
         return new(
             line.Id,
             line.ProductId,
@@ -62,7 +63,9 @@ internal static class OrderResponseFactory
             line.DiscountMinorUnits,
             line.TaxPercent,
             line.TaxMinorUnits,
-            checked(line.UnitPriceMinorUnits * line.Quantity - line.DiscountMinorUnits + line.TaxMinorUnits));
+            checked(line.UnitPriceMinorUnits * line.Quantity - line.DiscountMinorUnits + line.TaxMinorUnits),
+            gift,
+            gift ? line.PricingReference : null);
     }
 
     public static Guid ResolveCreatorUserId(OrderRow order)

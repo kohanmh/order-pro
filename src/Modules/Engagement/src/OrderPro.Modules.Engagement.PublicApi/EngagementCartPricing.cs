@@ -46,7 +46,9 @@ public sealed record EngagementVolumeReward(
     string RewardKind,
     decimal? Percent,
     long? FixedAmountMinorUnits,
-    IReadOnlyList<EngagementVolumeGiftOption> GiftOptions);
+    IReadOnlyList<EngagementVolumeGiftOption> GiftOptions,
+    string Name = "",
+    decimal? TierMinimum = null);
 
 public sealed record EngagementCartQuote(
     long SubtotalMinorUnits,

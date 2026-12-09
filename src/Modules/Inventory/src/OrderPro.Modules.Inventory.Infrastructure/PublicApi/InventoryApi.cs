@@ -1,3 +1,4 @@
+using System.Data.Common;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
@@ -89,6 +90,38 @@ internal sealed class InventoryApi(ISender sender, ILogger<InventoryApi> logger)
         }
 
         return merged;
+    }
+
+    public async Task<Result<IReadOnlyDictionary<Guid, decimal>>> GetAvailableQuantitiesAsync(
+        Guid storeId,
+        Guid branchId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        var quantities = new Dictionary<Guid, decimal>();
+        foreach (Guid[] batch in productIds.Distinct().Chunk(500))
+        {
+            try
+            {
+                Result<IReadOnlyList<StoreProductAvailabilityResponse>> result = await sender.Send(
+                    new GetStoreProductsAvailabilityQuery(storeId, batch, branchId, ForReservation: true), cancellationToken);
+                if (result.IsFailure)
+                {
+                    continue;
+                }
+
+                foreach (StoreProductAvailabilityResponse row in result.Value)
+                {
+                    quantities[row.ProductId] = row.Available;
+                }
+            }
+            catch (Exception exception) when (exception is DbException or HttpRequestException or TimeoutException)
+            {
+                logger.LogWarning(exception, "Could not read reservation stock for branch {VendorBranchId}", branchId);
+            }
+        }
+
+        return quantities;
     }
 
     private async Task<IReadOnlyDictionary<Guid, bool>> FetchChunkAsync(

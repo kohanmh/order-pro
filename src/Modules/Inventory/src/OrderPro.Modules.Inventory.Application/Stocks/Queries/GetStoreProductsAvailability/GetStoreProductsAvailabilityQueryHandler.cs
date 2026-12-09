@@ -53,6 +53,10 @@ internal sealed class GetStoreProductsAvailabilityQueryHandler(
             connection,
             branches.Value,
             cancellationToken);
+        if (request.ForReservation)
+        {
+            warehouseIds = [.. warehouseIds.Take(1)];
+        }
         if (warehouseIds.Count == 0)
         {
             return Zero(request.StoreId, productIds);

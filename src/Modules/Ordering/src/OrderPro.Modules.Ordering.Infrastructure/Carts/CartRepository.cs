@@ -88,6 +88,6 @@ internal sealed class CartRepository(OrderingDbContext context) : ICartRepositor
             return;
         }
 
-        existing.Replace(choice.TierId, choice.OptionId, choice.Waived, choice.ChosenAtUtc);
+        existing.Replace(choice.TierId, choice.OptionId, choice.Waived, choice.ChosenAtUtc, choice.PurchaseFingerprint);
     }
 }

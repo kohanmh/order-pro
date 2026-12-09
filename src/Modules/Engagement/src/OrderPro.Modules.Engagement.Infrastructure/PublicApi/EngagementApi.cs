@@ -578,7 +578,7 @@ internal sealed class EngagementApi(
                         reward.GiftOptions.Select(option => new EngagementVolumeGiftOption(
                             option.OptionId,
                             option.Items.Select(item => new EngagementVolumeGiftItem(item.ProductId, item.Quantity, item.Unit)).ToArray()))
-                            .ToArray()))
+                            .ToArray(), reward.Name, reward.TierMinimum))
                 ]
             };
 }

@@ -187,7 +187,7 @@ internal static class DiscountQuoteMapper
                     reward.GiftOptions.Select(option => new VolumeGiftOptionResponse(
                         option.OptionId,
                         option.Items.Select(item => new VolumeGiftItemResponse(item.ProductId, item.Quantity, item.Unit)).ToArray()))
-                        .ToArray()))
+                        .ToArray(), reward.Name, reward.TierMinimum))
             ]
         };
 }

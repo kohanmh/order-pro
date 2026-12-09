@@ -19,4 +19,6 @@ public sealed record OrderLineResponse(
     long DiscountMinorUnits,
     decimal TaxPercent,
     long TaxMinorUnits,
-    long TotalMinorUnits);
+    long TotalMinorUnits,
+    bool IsVolumeGift = false,
+    string? GiftReference = null);

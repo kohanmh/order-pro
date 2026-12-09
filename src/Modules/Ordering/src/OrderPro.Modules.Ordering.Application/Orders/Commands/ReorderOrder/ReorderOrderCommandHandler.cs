@@ -90,7 +90,8 @@ internal sealed class ReorderOrderCommandHandler(
         var plans = new List<PreparedLine>();
         var skipped = new List<SkippedReorderLineResponse>();
 
-        IGrouping<Guid, OrderLine>[] groups = [.. order.Lines.GroupBy(x => x.VendorProductId)];
+        IGrouping<Guid, OrderLine>[] groups = [.. order.Lines
+            .Where(line => line.PricingSource != "volume_gift").GroupBy(line => line.VendorProductId)];
         var initialRequests = new List<VerifiedQuoteRequest>(groups.Length);
         foreach (IGrouping<Guid, OrderLine> source in groups)
         {
@@ -131,7 +132,7 @@ internal sealed class ReorderOrderCommandHandler(
 
         Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
             await catalog.GetProductDiscountFactsManyAsync(
-                [.. order.Lines.Select(line => line.ProductId).Distinct()],
+                [.. groups.SelectMany(group => group).Select(line => line.ProductId).Distinct()],
                 order.CustomerId,
                 request.StoreId,
                 request.ActorUserId,

@@ -89,6 +89,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             Result<T> result = await action(cancellationToken);
             if (result.IsFailure)
             {
+                ChangeTracker.Clear();
                 return result;
             }
 
@@ -98,10 +99,12 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         }
         catch (DbUpdateConcurrencyException)
         {
+            ChangeTracker.Clear();
             return Result.Failure<T>(concurrencyError);
         }
         catch (DbUpdateException)
         {
+            ChangeTracker.Clear();
             return Result.Failure<T>(conflictError);
         }
     }
