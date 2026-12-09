@@ -472,9 +472,9 @@ public static class DiscountEngine
                     entry.Weights,
                     remainingCapacities)
                 : DiscountAmountAllocator.AllocateCapped(
-                    amount,
-                    entry.Weights,
-                    remainingCapacities);
+                amount,
+                entry.Weights,
+                remainingCapacities);
             if (parts.IsFailure)
             {
                 return Result.Failure<DiscountEvaluation>(parts.Error);

@@ -19,9 +19,10 @@ internal sealed class ResolveBulkEffectivePrices : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
             var query = new ResolveBulkEffectivePricesQuery(
                 Items: request.Items ?? [],
-                AccessToken: AccessToken.From(httpContext));
+                UserId: userId);
 
             Result<BulkEffectivePriceResponse> result = await sender.Send(query, cancellationToken);
 

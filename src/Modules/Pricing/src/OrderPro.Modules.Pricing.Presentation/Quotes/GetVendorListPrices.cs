@@ -37,6 +37,7 @@ internal sealed class GetVendorListPrices : IEndpoint
                 return ApiResults.Problem(visitorScope);
             }
 
+            _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
             Result<IReadOnlyList<VendorListPriceResponse>> result = await sender.Send(
                 new GetVendorListPricesQuery(
                     request.Items ?? [],
@@ -47,7 +48,7 @@ internal sealed class GetVendorListPrices : IEndpoint
                     visitorScope.Value is { Restricted: true } restricted
                         ? restricted.ProductIds
                         : null,
-                    AccessToken: AccessToken.From(httpContext)),
+                    UserId: userId),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

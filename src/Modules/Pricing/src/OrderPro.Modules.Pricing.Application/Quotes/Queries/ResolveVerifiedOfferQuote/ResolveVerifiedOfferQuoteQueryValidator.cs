@@ -6,6 +6,5 @@ internal sealed class ResolveVerifiedOfferQuoteQueryValidator : AbstractValidato
     {
         RuleFor(x => x.VendorProductId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThanOrEqualTo(1);
-        RuleFor(x => x.AccessToken).NotEmpty();
     }
 }

@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Orders.Events;
 
 public sealed class OrderCanceledDomainEvent(Guid orderId, string reason) : DomainEvent

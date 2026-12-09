@@ -12,6 +12,5 @@ internal sealed class ResolveProductOffersQueryValidator : AbstractValidator<Res
             line.RuleFor(x => x.ProductId).NotEmpty();
             line.RuleFor(x => x.Quantity).GreaterThan(0);
         });
-        RuleFor(x => x.AccessToken).NotEmpty();
     }
 }

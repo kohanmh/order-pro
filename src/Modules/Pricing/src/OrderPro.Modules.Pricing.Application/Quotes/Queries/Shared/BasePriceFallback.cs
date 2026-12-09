@@ -1,4 +1,4 @@
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
@@ -12,7 +12,7 @@ internal static class BasePriceFallback
     public static readonly DateTime StableValidFromUtc = DateTime.MinValue;
 
     public static async Task<decimal?> TryGetBasePriceAsync(
-        ICatalogClient catalog,
+        ICatalogApi catalog,
         Guid productId,
         CancellationToken cancellationToken)
     {
@@ -23,9 +23,9 @@ internal static class BasePriceFallback
 
         // Use products/lookup (registered tax-inclusive BasePrice). Never by-ids card
         // basePrice, which is tax-exclusive display net and can be non-integer IRR.
-        IReadOnlyList<ProductLookupDto> products =
+        IReadOnlyList<CatalogProductLookupItem> products =
             await catalog.LookupProductsAsync([productId], cancellationToken);
-        ProductLookupDto? product = products.FirstOrDefault(x => x.Id == productId);
+        CatalogProductLookupItem? product = products.FirstOrDefault(x => x.Id == productId);
         return product is { BasePrice: > 0 } ? product.BasePrice : null;
     }
 }

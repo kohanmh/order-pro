@@ -1,8 +1,6 @@
-using OrderPro.Modules.Ordering.Domain.Orders;
-
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderStatusHistories;
 
-public sealed class OrderStatusHistory
+public sealed class OrderStatusHistory : Entity
 {
     private OrderStatusHistory()
     {
@@ -15,9 +13,8 @@ public sealed class OrderStatusHistory
         OrderStatus toStatus,
         Guid actorId,
         string idempotencyKey,
-        DateTime now)
+        DateTime now) : base(id)
     {
-        Id = id;
         OrderId = orderId;
         FromStatus = fromStatus;
         ToStatus = toStatus;
@@ -26,7 +23,6 @@ public sealed class OrderStatusHistory
         OccurredAtUtc = now;
     }
 
-    public Guid Id { get; private set; }
     public Guid OrderId { get; private set; }
     public OrderStatus FromStatus { get; private set; }
     public OrderStatus ToStatus { get; private set; }

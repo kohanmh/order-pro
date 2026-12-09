@@ -76,7 +76,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 customerId,
                 storeId,
                 [.. lines.Select(line => new ProductOfferLineRequest(line.ProductId, line.Quantity))],
-                accessToken),
+                UserId: Guid.Empty),
             cancellationToken);
 
         return result.IsFailure
@@ -101,7 +101,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             new ResolveVerifiedOfferQuoteQuery(
                 vendorProductId,
                 quantity,
-                accessToken,
+                UserId: Guid.Empty,
                 customerId,
                 storeId,
                 AtUtc: null,
@@ -128,7 +128,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Result<VerifiedOfferQuotesResponse> result = await sender.Send(
             new ResolveVerifiedOfferQuotesQuery(
                 [.. items.Select(item => new VerifiedOfferRequest(item.VendorProductId, item.Quantity))],
-                accessToken,
+                UserId: Guid.Empty,
                 customerId,
                 storeId,
                 AtUtc: null),
@@ -176,7 +176,7 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             new ResolveVerifiedOfferQuoteQuery(
                 selectedOffer.VendorProductId,
                 quantity,
-                accessToken,
+                UserId: Guid.Empty,
                 customerId,
                 storeId,
                 AtUtc: null,

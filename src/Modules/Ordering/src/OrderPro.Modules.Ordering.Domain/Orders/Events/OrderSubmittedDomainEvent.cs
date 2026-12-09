@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Orders.Events;
 
 public sealed class OrderSubmittedDomainEvent(Guid orderId) : DomainEvent

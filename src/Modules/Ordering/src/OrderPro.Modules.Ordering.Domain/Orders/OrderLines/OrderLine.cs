@@ -1,9 +1,6 @@
-
-using OrderPro.Modules.Ordering.Domain.Orders;
-
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderLines;
 
-public sealed class OrderLine : AggregateRoot
+public sealed class OrderLine : Entity
 {
     private OrderLine()
     {

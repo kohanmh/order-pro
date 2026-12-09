@@ -66,10 +66,7 @@ internal sealed class UpdateVendorCommandHandler(
         string? tempSource = null;
         if (!VendorImagePlanner.SamePath(storage, request.ImagePath, vendor.ImagePath))
         {
-            Result<VendorImagePlan> imagePlan = await VendorImagePlanner.PlanAsync(
-                storage,
-                request.ImagePath,
-                cancellationToken);
+            Result<VendorImagePlan> imagePlan = await VendorImagePlanner.PlanAsync(storage, request.ImagePath, cancellationToken);
             if (imagePlan.IsFailure)
             {
                 return Result.Failure(imagePlan.Error);
@@ -79,12 +76,7 @@ internal sealed class UpdateVendorCommandHandler(
             tempSource = imagePlan.Value.TempSource;
         }
 
-        vendor.Configure(
-            request.Phone,
-            request.Address,
-            request.EconomicCode,
-            logicalPath,
-            request.IsActive);
+        vendor.Configure(request.Phone, request.Address, request.EconomicCode, logicalPath, request.IsActive);
 
         if (await vendorRepository.IsCodeTakenAsync(vendor.Code, vendor.Id, cancellationToken))
         {

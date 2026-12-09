@@ -9,6 +9,5 @@ internal sealed class CreateVendorPriceCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.Price).GreaterThanOrEqualTo(0);
         RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0);
         RuleFor(x => x.IdempotencyKey).NotEmpty().MaximumLength(160);
-        RuleFor(x => x.AccessToken).NotEmpty();
     }
 }

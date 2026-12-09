@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Orders;
 
 public static class OrderErrors
@@ -13,8 +11,8 @@ public static class OrderErrors
     public static readonly Error CustomerRequired =
         Error.Problem("Orders.CustomerRequired", "شناسه مشتری الزامی است");
 
- public static readonly Error EmptyOrder =
-        Error.Problem("Orders.EmptyOrder","ثبت سفارش خالی امکان پذیر نیست.");
+    public static readonly Error EmptyOrder =
+           Error.Problem("Orders.EmptyOrder", "ثبت سفارش خالی امکان پذیر نیست.");
 
     public static readonly Error InvalidTransition =
         Error.Problem("Orders.InvalidTransition", "تغییر وضعیت سفارش نامعتبر است");
@@ -50,7 +48,7 @@ public static class OrderErrors
         Error.Conflict("Orders.ConcurrencyConflict", "سفارش از زمان بارگذاری تغییر کرده است");
 
     public static readonly Error Conflict =
-        Error.Conflict("Orders.Conflict","ذخیره سفارش امکان پذیر نبود.");
+        Error.Conflict("Orders.Conflict", "ذخیره سفارش امکان پذیر نبود.");
 
     public static readonly Error StoreRequired =
         Error.Problem("Orders.StoreRequired", "وجود یک فروشگاه فعال الزامی است");

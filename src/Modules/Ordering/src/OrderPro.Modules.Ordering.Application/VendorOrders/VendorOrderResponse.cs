@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.VendorOrders;
 
 public sealed record VendorOrderResponse(

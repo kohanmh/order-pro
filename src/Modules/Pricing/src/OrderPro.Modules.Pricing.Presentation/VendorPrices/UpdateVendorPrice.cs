@@ -17,12 +17,12 @@ internal sealed class UpdateVendorPrice : IEndpoint
         app.MapPut("pricing/admin/vendor-prices/{id:guid}", async (
             Guid id,
             Request request,
-            HttpContext httpContext,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Guid? actor = CurrentUser.TryGetId(claims, out Guid userId) ? userId : null;
+            _ = CurrentUser.TryGetId(claims, out Guid userId);
+            Guid? actor = userId == Guid.Empty ? null : userId;
             var command = new UpdateVendorPriceCommand(
                 Id: id,
                 VendorProductId: request.VendorProductId,
@@ -33,7 +33,7 @@ internal sealed class UpdateVendorPrice : IEndpoint
                 IsActive: request.IsActive,
                 RowVersion: request.RowVersion,
                 IdempotencyKey: request.IdempotencyKey,
-                AccessToken: AccessToken.From(httpContext),
+                UserId: userId,
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 ValidUntilUtc: request.ValidUntilUtc,

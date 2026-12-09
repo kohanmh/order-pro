@@ -110,14 +110,7 @@ public sealed class Order : AggregateRoot
             return Result.Failure<Order>(OrderErrors.CustomerRequired);
         }
 
-        return new Order(
-            Guid.NewGuid(),
-            userId,
-            createdByUserId,
-            visitId,
-            customerId,
-            storeId,
-            now);
+        return new Order(Guid.NewGuid(), userId, createdByUserId, visitId, customerId, storeId, now);
     }
 
     public void CaptureCheckoutSnapshot(

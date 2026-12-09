@@ -1,11 +1,4 @@
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.BuildingBlocks.Presentation.Results;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.Orders.GetAdminOrders;
 

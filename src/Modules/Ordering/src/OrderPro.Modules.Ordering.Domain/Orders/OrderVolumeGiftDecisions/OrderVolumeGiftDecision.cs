@@ -1,8 +1,5 @@
 namespace OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 
-/// <summary>
-/// Trace of the gift that was confirmed, or of an explicit waiver, on the order.
-/// </summary>
 public sealed class OrderVolumeGiftDecision : Entity
 {
     private OrderVolumeGiftDecision()

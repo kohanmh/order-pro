@@ -119,30 +119,33 @@ public sealed class PromotionStatusCartScopeTests
     }
 
     [Fact]
-    public void Piece_volume_tier_needs_both_quantity_and_eligible_amount()
+    public void Piece_volume_tier_activates_on_quantity_only_amount_bound_is_ignored()
     {
         var productId = Guid.NewGuid();
         var vendorId = Guid.NewGuid();
         DiscountCandidate baseCandidate = Candidate([productId], [vendorId]);
+        // Compatibility Create still accepts minAmount, but piece/carton tiers ignore it.
         DiscountTier tier = DiscountTier.Create(baseCandidate.Scheme.Id, 10, null, 10_000, 0, 4m).Value;
         DiscountCandidate candidate = baseCandidate with { Tiers = [tier] };
-        PromotionCartLine line = Line(productId, vendorId, 10, 500);
+        PromotionCartLine shortQty = Line(productId, vendorId, 9, 1_000);
 
-        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> progress =
+        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> below =
             GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
-                [line], [line], [], 5_000, new HashSet<Guid>());
+                [shortQty], [shortQty], [], 9_000, new HashSet<Guid>());
 
-        Assert.Equal(2, progress.Count);
-        Assert.Equal(10, progress[0].Progress?.CountedQuantity);
-        Assert.False(progress[0].Progress?.IsActive);
-        Assert.Equal(5_000, progress[1].Progress?.RemainingQuantity);
+        Assert.Single(below);
+        Assert.Equal(9, below[0].Progress?.CountedQuantity);
+        Assert.False(below[0].Progress?.IsActive);
         Assert.False(MobilePromotionStatusPolicy.IsPurchaseConditionMet(candidate.Scheme,
-            [.. progress.Select(item => (item.ProductId, item.Progress))]));
+            [.. below.Select(item => (item.ProductId, item.Progress))]));
 
-        PromotionCartLine enoughAmount = line with { UnitPriceMinorUnits = 1_000 };
+        // Qty meets ThresholdFrom even when line amount is below the discarded minAmount.
+        PromotionCartLine enoughQty = Line(productId, vendorId, 10, 500);
         List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> met =
             GetMobilePromotionStatusQueryHandler.BuildProgress(candidate,
-                [enoughAmount], [enoughAmount], [], 10_000, new HashSet<Guid>());
+                [enoughQty], [enoughQty], [], 5_000, new HashSet<Guid>());
+        Assert.Single(met);
+        Assert.Equal(10, met[0].Progress?.CountedQuantity);
         Assert.True(met[0].Progress?.IsActive);
         Assert.True(MobilePromotionStatusPolicy.IsPurchaseConditionMet(candidate.Scheme,
             [.. met.Select(item => (item.ProductId, item.Progress))]));

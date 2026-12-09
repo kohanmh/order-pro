@@ -1,6 +1,4 @@
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 using OrderPro.Modules.Ordering.Application.Abstractions.Idempotency;

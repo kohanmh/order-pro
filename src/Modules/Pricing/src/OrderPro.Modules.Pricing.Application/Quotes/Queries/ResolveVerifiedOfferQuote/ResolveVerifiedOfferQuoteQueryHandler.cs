@@ -1,16 +1,16 @@
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorProducts;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
-using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 
 internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomersClient customersClient,
-    ICatalogClient catalogClient,
+    ICustomerApi customerApi,
+    ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveVerifiedOfferQuoteQuery, VerifiedOfferQuoteResponse>
 {
@@ -37,74 +37,96 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
                 return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.InvalidPricingScope);
             }
 
-            Result<IReadOnlyList<Guid>> branches = await customersClient.GetOrderableVendorBranchIdsAsync(
-                customerId,
-                storeId,
-                request.AccessToken,
-                cancellationToken);
-            if (branches.IsFailure)
+            if (request.UserId == Guid.Empty)
             {
-                return Result.Failure<VerifiedOfferQuoteResponse>(branches.Error);
-            }
+                Result scope = await customerApi.EnsurePricingScopeAsync(
+                    customerId,
+                    storeId,
+                    request.UserId,
+                    cancellationToken);
+                if (scope.IsFailure)
+                {
+                    return Result.Failure<VerifiedOfferQuoteResponse>(
+                        MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
+                }
 
-            assignedBranches =
-            [
-                .. branches.Value
-                    .Where(id => id != Guid.Empty)
-                    .Distinct()
-            ];
+                assignedBranches =
+                [
+                    .. (await customerApi.GetStoreVendorBranchIdsAsync(storeId, cancellationToken))
+                        .Where(id => id != Guid.Empty)
+                        .Distinct()
+                ];
+            }
+            else
+            {
+                Result<IReadOnlyList<Guid>> branches = await customerApi.GetOrderableVendorBranchIdsAsync(
+                    request.UserId,
+                    customerId,
+                    storeId,
+                    cancellationToken: cancellationToken);
+                if (branches.IsFailure)
+                {
+                    return Result.Failure<VerifiedOfferQuoteResponse>(
+                        MapCustomerError(branches.Error, PricingErrors.CustomerStoreAccessDenied));
+                }
+
+                assignedBranches =
+                [
+                    .. branches.Value
+                        .Where(id => id != Guid.Empty)
+                        .Distinct()
+                ];
+            }
         }
         else
         {
-            Result scope = await customersClient.EnsurePricingScopeAsync(
+            Result scope = await customerApi.EnsurePricingScopeAsync(
                 request.CustomerId,
                 request.StoreId,
-                request.AccessToken,
+                request.UserId,
                 cancellationToken);
 
             if (scope.IsFailure)
             {
-                return Result.Failure<VerifiedOfferQuoteResponse>(scope.Error);
+                return Result.Failure<VerifiedOfferQuoteResponse>(
+                    MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
             }
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string offerSql =
-            """
+            $"""
             SELECT
-                vp.Id,
-                vp.ProductId,
-                vp.VendorBranchId,
-                NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
-                vb.VendorId,
-                vb.Name AS VendorBranchName,
-                v.Name AS VendorName
+                vp.[Id] AS {nameof(OfferRow.Id)},
+                vp.[ProductId] AS {nameof(OfferRow.ProductId)},
+                vp.[VendorBranchId] AS {nameof(OfferRow.VendorBranchId)},
+                NULLIF(vp.[MinimumQuantity], 0) AS {nameof(OfferRow.MinimumQuantity)},
+                vb.[VendorId] AS {nameof(OfferRow.VendorId)},
+                vb.[Name] AS {nameof(OfferRow.VendorBranchName)},
+                v.[Name] AS {nameof(OfferRow.VendorName)}
             FROM [pricing].VendorProducts AS vp
-            INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-            INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-            WHERE vp.Id = @VendorProductId
-              AND vp.IsActive = 1
-              AND vb.IsActive = 1
-              AND v.IsActive = 1;
+            INNER JOIN [pricing].VendorBranches AS vb ON vb.[Id] = vp.[VendorBranchId]
+            INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
+            WHERE vp.[Id] = @VendorProductId
+              AND vp.[IsActive] = 1
+              AND vb.[IsActive] = 1
+              AND v.[IsActive] = 1;
             """;
 
-        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(new CommandDefinition(
-            offerSql,
-            new { request.VendorProductId }, cancellationToken: cancellationToken));
+        OfferRow? offer = await connection.QuerySingleOrDefaultAsync<OfferRow>(
+            new CommandDefinition(offerSql, new { request.VendorProductId }, cancellationToken: cancellationToken));
 
         if (offer is null)
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(VendorProductErrors.NotFound(request.VendorProductId));
         }
 
-        // Catalog.Product.VendorId owns the product: an offer under another
-        // vendor (or a product without a valid owner) is not orderable.
-        // This same lookup carries BasePrice, so the base-price fallback below
-        // reuses it instead of issuing a second Catalog lookup.
-        IReadOnlyList<ProductLookupDto> ownerLookup =
-            await catalogClient.LookupProductsAsync([offer.ProductId], cancellationToken);
-        ProductLookupDto? ownerProduct = ownerLookup
+        IReadOnlyList<CatalogProductLookupItem> ownerLookup =
+            await catalogApi.LookupProductsAsync([offer.ProductId], cancellationToken);
+
+        CatalogProductLookupItem? ownerProduct = ownerLookup
             .FirstOrDefault(product => product.Id == offer.ProductId);
+
         Guid? ownerVendorId = ownerProduct?.VendorId;
         if (ownerProduct is not { IsActive: true }
             || ownerVendorId is not Guid ownerId || ownerId == Guid.Empty || ownerId != offer.VendorId)
@@ -117,14 +139,12 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);
         }
 
-        if (request.VisitorVendorBranchId is Guid visitorBranchId
-            && offer.VendorBranchId != visitorBranchId)
+        if (request.VisitorVendorBranchId is Guid visitorBranchId && offer.VendorBranchId != visitorBranchId)
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorBranchAccessDenied);
         }
 
-        if (request.VisitorProductIds is not null
-            && !request.VisitorProductIds.Contains(offer.ProductId))
+        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(offer.ProductId))
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorProductAccessDenied);
         }
@@ -161,9 +181,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         {
             // Reuse the owner lookup above: its BasePrice is the lightweight
             // products/lookup raw price (never the by-ids card display net).
-            decimal? basePrice = ownerProduct is { BasePrice: > 0 }
-                ? ownerProduct.BasePrice
-                : null;
+            decimal? basePrice = ownerProduct is { BasePrice: > 0 } ? ownerProduct.BasePrice : null;
 
             if (basePrice is null)
             {
@@ -178,28 +196,21 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             validFromUtc = BasePriceFallback.StableValidFromUtc;
             validUntilUtc = null;
         }
-
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
-            """
-            SELECT Kind, MethodId
-            FROM [pricing].VendorBranchMethodRestrictions
-            WHERE VendorBranchId = @VendorBranchId
-            """,
-            new { offer.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
+        string restrictionSql =
+            $"""
+                SELECT 
+                    [Kind] AS {nameof(RestrictionRow.Kind)},
+                    [MethodId] AS {nameof(RestrictionRow.MethodId)}
+                FROM [pricing].VendorBranchMethodRestrictions
+                WHERE [VendorBranchId] = @VendorBranchId
+            """;
+        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(
+            new CommandDefinition(restrictionSql, new { offer.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
 
         Guid[] payments = Methods(restrictions, nameof(BranchMethodKind.Payment));
         Guid[] deliveries = Methods(restrictions, nameof(BranchMethodKind.Delivery));
 
-        ProductLookupDto? catalogProduct = null;
-        if (request.IncludeDisplayPrice)
-        {
-            IReadOnlyList<ProductLookupDto> catalogProducts = await catalogClient.GetProductsAsync(
-                [offer.ProductId],
-                request.CustomerId,
-                request.StoreId,
-                cancellationToken);
-            catalogProduct = catalogProducts.FirstOrDefault(x => x.Id == offer.ProductId);
-        }
+        CatalogProductLookupItem? catalogProduct = request.IncludeDisplayPrice ? ownerProduct : null;
         OfferPriceResponse displayPrice = OfferPriceBreakdown.FromListed(sellPrice, catalogProduct);
 
         return new VerifiedOfferQuoteResponse(
@@ -226,6 +237,9 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
 
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, string kind) =>
         [.. restrictions.Where(x => x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
+
+    private static Error MapCustomerError(Error source, Error fallback) =>
+        source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal) ? PricingErrors.InvalidPricingScope : fallback;
 
     private sealed record OfferRow(
         Guid Id,

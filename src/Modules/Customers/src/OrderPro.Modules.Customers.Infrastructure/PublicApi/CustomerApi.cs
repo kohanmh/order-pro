@@ -8,6 +8,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStor
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomersByIds;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.GetCustomerCategoriesByIds;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCategoriesByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
@@ -81,6 +82,132 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         }
 
         return result.Value;
+    }
+
+    public async Task<Result<IReadOnlyList<Guid>>> GetOrderableVendorBranchIdsAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<Guid>>(
+                Error.Problem("Customers.InvalidPricingScope", "Customer and store are required."));
+        }
+
+        Result<OrderableBranchesResponse> result = await sender.Send(
+            new GetOrderableBranchesQuery(userId, customerId, storeId, delegated),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetOrderableVendorBranchIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<Guid>>(result.Error);
+        }
+
+        return Result.Success<IReadOnlyList<Guid>>(
+            [.. result.Value.VendorBranchIds.Where(id => id != Guid.Empty).Distinct()]);
+    }
+
+    public async Task<Result<IReadOnlyList<CustomerOrderableBranch>>> GetOrderableBranchesAsync(
+        Guid userId,
+        Guid customerId,
+        Guid storeId,
+        bool delegated = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty || storeId == Guid.Empty)
+        {
+            return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                Error.Problem("Customers.InvalidPricingScope", "Customer and store are required."));
+        }
+
+        Result<OrderableBranchesResponse> result = await sender.Send(
+            new GetOrderableBranchesQuery(userId, customerId, storeId, delegated),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi GetOrderableBranchesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(result.Error);
+        }
+
+        if (result.Value.Branches is { Count: > 0 } items
+            && items.All(item => item.VendorBranchId != Guid.Empty && item.VendorId != Guid.Empty))
+        {
+            return Result.Success<IReadOnlyList<CustomerOrderableBranch>>(
+            [
+                .. items
+                    .Select(item => new CustomerOrderableBranch(item.VendorBranchId, item.VendorId))
+                    .GroupBy(item => item.VendorBranchId)
+                    .Select(group => group.First())
+            ]);
+        }
+
+        // A payload without the vendor per branch cannot prove the owner scope.
+        return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+            Error.Problem(
+                "Customers.OrderableBranchVendorMappingMissing",
+                "Orderable branches are missing vendor mapping."));
+    }
+
+    public async Task<Result> EnsurePricingScopeAsync(
+        Guid? customerId,
+        Guid? storeId,
+        Guid userId = default,
+        CancellationToken cancellationToken = default)
+    {
+        if (customerId is null)
+        {
+            return storeId is null
+                ? Result.Success()
+                : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store requires a customer."));
+        }
+
+        if (customerId.Value == Guid.Empty)
+        {
+            return Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Customer is required."));
+        }
+
+        if (storeId is null)
+        {
+            IReadOnlyDictionary<Guid, string> names =
+                await GetCustomerNamesAsync([customerId.Value], cancellationToken);
+            return names.ContainsKey(customerId.Value)
+                ? Result.Success()
+                : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Customer was not found."));
+        }
+
+        if (storeId.Value == Guid.Empty)
+        {
+            return Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store is required."));
+        }
+
+        bool accessible = await IsStoreAccessibleAsync(
+            userId,
+            customerId.Value,
+            storeId.Value,
+            cancellationToken);
+
+        return accessible
+            ? Result.Success()
+            : Result.Failure(Error.Problem("Customers.InvalidPricingScope", "Store is not accessible."));
     }
 
     public async Task<IReadOnlyList<Guid>> GetAssignedVendorIdsForStoreAsync(

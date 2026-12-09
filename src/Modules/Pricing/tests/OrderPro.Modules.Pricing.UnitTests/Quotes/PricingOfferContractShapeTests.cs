@@ -47,14 +47,15 @@ public sealed class PricingOfferContractShapeTests
     }
 
     [Fact]
-    public void Customers_client_rejects_payload_without_vendor_mapping()
+    public void Product_offers_reject_payload_without_vendor_mapping()
     {
-        string source = Source(
-            "src", "Modules", "Pricing", "src", "OrderPro.Modules.Pricing.Infrastructure",
-            "Http", "CustomersHttpClient.cs");
+        string source = PricingApplication(
+            "Quotes", "Queries", "ResolveProductOffers", "ResolveProductOffersQueryHandler.cs");
 
-        Assert.DoesNotContain("Older Customers deployments", source);
+        Assert.Contains("GetOrderableBranchesAsync", source);
         Assert.Contains("OrderableBranchVendorMappingMissing", source);
+        Assert.DoesNotContain("ICustomersClient", source);
+        Assert.DoesNotContain("AccessToken", source);
     }
 
     [Fact]

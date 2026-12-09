@@ -1,5 +1,5 @@
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using OrderPro.Modules.Pricing.Domain;
@@ -10,7 +10,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOff
 
 internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomersClient customersClient,
+    ICustomerApi customerApi,
     ICatalogApi catalogApi,
     IDateTimeProvider clock)
     : IQueryHandler<ResolveVerifiedOfferQuotesQuery, VerifiedOfferQuotesResponse>
@@ -27,26 +27,67 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             return Result.Failure<VerifiedOfferQuotesResponse>(PricingErrors.InvalidPricingScope);
         }
 
-        Result<IReadOnlyList<Guid>> branchResult = await customersClient.GetOrderableVendorBranchIdsAsync(
-            request.CustomerId, request.StoreId, request.AccessToken, cancellationToken);
-        if (branchResult.IsFailure)
+        HashSet<Guid> allowedBranches;
+        if (request.UserId == Guid.Empty)
         {
-            return Result.Failure<VerifiedOfferQuotesResponse>(branchResult.Error);
+            Result scope = await customerApi.EnsurePricingScopeAsync(
+                request.CustomerId,
+                request.StoreId,
+                request.UserId,
+                cancellationToken);
+            if (scope.IsFailure)
+            {
+                return Result.Failure<VerifiedOfferQuotesResponse>(
+                    MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
+            }
+
+            allowedBranches =
+            [
+                .. (await customerApi.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+        }
+        else
+        {
+            Result<IReadOnlyList<Guid>> branchResult = await customerApi.GetOrderableVendorBranchIdsAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken: cancellationToken);
+            if (branchResult.IsFailure)
+            {
+                return Result.Failure<VerifiedOfferQuotesResponse>(
+                    MapCustomerError(branchResult.Error, PricingErrors.CustomerStoreAccessDenied));
+            }
+
+            allowedBranches =
+            [
+                .. branchResult.Value
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
         }
 
-        HashSet<Guid> allowedBranches = [.. branchResult.Value.Where(id => id != Guid.Empty)];
         Guid[] offerIds = [.. items.Select(item => item.VendorProductId).Distinct()];
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string offerSql =
-            """
-            SELECT vp.Id, vp.ProductId, vp.VendorBranchId,
-                   NULLIF(vp.MinimumQuantity, 0) AS MinimumQuantity,
-                   vb.VendorId, vb.Name AS VendorBranchName, v.Name AS VendorName
+            $"""
+            SELECT
+                vp.[Id] AS {nameof(OfferRow.Id)},
+                vp.[ProductId] AS {nameof(OfferRow.ProductId)},
+                vp.[VendorBranchId] AS {nameof(OfferRow.VendorBranchId)},
+                NULLIF(vp.[MinimumQuantity], 0) AS {nameof(OfferRow.MinimumQuantity)},
+                vb.[VendorId] AS {nameof(OfferRow.VendorId)},
+                vb.[Name] AS {nameof(OfferRow.VendorBranchName)},
+                v.[Name] AS {nameof(OfferRow.VendorName)}
             FROM [pricing].VendorProducts AS vp
-            INNER JOIN [pricing].VendorBranches AS vb ON vb.Id = vp.VendorBranchId
-            INNER JOIN [pricing].Vendors AS v ON v.Id = vb.VendorId
-            WHERE vp.Id IN @OfferIds
-              AND vp.IsActive = 1 AND vb.IsActive = 1 AND v.IsActive = 1;
+            INNER JOIN [pricing].VendorBranches AS vb ON vb.[Id] = vp.[VendorBranchId]
+            INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
+            WHERE vp.[Id] IN @OfferIds
+              AND vp.[IsActive] = 1
+              AND vb.[IsActive] = 1
+              AND v.[IsActive] = 1;
             """;
         var offers = (await connection.QueryAsync<OfferRow>(new CommandDefinition(
             offerSql, new { OfferIds = offerIds }, cancellationToken: cancellationToken)))
@@ -107,12 +148,17 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
             price => new VerifiedOfferRequest(price.VendorProductId, price.Quantity));
 
         Guid[] branchIds = [.. offers.Values.Select(offer => offer.VendorBranchId).Distinct()];
-        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
-            """
-            SELECT VendorBranchId, Kind, MethodId
+        const string restrictionSql =
+            $"""
+            SELECT
+                [VendorBranchId] AS {nameof(RestrictionRow.VendorBranchId)},
+                [Kind] AS {nameof(RestrictionRow.Kind)},
+                [MethodId] AS {nameof(RestrictionRow.MethodId)}
             FROM [pricing].VendorBranchMethodRestrictions
-            WHERE VendorBranchId IN @BranchIds
-            """,
+            WHERE [VendorBranchId] IN @BranchIds
+            """;
+        List<RestrictionRow> restrictions = (await connection.QueryAsync<RestrictionRow>(new CommandDefinition(
+            restrictionSql,
             new { BranchIds = branchIds },
             cancellationToken: cancellationToken))).AsList();
 
@@ -165,6 +211,9 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid branchId, string kind) =>
         [.. restrictions.Where(row => row.VendorBranchId == branchId && row.Kind == kind)
             .Select(row => row.MethodId).OrderBy(id => id)];
+
+    private static Error MapCustomerError(Error source, Error fallback) =>
+        source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal) ? PricingErrors.InvalidPricingScope : fallback;
 
     private sealed record OfferRow(
         Guid Id,

@@ -10,7 +10,7 @@ public sealed record UpdateVendorPriceCommand(
     bool IsActive,
     string RowVersion,
     string IdempotencyKey,
-    string AccessToken,
+    Guid UserId,
     Guid? CustomerId = null,
     Guid? StoreId = null,
     DateTime? ValidUntilUtc = null,

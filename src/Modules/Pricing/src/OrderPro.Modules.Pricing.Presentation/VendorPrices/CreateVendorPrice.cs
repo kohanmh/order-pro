@@ -16,12 +16,12 @@ internal sealed class CreateVendorPrice : IEndpoint
     {
         app.MapPost("pricing/admin/vendor-prices", async (
             Request request,
-            HttpContext httpContext,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Guid? createdBy = CurrentUser.TryGetId(claims, out Guid userId) ? userId : null;
+            _ = CurrentUser.TryGetId(claims, out Guid userId);
+            Guid? createdBy = userId == Guid.Empty ? null : userId;
             var command = new CreateVendorPriceCommand(
                 VendorProductId: request.VendorProductId,
                 MinimumQuantity: request.MinimumQuantity,
@@ -29,7 +29,7 @@ internal sealed class CreateVendorPrice : IEndpoint
                 UnitCost: request.UnitCost,
                 ValidFromUtc: request.ValidFromUtc,
                 IdempotencyKey: request.IdempotencyKey,
-                AccessToken: AccessToken.From(httpContext),
+                UserId: userId,
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 ValidUntilUtc: request.ValidUntilUtc,

@@ -202,16 +202,14 @@ public sealed class DiscountTier : Entity
     public bool CoversCartonPieces(int quantity, int piecesPerCarton) =>
         piecesPerCarton > 0 && QualifiesCartonShare(quantity, piecesPerCarton, 0);
 
-    public int? FirstPiecesForMinimum(int piecesPerCarton)
-    {
-        if (piecesPerCarton <= 0)
-        {
-            return null;
-        }
-
-        decimal pieces = decimal.Round(ThresholdFrom * piecesPerCarton, 0, MidpointRounding.AwayFromZero);
-        return pieces > int.MaxValue ? null : (int)pieces;
-    }
+    public int? FirstPiecesForMinimum(int piecesPerCarton) =>
+        // Exact share compare — not AwayFromZero(threshold * ppc), which can
+        // return a piece count that still fails QualifiesCartonShare (e.g. 0.2 of 12 → 3, not 2).
+        PositiveFractionMath.UnitsToReachMinimum(
+            BigInteger.Zero,
+            BigInteger.One,
+            ThresholdFrom,
+            piecesPerCarton);
 
     public void Apply(
         decimal thresholdFrom,

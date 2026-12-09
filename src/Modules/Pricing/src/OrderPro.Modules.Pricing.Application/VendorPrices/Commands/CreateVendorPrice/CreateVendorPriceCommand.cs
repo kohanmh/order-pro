@@ -7,7 +7,7 @@ public sealed record CreateVendorPriceCommand(
     decimal UnitCost,
     DateTime ValidFromUtc,
     string IdempotencyKey,
-    string AccessToken,
+    Guid UserId,
     Guid? CustomerId = null,
     Guid? StoreId = null,
     DateTime? ValidUntilUtc = null,

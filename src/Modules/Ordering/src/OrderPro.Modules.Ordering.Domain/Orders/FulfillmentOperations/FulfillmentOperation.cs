@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Orders.FulfillmentOperations;
 
 public sealed class FulfillmentOperation

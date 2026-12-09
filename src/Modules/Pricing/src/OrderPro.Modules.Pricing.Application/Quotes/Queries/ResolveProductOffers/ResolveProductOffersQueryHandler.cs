@@ -1,8 +1,7 @@
 using System.Text.Json;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Pricing.Application.Abstractions.Catalog;
-using OrderPro.Modules.Pricing.Application.Abstractions.Customers;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
@@ -10,7 +9,7 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveProductOffe
 
 internal sealed class ResolveProductOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomersClient customersClient,
+    ICustomerApi customerApi,
     ICatalogApi catalogApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveProductOffersQuery, ResolvedProductOffersResponse>
@@ -37,7 +36,7 @@ internal sealed class ResolveProductOffersQueryHandler(
         var catalogById = catalogLookups
             .Where(x => x.Id != Guid.Empty)
             .GroupBy(x => x.Id)
-            .ToDictionary(g => g.Key, g => ToProductLookup(g.First()));
+            .ToDictionary(g => g.Key, g => g.First());
 
         var ownerByProduct = catalogLookups
             .Where(x => x.Id != Guid.Empty && x.IsActive && x.VendorId is Guid vendorId && vendorId != Guid.Empty)
@@ -45,12 +44,8 @@ internal sealed class ResolveProductOffersQueryHandler(
             .ToDictionary(g => g.Key, g => g.First().VendorId!.Value);
         var basePrices = catalogById.ToDictionary(x => x.Key, x => x.Value.BasePrice);
 
-        Result<IReadOnlyList<OrderableBranch>> branchesResult = await customersClient.GetOrderableBranchesAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.AccessToken,
-            cancellationToken);
-
+        Result<IReadOnlyList<CustomerOrderableBranch>> branchesResult =
+            await ResolveOrderableBranchesAsync(request, cancellationToken);
         if (branchesResult.IsFailure)
         {
             return Result.Failure<ResolvedProductOffersResponse>(branchesResult.Error);
@@ -58,11 +53,9 @@ internal sealed class ResolveProductOffersQueryHandler(
 
         // A payload without the vendor per branch cannot prove the owner scope.
         // Never guess the mapping or fall back to branch-id-only scoping.
-        if (branchesResult.Value.Any(branch =>
-                branch.VendorBranchId == Guid.Empty || branch.VendorId == Guid.Empty))
+        if (branchesResult.Value.Any(branch => branch.VendorBranchId == Guid.Empty || branch.VendorId == Guid.Empty))
         {
-            return Result.Failure<ResolvedProductOffersResponse>(
-                PricingErrors.OrderableBranchVendorMappingMissing);
+            return Result.Failure<ResolvedProductOffersResponse>(PricingErrors.OrderableBranchVendorMappingMissing);
         }
 
         // (StoreId, VendorId) -> VendorBranchId is unique; resolve it per owner
@@ -73,11 +66,12 @@ internal sealed class ResolveProductOffersQueryHandler(
             .ToDictionary(
                 group => group.Key,
                 group => group.Select(branch => branch.VendorBranchId).OrderBy(id => id).First());
+
         var scopeByProduct = new Dictionary<Guid, OfferScopePair>();
         var skipReasonByProduct = new Dictionary<Guid, string>();
         foreach (Guid productId in queryProductIds)
         {
-            if (catalogById.TryGetValue(productId, out ProductLookupDto? known)
+            if (catalogById.TryGetValue(productId, out CatalogProductLookupItem? known)
                 && known is { IsActive: false })
             {
                 skipReasonByProduct[productId] = "product_inactive";
@@ -272,7 +266,7 @@ internal sealed class ResolveProductOffersQueryHandler(
 
             Guid[] payments = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Payment));
             Guid[] deliveries = Methods(restrictions, selected.Offer.VendorBranchId, nameof(BranchMethodKind.Delivery));
-            catalogById.TryGetValue(selected.Offer.ProductId, out ProductLookupDto? catalogProduct);
+            catalogById.TryGetValue(selected.Offer.ProductId, out CatalogProductLookupItem? catalogProduct);
             OfferPriceResponse displayPrice = OfferPriceBreakdown.FromListed(
                 selected.SellPrice,
                 catalogProduct);
@@ -304,23 +298,83 @@ internal sealed class ResolveProductOffersQueryHandler(
         return new ResolvedProductOffersResponse(output);
     }
 
+    private async Task<Result<IReadOnlyList<CustomerOrderableBranch>>> ResolveOrderableBranchesAsync(
+        ResolveProductOffersQuery request,
+        CancellationToken cancellationToken)
+    {
+        if (request.UserId == Guid.Empty)
+        {
+            Result scope = await customerApi.EnsurePricingScopeAsync(
+                request.CustomerId,
+                request.StoreId,
+                request.UserId,
+                cancellationToken);
+            if (scope.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                    MapCustomerError(scope.Error, PricingErrors.InvalidPricingScope));
+            }
+
+            Guid[] storeBranchIds =
+            [
+                .. (await customerApi.GetStoreVendorBranchIdsAsync(request.StoreId, cancellationToken))
+                    .Where(id => id != Guid.Empty)
+                    .Distinct()
+            ];
+            if (storeBranchIds.Length == 0)
+            {
+                return Array.Empty<CustomerOrderableBranch>();
+            }
+
+            await using DbConnection connection =
+                await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+            const string sql =
+                $"""
+                SELECT
+                    vb.[Id] AS {nameof(CustomerOrderableBranch.VendorBranchId)},
+                    vb.[VendorId] AS {nameof(CustomerOrderableBranch.VendorId)}
+                FROM [pricing].VendorBranches AS vb
+                INNER JOIN [pricing].Vendors AS v ON v.[Id] = vb.[VendorId]
+                WHERE vb.[Id] IN @BranchIds
+                  AND vb.[IsActive] = 1
+                  AND v.[IsActive] = 1
+                """;
+            List<CustomerOrderableBranch> mapped = (await connection.QueryAsync<CustomerOrderableBranch>(
+                new CommandDefinition(sql, new { BranchIds = storeBranchIds }, cancellationToken: cancellationToken)))
+                .AsList();
+            return mapped
+                .Where(branch => branch.VendorBranchId != Guid.Empty && branch.VendorId != Guid.Empty)
+                .ToArray();
+        }
+
+        Result<IReadOnlyList<CustomerOrderableBranch>> branches = await customerApi.GetOrderableBranchesAsync(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            cancellationToken: cancellationToken);
+        if (branches.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<CustomerOrderableBranch>>(
+                MapCustomerError(branches.Error, PricingErrors.CustomerStoreAccessDenied));
+        }
+
+        return branches;
+    }
+
+    private static Error MapCustomerError(Error source, Error fallback)
+    {
+        if (source.Code.Contains("OrderableBranchVendorMappingMissing", StringComparison.Ordinal))
+        {
+            return PricingErrors.OrderableBranchVendorMappingMissing;
+        }
+
+        return source.Code.Contains("InvalidPricingScope", StringComparison.Ordinal)
+            ? PricingErrors.InvalidPricingScope
+            : fallback;
+    }
+
     private static Guid[] Methods(IReadOnlyList<RestrictionRow> restrictions, Guid branchId, string kind) =>
         [.. restrictions.Where(x => x.VendorBranchId == branchId && x.Kind == kind).Select(x => x.MethodId).OrderBy(x => x)];
-
-    private static ProductLookupDto ToProductLookup(CatalogProductLookupItem item) =>
-        new(
-            item.Id,
-            item.Name,
-            item.Sku,
-            item.MinOrderQuantity,
-            item.MaxOrderQuantity,
-            item.PackSize,
-            item.BasePrice,
-            item.TaxPercent,
-            item.DiscountPercent,
-            item.MaxMarginPercent,
-            item.VendorId,
-            item.IsActive);
 
     private sealed record OfferScopePair(Guid ProductId, Guid VendorBranchId, Guid VendorId);
 
