@@ -1,4 +1,3 @@
-
 using OrderPro.Modules.Finance.Domain.CreditNotes;
 namespace OrderPro.Modules.Finance.Application.CreditNotes;
 

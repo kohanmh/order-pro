@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain.Wallets;
 namespace OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 
 public static class WalletTopUpErrors

@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.ReconciliationRuns;
 
 public static class ReconciliationErrors

@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.Wallets;
 
 public static class WalletErrors

@@ -1,7 +1,6 @@
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Application.Invoices;
 

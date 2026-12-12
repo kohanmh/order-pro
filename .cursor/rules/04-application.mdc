@@ -252,13 +252,13 @@ Technical needs of use cases are interfaces under `Application/Abstractions`:
 
 ```text
 Abstractions/Data/IUnitOfWork.cs
-Abstractions/Customers/ICustomerFinancialAccessClient.cs
 Abstractions/Catalog/ICatalogClient.cs
 ```
 
-Implementations live in Infrastructure (`AddHttpClient<TInterface, TClient>` with a named client).
+Prefer in-process module PublicApi (`ICustomerApi`, `ICatalogApi`, …) over HTTP clients when the host already loads that module.
+Technical HTTP ports (when required) are interfaces under `Application/Abstractions`; implementations live in Infrastructure (`AddHttpClient<TInterface, TClient>` with a named client).
 
-Do not call `HttpClient` or EF from Application types except through these ports and `IDbConnectionFactory` (queries).
+Do not call `HttpClient` or EF from Application types except through these ports, PublicApi, and `IDbConnectionFactory` (queries).
 
 ---
 

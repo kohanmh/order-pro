@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
+using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessFinancialScope;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
@@ -427,6 +428,23 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) :
         }
 
         return [.. result.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()];
+    }
+
+    public async Task<bool> CanAccessFinancialScopeAsync(
+        Guid userId,
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty || customerId == Guid.Empty)
+        {
+            return false;
+        }
+
+        Result<bool> result = await sender.Send(
+            new CanAccessFinancialScopeQuery(userId, customerId),
+            cancellationToken);
+
+        return result.IsSuccess && result.Value;
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(

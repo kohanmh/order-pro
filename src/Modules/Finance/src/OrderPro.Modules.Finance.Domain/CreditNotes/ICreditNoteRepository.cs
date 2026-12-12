@@ -1,4 +1,5 @@
 using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
+
 namespace OrderPro.Modules.Finance.Domain.CreditNotes;
 
 public interface ICreditNoteRepository

@@ -1,6 +1,5 @@
 using OrderPro.Modules.Finance.Domain.Invoices.Events;
 using OrderPro.BuildingBlocks.Application.EventBus;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Finance.IntegrationEvents;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Events;

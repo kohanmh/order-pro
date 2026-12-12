@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUps;
 
@@ -31,22 +26,30 @@ internal sealed class GetWalletTopUpsQueryHandler(IDbConnectionFactory dbConnect
         string dataSql =
             $"""
             SELECT
-                Id, CustomerId, AmountMinorUnits, ReferenceNumber, ReceiptObjectKey, Status,
-                ReviewedBy, ReviewedAtUtc, ReviewNote, RowVersion
+                [Id]               AS {nameof(Row.Id)}, 
+                [CustomerId]       AS {nameof(Row.CustomerId)}, 
+                [AmountMinorUnits] AS {nameof(Row.AmountMinorUnits)}, 
+                [ReferenceNumber]  AS {nameof(Row.ReferenceNumber)}, 
+                [ReceiptObjectKey] AS {nameof(Row.ReceiptObjectKey)}, 
+                [Status]           AS {nameof(Row.Status)},
+                [ReviewedBy]       AS {nameof(Row.ReviewedBy)}, 
+                [ReviewedAtUtc]    AS {nameof(Row.ReviewedAtUtc)}, 
+                [ReviewNote]       AS {nameof(Row.ReviewNote)}, 
+                [RowVersion]       AS {nameof(Row.RowVersion)}
             {baseSql}
-            ORDER BY CreatedAtUtc DESC
+            ORDER BY [CreatedAtUtc] DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-
+        var parameters = new
+        {
+            Status = status,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
         List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(
             dataSql,
-            new
-            {
-                Status = status,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            }, cancellationToken: cancellationToken))).AsList();
+            parameters, cancellationToken: cancellationToken))).AsList();
 
         var mapped = rows
             .Select(x => new WalletTopUpResponse(

@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Finance.Application.Reconciliation.Queries.ReconcileFinance;
 
 public sealed record ReconcileFinanceQuery() : IQuery<FinanceReconciliationResponse>;

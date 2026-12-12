@@ -18,7 +18,6 @@ internal sealed class PostMobileWalletTopUp : IEndpoint
         app.MapPost("mobile/portal/wallet/topups", async (
             Request body,
             ClaimsPrincipal claims,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -30,7 +29,6 @@ internal sealed class PostMobileWalletTopUp : IEndpoint
             Result<WalletTopUpResponse> result = await sender.Send(
                 new SubmitPortalWalletTopUpCommand(
                     actorId,
-                    AccessToken.From(httpContext),
                     body.CustomerId,
                     body.AmountMinorUnits,
                     body.ReferenceNumber,

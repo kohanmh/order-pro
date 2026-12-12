@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.Wallets;
 
 public sealed class Wallet : AggregateRoot

@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Finance.Application.Abstractions.Wallets;
 
 public interface IWalletReceiptStore

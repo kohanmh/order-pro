@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Http;
 
 namespace OrderPro.Modules.Finance.Presentation;
 
@@ -32,19 +31,4 @@ internal static class CurrentUser
         claims.HasClaim("permission", "customers-manage")
         || claims.HasClaim("permission", "customers-access")
         || claims.IsInRole("Super User");
-}
-
-internal static class AccessToken
-{
-    public static string From(HttpContext httpContext)
-    {
-        string raw = httpContext.Request.Headers.Authorization.ToString();
-        const string prefix = "Bearer ";
-        if (raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return raw[prefix.Length..].Trim();
-        }
-
-        return raw.Trim();
-    }
 }

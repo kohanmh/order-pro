@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Results;
@@ -16,13 +17,17 @@ internal sealed class GetCreditAccountByCustomer : IEndpoint
     {
         app.MapGet("finance/credit-accounts/{customerId:guid}", async (
             Guid customerId,
-            HttpContext httpContext,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            string token = AccessToken.From(httpContext);
+            if (!CurrentUser.TryGetId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<CreditAccountResponse> result = await sender.Send(
-                new GetCreditAccountQuery(customerId, token),
+                new GetCreditAccountQuery(customerId, userId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

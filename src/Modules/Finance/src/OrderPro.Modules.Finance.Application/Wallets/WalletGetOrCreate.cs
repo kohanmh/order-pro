@@ -1,8 +1,6 @@
 using OrderPro.Modules.Finance.Domain.WalletLedgers;
 using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Domain.WalletTransactions;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 
 namespace OrderPro.Modules.Finance.Application.Wallets;
