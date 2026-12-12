@@ -20,6 +20,7 @@ internal static class AssistantCartPurchase
         decimal RequestedAmount,
         int BaseQuantity,
         Guid? VendorBranchId,
+        Guid? VendorProductId,
         string? RejectReason);
 
     private sealed record CartOutcomeLine(
@@ -31,6 +32,14 @@ internal static class AssistantCartPurchase
         int AddedQuantity,
         string? ReasonCode,
         string Status);
+
+    internal sealed record CartLineQuantity(
+        Guid ProductId,
+        Guid? VendorProductId,
+        Guid? VendorBranchId,
+        int Quantity);
+
+    private const int AvailabilityBatchLimit = 500;
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
         IAssistantCatalogClient catalog,
@@ -67,6 +76,13 @@ internal static class AssistantCartPurchase
             return Result.Failure<string>(prepared.Error);
         }
 
+        Result<IReadOnlyList<CartLineQuantity>> cart = await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
+        PreparedLine[] offerable = [.. prepared.Value.Where(line => line.RejectReason is null)];
+        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> stockByKey =
+            cart.IsSuccess
+                ? await LoadBranchAvailabilityAsync(http, scope, offerable, cancellationToken)
+                : new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+
         var items = new List<object>();
         foreach (PreparedLine line in prepared.Value)
         {
@@ -88,12 +104,26 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
-            Result<decimal> stock = await ReadAvailableAsync(
-                http,
-                scope,
-                line.ProductId,
-                line.VendorBranchId,
-                cancellationToken);
+            if (cart.IsFailure)
+            {
+                items.Add(new
+                {
+                    productId = line.ProductId,
+                    name = line.Name,
+                    unit = AssistantCartQuantity.UnitLabel(line.Unit),
+                    requestedQuantity = line.RequestedAmount,
+                    baseQuantity = line.BaseQuantity,
+                    vendorBranchId = line.VendorBranchId,
+                    orderable = false,
+                    inStock = false,
+                    status = "cart_read_failed",
+                    available = 0m,
+                    detail = cart.Error.Code
+                });
+                continue;
+            }
+
+            Result<decimal> stock = ResolveStock(stockByKey, line);
             if (stock.IsFailure)
             {
                 items.Add(new
@@ -113,7 +143,7 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
-            int existing = await ReadCartQuantityAsync(ordering, scope, line.ProductId, cancellationToken);
+            int existing = ReadExistingCartQuantity(cart.Value, line);
             int required = line.BaseQuantity + existing;
             bool enough = stock.Value >= required;
             items.Add(new
@@ -159,6 +189,20 @@ internal static class AssistantCartPurchase
             return Result.Failure<string>(prepared.Error);
         }
 
+        Result<IReadOnlyList<CartLineQuantity>>? cart = null;
+        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>? stockByKey = null;
+        if (onlyAvailable)
+        {
+            cart = await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
+            stockByKey = cart is { IsSuccess: true }
+                ? await LoadBranchAvailabilityAsync(
+                    http,
+                    scope,
+                    prepared.Value.Where(line => line.RejectReason is null).ToArray(),
+                    cancellationToken)
+                : new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+        }
+
         var liveChecked = new List<PreparedLine>();
         foreach (PreparedLine line in prepared.Value)
         {
@@ -168,19 +212,20 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
-            Result<decimal> stock = await ReadAvailableAsync(
-                http,
-                scope,
-                line.ProductId,
-                line.VendorBranchId,
-                cancellationToken);
+            if (cart is not { IsSuccess: true })
+            {
+                liveChecked.Add(line with { RejectReason = "cart_read_failed" });
+                continue;
+            }
+
+            Result<decimal> stock = ResolveStock(stockByKey!, line);
             if (stock.IsFailure)
             {
                 liveChecked.Add(line with { RejectReason = "availability_check_failed" });
                 continue;
             }
 
-            int existing = await ReadCartQuantityAsync(ordering, scope, line.ProductId, cancellationToken);
+            int existing = ReadExistingCartQuantity(cart.Value, line);
             if (stock.Value < line.BaseQuantity + existing)
             {
                 liveChecked.Add(line with { RejectReason = "insufficient_stock" });
@@ -427,7 +472,15 @@ internal static class AssistantCartPurchase
         {
             if (item.Reject is not null)
             {
-                result.Add(new PreparedLine(item.ProductId, item.Name, item.Unit, item.Amount, item.BaseQuantity, null, item.Reject));
+                result.Add(new PreparedLine(
+                    item.ProductId,
+                    item.Name,
+                    item.Unit,
+                    item.Amount,
+                    item.BaseQuantity,
+                    null,
+                    null,
+                    item.Reject));
                 continue;
             }
 
@@ -442,6 +495,7 @@ internal static class AssistantCartPurchase
                     item.Amount,
                     item.BaseQuantity,
                     offer?.VendorBranchId,
+                    offer?.VendorProductId,
                     offer?.SkipReason ?? "offer_unavailable"));
                 continue;
             }
@@ -453,59 +507,16 @@ internal static class AssistantCartPurchase
                 item.Amount,
                 item.BaseQuantity,
                 offer.VendorBranchId,
+                offer.VendorProductId,
                 null));
         }
 
         return result;
     }
 
-    private static async Task<Result<decimal>> ReadAvailableAsync(
-        IAssistantHttpGateway http,
-        AssistantToolScope scope,
-        Guid productId,
-        Guid? vendorBranchId,
-        CancellationToken cancellationToken)
-    {
-        string path =
-            $"v1/inventory/assistant/customer/products/{productId:D}/availability?storeId={scope.StoreId:D}";
-        if (vendorBranchId is Guid branch && branch != Guid.Empty)
-        {
-            path += $"&vendorBranchId={branch:D}";
-        }
-
-        Result<string> payload = await http.SendAsync(
-            "Assistant.Inventory",
-            "GET",
-            path,
-            scope.Bearer,
-            null,
-            cancellationToken);
-        if (payload.IsFailure)
-        {
-            return Result.Failure<decimal>(payload.Error);
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(payload.Value);
-            if (document.RootElement.TryGetProperty("available", out JsonElement available)
-                && available.TryGetDecimal(out decimal amount))
-            {
-                return amount;
-            }
-
-            return 0m;
-        }
-        catch (JsonException)
-        {
-            return Result.Failure<decimal>(AssistantErrors.Invalid);
-        }
-    }
-
-    private static async Task<int> ReadCartQuantityAsync(
+    private static async Task<Result<IReadOnlyList<CartLineQuantity>>> LoadCartSnapshotAsync(
         IAssistantOrderingClient ordering,
         AssistantToolScope scope,
-        Guid productId,
         CancellationToken cancellationToken)
     {
         Result<string> cart = await ordering.GetCartAsync(
@@ -515,35 +526,274 @@ internal static class AssistantCartPurchase
             cancellationToken);
         if (cart.IsFailure)
         {
-            return 0;
+            return Result.Failure<IReadOnlyList<CartLineQuantity>>(cart.Error);
+        }
+
+        return ParseCartSnapshot(cart.Value);
+    }
+
+    internal static Result<IReadOnlyList<CartLineQuantity>> ParseCartSnapshot(string payload)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+            }
+
+            if (root.TryGetProperty("success", out JsonElement success)
+                && success.ValueKind == JsonValueKind.False)
+            {
+                return Result.Failure<IReadOnlyList<CartLineQuantity>>(Error.Problem(
+                    ReadString(root, "error").Length > 0 ? ReadString(root, "error") : AssistantErrors.Invalid.Code,
+                    ReadString(root, "detail").Length > 0 ? ReadString(root, "detail") : AssistantErrors.Invalid.Description));
+            }
+
+            var lines = new List<CartLineQuantity>();
+            bool hasBranches = root.TryGetProperty("vendorBranches", out JsonElement branches)
+                && branches.ValueKind == JsonValueKind.Array;
+            if (hasBranches)
+            {
+                foreach (JsonElement branch in branches.EnumerateArray())
+                {
+                    Guid? branchId = null;
+                    if (TryReadGuid(branch, out Guid id, "vendorBranchId", "VendorBranchId"))
+                    {
+                        branchId = id;
+                    }
+
+                    AppendCartItems(branch, branchId, lines);
+                }
+            }
+
+            if (lines.Count == 0)
+            {
+                AppendCartItems(root, vendorBranchId: null, lines);
+            }
+
+            return lines;
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+        }
+    }
+
+    private static void AppendCartItems(
+        JsonElement parent,
+        Guid? vendorBranchId,
+        List<CartLineQuantity> lines)
+    {
+        if (!parent.TryGetProperty("items", out JsonElement items)
+            && !parent.TryGetProperty("Items", out items))
+        {
+            return;
+        }
+
+        if (items.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement item in items.EnumerateArray())
+        {
+            if (!TryReadCartProductId(item, out Guid productId))
+            {
+                continue;
+            }
+
+            Guid? vendorProductId = null;
+            if (TryReadGuid(item, out Guid vendorProduct, "vendorProductId", "VendorProductId"))
+            {
+                vendorProductId = vendorProduct;
+            }
+
+            int quantity = ReadInt(item, "quantity") ?? ReadInt(item, "Quantity") ?? 0;
+            lines.Add(new CartLineQuantity(productId, vendorProductId, vendorBranchId, quantity));
+        }
+    }
+
+    private static bool TryReadCartProductId(JsonElement item, out Guid productId)
+    {
+        if (TryReadGuid(item, out productId, "productId", "ProductId"))
+        {
+            return true;
+        }
+
+        if (item.TryGetProperty("product", out JsonElement product)
+            || item.TryGetProperty("Product", out product))
+        {
+            return TryReadGuid(product, out productId, "id", "Id");
+        }
+
+        productId = Guid.Empty;
+        return false;
+    }
+
+    internal static int ReadExistingCartQuantity(
+        IReadOnlyList<CartLineQuantity> cartLines,
+        PreparedLine line)
+    {
+        int total = 0;
+        foreach (CartLineQuantity cartLine in cartLines)
+        {
+            if (!MatchesCartLine(cartLine, line))
+            {
+                continue;
+            }
+
+            total += cartLine.Quantity;
+        }
+
+        return total;
+    }
+
+    private static bool MatchesCartLine(CartLineQuantity cartLine, PreparedLine line)
+    {
+        if (line.VendorProductId is Guid offerVendorProduct
+            && cartLine.VendorProductId == offerVendorProduct)
+        {
+            return line.VendorBranchId is null
+                || cartLine.VendorBranchId is null
+                || cartLine.VendorBranchId == line.VendorBranchId;
+        }
+
+        if (cartLine.ProductId != line.ProductId)
+        {
+            return false;
+        }
+
+        if (line.VendorBranchId is Guid offerBranch && cartLine.VendorBranchId is Guid cartBranch)
+        {
+            return offerBranch == cartBranch;
+        }
+
+        return true;
+    }
+
+    private static async Task<IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>> LoadBranchAvailabilityAsync(
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        IReadOnlyList<PreparedLine> lines,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+        foreach (IGrouping<Guid, PreparedLine> group in lines
+                     .Where(line => line.VendorBranchId is Guid branch && branch != Guid.Empty)
+                     .GroupBy(line => line.VendorBranchId!.Value))
+        {
+            Guid[] productIds = [.. group.Select(line => line.ProductId).Distinct()];
+            for (int offset = 0; offset < productIds.Length; offset += AvailabilityBatchLimit)
+            {
+                Guid[] batch = productIds.Skip(offset).Take(AvailabilityBatchLimit).ToArray();
+                await FillAvailabilityBatchAsync(
+                    http,
+                    scope,
+                    group.Key,
+                    batch,
+                    result,
+                    cancellationToken);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task FillAvailabilityBatchAsync(
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        Guid vendorBranchId,
+        IReadOnlyList<Guid> productIds,
+        Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> target,
+        CancellationToken cancellationToken)
+    {
+        string body = JsonSerializer.Serialize(
+            new
+            {
+                storeId = scope.StoreId,
+                productIds,
+                vendorBranchId
+            },
+            AssistantJson.Web);
+        Result<string> payload = await http.SendAsync(
+            "Assistant.Inventory",
+            "POST",
+            "v1/inventory/assistant/customer/products/availability",
+            scope.Bearer,
+            body,
+            cancellationToken);
+        if (payload.IsFailure)
+        {
+            foreach (Guid productId in productIds)
+            {
+                target[(vendorBranchId, productId)] = Result.Failure<decimal>(payload.Error);
+            }
+
+            return;
         }
 
         try
         {
-            using var document = JsonDocument.Parse(cart.Value);
-            if (!document.RootElement.TryGetProperty("items", out JsonElement items)
-                || items.ValueKind != JsonValueKind.Array)
+            using var document = JsonDocument.Parse(payload.Value);
+            JsonElement root = document.RootElement;
+            if (!root.TryGetProperty("items", out JsonElement items) || items.ValueKind != JsonValueKind.Array)
             {
-                return 0;
+                foreach (Guid productId in productIds)
+                {
+                    target[(vendorBranchId, productId)] = Result.Failure<decimal>(AssistantErrors.Invalid);
+                }
+
+                return;
             }
 
-            int total = 0;
+            var found = new Dictionary<Guid, decimal>();
             foreach (JsonElement item in items.EnumerateArray())
             {
-                if (TryReadGuid(item, out Guid id, "productId", "ProductId") && id == productId
-                    || TryReadGuid(item, out Guid vendorProduct, "vendorProductId", "VendorProductId")
-                        && vendorProduct == productId)
+                if (!TryReadGuid(item, out Guid productId, "productId", "ProductId"))
                 {
-                    total += ReadInt(item, "quantity") ?? ReadInt(item, "Quantity") ?? 0;
+                    continue;
+                }
+
+                if (item.TryGetProperty("available", out JsonElement available)
+                    && available.TryGetDecimal(out decimal amount))
+                {
+                    found[productId] = amount;
                 }
             }
 
-            return total;
+            foreach (Guid productId in productIds)
+            {
+                target[(vendorBranchId, productId)] = found.TryGetValue(productId, out decimal amount)
+                    ? amount
+                    : Result.Failure<decimal>(AssistantErrors.Invalid);
+            }
         }
         catch (JsonException)
         {
-            return 0;
+            foreach (Guid productId in productIds)
+            {
+                target[(vendorBranchId, productId)] = Result.Failure<decimal>(AssistantErrors.Invalid);
+            }
         }
+    }
+
+    private static Result<decimal> ResolveStock(
+        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> stockByKey,
+        PreparedLine line)
+    {
+        if (line.VendorBranchId is not Guid branch || branch == Guid.Empty)
+        {
+            return Result.Failure<decimal>(AssistantErrors.Invalid);
+        }
+
+        if (stockByKey.TryGetValue((branch, line.ProductId), out Result<decimal> stock))
+        {
+            return stock;
+        }
+
+        return Result.Failure<decimal>(AssistantErrors.Invalid);
     }
 
     internal static Guid[] ReadProductIds(JsonElement root)

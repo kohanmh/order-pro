@@ -213,7 +213,26 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             return false;
         }
 
-        if (!cart.TryGetProperty("items", out JsonElement items) && !cart.TryGetProperty("Items", out items))
+        if ((cart.TryGetProperty("vendorBranches", out JsonElement branches)
+                || cart.TryGetProperty("VendorBranches", out branches))
+            && branches.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement branch in branches.EnumerateArray())
+            {
+                if (TryMatchInItems(branch, productId, out itemId))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return TryMatchInItems(cart, productId, out itemId);
+    }
+
+    private static bool TryMatchInItems(JsonElement parent, Guid productId, out Guid itemId)
+    {
+        itemId = Guid.Empty;
+        if (!parent.TryGetProperty("items", out JsonElement items) && !parent.TryGetProperty("Items", out items))
         {
             return false;
         }
@@ -225,9 +244,7 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
 
         foreach (JsonElement item in items.EnumerateArray())
         {
-            bool sameProduct =
-                (TryReadGuid(item, "productId", out Guid lineProduct) || TryReadGuid(item, "ProductId", out lineProduct))
-                && lineProduct == productId;
+            bool sameProduct = TryReadLineProductId(item, out Guid lineProduct) && lineProduct == productId;
             bool sameVendorProduct =
                 (TryReadGuid(item, "vendorProductId", out Guid vendorProduct)
                  || TryReadGuid(item, "VendorProductId", out vendorProduct))
@@ -239,6 +256,22 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             }
         }
 
+        return false;
+    }
+
+    private static bool TryReadLineProductId(JsonElement item, out Guid productId)
+    {
+        if (TryReadGuid(item, "productId", out productId) || TryReadGuid(item, "ProductId", out productId))
+        {
+            return true;
+        }
+
+        if (item.TryGetProperty("product", out JsonElement product) || item.TryGetProperty("Product", out product))
+        {
+            return TryReadGuid(product, "id", out productId) || TryReadGuid(product, "Id", out productId);
+        }
+
+        productId = Guid.Empty;
         return false;
     }
 

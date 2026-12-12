@@ -114,6 +114,21 @@ public sealed class HttpAssistantOrderingClientTests
     }
 
     [Fact]
+    public void TryFindCartItem_matches_vendor_branch_nested_product()
+    {
+        var cartId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var itemId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        string json =
+            "{\"id\":\"" + cartId + "\",\"vendorBranches\":[{\"vendorBranchId\":\"cccccccc-cccc-cccc-cccc-cccccccccccc\",\"items\":[{\"id\":\""
+            + itemId + "\",\"product\":{\"id\":\"" + productId + "\",\"name\":\"روغن\"}}]}]}";
+
+        Assert.True(HttpAssistantOrderingClient.TryFindCartItem(json, productId, out Guid foundCart, out Guid foundItem));
+        Assert.Equal(cartId, foundCart);
+        Assert.Equal(itemId, foundItem);
+    }
+
+    [Fact]
     public void NormalizeAddJson_marks_skipped_only_as_failure()
     {
         string json = HttpAssistantOrderingClient.NormalizeAddJson(
