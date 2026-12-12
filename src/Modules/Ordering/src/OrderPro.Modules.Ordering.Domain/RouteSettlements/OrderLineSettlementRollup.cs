@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.RouteSettlements;
 
 public sealed record OrderLineSettlementTotals(int Delivered, int Fulfilled, int Damaged, int Backordered);

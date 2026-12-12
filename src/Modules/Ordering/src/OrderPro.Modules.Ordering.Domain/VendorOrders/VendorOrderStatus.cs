@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 public enum VendorOrderStatus

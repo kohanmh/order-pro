@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.RouteSettlements;
 
 public sealed record RouteSettlementSplit(int Delivered, int SellableReturn, int DamagedReturn, int Refused)

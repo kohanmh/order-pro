@@ -1,4 +1,3 @@
-
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 
 namespace OrderPro.Modules.Ordering.Domain.DeliverySlots;

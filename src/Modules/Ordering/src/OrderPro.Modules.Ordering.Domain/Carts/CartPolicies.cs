@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Carts;
 
 public sealed record CartSavingsLine(

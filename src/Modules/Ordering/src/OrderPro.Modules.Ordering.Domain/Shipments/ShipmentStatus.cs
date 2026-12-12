@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Shipments;
 
 public enum ShipmentStatus

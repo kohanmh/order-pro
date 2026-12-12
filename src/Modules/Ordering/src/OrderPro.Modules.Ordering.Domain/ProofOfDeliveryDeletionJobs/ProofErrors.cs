@@ -1,33 +1,31 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 
 public static class ProofErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("Proofs.IdentifiersRequired", "Deletion job identifiers are required");
+        Error.Problem("Proofs.IdentifiersRequired", "شناسه های کار حذف الزامی هستند.");
 
     public static readonly Error InvalidStoredName =
-        Error.Problem("Proofs.InvalidStoredName", "Stored proof object name is invalid");
+        Error.Problem("Proofs.InvalidStoredName", "نام شیء ذخیره شده مدرک نامعتبر است.");
 
     public static readonly Error JobBusy =
-        Error.Problem("Proofs.JobBusy", "proof_deletion_job_busy");
+        Error.Problem("Proofs.JobBusy", "کار حذف مدارک در حال اجراست.");
 
     public static readonly Error LeaseLost =
-        Error.Problem("Proofs.LeaseLost", "proof_deletion_lease_lost");
+        Error.Problem("Proofs.LeaseLost", "مجوز اجاره (Lease) کار حذف مدارک از دست رفت.");
 
     public static readonly Error ContentTypeInvalid =
-        Error.Problem("Proofs.ContentTypeInvalid", "proof_content_type_invalid");
+        Error.Problem("Proofs.ContentTypeInvalid", "نوع محتوای مدرک نامعتبر است.");
 
     public static readonly Error SizeInvalid =
-        Error.Problem("Proofs.SizeInvalid", "proof_size_invalid");
+        Error.Problem("Proofs.SizeInvalid", "حجم مدرک نامعتبر است.");
 
     public static readonly Error ContentInvalid =
-        Error.Problem("Proofs.ContentInvalid", "proof_content_invalid");
+        Error.Problem("Proofs.ContentInvalid", "محتوای مدرک نامعتبر است.");
 
     public static readonly Error StoreUnavailable =
-        Error.NotFound("Proofs.StoreUnavailable", "Proof storage is not configured");
+        Error.NotFound("Proofs.StoreUnavailable", "فضای ذخیره سازی مدارک پیکربندی نشده است.");
 
     public static readonly Error NotFound =
-        Error.NotFound("Proofs.NotFound", "Proof object was not found");
+        Error.NotFound("Proofs.NotFound", "شیء مدرک یافت نشد.");
 }

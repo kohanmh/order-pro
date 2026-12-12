@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.RoutingOperations;
 
 public sealed class RoutingOperation : Entity
