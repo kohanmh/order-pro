@@ -1,4 +1,5 @@
 using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
+
 namespace OrderPro.Modules.Finance.Domain.Invoices;
 
 public interface IInvoiceRepository

@@ -18,7 +18,6 @@ internal sealed class GetWalletPortal : IEndpoint
         app.MapGet("finance/wallet", async (
             Guid customerId,
             ClaimsPrincipal claims,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -28,9 +27,8 @@ internal sealed class GetWalletPortal : IEndpoint
             }
 
             bool customerAdmin = CurrentUser.IsCustomerAdmin(claims);
-            string token = AccessToken.From(httpContext);
             Result<WalletPortalResponse> result = await sender.Send(
-                new GetWalletPortalQuery(customerId, actorId, customerAdmin, token),
+                new GetWalletPortalQuery(customerId, actorId, customerAdmin),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

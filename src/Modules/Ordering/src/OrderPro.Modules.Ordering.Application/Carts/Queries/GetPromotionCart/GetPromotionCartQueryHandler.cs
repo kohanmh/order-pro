@@ -62,27 +62,62 @@ internal sealed class GetPromotionCartQueryHandler(
                 cart.Id, cart.RowVersion, cart.CouponCodes, [], [], cart.PricingComplete);
         }
 
-        Guid[] productIds = [.. items.Select(x => x.Item.Product.Id).Distinct()];
-        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
-            await catalog.GetProductDiscountFactsManyAsync(
-                productIds,
-                cart.CustomerId,
-                request.StoreId,
-                request.ActorUserId,
-                cancellationToken);
-        if (catalogFacts.IsFailure)
+        Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> factsResult =
+            await LoadCatalogFactsAsync(request, cart, items, cancellationToken);
+        if (factsResult.IsFailure)
         {
-            return Result.Failure<PromotionCartSnapshot>(catalogFacts.Error);
+            return Result.Failure<PromotionCartSnapshot>(factsResult.Error);
         }
 
-        var facts = catalogFacts.Value
-            .GroupBy(item => item.ProductId)
-            .ToDictionary(group => group.Key, group => Map(group.First()));
-        if (productIds.Any(id => !facts.ContainsKey(id)))
+        // Status / GetLatest reuses the display cart price + Engagement allocations
+        // already computed by GetCart. Strict GetAsync still re-verifies Pricing and
+        // re-quotes so progress and applied amounts stay on one verified basis.
+        if (request.AllowPriceMetadataDrift)
         {
-            return Result.Failure<PromotionCartSnapshot>(OrderingErrors.CatalogFactsFailed);
+            return await BuildFromDisplayCartAsync(
+                request, cart, items, factsResult.Value, cancellationToken);
         }
 
+        return await BuildWithVerifiedPricingAsync(
+            request, cart, items, factsResult.Value, cancellationToken);
+    }
+
+    private async Task<Result<PromotionCartSnapshot>> BuildFromDisplayCartAsync(
+        GetPromotionCartQuery request,
+        CartResponse cart,
+        (CartVendorBranchResponse Branch, CartItemResponse Item)[] items,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts,
+        CancellationToken cancellationToken)
+    {
+        bool pricingComplete = cart.PricingComplete;
+        PromotionCartLine[] lines = BuildLinesFromCartPrices(items, facts);
+
+        if (!request.IgnoreCartRowVersion
+            && !await VersionMatchesAsync(request, cart.RowVersion, cancellationToken))
+        {
+            return Result.Failure<PromotionCartSnapshot>(CartErrors.ConcurrencyConflict);
+        }
+
+        PromotionCartAppliedDiscount[] applied = pricingComplete
+            ? PromotionCartDiscounts.FromItems([.. items.Select(x => x.Item)])
+            : [];
+
+        return new PromotionCartSnapshot(
+            cart.Id,
+            cart.RowVersion,
+            cart.CouponCodes,
+            lines,
+            pricingComplete ? applied : [],
+            pricingComplete);
+    }
+
+    private async Task<Result<PromotionCartSnapshot>> BuildWithVerifiedPricingAsync(
+        GetPromotionCartQuery request,
+        CartResponse cart,
+        (CartVendorBranchResponse Branch, CartItemResponse Item)[] items,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts,
+        CancellationToken cancellationToken)
+    {
         PricingVerifiedOfferRequest[] quoteRequests =
         [
             .. items.Select(x => new PricingVerifiedOfferRequest(x.Item.VendorProductId, x.Item.Quantity)).Distinct()
@@ -150,7 +185,7 @@ internal sealed class GetPromotionCartQueryHandler(
                 || unit.Value != item.UnitPriceMinorUnits
                 || !string.Equals(quote.Currency, item.Currency, StringComparison.Ordinal)
                 || !request.AllowPriceMetadataDrift
-                    && (!catalogFallback(quote, item)
+                    && (!CatalogFallback(quote, item)
                         || quote.ValidFromUtc != item.PriceValidFromUtc
                         || quote.ValidUntilUtc != item.PriceValidUntilUtc);
             if (identityChanged || priceChanged && !request.AllowPriceMetadataDrift)
@@ -230,6 +265,57 @@ internal sealed class GetPromotionCartQueryHandler(
             pricingComplete);
     }
 
+    private async Task<Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>> LoadCatalogFactsAsync(
+        GetPromotionCartQuery request,
+        CartResponse cart,
+        (CartVendorBranchResponse Branch, CartItemResponse Item)[] items,
+        CancellationToken cancellationToken)
+    {
+        Guid[] productIds = [.. items.Select(x => x.Item.Product.Id).Distinct()];
+        Result<IReadOnlyList<CatalogProductDiscountFacts>> catalogFacts =
+            await catalog.GetProductDiscountFactsManyAsync(
+                productIds,
+                cart.CustomerId,
+                request.StoreId,
+                request.ActorUserId,
+                cancellationToken);
+        if (catalogFacts.IsFailure)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(catalogFacts.Error);
+        }
+
+        var facts = catalogFacts.Value
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => Map(group.First()));
+        if (productIds.Any(id => !facts.ContainsKey(id)))
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, CatalogDiscountFacts>>(
+                OrderingErrors.CatalogFactsFailed);
+        }
+
+        return facts;
+    }
+
+    private static PromotionCartLine[] BuildLinesFromCartPrices(
+        (CartVendorBranchResponse Branch, CartItemResponse Item)[] items,
+        IReadOnlyDictionary<Guid, CatalogDiscountFacts> facts) =>
+        [
+            .. items.Select(x =>
+            {
+                CatalogDiscountFacts fact = facts[x.Item.Product.Id];
+                return new PromotionCartLine(
+                    x.Item.Id,
+                    x.Item.Product.Id,
+                    x.Branch.VendorId,
+                    x.Branch.VendorBranchId,
+                    x.Item.Quantity,
+                    TaxInclusivePricing.NetMinorUnits(x.Item.UnitPriceMinorUnits, fact.TaxPercent),
+                    Math.Max(0, fact.PiecesPerCarton),
+                    Math.Max(0, fact.PackSize),
+                    fact.CategoryIds);
+            })
+        ];
+
     private async Task<Result<PromotionCartAppliedDiscount[]>> QuoteAppliedAsync(
         GetPromotionCartQuery request,
         CartResponse cart,
@@ -280,7 +366,7 @@ internal sealed class GetPromotionCartQueryHandler(
         ]);
     }
 
-    private static bool catalogFallback(VerifiedQuote quote, CartItemResponse item) =>
+    private static bool CatalogFallback(VerifiedQuote quote, CartItemResponse item) =>
         item.Price.Id == Guid.Empty
         && quote.PriceId == Guid.Empty
         && string.Equals(quote.PricingSource, "base_price", StringComparison.OrdinalIgnoreCase);

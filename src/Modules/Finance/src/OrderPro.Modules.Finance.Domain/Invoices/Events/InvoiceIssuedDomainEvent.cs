@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.Invoices.Events;
 
 public sealed class InvoiceIssuedDomainEvent(Guid invoiceId, Guid orderId) : DomainEvent

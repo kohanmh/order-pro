@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Ordering.Domain;
 using OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 using OrderPro.Modules.Ordering.Domain.ProofOfDeliveryDeletionJobs;
 

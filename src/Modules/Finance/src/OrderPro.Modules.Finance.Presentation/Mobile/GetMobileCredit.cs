@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,12 +17,17 @@ internal sealed class GetMobileCredit : IEndpoint
     {
         app.MapGet("mobile/portal/credit", async (
             Guid customerId,
-            HttpContext httpContext,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
+            if (!CurrentUser.TryGetId(claims, out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
             Result<CreditAccountResponse> result = await sender.Send(
-                new GetMobileCreditQuery(customerId, AccessToken.From(httpContext)),
+                new GetMobileCreditQuery(customerId, userId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

@@ -5,43 +5,43 @@ namespace OrderPro.Modules.Ordering.Domain.Methods;
 public static class MethodErrors
 {
     public static Error NotFound(Guid methodId) =>
-        Error.NotFound("OrderMethods.NotFound", $"The method with the identifier {methodId} was not found");
+        Error.NotFound("OrderMethods.NotFound", $"روش با شناسه {methodId} یافت نشد.");
 
     public static readonly Error IdentifiersRequired =
-        Error.Problem("OrderMethods.IdentifiersRequired", "Method identifiers are required");
+        Error.Problem("OrderMethods.IdentifiersRequired", "شناسه های روش الزامی هستند.");
 
     public static readonly Error InvalidCode =
-        Error.Problem("OrderMethods.InvalidCode", "Method code is invalid");
+        Error.Problem("OrderMethods.InvalidCode", "کد روش نامعتبر است.");
 
     public static readonly Error InvalidConfiguration =
-        Error.Problem("OrderMethods.InvalidConfiguration", "Method configuration is invalid");
+        Error.Problem("OrderMethods.InvalidConfiguration", "پیکربندی روش نامعتبر است.");
 
     public static readonly Error DefaultMustBeActive =
-        Error.Problem("OrderMethods.DefaultMustBeActive", "default_method_must_be_active");
+        Error.Problem("OrderMethods.DefaultMustBeActive", "روش پیش فرض باید فعال باشد.");
 
     public static readonly Error DefaultCannotArchive =
-        Error.Problem("OrderMethods.DefaultCannotArchive", "default_method_cannot_archive");
+        Error.Problem("OrderMethods.DefaultCannotArchive", "روش پیش فرض قابل آرشیو کردن نیست.");
 
     public static readonly Error FundingConflict =
-        Error.Problem("OrderMethods.FundingConflict", "payment_method_funding_conflict");
+        Error.Problem("OrderMethods.FundingConflict", "تداخل در منبع تامین مالی روش پرداخت وجود دارد.");
 
     public static readonly Error CodeAlreadyExists =
-        Error.Conflict("OrderMethods.CodeAlreadyExists", "Method code already exists");
+        Error.Conflict("OrderMethods.CodeAlreadyExists", "کد روش از قبل وجود دارد.");
 
     public static readonly Error KindInvalid =
-        Error.Problem("OrderMethods.KindInvalid", "Method kind is invalid");
+        Error.Problem("OrderMethods.KindInvalid", "نوع روش نامعتبر است.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("OrderMethods.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("OrderMethods.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("OrderMethods.ConcurrencyConflict", "Method changed since it was loaded");
+        Error.Conflict("OrderMethods.ConcurrencyConflict", "روش از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error Conflict =
-        Error.Conflict("OrderMethods.Conflict", "Method could not be saved");
+        Error.Conflict("OrderMethods.Conflict", "ذخیره روش با خطا مواجه شد. لطفا دوباره تلاش کنید.");
 
     public static readonly Error CodeImmutable =
-        Error.Problem("OrderMethods.CodeImmutable", "method_code_is_immutable");
+        Error.Problem("OrderMethods.CodeImmutable", "کد روش غیرقابل تغییر است.");
 }
 
 internal static partial class MethodRules

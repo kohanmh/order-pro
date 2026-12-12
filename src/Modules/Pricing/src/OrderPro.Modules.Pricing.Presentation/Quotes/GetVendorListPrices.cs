@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -18,23 +17,16 @@ internal sealed class GetVendorListPrices : IEndpoint
         app.MapPost("pricing/vendor-list-prices", async (
             Request request,
             HttpContext httpContext,
-            IVisitorSalesScopeClient visitorScopeClient,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (VisitorStoreSessionContract.TryRead(httpContext.User, out VisitorStoreSession scope)
+            bool isVisitorSession = VisitorStoreSessionContract.TryRead(
+                httpContext.User,
+                out VisitorStoreSession scope);
+            if (isVisitorSession
                 && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
             {
                 return Results.Forbid();
-            }
-
-            Result<VisitorSalesScope?> visitorScope = await VisitorPricingScope.ResolveAsync(
-                httpContext,
-                visitorScopeClient,
-                cancellationToken);
-            if (visitorScope.IsFailure)
-            {
-                return ApiResults.Problem(visitorScope);
             }
 
             _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
@@ -44,10 +36,7 @@ internal sealed class GetVendorListPrices : IEndpoint
                     request.VendorId,
                     request.CustomerId,
                     request.StoreId,
-                    visitorScope.Value?.VendorBranchId,
-                    visitorScope.Value is { Restricted: true } restricted
-                        ? restricted.ProductIds
-                        : null,
+                    IsVisitorSession: isVisitorSession,
                     UserId: userId),
                 cancellationToken);
 

@@ -1,6 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain;
-using OrderPro.Modules.Finance.Domain.Invoices;
 namespace OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
 
 public sealed class PaymentEntry : Entity

@@ -1,6 +1,4 @@
 using MediatR;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Wallets.Commands.ReviewWalletTopUp;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Commands.BulkReviewWalletTopUps;

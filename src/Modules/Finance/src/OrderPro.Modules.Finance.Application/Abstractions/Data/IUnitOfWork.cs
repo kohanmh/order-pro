@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Finance.Application.Abstractions.Data;
 
 public interface IUnitOfWork

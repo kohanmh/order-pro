@@ -1,6 +1,7 @@
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorPrices;
 using OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
+
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts;
 
 public sealed class VendorProduct : AggregateRoot

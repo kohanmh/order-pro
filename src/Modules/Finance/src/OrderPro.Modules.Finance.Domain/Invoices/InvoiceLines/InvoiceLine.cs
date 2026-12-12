@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain.Invoices;
 namespace OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 
 public sealed class InvoiceLine : Entity

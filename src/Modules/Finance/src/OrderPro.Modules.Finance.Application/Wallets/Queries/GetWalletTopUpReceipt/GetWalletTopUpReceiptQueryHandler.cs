@@ -1,20 +1,16 @@
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletTopUpReceipt;
 
 internal sealed class GetWalletTopUpReceiptQueryHandler(
     IWalletTopUpRepository topUps,
-    ICustomerFinancialAccessClient access)
-    : IQueryHandler<GetWalletTopUpReceiptQuery, WalletReceiptResponse>
+    ICustomerApi customers) : IQueryHandler<GetWalletTopUpReceiptQuery, WalletReceiptResponse>
 {
-    public async Task<Result<WalletReceiptResponse>> Handle(
-        GetWalletTopUpReceiptQuery request,
-        CancellationToken cancellationToken)
+    public async Task<Result<WalletReceiptResponse>> Handle(GetWalletTopUpReceiptQuery request, CancellationToken cancellationToken)
     {
         WalletTopUpRequest? row = await topUps.GetAsync(request.TopUpId, cancellationToken);
+
         if (row is null)
         {
             return Result.Failure<WalletReceiptResponse>(WalletTopUpErrors.ReceiptNotFound);
@@ -26,6 +22,7 @@ internal sealed class GetWalletTopUpReceiptQueryHandler(
         }
 
         WalletReceiptResponse? receipt = WalletMappings.Receipt(row.ReceiptObjectKey);
+
         return receipt is null
             ? Result.Failure<WalletReceiptResponse>(WalletTopUpErrors.ReceiptNotFound)
             : receipt;
@@ -41,11 +38,9 @@ internal sealed class GetWalletTopUpReceiptQueryHandler(
             return true;
         }
 
-        if (string.IsNullOrWhiteSpace(request.AccessToken))
-        {
-            return false;
-        }
-
-        return await access.CanAccessAsync(row.CustomerId, request.AccessToken, cancellationToken);
+        return await customers.CanAccessFinancialScopeAsync(
+            request.ActorId,
+            row.CustomerId,
+            cancellationToken);
     }
 }

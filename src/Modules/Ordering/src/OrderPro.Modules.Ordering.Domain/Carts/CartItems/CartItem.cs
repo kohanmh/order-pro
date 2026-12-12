@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.Carts.CartItems;
 
 public sealed class CartItem : Entity

@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain;
 using OrderPro.Modules.Finance.Domain.Invoices.Events;
 using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 namespace OrderPro.Modules.Finance.Domain.Invoices;

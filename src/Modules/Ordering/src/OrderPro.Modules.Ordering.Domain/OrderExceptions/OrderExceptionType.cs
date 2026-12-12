@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.OrderExceptions;
 
 public enum OrderExceptionType
@@ -8,4 +6,3 @@ public enum OrderExceptionType
     Damage,
     Substitution
 }
-#pragma warning restore CA1711, S2166

@@ -1,9 +1,6 @@
 using OrderPro.Modules.Finance.Domain.Invoices;
 using OrderPro.Modules.Finance.Domain.Invoices.InvoiceLines;
 using OrderPro.Modules.Finance.Domain.Invoices.PaymentEntries;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Abstractions.Idempotency;
 

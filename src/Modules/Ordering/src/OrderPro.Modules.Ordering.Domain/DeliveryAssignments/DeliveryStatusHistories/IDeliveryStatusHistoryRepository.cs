@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 
 public interface IDeliveryStatusHistoryRepository

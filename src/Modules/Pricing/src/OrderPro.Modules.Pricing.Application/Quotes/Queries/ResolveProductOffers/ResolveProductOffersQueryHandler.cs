@@ -2,6 +2,8 @@ using System.Text.Json;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
@@ -11,6 +13,7 @@ internal sealed class ResolveProductOffersQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
     ICatalogApi catalogApi,
+    IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveProductOffersQuery, ResolvedProductOffersResponse>
 {
@@ -24,10 +27,23 @@ internal sealed class ResolveProductOffersQueryHandler(
             return Result.Failure<ResolvedProductOffersResponse>(PricingErrors.ProductOfferRequestInvalid);
         }
 
+        Result<(Guid? VisitorVendorBranchId, IReadOnlySet<Guid>? VisitorProductIds)> visitor =
+            await VisitorPricingScope.ResolveFiltersAsync(
+                request.IsVisitorSession,
+                request.UserId,
+                fieldSalesApi,
+                cancellationToken);
+        if (visitor.IsFailure)
+        {
+            return Result.Failure<ResolvedProductOffersResponse>(visitor.Error);
+        }
+
+        (Guid? visitorVendorBranchId, IReadOnlySet<Guid>? visitorProductIds) = visitor.Value;
+
         Guid[] productIds = [.. request.Lines.Select(x => x.ProductId).Distinct()];
-        Guid[] queryProductIds = request.VisitorProductIds is null
+        Guid[] queryProductIds = visitorProductIds is null
             ? productIds
-            : [.. productIds.Where(request.VisitorProductIds.Contains)];
+            : [.. productIds.Where(visitorProductIds.Contains)];
 
         // Owners first (batched): ProductId -> Catalog.Product.VendorId.
         IReadOnlyList<CatalogProductLookupItem> catalogLookups =
@@ -84,7 +100,7 @@ internal sealed class ResolveProductOffersQueryHandler(
                 continue;
             }
 
-            if (request.VisitorVendorBranchId is Guid visitorBranchId)
+            if (visitorVendorBranchId is Guid visitorBranchId)
             {
                 bool visitorMatchesOwner = branchesResult.Value.Any(branch =>
                     branch.VendorBranchId == visitorBranchId && branch.VendorId == ownerVendorId);
@@ -164,7 +180,7 @@ internal sealed class ResolveProductOffersQueryHandler(
         }
 
         EffectivePriceRequest[] priceRequests = [.. request.Lines
-            .Where(line => request.VisitorProductIds is null || request.VisitorProductIds.Contains(line.ProductId))
+            .Where(line => visitorProductIds is null || visitorProductIds.Contains(line.ProductId))
             .SelectMany(line => offers
                 .Where(offer => offer.ProductId == line.ProductId)
                 .Select(offer => new EffectivePriceRequest(
@@ -188,7 +204,7 @@ internal sealed class ResolveProductOffersQueryHandler(
         var output = new List<ResolvedProductOfferResponse>();
         foreach (ProductOfferLineRequest line in request.Lines)
         {
-            if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(line.ProductId))
+            if (visitorProductIds is not null && !visitorProductIds.Contains(line.ProductId))
             {
                 output.Add(new ResolvedProductOfferResponse(line.ProductId, line.Quantity, null, "visitor_product_access_denied"));
                 continue;

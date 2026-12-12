@@ -1,17 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Application.Abstractions.Customers;
-using OrderPro.Modules.Finance.Application.Wallets;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWallets;
 
 internal sealed class GetWalletsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICustomerFinancialAccessClient customers)
+    ICustomerApi customers)
     : IQueryHandler<GetWalletsQuery, PaginatedResult<WalletAdminResponse>>
 {
     public async Task<Result<PaginatedResult<WalletAdminResponse>>> Handle(
@@ -27,41 +21,40 @@ internal sealed class GetWalletsQueryHandler(
             """
             FROM [finance].Wallets AS w
             WHERE
-                (@CustomerId IS NULL OR w.CustomerId = @CustomerId)
+                (@CustomerId IS NULL OR w.[CustomerId] = @CustomerId)
                 AND (
                     @Search IS NULL
                     OR @Search = ''
-                    OR CONVERT(nvarchar(36), w.CustomerId) LIKE '%' + @Search + '%'
-                    OR CONVERT(nvarchar(36), w.Id) LIKE '%' + @Search + '%'
+                    OR CONVERT(nvarchar(36), w.[CustomerId]) LIKE '%' + @Search + '%'
+                    OR CONVERT(nvarchar(36), w.[Id]) LIKE '%' + @Search + '%'
                 )
             """;
 
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            $"SELECT COUNT(*) {baseSql};",
-            new { CustomerId = customerId, Search = term }, cancellationToken: cancellationToken));
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition($"SELECT COUNT(*) {baseSql};", new { CustomerId = customerId, Search = term }, cancellationToken: cancellationToken));
 
         string dataSql =
             $"""
             SELECT
-                w.Id,
-                w.CustomerId,
-                w.BalanceMinorUnits,
-                w.IsActive
+                w.[Id] AS {nameof(WalletRow.Id)},
+                w.[CustomerId] AS {nameof(WalletRow.CustomerId)},
+                w.[BalanceMinorUnits] AS {nameof(WalletRow.BalanceMinorUnits)},
+                w.[IsActive] AS {nameof(WalletRow.IsActive)}
             {baseSql}
-            ORDER BY w.Id
+            ORDER BY w.[Id]
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
+        var parameters = new
+        {
+            CustomerId = customerId,
+            Search = term,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
-        List<WalletRow> rows = (await connection.QueryAsync<WalletRow>(new CommandDefinition(
-            dataSql,
-            new
-            {
-                CustomerId = customerId,
-                Search = term,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            }, cancellationToken: cancellationToken))).AsList();
+        List<WalletRow> rows = (await connection.QueryAsync<WalletRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
 
         if (rows.Count == 0)
         {
@@ -71,7 +64,6 @@ internal sealed class GetWalletsQueryHandler(
         Guid[] customerIds = [.. rows.Select(r => r.CustomerId).Distinct()];
         IReadOnlyDictionary<Guid, string> names = await customers.GetCustomerNamesAsync(
             customerIds,
-            request.AccessToken,
             cancellationToken);
 
         var items = rows
@@ -80,9 +72,7 @@ internal sealed class GetWalletsQueryHandler(
                 r.CustomerId,
                 r.BalanceMinorUnits,
                 r.IsActive,
-                new WalletCustomerResponse(
-                    r.CustomerId,
-                    names.GetValueOrDefault(r.CustomerId) ?? string.Empty)))
+                new WalletCustomerResponse(r.CustomerId, names.GetValueOrDefault(r.CustomerId) ?? string.Empty)))
             .ToList();
 
         return new PaginatedResult<WalletAdminResponse>(items, page, pageSize, totalCount);

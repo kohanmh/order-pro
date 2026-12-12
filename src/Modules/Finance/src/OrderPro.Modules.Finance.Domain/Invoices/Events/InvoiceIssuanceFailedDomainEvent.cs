@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.Invoices.Events;
 
 public sealed class InvoiceIssuanceFailedDomainEvent(Guid orderId, string reason) : DomainEvent

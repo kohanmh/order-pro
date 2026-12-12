@@ -1,38 +1,37 @@
-
 namespace OrderPro.Modules.Finance.Domain.Wallets;
 
 public static class WalletErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("Wallets.IdentifiersRequired", "Wallet and customer identifiers are required");
+        Error.Problem("Wallets.IdentifiersRequired", "شناسه کیف پول و شناسه مشتری الزامی است.");
 
     public static readonly Error InvalidBalance =
-        Error.Problem("Wallets.InvalidBalance", "Wallet balance cannot be negative");
+        Error.Problem("Wallets.InvalidBalance", "موجودی کیف پول نمی تواند منفی باشد.");
 
     public static readonly Error InvalidAmount =
-        Error.Problem("Wallets.InvalidAmount", "Amount must be positive");
+        Error.Problem("Wallets.InvalidAmount", "مبلغ باید مثبت باشد.");
 
     public static readonly Error Inactive =
-        Error.Problem("Wallets.Inactive", "Wallet is inactive");
+        Error.Problem("Wallets.Inactive", "کیف پول غیرفعال است.");
 
     public static readonly Error InsufficientBalance =
-        Error.Problem("Wallets.InsufficientBalance", "Insufficient wallet balance");
+        Error.Problem("Wallets.InsufficientBalance", "موجودی کیف پول کافی نیست.");
 
     public static readonly Error InvalidIdempotencyKey =
-        Error.Problem("Wallets.InvalidIdempotencyKey", "Idempotency key is invalid");
+        Error.Problem("Wallets.InvalidIdempotencyKey", "کلید یکتای درخواست نامعتبر است.");
 
     public static Error NotFound(Guid id) =>
-        Error.NotFound("Wallets.NotFound", $"The wallet with the identifier {id} was not found");
+        Error.NotFound("Wallets.NotFound", $"کیف پولی با شناسه {id} یافت نشد.");
 
     public static readonly Error WalletNotFound =
-        Error.NotFound("Wallets.WalletNotFound", "Wallet was not found");
+        Error.NotFound("Wallets.WalletNotFound", "کیف پول یافت نشد.");
 
     public static readonly Error AlreadyExists =
-        Error.Conflict("Wallets.AlreadyExists", "Wallet already exists");
+        Error.Conflict("Wallets.AlreadyExists", "کیف پول از قبل وجود دارد.");
 
     public static readonly Error IdempotencyConflict =
-        Error.Conflict("Wallets.IdempotencyConflict", "The idempotency key belongs to another wallet operation");
+        Error.Conflict("Wallets.IdempotencyConflict", "کلید یکتای درخواست متعلق به عملیات دیگری روی کیف پول است.");
 
     public static readonly Error WriteConflict =
-        Error.Conflict("Wallets.WriteConflict", "A concurrent finance write was detected");
+        Error.Conflict("Wallets.WriteConflict", "یک درخواست مالی همزمان شناسایی شد. لطفا دوباره تلاش کنید.");
 }

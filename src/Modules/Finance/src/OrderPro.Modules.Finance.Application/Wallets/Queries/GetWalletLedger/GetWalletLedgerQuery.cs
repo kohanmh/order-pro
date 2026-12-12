@@ -1,7 +1,8 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletLedger;
 
-public sealed record GetWalletLedgerQuery(Guid? CustomerId, string? Cursor, int? Limit)
-    : IQuery<FinancePageResponse<WalletLedgerResponse>>;
+public sealed record GetWalletLedgerQuery(
+    Guid? CustomerId,
+    int Page = 1,
+    int PageSize = 20) : IQuery<PaginatedResult<WalletLedgerResponse>>;

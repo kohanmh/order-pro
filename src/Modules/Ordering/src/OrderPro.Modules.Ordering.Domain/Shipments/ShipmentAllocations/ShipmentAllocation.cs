@@ -1,6 +1,3 @@
-
-using OrderPro.Modules.Ordering.Domain;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 using OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments.ShipmentAllocations;

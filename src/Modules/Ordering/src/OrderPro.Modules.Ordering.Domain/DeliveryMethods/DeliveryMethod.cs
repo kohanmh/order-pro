@@ -1,4 +1,3 @@
-
 using OrderPro.Modules.Ordering.Domain.Methods;
 
 namespace OrderPro.Modules.Ordering.Domain.DeliveryMethods;

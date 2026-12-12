@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain.CreditNotes;
 namespace OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
 
 public sealed class CreditNoteLine : Entity

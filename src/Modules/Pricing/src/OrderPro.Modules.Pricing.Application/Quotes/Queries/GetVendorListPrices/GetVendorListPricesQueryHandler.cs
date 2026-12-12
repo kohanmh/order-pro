@@ -1,4 +1,6 @@
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 
 namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrices;
@@ -6,7 +8,8 @@ namespace OrderPro.Modules.Pricing.Application.Quotes.Queries.GetVendorListPrice
 internal sealed class GetVendorListPricesQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
-    ICustomerApi customerApi)
+    ICustomerApi customerApi,
+    IFieldSalesApi fieldSalesApi)
     : IQueryHandler<GetVendorListPricesQuery, IReadOnlyList<VendorListPriceResponse>>
 {
     public async Task<Result<IReadOnlyList<VendorListPriceResponse>>> Handle(
@@ -22,12 +25,25 @@ internal sealed class GetVendorListPricesQueryHandler(
                 : Result.Failure<IReadOnlyList<VendorListPriceResponse>>(PricingErrors.BulkSizeInvalid);
         }
 
+        Result<(Guid? VisitorVendorBranchId, IReadOnlySet<Guid>? VisitorProductIds)> visitor =
+            await VisitorPricingScope.ResolveFiltersAsync(
+                request.IsVisitorSession,
+                request.UserId,
+                fieldSalesApi,
+                cancellationToken);
+        if (visitor.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<VendorListPriceResponse>>(visitor.Error);
+        }
+
+        (Guid? visitorVendorBranchId, IReadOnlySet<Guid>? visitorProductIds) = visitor.Value;
+
         Guid[] productIds =
         [
             .. items
                 .Select(item => item.ProductId)
                 .Distinct()
-                .Where(id => request.VisitorProductIds is null || request.VisitorProductIds.Contains(id))
+                .Where(id => visitorProductIds is null || visitorProductIds.Contains(id))
         ];
         if (productIds.Length == 0)
         {
@@ -138,8 +154,8 @@ internal sealed class GetVendorListPricesQueryHandler(
                 ProductIds = productIds,
                 HasVendor = request.VendorId is { } vendorId && vendorId != Guid.Empty ? 1 : 0,
                 VendorId = request.VendorId ?? Guid.Empty,
-                HasVisitorBranch = request.VisitorVendorBranchId.HasValue ? 1 : 0,
-                VisitorVendorBranchId = request.VisitorVendorBranchId ?? Guid.Empty,
+                HasVisitorBranch = visitorVendorBranchId.HasValue ? 1 : 0,
+                VisitorVendorBranchId = visitorVendorBranchId ?? Guid.Empty,
                 HasAllowedBranches = allowedBranchScope is null ? 0 : 1,
                 AllowedVendorBranchIds = allowedVendorBranchIds.Length == 0 ? [Guid.Empty] : allowedVendorBranchIds
             };

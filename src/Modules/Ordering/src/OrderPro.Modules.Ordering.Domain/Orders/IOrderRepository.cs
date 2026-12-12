@@ -1,5 +1,3 @@
-
-
 using OrderPro.Modules.Ordering.Domain.Orders.OrderVolumeGiftDecisions;
 
 namespace OrderPro.Modules.Ordering.Domain.Orders;

@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 
 public interface IDeliveryRouteRepository

@@ -1,6 +1,4 @@
-
 using OrderPro.Modules.Ordering.Domain.ProductSubstitutions;
-using OrderPro.Modules.Ordering.Domain.Shipments;
 
 namespace OrderPro.Modules.Ordering.Domain.Shipments.ShipmentItems;
 

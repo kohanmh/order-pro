@@ -19,7 +19,6 @@ internal sealed class GetMobileWallet : IEndpoint
         app.MapGet("mobile/portal/wallet", async (
             Guid customerId,
             ClaimsPrincipal claims,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -32,8 +31,7 @@ internal sealed class GetMobileWallet : IEndpoint
                 new GetWalletPortalQuery(
                     customerId,
                     actorId,
-                    CurrentUser.IsCustomerAdmin(claims),
-                    AccessToken.From(httpContext)),
+                    CurrentUser.IsCustomerAdmin(claims)),
                 cancellationToken);
             if (result.IsFailure)
             {

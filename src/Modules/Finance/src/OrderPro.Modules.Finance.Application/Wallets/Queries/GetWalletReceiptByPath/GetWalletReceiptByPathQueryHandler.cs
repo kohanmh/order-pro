@@ -1,15 +1,12 @@
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 
 namespace OrderPro.Modules.Finance.Application.Wallets.Queries.GetWalletReceiptByPath;
 
 internal sealed class GetWalletReceiptByPathQueryHandler(
     IWalletTopUpRepository topUps,
-    ICustomerFinancialAccessClient access)
-    : IQueryHandler<GetWalletReceiptByPathQuery, WalletReceiptResponse>
+    ICustomerApi customers) : IQueryHandler<GetWalletReceiptByPathQuery, WalletReceiptResponse>
 {
     public async Task<Result<WalletReceiptResponse>> Handle(
         GetWalletReceiptByPathQuery request,
@@ -48,11 +45,9 @@ internal sealed class GetWalletReceiptByPathQueryHandler(
             return true;
         }
 
-        if (string.IsNullOrWhiteSpace(request.AccessToken))
-        {
-            return false;
-        }
-
-        return await access.CanAccessAsync(row.CustomerId, request.AccessToken, cancellationToken);
+        return await customers.CanAccessFinancialScopeAsync(
+            request.ActorId,
+            row.CustomerId,
+            cancellationToken);
     }
 }

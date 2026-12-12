@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain;
 
 internal static class FinanceText

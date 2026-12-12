@@ -1,9 +1,4 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Application.CreditNotes.Queries.GetCreditNotes;
 
@@ -31,29 +26,28 @@ internal sealed class GetCreditNotesQueryHandler(IDbConnectionFactory dbConnecti
         string dataSql =
             $"""
             SELECT
-                cn.Id,
-                cn.OriginalInvoiceId,
-                cn.ReturnRequestId,
-                cn.TotalMinorUnits,
-                i.Currency,
-                cn.Status,
-                cn.Reason,
-                cn.IssuedAtUtc,
-                cn.RowVersion
+                cn.[Id] AS {nameof(CreditNoteResponse.Id)},
+                cn.[OriginalInvoiceId] AS {nameof(CreditNoteResponse.OriginalInvoiceId)},
+                cn.[ReturnRequestId] AS {nameof(CreditNoteResponse.ReturnRequestId)},
+                cn.[TotalMinorUnits] AS {nameof(CreditNoteResponse.TotalMinorUnits)},
+                i.[Currency] AS {nameof(CreditNoteResponse.Currency)},
+                cn.[Status] AS {nameof(CreditNoteResponse.Status)},
+                cn.[Reason] AS {nameof(CreditNoteResponse.Reason)},
+                cn.[IssuedAtUtc] AS {nameof(CreditNoteResponse.IssuedAtUtc)},
+                cn.[RowVersion] AS {nameof(CreditNoteResponse.RowVersion)}
             {baseSql}
-            ORDER BY cn.IssuedAtUtc DESC
+            ORDER BY cn.[IssuedAtUtc] DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;
-
-        var rows = (await connection.QueryAsync<Row>(new CommandDefinition(
-            dataSql,
-            new
-            {
-                request.InvoiceId,
-                Offset = (page - 1) * pageSize,
-                PageSize = pageSize
-            }, cancellationToken: cancellationToken)))
+        var parameters = new
+        {
+            request.InvoiceId,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+        var rows = (await connection.QueryAsync<Row>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken)))
             .Select(x => new CreditNoteResponse(
                 x.Id,
                 x.OriginalInvoiceId,

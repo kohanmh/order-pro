@@ -1,5 +1,3 @@
-using OrderPro.Modules.Ordering.Domain.DeliveryAssignments;
-
 namespace OrderPro.Modules.Ordering.Domain.DeliveryAssignments.DeliveryStatusHistories;
 
 public sealed class DeliveryStatusHistory
