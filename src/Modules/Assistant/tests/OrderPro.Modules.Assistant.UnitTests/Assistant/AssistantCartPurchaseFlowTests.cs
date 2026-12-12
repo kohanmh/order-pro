@@ -282,6 +282,157 @@ public sealed class AssistantCartPurchaseFlowTests
     }
 
     [Fact]
+    public void ParseCartSnapshot_valid_empty_branched_cart_is_zero_existing()
+    {
+        Result<IReadOnlyList<AssistantCartPurchase.CartLineQuantity>> parsed =
+            AssistantCartPurchase.ParseCartSnapshot(
+                $$"""{"id":"33333333-3333-3333-3333-333333333333","customerId":"{{CustomerId}}","vendorBranches":[]}""");
+
+        Assert.True(parsed.IsSuccess);
+        Assert.Empty(parsed.Value);
+        Assert.Equal(0, AssistantCartPurchase.ReadExistingCartQuantity(
+            parsed.Value,
+            new AssistantCartPurchase.PreparedLine(
+                OilId,
+                "روغن",
+                AssistantQuantityUnit.Piece,
+                1m,
+                1,
+                BranchId,
+                OilVendorProductId,
+                null)));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"vendorBranches":{}}""")]
+    [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"product":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}]}]}""")]
+    [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"product":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},"quantity":"x"}]}]}""")]
+    [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"quantity":2}]}]}""")]
+    [InlineData("""{"items":"bad"}""")]
+    public void ParseCartSnapshot_rejects_incomplete_or_malformed_payloads(string payload)
+    {
+        Result<IReadOnlyList<AssistantCartPurchase.CartLineQuantity>> parsed =
+            AssistantCartPurchase.ParseCartSnapshot(payload);
+
+        Assert.True(parsed.IsFailure);
+    }
+
+    [Fact]
+    public void ReadExistingCartQuantity_does_not_attribute_other_vendor_product_same_catalog_id()
+    {
+        var otherVendorProduct = Guid.Parse("f3333333-3333-3333-3333-333333333333");
+        Result<IReadOnlyList<AssistantCartPurchase.CartLineQuantity>> parsed =
+            AssistantCartPurchase.ParseCartSnapshot(
+                $$"""
+                {
+                  "vendorBranches":[
+                    {
+                      "vendorBranchId":"{{BranchId}}",
+                      "items":[
+                        {
+                          "quantity":8,
+                          "vendorProductId":"{{otherVendorProduct}}",
+                          "product":{"id":"{{OilId}}","name":"روغن دیگر"}
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """);
+
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal(0, AssistantCartPurchase.ReadExistingCartQuantity(
+            parsed.Value,
+            new AssistantCartPurchase.PreparedLine(
+                OilId,
+                "روغن",
+                AssistantQuantityUnit.Piece,
+                1m,
+                12,
+                BranchId,
+                OilVendorProductId,
+                null)));
+    }
+
+    [Fact]
+    public async Task Incomplete_cart_body_is_cart_read_failed_not_orderable()
+    {
+        var ordering = new FakeOrdering("{}");
+        var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
+        AssistantToolScope scope = Scope([OilId]);
+
+        using var checkArgs = JsonDocument.Parse(
+            $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
+        Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
+            new FakeCatalog(),
+            new FakePricing(),
+            ordering,
+            http,
+            checkArgs.RootElement,
+            scope,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(checkedAvailability.IsSuccess);
+        Assert.Contains("cart_read_failed", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Contains("\"orderable\":false", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"orderable\":true", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"existingCartQuantity\":0", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Equal(0, http.AvailabilityPosts);
+    }
+
+    [Fact]
+    public async Task Valid_empty_cart_continues_availability_with_zero_existing()
+    {
+        var ordering = new FakeOrdering(
+            $$"""{"id":"33333333-3333-3333-3333-333333333333","customerId":"{{CustomerId}}","vendorBranches":[]}""");
+        var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
+        AssistantToolScope scope = Scope([OilId]);
+
+        using var checkArgs = JsonDocument.Parse(
+            $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
+        Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
+            new FakeCatalog(),
+            new FakePricing(),
+            ordering,
+            http,
+            checkArgs.RootElement,
+            scope,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(checkedAvailability.IsSuccess);
+        Assert.Contains("\"existingCartQuantity\":0", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Contains("\"orderable\":true", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Equal(1, http.AvailabilityPosts);
+    }
+
+    [Fact]
+    public async Task Incomplete_cart_blocks_only_available_add_without_ordering_call()
+    {
+        var ordering = new FakeOrdering(
+            $$$"""{"vendorBranches":[{"vendorBranchId":"{{{BranchId}}}","items":[{"product":{"id":"{{{OilId}}}"}}]}]}""");
+        var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
+        AssistantToolScope scope = Scope([OilId]);
+
+        Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
+            new FakeCatalog(),
+            new FakePricing(),
+            ordering,
+            http,
+            [(OilId, 1m, AssistantQuantityUnit.Carton)],
+            scope,
+            "idem-bad-cart",
+            onlyAvailable: true,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(added.IsSuccess);
+        Assert.Null(ordering.LastLines);
+        Assert.Equal(0, ordering.AddCalls);
+        Assert.Contains("cart_read_failed", added.Value, StringComparison.Ordinal);
+        Assert.Contains("\"success\":false", added.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Add_rejects_product_not_in_shown_list()
     {
         var unrelated = Guid.Parse("99999999-9999-9999-9999-999999999999");

@@ -955,7 +955,18 @@ internal sealed class AssistantTurnRunner(
 
     private static string CartReason(string value)
     {
-        if (value.Contains("InsufficientStock", StringComparison.OrdinalIgnoreCase))
+        if (value.Contains("cart_read_failed", StringComparison.OrdinalIgnoreCase))
+        {
+            return "خواندن سبد ناموفق بود؛ وضعیت قبلی سبد مشخص نیست";
+        }
+
+        if (value.Contains("availability_check_failed", StringComparison.OrdinalIgnoreCase))
+        {
+            return "بررسی موجودی ناموفق بود";
+        }
+
+        if (value.Contains("InsufficientStock", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("insufficient_stock", StringComparison.OrdinalIgnoreCase))
         {
             return "کمبود موجودی";
         }

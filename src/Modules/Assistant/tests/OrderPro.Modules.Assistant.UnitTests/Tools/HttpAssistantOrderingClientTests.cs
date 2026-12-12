@@ -144,7 +144,7 @@ public sealed class HttpAssistantOrderingClientTests
     {
         var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         var filled = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
-        string json = HttpAssistantOrderingClient.NormalizeCartJson(
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson(
             $$"""
             [
               {"id":"11111111-1111-1111-1111-111111111111","customerId":"cccccccc-cccc-cccc-cccc-cccccccccccc","subtotalMinorUnits":0,"totalMinorUnits":0,"vendorBranches":[]},
@@ -153,8 +153,83 @@ public sealed class HttpAssistantOrderingClientTests
             """,
             customerId);
 
-        Assert.Contains(filled.ToString(), json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("11111111-1111-1111-1111-111111111111", json, StringComparison.OrdinalIgnoreCase);
+        Assert.True(json.IsSuccess);
+        Assert.Contains(filled.ToString(), json.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("11111111-1111-1111-1111-111111111111", json.Value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void NormalizeCartJson_empty_array_is_valid_empty_branched_cart()
+    {
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson("[]", customerId);
+
+        Assert.True(json.IsSuccess);
+        Assert.Contains("\"vendorBranches\":[]", json.Value, StringComparison.Ordinal);
+        Assert.Contains(customerId.ToString(), json.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"items\":[]", json.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NormalizeCartJson_rejects_empty_object_as_invalid_payload()
+    {
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson(
+            "{}",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+
+        Assert.True(json.IsFailure);
+        Assert.Equal("Assistant.CartPayloadInvalid", json.Error.Code);
+    }
+
+    [Fact]
+    public void NormalizeCartJson_rejects_non_array_vendor_branches()
+    {
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson(
+            """{"customerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","vendorBranches":{}}""",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+
+        Assert.True(json.IsFailure);
+    }
+
+    [Fact]
+    public async Task GetCartAsync_rejects_incomplete_success_body()
+    {
+        using var inner = new CaptureHandler("{}");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+
+        Result<string> result = await sut.GetCartAsync(
+            "token",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Assistant.CartPayloadInvalid", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task GetCartAsync_empty_list_becomes_valid_empty_cart()
+    {
+        using var inner = new CaptureHandler("[]");
+        using var client = new HttpClient(inner, disposeHandler: false)
+        {
+            BaseAddress = new Uri("http://localhost/")
+        };
+        var sut = new HttpAssistantOrderingClient(client);
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+
+        Result<string> result = await sut.GetCartAsync(
+            "token",
+            customerId,
+            Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("\"vendorBranches\":[]", result.Value, StringComparison.Ordinal);
     }
 
     [Fact]
