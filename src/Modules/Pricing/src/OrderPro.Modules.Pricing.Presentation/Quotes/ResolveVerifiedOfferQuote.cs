@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.ResolveVerifiedOfferQuote;
 using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 
 namespace OrderPro.Modules.Pricing.Presentation.Quotes;
 
@@ -18,23 +17,16 @@ internal sealed class ResolveVerifiedOfferQuote : IEndpoint
         app.MapPost("pricing/verified-offer-quote", async (
             Request request,
             HttpContext httpContext,
-            IVisitorSalesScopeClient visitorScopeClient,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (VisitorStoreSessionContract.TryRead(httpContext.User, out VisitorStoreSession scope)
+            bool isVisitorSession = VisitorStoreSessionContract.TryRead(
+                httpContext.User,
+                out VisitorStoreSession scope);
+            if (isVisitorSession
                 && (request.CustomerId != scope.CustomerId || request.StoreId != scope.StoreId))
             {
                 return Results.Forbid();
-            }
-
-            Result<VisitorSalesScope?> visitorScope = await VisitorPricingScope.ResolveAsync(
-                httpContext,
-                visitorScopeClient,
-                cancellationToken);
-            if (visitorScope.IsFailure)
-            {
-                return ApiResults.Problem(visitorScope);
             }
 
             _ = CurrentUser.TryGetId(httpContext.User, out Guid userId);
@@ -45,10 +37,7 @@ internal sealed class ResolveVerifiedOfferQuote : IEndpoint
                 CustomerId: request.CustomerId,
                 StoreId: request.StoreId,
                 AtUtc: request.AtUtc,
-                VisitorVendorBranchId: visitorScope.Value?.VendorBranchId,
-                VisitorProductIds: visitorScope.Value is { Restricted: true } restricted
-                    ? restricted.ProductIds
-                    : null);
+                IsVisitorSession: isVisitorSession);
 
             Result<VerifiedOfferQuoteResponse> result = await sender.Send(query, cancellationToken);
 

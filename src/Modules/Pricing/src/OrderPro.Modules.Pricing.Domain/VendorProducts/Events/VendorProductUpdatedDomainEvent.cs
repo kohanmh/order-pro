@@ -1,23 +1,22 @@
-
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts.Events;
 
 public sealed class VendorProductUpdatedDomainEvent(Guid vendorProductId,
-    Guid vendorId, 
+    Guid vendorId,
     Guid vendorBranchId,
-    Guid productId, 
+    Guid productId,
     string? vendorSku,
     int? minimumQuantity,
     bool isActive,
     long sourceVersion,
-    DateTime sourceUpdatedAtUtc): DomainEvent
+    DateTime sourceUpdatedAtUtc) : DomainEvent
 {
     public Guid VendorProductId { get; init; } = vendorProductId;
-    public Guid VendorId{get;init;}=vendorId;
-    public Guid VendorBranchId { get; init; }=vendorBranchId;
+    public Guid VendorId { get; init; } = vendorId;
+    public Guid VendorBranchId { get; init; } = vendorBranchId;
     public Guid ProductId { get; init; } = productId;
-    public string VendorSku { get;init; } = vendorSku?.Trim()??"";
-    public int? MinimumQuantity { get; }=minimumQuantity;
-    public bool IsActive { get; }=isActive;
-    public long SourceVersion { get; }=sourceVersion;
-    public DateTime SourceUpdatedAtUtc { get; }=sourceUpdatedAtUtc;
+    public string VendorSku { get; init; } = vendorSku?.Trim() ?? "";
+    public int? MinimumQuantity { get; } = minimumQuantity;
+    public bool IsActive { get; } = isActive;
+    public long SourceVersion { get; } = sourceVersion;
+    public DateTime SourceUpdatedAtUtc { get; } = sourceUpdatedAtUtc;
 }

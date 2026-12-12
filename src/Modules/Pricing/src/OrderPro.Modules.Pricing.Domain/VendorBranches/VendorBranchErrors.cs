@@ -1,27 +1,25 @@
-
-using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Domain.VendorBranches;
 
 public static class VendorBranchErrors
 {
     public static Error NotFound(Guid branchId) =>
-        Error.NotFound("VendorBranches.NotFound", $"The vendor branch with the identifier {branchId} was not found");
+        Error.NotFound("VendorBranches.NotFound", $"شعبه تامین کننده با شناسه {branchId} یافت نشد.");
 
     public static readonly Error VendorRequired =
-        Error.Problem("VendorBranches.VendorRequired", "Vendor identifier is required");
+        Error.Problem("VendorBranches.VendorRequired", "شناسه تامین کننده الزامی است.");
 
     public static readonly Error VendorChangeNotAllowed =
-        Error.Conflict("VendorBranches.VendorChangeNotAllowed", "Vendor branch owner cannot be changed");
+        Error.Conflict("VendorBranches.VendorChangeNotAllowed", "مالک شعبه تامین کننده قابل تغییر نیست.");
 
     public static readonly Error CodeAlreadyExists =
-        Error.Conflict("VendorBranches.CodeAlreadyExists", "Branch code already exists for this vendor");
+        Error.Conflict("VendorBranches.CodeAlreadyExists", "کد شعبه برای این تامین کننده از قبل وجود دارد.");
 
     public static readonly Error RestrictionIdentifiersRequired =
-        Error.Problem("VendorBranches.RestrictionIdentifiersRequired", "Branch method restriction identifiers are required");
+        Error.Problem("VendorBranches.RestrictionIdentifiersRequired", "شناسه های محدودیت روش شعبه الزامی هستند.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("VendorBranches.ConcurrencyConflict", "Vendor branch changed since it was loaded");
+        Error.Conflict("VendorBranches.ConcurrencyConflict", "شعبه تامین کننده از زمان بارگذاری تغییر کرده است.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("VendorBranches.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("VendorBranches.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 }

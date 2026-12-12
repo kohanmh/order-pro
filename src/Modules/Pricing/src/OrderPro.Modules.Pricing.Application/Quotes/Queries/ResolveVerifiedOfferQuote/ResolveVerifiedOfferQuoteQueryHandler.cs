@@ -1,5 +1,7 @@
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.FieldSales.PublicApi;
+using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Pricing.Application.Quotes.Queries.Shared;
 using OrderPro.Modules.Pricing.Domain;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
@@ -11,6 +13,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     ICustomerApi customerApi,
     ICatalogApi catalogApi,
+    IFieldSalesApi fieldSalesApi,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<ResolveVerifiedOfferQuoteQuery, VerifiedOfferQuoteResponse>
 {
@@ -18,6 +21,19 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
         ResolveVerifiedOfferQuoteQuery request,
         CancellationToken cancellationToken)
     {
+        Result<(Guid? VisitorVendorBranchId, IReadOnlySet<Guid>? VisitorProductIds)> visitor =
+            await VisitorPricingScope.ResolveFiltersAsync(
+                request.IsVisitorSession,
+                request.UserId,
+                fieldSalesApi,
+                cancellationToken);
+        if (visitor.IsFailure)
+        {
+            return Result.Failure<VerifiedOfferQuoteResponse>(visitor.Error);
+        }
+
+        (Guid? visitorVendorBranchId, IReadOnlySet<Guid>? visitorProductIds) = visitor.Value;
+
         HashSet<Guid>? assignedBranches = null;
         if (request.ValidatedCartBranchId is Guid validatedCartBranchId)
         {
@@ -139,12 +155,12 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.CustomerStoreAccessDenied);
         }
 
-        if (request.VisitorVendorBranchId is Guid visitorBranchId && offer.VendorBranchId != visitorBranchId)
+        if (visitorVendorBranchId is Guid visitorBranchId && offer.VendorBranchId != visitorBranchId)
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorBranchAccessDenied);
         }
 
-        if (request.VisitorProductIds is not null && !request.VisitorProductIds.Contains(offer.ProductId))
+        if (visitorProductIds is not null && !visitorProductIds.Contains(offer.ProductId))
         {
             return Result.Failure<VerifiedOfferQuoteResponse>(PricingErrors.VisitorProductAccessDenied);
         }
