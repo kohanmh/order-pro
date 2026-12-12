@@ -12,4 +12,6 @@ public sealed record CheckoutCartCommand(
     Guid? VendorBranchId,
     string? Notes,
     string CartRowVersion,
-    string IdempotencyKey) : ICommand<CheckoutResponse>;
+    string IdempotencyKey,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<CheckoutResponse>;

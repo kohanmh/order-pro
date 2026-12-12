@@ -14,12 +14,9 @@ internal sealed class AddProductsToCart : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
-            {
-                return Results.Unauthorized();
-            }
-
-            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims, out Guid userId, out Guid pricingUserId, out bool isVisitorSession, out _)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
@@ -32,7 +29,9 @@ internal sealed class AddProductsToCart : IEndpoint
                     request.StoreId,
                     request.Lines,
                     request.IdempotencyKey,
-                    request.AllowPartialStockFailures),
+                    request.AllowPartialStockFailures,
+                    pricingUserId,
+                    isVisitorSession),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

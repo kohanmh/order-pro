@@ -367,6 +367,7 @@ internal sealed class ResolveProductOffersQueryHandler(
             request.UserId,
             request.CustomerId,
             request.StoreId,
+            delegated: request.IsVisitorSession,
             cancellationToken: cancellationToken);
         if (branches.IsFailure)
         {

@@ -16,15 +16,13 @@ internal sealed class UpsertCartItem : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims, out Guid userId, out Guid pricingUserId, out bool isVisitorSession, out _)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
 
-            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
-            {
-                return Results.Unauthorized();
-            }
             var command = new UpsertCartItemCommand(
                 userId,
                 bearer,
@@ -33,7 +31,9 @@ internal sealed class UpsertCartItem : IEndpoint
                 request.Quantity,
                 request.IdempotencyKey,
                 request.ExpectedCartRowVersion,
-                request.MutationSource);
+                request.MutationSource,
+                pricingUserId,
+                isVisitorSession);
 
             Result<CartResponse> result = await sender.Send(command, cancellationToken);
 

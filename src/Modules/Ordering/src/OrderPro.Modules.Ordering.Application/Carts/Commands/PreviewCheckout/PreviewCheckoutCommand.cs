@@ -8,4 +8,6 @@ public sealed record PreviewCheckoutCommand(
     Guid? VendorBranchId,
     Guid? PaymentMethodId,
     Guid? DeliveryMethodId,
-    bool MethodsOnly = false) : ICommand<CheckoutPreviewResponse>;
+    bool MethodsOnly = false,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<CheckoutPreviewResponse>;

@@ -10,7 +10,9 @@ public sealed record GetMobilePromotionStatusesQuery(
     IReadOnlyList<Guid> PromotionIds,
     Guid? CartId,
     string? CartRowVersion,
-    string BearerToken) : IQuery<IReadOnlyList<MobilePromotionStatusBatchItem>>;
+    string BearerToken,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : IQuery<IReadOnlyList<MobilePromotionStatusBatchItem>>;
 
 public sealed record MobilePromotionStatusBatchItem(
     Guid PromotionId,

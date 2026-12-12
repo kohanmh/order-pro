@@ -33,6 +33,8 @@ public interface IPricingApi
         Guid storeId,
         IReadOnlyList<PricingProductOfferLine> lines,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -42,6 +44,8 @@ public interface IPricingApi
         Guid customerId,
         Guid? storeId,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -53,6 +57,8 @@ public interface IPricingApi
         Guid storeId,
         IReadOnlyList<PricingVerifiedOfferRequest> items,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -64,6 +70,8 @@ public interface IPricingApi
         Guid customerId,
         Guid storeId,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
@@ -80,6 +88,8 @@ public interface IPricingApi
         Guid? vendorId = null,
         Guid? customerId = null,
         Guid? storeId = null,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
@@ -88,12 +98,16 @@ public interface IPricingApi
         Guid? customerId,
         Guid? storeId,
         IReadOnlyCollection<Guid> allowedVendorBranchIds,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PricingVendorListPrice>> GetSelectedVendorListPricesAsync(
         IReadOnlyList<PricingSelectedVendorOffer> offers,
         Guid customerId,
         Guid storeId,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         GetVendorListPricesAsync(
             [.. offers.Select(offer => new PricingVendorListPriceItem(offer.ProductId, offer.Quantity)).Distinct()],
@@ -101,6 +115,8 @@ public interface IPricingApi
             customerId,
             storeId,
             [.. offers.Select(offer => offer.VendorBranchId).Distinct()],
+            userId,
+            isVisitorSession,
             cancellationToken);
 
     Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(

@@ -1,7 +1,5 @@
 using System.Security.Claims;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
-using OrderPro.BuildingBlocks.Application.Authentication;
-using OrderPro.Modules.FieldSales.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Presentation.Carts;
 
@@ -15,39 +13,29 @@ internal sealed class GetCartDiscountSuggestions : IEndpoint
             Guid? vendorBranchId,
             ClaimsPrincipal claims,
             HttpRequest httpRequest,
-            IFieldSalesApi fieldSales,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId)
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims,
+                    out Guid userId,
+                    out Guid pricingUserId,
+                    out bool isVisitorSession,
+                    out _)
                 || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
 
-            IReadOnlySet<Guid>? allowedProductIds = null;
-            if (vendorBranchId.HasValue
-                && VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session))
-            {
-                FieldSalesVisitorScopeLookup visitor = await fieldSales.GetVisitorSalesScopeAsync(
-                    session.ActorId, cancellationToken);
-                if (visitor.Status != FieldSalesVisitorScopeStatus.Available || visitor.Scope is null)
-                {
-                    return Results.Forbid();
-                }
-                if (visitor.Scope.Restricted)
-                {
-                    if (visitor.Scope.VendorBranchId != vendorBranchId)
-                    {
-                        return Results.Forbid();
-                    }
-                    allowedProductIds = visitor.Scope.ProductIds;
-                }
-            }
-
             Result<CartDiscountSuggestionsPageResponse> result = await sender.Send(
                 new GetCartDiscountSuggestionsQuery(
-                    userId, id, bearer, paymentMethodId, vendorBranchId, allowedProductIds),
+                    userId,
+                    id,
+                    bearer,
+                    paymentMethodId,
+                    vendorBranchId,
+                    PricingUserId: pricingUserId,
+                    IsVisitorSession: isVisitorSession),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

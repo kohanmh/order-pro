@@ -116,6 +116,8 @@ internal sealed class ReorderOrderCommandHandler(
                 request.StoreId,
                 [.. batch.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity))],
                 request.BearerToken,
+                request.PricingUserId,
+                request.IsVisitorSession,
                 cancellationToken);
             if (resolved.IsFailure || resolved.Value.Count != batch.Length
                 || resolved.Value.Where((quote, index) =>
@@ -177,6 +179,8 @@ internal sealed class ReorderOrderCommandHandler(
                     order.CustomerId,
                     request.StoreId,
                     request.BearerToken,
+                    request.PricingUserId,
+                    request.IsVisitorSession,
                     cancellationToken);
 
             if (quote.IsFailure)
@@ -250,6 +254,8 @@ internal sealed class ReorderOrderCommandHandler(
                     order.CustomerId,
                     request.StoreId,
                     request.BearerToken,
+                    request.PricingUserId,
+                    request.IsVisitorSession,
                     cancellationToken);
 
                 if (quote.IsFailure)
@@ -409,7 +415,9 @@ internal sealed class ReorderOrderCommandHandler(
         Guid customerId,
         Guid storeId,
         string bearer,
-        CancellationToken cancellationToken)
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default)
     {
         Result<PricingVerifiedOffer> offer = await pricing.ResolveVerifiedOfferAsync(
             vendorProductId,
@@ -417,6 +425,8 @@ internal sealed class ReorderOrderCommandHandler(
             customerId,
             storeId,
             bearer,
+            pricingUserId,
+            isVisitorSession,
             cancellationToken);
         return offer.IsFailure
             ? Result.Failure<VerifiedQuote>(offer.Error)

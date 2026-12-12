@@ -70,6 +70,7 @@ internal sealed class ResolveVerifiedOfferQuotesQueryHandler(
                 request.UserId,
                 request.CustomerId,
                 request.StoreId,
+                delegated: request.IsVisitorSession,
                 cancellationToken: cancellationToken);
             if (branchResult.IsFailure)
             {

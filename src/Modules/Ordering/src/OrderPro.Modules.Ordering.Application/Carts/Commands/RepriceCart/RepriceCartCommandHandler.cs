@@ -71,6 +71,8 @@ internal sealed class RepriceCartCommandHandler(
                 cart.CustomerId,
                 cart.StoreId,
                 request.BearerToken,
+                request.PricingUserId,
+                request.IsVisitorSession,
                 cancellationToken);
             if (offer.IsFailure)
             {

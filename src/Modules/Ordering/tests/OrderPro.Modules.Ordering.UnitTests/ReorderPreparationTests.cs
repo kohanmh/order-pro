@@ -222,6 +222,8 @@ public sealed class ReorderPreparationTests
             Guid storeId,
             IReadOnlyList<PricingVerifiedOfferRequest> items,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             BatchCalls++;
@@ -236,6 +238,8 @@ public sealed class ReorderPreparationTests
             Guid customerId,
             Guid? storeId,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success(Quote()));
 
@@ -244,6 +248,8 @@ public sealed class ReorderPreparationTests
             Guid storeId,
             IReadOnlyList<PricingProductOfferLine> lines,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -262,6 +268,8 @@ public sealed class ReorderPreparationTests
             Guid? vendorId = null,
             Guid? customerId = null,
             Guid? storeId = null,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -271,6 +279,8 @@ public sealed class ReorderPreparationTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

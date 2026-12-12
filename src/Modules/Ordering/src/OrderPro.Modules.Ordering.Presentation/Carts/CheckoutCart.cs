@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using OrderPro.BuildingBlocks.Application.Authentication;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.CheckoutCart;
 
 namespace OrderPro.Modules.Ordering.Presentation.Carts;
@@ -16,18 +15,18 @@ internal sealed class CheckoutCart : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid actorUserId)
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims,
+                    out Guid actorUserId,
+                    out Guid pricingUserId,
+                    out bool isVisitorSession,
+                    out Guid? visitId)
                 || !CurrentUser.TryGetId(claims, out Guid orderUserId)
                 || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
 
-            Guid? visitId = VisitorStoreSessionContract.TryRead(
-                claims,
-                out VisitorStoreSession visitorSession)
-                    ? visitorSession.VisitId
-                    : null;
             var command = new CheckoutCartCommand(
                     actorUserId,
                     orderUserId,
@@ -40,7 +39,9 @@ internal sealed class CheckoutCart : IEndpoint
                     request.VendorBranchId,
                     request.Notes,
                     request.CartRowVersion,
-                    request.IdempotencyKey);
+                    request.IdempotencyKey,
+                    pricingUserId,
+                    isVisitorSession);
 
             Result<CheckoutResponse> result = await sender.Send(command, cancellationToken);
 

@@ -617,6 +617,8 @@ public sealed class CartQuoteApplierEfRegressionTests
 
         public Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
             Guid customerId, Guid storeId, IReadOnlyList<PricingProductOfferLine> lines, string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result.Success<IReadOnlyList<PricingResolvedProductOffer>>(
                 [.. lines.Select(line => new PricingResolvedProductOffer(line.ProductId, line.Quantity,
@@ -627,6 +629,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid storeId,
             IReadOnlyList<PricingVerifiedOfferRequest> items,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             BatchCalls++;
@@ -671,6 +675,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid? vendorId = null,
             Guid? customerId = null,
             Guid? storeId = null,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -680,6 +686,8 @@ public sealed class CartQuoteApplierEfRegressionTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

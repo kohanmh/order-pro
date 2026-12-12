@@ -322,6 +322,8 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             Guid? vendorId = null,
             Guid? customerId = null,
             Guid? storeId = null,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("vendor-list-prices");
 
@@ -331,6 +333,8 @@ public sealed class SearchProductByBarcodeQueryHandlerTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("vendor-list-prices");
 

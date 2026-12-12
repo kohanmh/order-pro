@@ -11,4 +11,6 @@ public sealed record GetPromotionCartQuery(
     string BearerToken,
     bool IgnoreCartRowVersion = false,
     bool AllowPriceMetadataDrift = false,
-    bool AllowIncompletePricing = false) : IQuery<PromotionCartSnapshot>;
+    bool AllowIncompletePricing = false,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : IQuery<PromotionCartSnapshot>;

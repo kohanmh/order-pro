@@ -20,6 +20,43 @@ internal static class CurrentUser
             return true;
         }
 
+        return TryGetTrustedSubject(claims, out userId);
+    }
+
+    /// <summary>
+    /// One read of the visitor session. Cart ownership stays on the actor.
+    /// Pricing uses the visitor subject, or the same actor for an ordinary customer.
+    /// </summary>
+    public static bool TryReadOrderingCaller(
+        ClaimsPrincipal claims,
+        out Guid actorUserId,
+        out Guid pricingUserId,
+        out bool isVisitorSession,
+        out Guid? visitId)
+    {
+        if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session))
+        {
+            actorUserId = session.ActorId;
+            pricingUserId = session.SubjectId;
+            isVisitorSession = true;
+            visitId = session.VisitId;
+            return actorUserId != Guid.Empty && pricingUserId != Guid.Empty;
+        }
+
+        isVisitorSession = false;
+        visitId = null;
+        if (!TryGetTrustedSubject(claims, out actorUserId))
+        {
+            pricingUserId = Guid.Empty;
+            return false;
+        }
+
+        pricingUserId = actorUserId;
+        return true;
+    }
+
+    private static bool TryGetTrustedSubject(ClaimsPrincipal claims, out Guid userId)
+    {
         string[] values = claims.FindAll("sub").Select(x => x.Value).ToArray();
         if (values.Length != 1 || !Guid.TryParse(values[0], out userId) || userId == Guid.Empty)
         {

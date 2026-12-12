@@ -11,6 +11,8 @@ public interface IOrderingPromotionCartApi
         Guid cartId,
         string cartRowVersion,
         string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
 
     Task<Result<PromotionCartSnapshot>> GetLatestAsync(
@@ -19,5 +21,7 @@ public interface IOrderingPromotionCartApi
         Guid storeId,
         Guid cartId,
         string bearerToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default);
 }

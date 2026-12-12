@@ -7,4 +7,6 @@ public sealed record RepriceCartCommand(
     string BearerToken,
     Guid CartId,
     Guid? VendorBranchId,
-    string IdempotencyKey) : ICommand<CartResponse>;
+    string IdempotencyKey,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<CartResponse>;

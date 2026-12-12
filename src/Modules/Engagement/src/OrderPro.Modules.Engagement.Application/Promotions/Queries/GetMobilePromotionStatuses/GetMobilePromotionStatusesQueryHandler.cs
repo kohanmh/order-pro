@@ -56,6 +56,8 @@ internal sealed class GetMobilePromotionStatusesQueryHandler(
                 request.StoreId,
                 cartId,
                 request.BearerToken,
+                request.PricingUserId,
+                request.IsVisitorSession,
                 cancellationToken);
             if (cartResult.IsFailure)
             {
@@ -78,7 +80,9 @@ internal sealed class GetMobilePromotionStatusesQueryHandler(
                     request.CartRowVersion,
                     request.BearerToken,
                     audienceResult.Value,
-                    cart),
+                    cart,
+                    request.PricingUserId,
+                    request.IsVisitorSession),
                 cancellationToken);
             result.Add(status.IsSuccess
                 ? new MobilePromotionStatusBatchItem(promotionId, status.Value, null)

@@ -9,4 +9,6 @@ public sealed record ReorderOrderCommand(
     string BearerToken,
     Guid OrderId,
     Guid StoreId,
-    string IdempotencyKey) : ICommand<ReorderResultResponse>;
+    string IdempotencyKey,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<ReorderResultResponse>;

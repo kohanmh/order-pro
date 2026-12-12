@@ -39,7 +39,7 @@ internal static class ProductCardVendorPrices
             if (selected.Length > 0)
             {
                 selectedPrices.AddRange(await pricingApi.GetSelectedVendorListPricesAsync(
-                    selected, customerId, storeId, cancellationToken));
+                    selected, customerId, storeId, cancellationToken: cancellationToken));
             }
         }
 
@@ -81,7 +81,7 @@ internal static class ProductCardVendorPrices
             vendorId,
             customerId == Guid.Empty ? null : customerId,
             storeId == Guid.Empty ? null : storeId,
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
         return ApplyListed(cards, prices);
     }
@@ -111,7 +111,7 @@ internal static class ProductCardVendorPrices
                 customerId == Guid.Empty ? null : customerId,
                 storeId == Guid.Empty ? null : storeId,
                 allowedVendorBranchIds,
-                cancellationToken);
+                cancellationToken: cancellationToken);
             prices.AddRange(batchPrices);
         }
 

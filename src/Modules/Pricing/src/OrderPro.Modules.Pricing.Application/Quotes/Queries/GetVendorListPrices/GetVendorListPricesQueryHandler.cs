@@ -75,6 +75,7 @@ internal sealed class GetVendorListPricesQueryHandler(
                     request.UserId,
                     scopedCustomerId,
                     scopedStoreId,
+                    delegated: request.IsVisitorSession,
                     cancellationToken: cancellationToken);
                 if (assigned.IsFailure)
                 {
@@ -119,7 +120,8 @@ internal sealed class GetVendorListPricesQueryHandler(
         if (selectedScope)
         {
             offers.AddRange(request.SelectedOffers!
-                .Where(offer => productIds.Contains(offer.ProductId))
+                .Where(offer => productIds.Contains(offer.ProductId)
+                    && (visitorVendorBranchId is null || offer.VendorBranchId == visitorVendorBranchId))
                 .Distinct()
                 .Select(offer => new OfferRow(offer.VendorProductId, offer.ProductId,
                     offer.MinimumQuantity, offer.VendorBranchId, offer.VendorId, offer.Quantity)));

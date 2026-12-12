@@ -6,4 +6,6 @@ public sealed record GetCartDiscountSuggestionsQuery(
     string BearerToken,
     Guid? PaymentMethodId = null,
     Guid? VendorBranchId = null,
-    IReadOnlySet<Guid>? AllowedProductIds = null) : IQuery<CartDiscountSuggestionsPageResponse>;
+    IReadOnlySet<Guid>? AllowedProductIds = null,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : IQuery<CartDiscountSuggestionsPageResponse>;

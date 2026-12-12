@@ -65,7 +65,9 @@ internal sealed class PreviewCheckoutCommandHandler(
             pricing,
             request.BearerToken,
             now,
-            cancellationToken);
+            cancellationToken,
+            request.PricingUserId,
+            request.IsVisitorSession);
 
         if (context.IsFailure)
         {
@@ -241,14 +243,21 @@ internal sealed class PreviewCheckoutCommandHandler(
             paymentMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray(),
             deliveryMethods.Select(method => new CheckoutMethodRef(method.Id, method.Name)).ToArray())
         {
-            VolumeGifts = await LoadVolumeGiftsAsync(cart, context.Value, quote.Value, request.BearerToken,
-                paymentMethodId, cancellationToken)
+            VolumeGifts = await LoadVolumeGiftsAsync(
+                cart,
+                context.Value,
+                quote.Value,
+                request.BearerToken,
+                paymentMethodId,
+                request.PricingUserId,
+                request.IsVisitorSession,
+                cancellationToken)
         };
     }
 
     private async Task<IReadOnlyList<CheckoutPreviewVolumeGiftResponse>> LoadVolumeGiftsAsync(
         Cart cart, CheckoutContext context, CheckoutDiscountQuote quote, string bearer,
-        Guid? paymentMethodId, CancellationToken cancellationToken)
+        Guid? paymentMethodId, Guid pricingUserId, bool isVisitorSession, CancellationToken cancellationToken)
     {
         Guid?[] branches = [.. context.Items.Select(item => item.VendorBranchId).Distinct()];
         CheckoutVolumeReward[] rewards = [.. quote.VolumeRewards.Where(reward => reward.RewardKind == "GiftChoice")];
@@ -276,7 +285,8 @@ internal sealed class PreviewCheckoutCommandHandler(
             IReadOnlyDictionary<Guid, VolumeGiftOptionAvailability> states = inventory is null
                 ? new Dictionary<Guid, VolumeGiftOptionAvailability>()
                 : (await VolumeGiftStock.EvaluateAsync(reward, context.Items, cart.StoreId, vendorBranchId,
-                    cart.CustomerId, bearer, pricing, inventory, cancellationToken, committed)).States;
+                    cart.CustomerId, bearer, pricing, inventory, cancellationToken, committed,
+                    pricingUserId, isVisitorSession)).States;
             CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
             VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, states,
                 VolumeGiftCheckout.Fingerprint(cart, context, reward, paymentMethodId));

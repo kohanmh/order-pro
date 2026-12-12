@@ -79,6 +79,7 @@ internal sealed class ResolveVerifiedOfferQuoteQueryHandler(
                     request.UserId,
                     customerId,
                     storeId,
+                    delegated: request.IsVisitorSession,
                     cancellationToken: cancellationToken);
                 if (branches.IsFailure)
                 {

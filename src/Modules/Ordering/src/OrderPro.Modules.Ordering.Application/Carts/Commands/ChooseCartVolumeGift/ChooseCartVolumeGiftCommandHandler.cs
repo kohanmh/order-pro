@@ -27,7 +27,9 @@ public sealed record ChooseCartVolumeGiftCommand(
     bool Waived,
     string CartRowVersion,
     Guid? PaymentMethodId = null,
-    Guid? TierId = null) : ICommand;
+    Guid? TierId = null,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand;
 
 internal sealed class ChooseCartVolumeGiftCommandHandler(
     ICartRepository carts,
@@ -71,7 +73,9 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             pricing,
             request.BearerToken,
             dateTimeProvider.UtcNow,
-            cancellationToken);
+            cancellationToken,
+            request.PricingUserId,
+            request.IsVisitorSession);
         if (context.IsFailure)
         {
             return Result.Failure(context.Error);
@@ -118,7 +122,8 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
 
             VolumeGiftStockResult precedingStock = await VolumeGiftStock.EvaluateAsync(
                 preceding, scoped.Value, cart.StoreId, request.VendorBranchId, cart.CustomerId,
-                request.BearerToken, pricing, inventory, cancellationToken, committed);
+                request.BearerToken, pricing, inventory, cancellationToken, committed,
+                request.PricingUserId, request.IsVisitorSession);
             string basis = VolumeGiftCheckout.Fingerprint(cart, context.Value, preceding, request.PaymentMethodId);
             if (VolumeGiftCheckout.Decide(preceding, decision, precedingStock.States, basis) == VolumeGiftCheckoutAction.ConfirmGift)
             {
@@ -136,7 +141,9 @@ internal sealed class ChooseCartVolumeGiftCommandHandler(
             pricing,
             inventory,
             cancellationToken,
-            committed);
+            committed,
+            request.PricingUserId,
+            request.IsVisitorSession);
         if (request.Waived)
         {
             if (reward.GiftOptions.Any(option => stock.States.GetValueOrDefault(option.OptionId,
