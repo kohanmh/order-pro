@@ -75,7 +75,18 @@ internal sealed class RequestOtpCommandHandler(
         otps.Insert(issued);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        Result sent = await sms.SendAsync(mobile.Value, code, $"otp:{issued.Id:N}", cancellationToken);
+        string[] smsRecipients = IsDevelopmentOrStage(settings.EnvironmentName)
+            ? settings.SmsRecipientMobiles
+            .Where(recipient => !string.IsNullOrWhiteSpace(recipient))
+            .Select(recipient => recipient.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray()
+            : [];
+        Result sent = await sms.SendAsync(
+            smsRecipients.Length == 0 ? [mobile.Value] : smsRecipients,
+            code,
+            $"otp:{issued.Id:N}",
+            cancellationToken);
         if (sent.IsFailure)
         {
             await otps.ConsumeAsync(issued.Id, issued.CodeHash, now, cancellationToken);
@@ -86,6 +97,10 @@ internal sealed class RequestOtpCommandHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return accepted;
     }
+
+    private static bool IsDevelopmentOrStage(string environmentName) =>
+        environmentName.Contains("develop", StringComparison.OrdinalIgnoreCase)
+        || environmentName.Contains("stage", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class IranDay

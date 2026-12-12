@@ -13,28 +13,44 @@ internal sealed class EnqueueOtpCommandHandler(
 {
     public async Task<Result<int>> Handle(EnqueueOtpCommand request, CancellationToken cancellationToken)
     {
-        Result<string> mobile = RecipientCanonical.Mobile(request.Mobile);
-        if (mobile.IsFailure)
+        string[] mobiles = request.Mobiles
+            .Where(mobile => !string.IsNullOrWhiteSpace(mobile))
+            .Select(mobile => mobile.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (mobiles.Length == 0)
         {
-            return Result.Failure<int>(mobile.Error);
+            return Result.Failure<int>(NotificationErrors.InvalidPayload);
         }
 
-        Result<Delivery> delivery = Delivery.Create(
-            NotificationChannel.Sms,
-            null,
-            null,
-            mobile.Value,
-            DeliveryEnqueue.SmsJson(SmsKind.Otp, request.Code, request.Code),
-            "otp",
-            request.IdempotencyKey.Trim(),
-            dateTimeProvider.UtcNow,
-            NotificationPurpose.Transactional,
-            "internal");
-        if (delivery.IsFailure)
+        List<Delivery> created = [];
+        for (int index = 0; index < mobiles.Length; index++)
         {
-            return Result.Failure<int>(delivery.Error);
+            Result<string> mobile = RecipientCanonical.Mobile(mobiles[index]);
+            if (mobile.IsFailure)
+            {
+                return Result.Failure<int>(mobile.Error);
+            }
+
+            Result<Delivery> delivery = Delivery.Create(
+                NotificationChannel.Sms,
+                null,
+                null,
+                mobile.Value,
+                DeliveryEnqueue.SmsJson(SmsKind.Otp, request.Code, request.Code),
+                "otp",
+                $"{request.IdempotencyKey.Trim()}:{index}",
+                dateTimeProvider.UtcNow,
+                NotificationPurpose.Transactional,
+                "internal");
+            if (delivery.IsFailure)
+            {
+                return Result.Failure<int>(delivery.Error);
+            }
+
+            created.Add(delivery.Value);
         }
 
-        return await DeliveryEnqueue.SaveAsync(deliveries, unitOfWork, [delivery.Value], cancellationToken);
+        return await DeliveryEnqueue.SaveAsync(deliveries, unitOfWork, created, cancellationToken);
     }
 }

@@ -23,7 +23,10 @@ internal sealed class EnqueueInternalOtp : IEndpoint
             }
 
             Result<int> result = await sender.Send(
-                new EnqueueOtpCommand(request.Mobile, request.Code, request.IdempotencyKey),
+                new EnqueueOtpCommand(
+                    request.Mobiles is { Count: > 0 } ? request.Mobiles : [request.Mobile],
+                    request.Code,
+                    request.IdempotencyKey),
                 cancellationToken);
             return result.Match(count => Results.Accepted(value: new { queued = count }), ApiResults.Problem);
         })

@@ -14,7 +14,7 @@ internal sealed class EnqueueOtp : IEndpoint
             CancellationToken cancellationToken) =>
         {
             Result<int> result = await sender.Send(
-                new EnqueueOtpCommand(request.Mobile, request.Code, request.IdempotencyKey),
+                new EnqueueOtpCommand([request.Mobile], request.Code, request.IdempotencyKey),
                 cancellationToken);
             return result.Match(count => Results.Accepted(value: new { queued = count }), ApiResults.Problem);
         })
@@ -26,6 +26,7 @@ internal sealed class EnqueueOtp : IEndpoint
     internal sealed class Request
     {
         public string Mobile { get; init; } = string.Empty;
+        public IReadOnlyCollection<string>? Mobiles { get; init; }
         public string Code { get; init; } = string.Empty;
         public string IdempotencyKey { get; init; } = string.Empty;
     }
