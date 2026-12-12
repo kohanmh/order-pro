@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Inventory.Domain.Documents;
 
 public static class InventoryDocumentErrors

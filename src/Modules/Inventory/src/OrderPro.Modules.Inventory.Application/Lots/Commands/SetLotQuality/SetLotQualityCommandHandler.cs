@@ -1,11 +1,7 @@
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
-using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Stock;
@@ -19,7 +15,7 @@ internal sealed class SetLotQualityCommandHandler(
     IStockMovementRepository movements,
     IWarehouseRepository warehouses,
     IInventoryOperationRepository operations,
-    ICatalogClient catalog,
+    ICatalogApi catalog,
     IDateTimeProvider clock,
     IUnitOfWork unitOfWork) : ICommandHandler<SetLotQualityCommand, InventoryLotResponse>
 {

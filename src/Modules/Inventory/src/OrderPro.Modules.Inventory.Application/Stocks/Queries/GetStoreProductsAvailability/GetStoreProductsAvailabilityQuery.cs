@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductsAvailability;

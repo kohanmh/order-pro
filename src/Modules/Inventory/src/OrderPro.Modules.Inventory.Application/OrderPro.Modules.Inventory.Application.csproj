@@ -3,7 +3,10 @@
     <ProjectReference Include="..\OrderPro.Modules.Inventory.Domain\OrderPro.Modules.Inventory.Domain.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Inventory.IntegrationEvents\OrderPro.Modules.Inventory.IntegrationEvents.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\OrderPro.Modules.Identity.PublicApi\OrderPro.Modules.Identity.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.PublicApi\OrderPro.Modules.Ordering.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>

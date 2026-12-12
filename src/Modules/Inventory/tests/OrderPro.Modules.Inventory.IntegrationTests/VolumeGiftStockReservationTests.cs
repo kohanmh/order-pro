@@ -30,10 +30,7 @@ public sealed class VolumeGiftStockReservationTests
         var db = new SqlConnectionStringBuilder(server) { InitialCatalog = $"OrderPro_Inventory_Gift_{Guid.NewGuid():N}" };
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:WriteDatabase"] = db.ConnectionString,
-            ["Inventory:Catalog:BaseUrl"] = "http://localhost/",
-            ["Inventory:Pricing:BaseUrl"] = "http://localhost/",
-            ["Inventory:Ordering:BaseUrl"] = "http://localhost/"
+            ["ConnectionStrings:WriteDatabase"] = db.ConnectionString
         }).Build();
         await using ServiceProvider provider = new ServiceCollection()
             .AddLogging()

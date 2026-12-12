@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Domain.Stock.Events;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 

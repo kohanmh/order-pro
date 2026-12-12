@@ -1,6 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Inventory.Application.Inventory.Queries.GetServiceCapabilities;
 
 public sealed record GetServiceCapabilitiesQuery() : IQuery<ServiceCapabilityResponse>;

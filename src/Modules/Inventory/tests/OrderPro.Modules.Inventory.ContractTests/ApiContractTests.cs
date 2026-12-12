@@ -1,6 +1,6 @@
 using System.Text.Json;
 using OrderPro.Modules.Inventory.Application.Inventory.Queries.GetServiceCapabilities;
-using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
+using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReserveStock;
 using OrderPro.Modules.Inventory.Application.Stocks.Commands.AdjustStock;
 using OrderPro.Modules.Inventory.Application.Transfers;
 using OrderPro.Modules.Inventory.Presentation.Stocks;

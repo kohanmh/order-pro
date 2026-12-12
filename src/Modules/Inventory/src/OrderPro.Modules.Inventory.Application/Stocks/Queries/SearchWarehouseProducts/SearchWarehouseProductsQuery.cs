@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.SearchWarehouseProducts;
 
 public sealed record SearchWarehouseProductsQuery(

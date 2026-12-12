@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Inventory.Application.Maintenance;
+using OrderPro.Modules.Inventory.Application.Maintenance.Commands.ExpireReservationsMaintenance;
 
 namespace OrderPro.Modules.Inventory.Presentation.Inventory;
 

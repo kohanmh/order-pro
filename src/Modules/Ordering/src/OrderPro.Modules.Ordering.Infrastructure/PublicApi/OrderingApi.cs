@@ -1,8 +1,13 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Ordering.Application.Admin;
+using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrderItem;
 using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
+using OrderPro.Modules.Ordering.Application.Routing;
+using OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute;
+using OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipmentItem;
 using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Infrastructure.PublicApi;
@@ -18,6 +23,80 @@ internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger) :
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default) =>
         GetNamesAsync("delivery", ids, cancellationToken);
+
+    public async Task<Result<OrderingOrderItemLookup>> GetOrderItemAsync(
+        Guid orderItemId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<AdminOrderItemResponse> result = await sender.Send(
+            new GetAdminOrderItemQuery(orderItemId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogFailure(nameof(GetOrderItemAsync), result.Error);
+            return Result.Failure<OrderingOrderItemLookup>(result.Error);
+        }
+
+        AdminOrderItemResponse item = result.Value;
+        return new OrderingOrderItemLookup(
+            item.Id,
+            item.OrderId,
+            item.ProductId,
+            item.Quantity,
+            item.VendorBranchId);
+    }
+
+    public async Task<Result<OrderingShipmentItemLookup>> GetShipmentItemAsync(
+        Guid shipmentItemId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<ShipmentItemLookupResponse> result = await sender.Send(
+            new GetShipmentItemQuery(shipmentItemId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogFailure(nameof(GetShipmentItemAsync), result.Error);
+            return Result.Failure<OrderingShipmentItemLookup>(result.Error);
+        }
+
+        ShipmentItemLookupResponse item = result.Value;
+        return new OrderingShipmentItemLookup(
+            item.Id,
+            item.ShipmentId,
+            item.OrderId,
+            item.OrderLineId,
+            item.RouteStopId,
+            item.ShipmentStatus,
+            item.Quantity,
+            item.DeliveredQuantity,
+            item.DamagedQuantity,
+            item.WarehouseId);
+    }
+
+    public async Task<Result<OrderingRouteLookup>> GetRouteAsync(
+        Guid routeId,
+        CancellationToken cancellationToken = default)
+    {
+        Result<DeliveryRouteResponse> result = await sender.Send(
+            new GetDeliveryRouteQuery(routeId, string.Empty),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogFailure(nameof(GetRouteAsync), result.Error);
+            return Result.Failure<OrderingRouteLookup>(result.Error);
+        }
+
+        DeliveryRouteResponse route = result.Value;
+        Guid[] orderIds =
+        [
+            .. route.Stops
+                .Select(stop => stop.OrderId)
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+        ];
+
+        return new OrderingRouteLookup(route.Id, route.Status, orderIds);
+    }
 
     private async Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(
         string kind,
@@ -35,15 +114,7 @@ internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger) :
             cancellationToken);
         if (result.IsFailure)
         {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogError(
-                    "OrderingApi Get{Kind}MethodNamesAsync failed: {ErrorCode} - {ErrorMessage}",
-                    kind,
-                    result.Error.Code,
-                    result.Error.Description);
-            }
-
+            LogFailure($"Get{kind}MethodNamesAsync", result.Error);
             return new Dictionary<Guid, string>();
         }
 
@@ -52,5 +123,17 @@ internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger) :
             .Where(item => wanted.Contains(item.Id))
             .GroupBy(item => item.Id)
             .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
+    }
+
+    private void LogFailure(string operation, Error error)
+    {
+        if (logger.IsEnabled(LogLevel.Error))
+        {
+            logger.LogError(
+                "OrderingApi {Operation} failed: {ErrorCode} - {ErrorMessage}",
+                operation,
+                error.Code,
+                error.Description);
+        }
     }
 }

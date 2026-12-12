@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.ReleaseReturnLot;
 
 internal sealed class ReleaseReturnLotCommandValidator : AbstractValidator<ReleaseReturnLotCommand>

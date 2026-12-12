@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Identity.Application.Settings.Get;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUserProductCategories;
 using OrderPro.Modules.Identity.Application.Users.Queries.GetUsersByIds;
 using OrderPro.Modules.Identity.PublicApi;
@@ -79,5 +80,40 @@ internal sealed class IdentityApi(ISender sender, ILogger<IdentityApi> logger) :
                         item.LastName ?? string.Empty,
                         item.Mobile ?? string.Empty);
                 });
+    }
+
+    public async Task<bool> GetBoolRuntimeSettingAsync(
+        string key,
+        bool fallback,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return fallback;
+        }
+
+        Result<IReadOnlyDictionary<string, string>> result = await sender.Send(
+            new GetRuntimeSettingValuesQuery([key.Trim()]),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "IdentityApi GetBoolRuntimeSettingAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return fallback;
+        }
+
+        if (!result.Value.TryGetValue(key.Trim(), out string? raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        return raw.Equals("true", StringComparison.OrdinalIgnoreCase) || raw == "1";
     }
 }

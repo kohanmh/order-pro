@@ -1,0 +1,23 @@
+using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservation;
+using OrderPro.Modules.Inventory.Application.Reservations.Queries.GetReservations;
+
+namespace OrderPro.Modules.Inventory.Presentation.Reservations;
+
+internal sealed class GetReservation : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapGet("inventory/admin/reservations/{id:guid}", async (
+            Guid id,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result<ReservationAdminResponse> result = await sender.Send(new GetReservationQuery(id), cancellationToken);
+            return result.Match(Results.Ok, ApiResults.Problem);
+        })
+        .RequireAuthorization(Permissions.GetWarehouses)
+        .Produces<Result<ReservationAdminResponse>>(StatusCodes.Status200OK, "application/json")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Reservations);
+    }
+}

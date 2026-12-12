@@ -1,16 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
 namespace OrderPro.Modules.Inventory.Application.Intelligence.Queries.GetIntelligenceStocks;
 
 internal sealed class GetIntelligenceStocksQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog)
+    ICatalogApi catalog)
     : IQueryHandler<GetIntelligenceStocksQuery, IReadOnlyList<StockAdminResponse>>
 {
     public async Task<Result<IReadOnlyList<StockAdminResponse>>> Handle(
@@ -33,7 +28,7 @@ internal sealed class GetIntelligenceStocksQueryHandler(
                 request.ProductId
             }, cancellationToken: cancellationToken))).AsList();
 
-        IReadOnlyDictionary<Guid, ProductLookupDto> products = await GetStocksQueryHandler.LoadProductsAsync(
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> products = await GetStocksQueryHandler.LoadProductsAsync(
             catalog,
             rows.Select(row => row.ProductId),
             cancellationToken);

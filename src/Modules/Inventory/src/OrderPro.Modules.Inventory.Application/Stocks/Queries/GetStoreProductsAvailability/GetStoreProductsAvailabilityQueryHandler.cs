@@ -1,8 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 using OrderPro.Modules.Inventory.Domain.Stock;

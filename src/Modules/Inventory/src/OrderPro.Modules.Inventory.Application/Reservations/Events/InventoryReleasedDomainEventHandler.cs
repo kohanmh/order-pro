@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Application.EventBus;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Inventory.Domain.Stock.Events;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 
