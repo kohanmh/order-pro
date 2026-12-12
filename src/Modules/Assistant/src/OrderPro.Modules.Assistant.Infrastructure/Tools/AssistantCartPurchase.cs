@@ -551,11 +551,16 @@ internal static class AssistantCartPurchase
                     ReadString(root, "detail").Length > 0 ? ReadString(root, "detail") : AssistantErrors.Invalid.Description));
             }
 
-            var lines = new List<CartLineQuantity>();
-            bool hasBranches = root.TryGetProperty("vendorBranches", out JsonElement branches)
-                && branches.ValueKind == JsonValueKind.Array;
-            if (hasBranches)
+            bool hasBranchesProperty = root.TryGetProperty("vendorBranches", out JsonElement branches)
+                || root.TryGetProperty("VendorBranches", out branches);
+            if (hasBranchesProperty)
             {
+                if (branches.ValueKind != JsonValueKind.Array)
+                {
+                    return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+                }
+
+                var branched = new List<CartLineQuantity>();
                 foreach (JsonElement branch in branches.EnumerateArray())
                 {
                     Guid? branchId = null;
@@ -564,16 +569,32 @@ internal static class AssistantCartPurchase
                         branchId = id;
                     }
 
-                    AppendCartItems(branch, branchId, lines);
+                    Result appended = AppendCartItems(branch, branchId, branched);
+                    if (appended.IsFailure)
+                    {
+                        return Result.Failure<IReadOnlyList<CartLineQuantity>>(appended.Error);
+                    }
                 }
+
+                return branched;
             }
 
-            if (lines.Count == 0)
+            if (!root.TryGetProperty("items", out JsonElement flatItems)
+                && !root.TryGetProperty("Items", out flatItems))
             {
-                AppendCartItems(root, vendorBranchId: null, lines);
+                return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
             }
 
-            return lines;
+            if (flatItems.ValueKind != JsonValueKind.Array)
+            {
+                return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+            }
+
+            var flat = new List<CartLineQuantity>();
+            Result flatAppended = AppendCartItems(root, vendorBranchId: null, flat);
+            return flatAppended.IsFailure
+                ? Result.Failure<IReadOnlyList<CartLineQuantity>>(flatAppended.Error)
+                : flat;
         }
         catch (JsonException)
         {
@@ -581,7 +602,7 @@ internal static class AssistantCartPurchase
         }
     }
 
-    private static void AppendCartItems(
+    private static Result AppendCartItems(
         JsonElement parent,
         Guid? vendorBranchId,
         List<CartLineQuantity> lines)
@@ -589,19 +610,19 @@ internal static class AssistantCartPurchase
         if (!parent.TryGetProperty("items", out JsonElement items)
             && !parent.TryGetProperty("Items", out items))
         {
-            return;
+            return Result.Success();
         }
 
         if (items.ValueKind != JsonValueKind.Array)
         {
-            return;
+            return Result.Failure(AssistantErrors.Invalid);
         }
 
         foreach (JsonElement item in items.EnumerateArray())
         {
             if (!TryReadCartProductId(item, out Guid productId))
             {
-                continue;
+                return Result.Failure(AssistantErrors.Invalid);
             }
 
             Guid? vendorProductId = null;
@@ -610,9 +631,16 @@ internal static class AssistantCartPurchase
                 vendorProductId = vendorProduct;
             }
 
-            int quantity = ReadInt(item, "quantity") ?? ReadInt(item, "Quantity") ?? 0;
-            lines.Add(new CartLineQuantity(productId, vendorProductId, vendorBranchId, quantity));
+            int? quantity = ReadInt(item, "quantity") ?? ReadInt(item, "Quantity");
+            if (quantity is null || quantity < 0)
+            {
+                return Result.Failure(AssistantErrors.Invalid);
+            }
+
+            lines.Add(new CartLineQuantity(productId, vendorProductId, vendorBranchId, quantity.Value));
         }
+
+        return Result.Success();
     }
 
     private static bool TryReadCartProductId(JsonElement item, out Guid productId)
@@ -653,8 +681,13 @@ internal static class AssistantCartPurchase
     private static bool MatchesCartLine(CartLineQuantity cartLine, PreparedLine line)
     {
         if (line.VendorProductId is Guid offerVendorProduct
-            && cartLine.VendorProductId == offerVendorProduct)
+            && cartLine.VendorProductId is Guid cartVendorProduct)
         {
+            if (offerVendorProduct != cartVendorProduct)
+            {
+                return false;
+            }
+
             return line.VendorBranchId is null
                 || cartLine.VendorBranchId is null
                 || cartLine.VendorBranchId == line.VendorBranchId;
@@ -860,12 +893,18 @@ internal static class AssistantCartPurchase
             return null;
         }
 
-        if (value.TryGetInt32(out int number))
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number))
         {
             return number;
         }
 
-        return int.TryParse(value.ToString(), out int parsed) ? parsed : null;
+        if (value.ValueKind == JsonValueKind.String
+            && int.TryParse(value.GetString(), out int parsed))
+        {
+            return parsed;
+        }
+
+        return null;
     }
 
     internal static bool ReadBool(JsonElement root, string name) =>

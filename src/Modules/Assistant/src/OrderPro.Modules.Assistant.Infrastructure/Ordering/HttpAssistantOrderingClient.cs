@@ -95,8 +95,13 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             return listed;
         }
 
-        string scoped = NormalizeCartJson(listed.Value, customerId);
-        if (!TryFindCartItem(scoped, productId, out Guid cartId, out Guid itemId))
+        Result<string> scoped = NormalizeCartJson(listed.Value, customerId);
+        if (scoped.IsFailure)
+        {
+            return scoped;
+        }
+
+        if (!TryFindCartItem(scoped.Value, productId, out Guid cartId, out Guid itemId))
         {
             return JsonSerializer.Serialize(
                 new
@@ -157,29 +162,100 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             AssistantJson.Web);
     }
 
-    internal static string NormalizeCartJson(string payload, Guid customerId)
+    internal static Result<string> NormalizeCartJson(string payload, Guid customerId)
     {
-        using var document = JsonDocument.Parse(payload);
-        JsonElement root = Unwrap(document.RootElement);
-        if (root.ValueKind != JsonValueKind.Array)
+        try
         {
-            return !HasCustomer(root) || MatchesCustomer(root, customerId)
-                ? root.GetRawText()
-                : """{"items":[]}""";
+            using var document = JsonDocument.Parse(payload);
+            JsonElement root = Unwrap(document.RootElement);
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement cart in root.EnumerateArray())
+                {
+                    if (!MatchesCustomer(cart, customerId))
+                    {
+                        continue;
+                    }
+
+                    return RequireRecognizableCart(cart);
+                }
+
+                JsonElement? only = root.GetArrayLength() == 1 ? root[0] : null;
+                if (only is JsonElement single && !HasCustomer(single))
+                {
+                    return RequireRecognizableCart(single);
+                }
+
+                return ValidEmptyCart(customerId);
+            }
+
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Result.Failure<string>(CartPayloadInvalid);
+            }
+
+            if (HasCustomer(root) && !MatchesCustomer(root, customerId))
+            {
+                return ValidEmptyCart(customerId);
+            }
+
+            return RequireRecognizableCart(root);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<string>(CartPayloadInvalid);
+        }
+    }
+
+    private static readonly Error CartPayloadInvalid = Error.Problem(
+        "Assistant.CartPayloadInvalid",
+        "پاسخ سبد نامعتبر یا ناقص است.");
+
+    private static Result<string> RequireRecognizableCart(JsonElement cart)
+    {
+        if (cart.ValueKind != JsonValueKind.Object)
+        {
+            return Result.Failure<string>(CartPayloadInvalid);
         }
 
-        JsonElement? only = root.GetArrayLength() == 1 ? root[0] : null;
-        foreach (JsonElement cart in root.EnumerateArray())
+        if (TryGetProperty(cart, out JsonElement branches, "vendorBranches", "VendorBranches"))
         {
-            if (MatchesCustomer(cart, customerId))
+            return branches.ValueKind == JsonValueKind.Array
+                ? cart.GetRawText()
+                : Result.Failure<string>(CartPayloadInvalid);
+        }
+
+        if (TryGetProperty(cart, out JsonElement items, "items", "Items"))
+        {
+            return items.ValueKind == JsonValueKind.Array
+                ? cart.GetRawText()
+                : Result.Failure<string>(CartPayloadInvalid);
+        }
+
+        return Result.Failure<string>(CartPayloadInvalid);
+    }
+
+    private static Result<string> ValidEmptyCart(Guid customerId) =>
+        JsonSerializer.Serialize(
+            new
             {
-                return cart.GetRawText();
+                customerId,
+                vendorBranches = Array.Empty<object>()
+            },
+            AssistantJson.Web);
+
+    private static bool TryGetProperty(JsonElement element, out JsonElement value, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (element.TryGetProperty(name, out value))
+            {
+                return true;
             }
         }
 
-        return only is JsonElement single && !HasCustomer(single)
-            ? single.GetRawText()
-            : """{"items":[]}""";
+        value = default;
+        return false;
     }
 
     internal static bool TryFindCartItem(string payload, Guid productId, out Guid cartId, out Guid itemId)
