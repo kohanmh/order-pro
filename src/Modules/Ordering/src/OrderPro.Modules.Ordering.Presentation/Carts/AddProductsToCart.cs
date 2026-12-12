@@ -31,7 +31,8 @@ internal sealed class AddProductsToCart : IEndpoint
                     request.CustomerId,
                     request.StoreId,
                     request.Lines,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    request.AllowPartialStockFailures),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);
@@ -47,5 +48,10 @@ internal sealed class AddProductsToCart : IEndpoint
         public Guid StoreId { get; init; }
         public IReadOnlyList<ProductCartLine> Lines { get; init; } = [];
         public string IdempotencyKey { get; init; } = string.Empty;
+        /// <summary>
+        /// When true (assistant "add available only"), insufficient stock skips the line.
+        /// Default false keeps atomic rejection for other add-products consumers.
+        /// </summary>
+        public bool AllowPartialStockFailures { get; init; }
     }
 }

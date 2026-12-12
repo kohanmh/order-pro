@@ -382,12 +382,26 @@ internal sealed class AddProductsToCartCommandHandler(
                 cancellationToken);
             if (available.IsFailure)
             {
+                if (request.AllowPartialStockFailures)
+                {
+                    skipped.Add(new SkippedReorderLineResponse(
+                        result.ProductId,
+                        available.Error.Code));
+                    continue;
+                }
+
                 return Result.Failure<PreparedBatch>(available.Error);
             }
 
             Result stock = CartInventory.EnsureAvailable(available, combined);
             if (stock.IsFailure)
             {
+                if (request.AllowPartialStockFailures)
+                {
+                    skipped.Add(new SkippedReorderLineResponse(result.ProductId, stock.Error.Code));
+                    continue;
+                }
+
                 return Result.Failure<PreparedBatch>(stock.Error);
             }
 

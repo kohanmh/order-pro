@@ -6,4 +6,5 @@ public sealed record AddProductsToCartCommand(
     Guid CustomerId,
     Guid StoreId,
     IReadOnlyList<ProductCartLine> Lines,
-    string IdempotencyKey) : ICommand<ReorderResultResponse>;
+    string IdempotencyKey,
+    bool AllowPartialStockFailures = false) : ICommand<ReorderResultResponse>;

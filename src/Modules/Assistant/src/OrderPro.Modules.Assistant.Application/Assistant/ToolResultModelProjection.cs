@@ -17,6 +17,7 @@ internal static class ToolResultModelProjection
         "subtotal", "subtotalMinorUnits", "total", "totalMinorUnits", "payableMinorUnits", "discountMinorUnits",
         "taxMinorUnits", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
         "discountPercent", "minimumQuantity", "remainingQuantity", "available", "availableQuantity", "inStock",
+        "orderable", "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity", "vendorBranchId",
         "replayed", "duplicated", "applied", "eligible", "conditionsMet", "purchaseConditionMet",
         "requiresCode", "nextAction", "generatedCount", "detectedCount", "skippedExistingCount", "totalCount",
         "page", "pageSize", "hasNextPage", "hasPreviousPage", "hasMore", "truncated", "eta", "estimatedAtUtc",
@@ -36,7 +37,8 @@ internal static class ToolResultModelProjection
         "status", "statusCode", "reason", "reasonCode", "error", "quantity", "requestedQuantity", "confirmedQuantity",
         "unit", "currency", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
         "subtotalMinorUnits", "discountMinorUnits", "taxMinorUnits", "totalMinorUnits", "payableMinorUnits",
-        "discountPercent", "available", "availableQuantity", "inStock", "eligible", "conditionsMet", "applied",
+        "discountPercent", "available", "availableQuantity", "inStock", "orderable", "eligible", "conditionsMet", "applied",
+        "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity", "vendorBranchId",
         "replayed", "duplicated", "nextAction", "eta", "estimatedAtUtc", "validUntilUtc", "startsAtUtc", "endsAtUtc",
         "orderNumber", "orderId", "vendorName", "vendorBranchName", "currency", "progress", "remainingQuantity"
     };

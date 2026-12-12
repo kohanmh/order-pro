@@ -16,7 +16,8 @@ public interface IAssistantOrderingClient
         Guid storeId,
         IReadOnlyList<(Guid ProductId, int Quantity)> lines,
         string idempotencyKey,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        bool allowPartialStockFailures = false);
 
     Task<Result<string>> RemoveFromCartAsync(
         string bearer,

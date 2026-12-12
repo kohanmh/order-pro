@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Domain;
@@ -244,6 +245,7 @@ internal sealed class AssistantTurnRunner(
                 conversation.Id,
                 runtime.MaxHistoryMessages + 20,
                 cancellationToken);
+            var historyForShown = history.ToList();
             string[] earlierUserText = history
                 .Where(item => item.Role == MessageRole.User && item.TurnId != turn.Id)
                 .Select(item => item.Body)
@@ -370,12 +372,7 @@ internal sealed class AssistantTurnRunner(
 
                     Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
                         [.. model.ToolCalls.Select(call => call.ArgumentsJson)],
-                        new AssistantToolScope(
-                            request.UserId,
-                            request.CustomerId,
-                            request.StoreId,
-                            turn.Id,
-                            request.Bearer),
+                        CreateToolScope(request, turn.Id, historyForShown),
                         cancellationToken);
                     string batchJson = batch.IsSuccess
                         ? batch.Value.ResultJson
@@ -399,6 +396,7 @@ internal sealed class AssistantTurnRunner(
                         if (toolMessage.IsSuccess)
                         {
                             store.AddMessage(toolMessage.Value);
+                            historyForShown.Add(toolMessage.Value);
                         }
 
                         await analytics.RecordToolAsync(
@@ -487,12 +485,7 @@ internal sealed class AssistantTurnRunner(
                     Result<AssistantToolResult> executed = await tools.ExecuteAsync(
                         call.Name,
                         call.ArgumentsJson,
-                        new AssistantToolScope(
-                            request.UserId,
-                            request.CustomerId,
-                            request.StoreId,
-                            turn.Id,
-                            request.Bearer),
+                        CreateToolScope(request, turn.Id, historyForShown),
                         cancellationToken);
 
                     string resultJson = executed.IsSuccess
@@ -515,6 +508,7 @@ internal sealed class AssistantTurnRunner(
                     if (toolMessage.IsSuccess)
                     {
                         store.AddMessage(toolMessage.Value);
+                        historyForShown.Add(toolMessage.Value);
                     }
 
                     if (executed.IsSuccess)
@@ -695,6 +689,22 @@ internal sealed class AssistantTurnRunner(
         }
     }
 
+    private static AssistantToolScope CreateToolScope(
+        AssistantTurnRequest request,
+        Guid turnId,
+        IReadOnlyList<ConversationMessage> history)
+    {
+        IReadOnlyList<ShownProductEntry> shown = AssistantShownProductList.FromHistory(history);
+        return new AssistantToolScope(
+            request.UserId,
+            request.CustomerId,
+            request.StoreId,
+            turnId,
+            request.Bearer,
+            AssistantShownProductList.AllowedIds(shown).ToArray(),
+            AssistantShownProductList.OrderableIds(shown).ToArray());
+    }
+
     private static bool IsCampaignTool(string name) =>
         string.Equals(name, "list_personalized_offers", StringComparison.OrdinalIgnoreCase)
         || string.Equals(name, "generate_personalized_offers", StringComparison.OrdinalIgnoreCase)
@@ -731,14 +741,13 @@ internal sealed class AssistantTurnRunner(
                 quantity = line.Quantity
             }))
             .ToArray();
+        IReadOnlyList<ConversationMessage> history = await store.ListMessagesForConversationAsync(
+            conversation.Id,
+            runtimeOptions.MaxHistoryMessages + 20,
+            cancellationToken);
         Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
             arguments,
-            new AssistantToolScope(
-                request.UserId,
-                request.CustomerId,
-                request.StoreId,
-                turn.Id,
-                request.Bearer),
+            CreateToolScope(request, turn.Id, history),
             cancellationToken);
         string resultJson = batch.IsSuccess
             ? batch.Value.ResultJson
@@ -881,10 +890,12 @@ internal sealed class AssistantTurnRunner(
             }
 
             var added = ReadCartLines(root, "added")
-                .Select(line => $"{line.Quantity} عدد از {line.Name} اضافه شد.")
+                .Select(line =>
+                    $"{line.Name}: درخواست {line.Requested}، افزوده\u200Cشده {line.Quantity} \u2014 به سبد اضافه شد.")
                 .ToList();
             var skipped = ReadCartLines(root, "skipped")
-                .Select(line => $"{line.Name} به\u200cدلیل {CartReason(line.Reason)} اضافه نشد.")
+                .Select(line =>
+                    $"{line.Name}: درخواست {line.Requested}، افزوده\u200Cشده 0 \u2014 {CartReason(line.Reason)}.")
                 .ToList();
             string[] lines = [.. added, .. skipped];
             if (lines.Length > 0)
@@ -907,7 +918,7 @@ internal sealed class AssistantTurnRunner(
         return "نتیجه افزودن کالا به سبد قابل تأیید نیست.";
     }
 
-    private static List<(string Name, int Quantity, string Reason)> ReadCartLines(
+    private static List<(string Name, int Quantity, string Requested, string Reason)> ReadCartLines(
         JsonElement root,
         string propertyName)
     {
@@ -917,21 +928,26 @@ internal sealed class AssistantTurnRunner(
             return [];
         }
 
-        var result = new List<(string Name, int Quantity, string Reason)>();
+        var result = new List<(string Name, int Quantity, string Requested, string Reason)>();
         foreach (JsonElement item in values.EnumerateArray())
         {
             string name = ReadJsonText(item, "name")
                 ?? ReadJsonText(item, "productName")
                 ?? ReadJsonText(item, "productId")
                 ?? "کالای انتخاب\u200cشده";
-            int quantity = ReadJsonInt(item, "confirmedQuantity")
+            int quantity = ReadJsonInt(item, "addedQuantity")
+                ?? ReadJsonInt(item, "confirmedQuantity")
                 ?? ReadJsonInt(item, "quantity")
-                ?? ReadJsonInt(item, "requestedQuantity")
                 ?? 0;
+            string requested = ReadJsonText(item, "requestedQuantity")
+                ?? ReadJsonInt(item, "baseQuantity")?.ToString(CultureInfo.InvariantCulture)
+                ?? ReadJsonInt(item, "requestedQuantity")?.ToString(CultureInfo.InvariantCulture)
+                ?? quantity.ToString(CultureInfo.InvariantCulture);
+            string unit = ReadJsonText(item, "unit") ?? "عدد";
             string reason = ReadJsonText(item, "reasonCode")
                 ?? ReadJsonText(item, "reason")
                 ?? "نامشخص";
-            result.Add((name, quantity, reason));
+            result.Add((name, quantity, $"{requested} {unit}", reason));
         }
 
         return result;

@@ -149,4 +149,47 @@ internal static class AssistantCatalogHits
         item.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal amount)
             ? amount
             : null;
+
+    public static IReadOnlyDictionary<Guid, AssistantProductPackaging> ParsePackaging(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        JsonElement items = ResolveItems(document.RootElement);
+        var map = new Dictionary<Guid, AssistantProductPackaging>();
+        if (items.ValueKind != JsonValueKind.Array)
+        {
+            return map;
+        }
+
+        foreach (JsonElement item in items.EnumerateArray())
+        {
+            Guid id = ResolveProductId(item);
+            if (id == Guid.Empty)
+            {
+                continue;
+            }
+
+            map[id] = new AssistantProductPackaging(
+                id,
+                ResolveName(item),
+                ReadInt(item, "piecesPerCarton", "PiecesPerCarton"),
+                Math.Max(1, ReadInt(item, "packSize", "PackSize", fallback: 1)));
+        }
+
+        return map;
+    }
+
+    private static int ReadInt(JsonElement item, string camel, string pascal, int fallback = 0)
+    {
+        if (item.TryGetProperty(camel, out JsonElement value) && value.TryGetInt32(out int number))
+        {
+            return number;
+        }
+
+        if (item.TryGetProperty(pascal, out JsonElement alt) && alt.TryGetInt32(out int parsed))
+        {
+            return parsed;
+        }
+
+        return fallback;
+    }
 }
