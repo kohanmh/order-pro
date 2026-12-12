@@ -1,6 +1,3 @@
-
-using OrderPro.Modules.Ordering.Domain;
-
 namespace OrderPro.Modules.Ordering.Domain.DeliveryRoutes;
 
 public sealed class DeliveryRoute : AggregateRoot

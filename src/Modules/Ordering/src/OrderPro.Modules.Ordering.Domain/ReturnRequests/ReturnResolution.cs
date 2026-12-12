@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.ReturnRequests;
 
 public enum ReturnResolution

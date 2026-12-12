@@ -1,5 +1,3 @@
-using OrderPro.Modules.Ordering.Domain;
-
 namespace OrderPro.Modules.Ordering.Domain.Carts.CartVolumeGiftChoices;
 
 public sealed class CartVolumeGiftChoice : Entity

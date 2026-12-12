@@ -1,30 +1,28 @@
-
-
 namespace OrderPro.Modules.Ordering.Domain.VendorOrders;
 
 public static class VendorOrderErrors
 {
     public static readonly Error InvalidTotals =
-        Error.Problem("VendorOrders.InvalidTotals", "Vendor-order totals are invalid");
+        Error.Problem("VendorOrders.InvalidTotals", "مجموع مبالغ سفارش تامین کننده نامعتبر است.");
 
     public static readonly Error InvalidTransition =
-        Error.Problem("VendorOrders.InvalidTransition", "invalid_vendor_order_transition");
+        Error.Problem("VendorOrders.InvalidTransition", "تغییر وضعیت سفارش تامین کننده نامعتبر است.");
 
     public static readonly Error NegativeSubtotal =
-        Error.Problem("VendorOrders.NegativeSubtotal", "Subtotal cannot be negative");
+        Error.Problem("VendorOrders.NegativeSubtotal", "جمع جزء سفارش نمی تواند منفی باشد.");
 
     public static Error NotFound(Guid id) =>
-        Error.NotFound("VendorOrders.NotFound", $"The vendor order with the identifier {id} was not found");
+        Error.NotFound("VendorOrders.NotFound", $"سفارش تامین کننده با شناسه {id} یافت نشد.");
 
     public static readonly Error OrderNotFound =
-        Error.NotFound("VendorOrders.OrderNotFound", "order_not_found");
+        Error.NotFound("VendorOrders.OrderNotFound", "سفارش یافت نشد.");
 
     public static readonly Error MethodNotFound =
-        Error.NotFound("VendorOrders.MethodNotFound", "order_method_not_found");
+        Error.NotFound("VendorOrders.MethodNotFound", "روش سفارش یافت نشد.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("VendorOrders.ConcurrencyConflict", "Vendor order changed since it was loaded");
+        Error.Conflict("VendorOrders.ConcurrencyConflict", "سفارش تامین کننده از زمان بارگذاری تغییر کرده است.");
 
     public static readonly Error Conflict =
-        Error.Conflict("VendorOrders.Conflict", "Vendor order could not be saved");
+        Error.Conflict("VendorOrders.Conflict", "امکان ذخیره سفارش تامین کننده وجود ندارد.");
 }
