@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Inventory.Domain.Stock;
 
 public static class StockErrors

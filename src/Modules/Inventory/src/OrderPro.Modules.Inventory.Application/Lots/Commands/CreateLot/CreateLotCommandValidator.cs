@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.CreateLot;
 
 internal sealed class CreateLotCommandValidator : AbstractValidator<CreateLotCommand>

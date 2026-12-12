@@ -1,6 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
@@ -39,7 +36,8 @@ internal static class StoreAvailabilityScope
 
         const string sql =
             """
-            SELECT w.Id
+            SELECT 
+                w.Id
             FROM [inventory].Warehouses AS w
             WHERE w.IsActive = 1
               AND w.VendorBranchId IN @VendorBranchIds

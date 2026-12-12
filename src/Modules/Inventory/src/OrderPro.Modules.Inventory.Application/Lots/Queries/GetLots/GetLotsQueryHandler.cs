@@ -1,16 +1,11 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 
 internal sealed class GetLotsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog)
+    ICatalogApi catalog)
     : IQueryHandler<GetLotsQuery, PaginatedResult<InventoryLotResponse>>
 {
     public async Task<Result<PaginatedResult<InventoryLotResponse>>> Handle(
@@ -40,14 +35,26 @@ internal sealed class GetLotsQueryHandler(
         string dataSql =
             $"""
             SELECT
-                l.[Id], l.[ProductId], l.[WarehouseId], l.[LotNumber], l.[ManufacturedAt], l.[ExpiresAt],
-                l.[Quantity], l.[ReservedQuantity],
-                CASE WHEN l.[Quantity] - l.[ReservedQuantity] < 0 THEN CAST(0 AS decimal(12,2))
-                     ELSE l.[Quantity] - l.[ReservedQuantity] END AS AvailableQuantity,
-                l.[UnitCost], l.[Status], l.[SupplierReference], l.[QuarantineReason], l.[RowVersion],
-                w.[Name] AS WarehouseName
+                l.[Id] AS {nameof(InventoryLotMapping.LotRow.Id)}, 
+                l.[ProductId] AS {nameof(InventoryLotMapping.LotRow.ProductId)}, 
+                l.[WarehouseId] AS {nameof(InventoryLotMapping.LotRow.WarehouseId)}, 
+                l.[LotNumber] AS {nameof(InventoryLotMapping.LotRow.LotNumber)}, 
+                l.[ManufacturedAt] AS {nameof(InventoryLotMapping.LotRow.ManufacturedAt)}, 
+                l.[ExpiresAt] AS {nameof(InventoryLotMapping.LotRow.ExpiresAt)},
+                l.[Quantity] AS {nameof(InventoryLotMapping.LotRow.Quantity)}, 
+                l.[ReservedQuantity] AS {nameof(InventoryLotMapping.LotRow.ReservedQuantity)},
+                CASE 
+                    WHEN l.[Quantity] - l.[ReservedQuantity] < 0 THEN CAST(0 AS decimal(12,2))
+                    ELSE l.[Quantity] - l.[ReservedQuantity] 
+                END AS {nameof(InventoryLotMapping.LotRow.AvailableQuantity)},
+                l.[UnitCost] AS {nameof(InventoryLotMapping.LotRow.UnitCost)}, 
+                l.[Status] AS {nameof(InventoryLotMapping.LotRow.Status)}, 
+                l.[SupplierReference] AS {nameof(InventoryLotMapping.LotRow.SupplierReference)}, 
+                l.[QuarantineReason] AS {nameof(InventoryLotMapping.LotRow.QuarantineReason)}, 
+                l.[RowVersion] AS {nameof(InventoryLotMapping.LotRow.RowVersion)},
+                w.[Name] AS {nameof(InventoryLotMapping.LotRow.WarehouseName)}
             {baseSql}
-            ORDER BY l.ExpiresAt, l.ReceivedAtUtc, l.Id
+            ORDER BY l.[ExpiresAt], l.[ReceivedAtUtc], l.[Id]
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY;
             """;

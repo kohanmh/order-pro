@@ -1,11 +1,5 @@
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.BuildingBlocks.Presentation.Results;
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using OrderPro.Modules.Inventory.Application.Maintenance;
+using OrderPro.Modules.Inventory.Application.Maintenance.Commands.QuarantineExpiredLots;
 
 namespace OrderPro.Modules.Inventory.Presentation.Inventory;
 

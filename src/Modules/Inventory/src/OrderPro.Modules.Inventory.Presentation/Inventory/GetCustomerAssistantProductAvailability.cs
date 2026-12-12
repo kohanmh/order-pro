@@ -1,10 +1,3 @@
-using MediatR;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.BuildingBlocks.Presentation.Results;
 using OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStoreProductAvailability;
 
 namespace OrderPro.Modules.Inventory.Presentation.Inventory;

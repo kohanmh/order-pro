@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Inventory.Application.Lots.Commands.SetLotQuality;
 
 internal sealed class SetLotQualityCommandValidator : AbstractValidator<SetLotQualityCommand>

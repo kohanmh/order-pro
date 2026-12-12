@@ -1,4 +1,4 @@
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
@@ -7,12 +7,17 @@ namespace OrderPro.Modules.Inventory.Application.Lots.Queries.GetLots;
 internal static class InventoryLotMapping
 {
     internal static async Task<IReadOnlyDictionary<Guid, string>> LoadProductNamesAsync(
-        ICatalogClient catalog,
+        ICatalogApi catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
     {
-        Guid[] ids = productIds.Distinct().ToArray();
-        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(ids, cancellationToken);
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        IReadOnlyList<CatalogProductLookupItem> products = await catalog.LookupProductsAsync(ids, cancellationToken);
         return products
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)
@@ -22,7 +27,7 @@ internal static class InventoryLotMapping
     internal static async Task<InventoryLotResponse> MapAsync(
         InventoryLot lot,
         IWarehouseRepository warehouses,
-        ICatalogClient catalog,
+        ICatalogApi catalog,
         CancellationToken cancellationToken)
     {
         Warehouse? warehouse = await warehouses.GetAsync(lot.WarehouseId, cancellationToken);

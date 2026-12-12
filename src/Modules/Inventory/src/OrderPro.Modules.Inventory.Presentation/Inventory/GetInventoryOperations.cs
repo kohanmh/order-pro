@@ -6,7 +6,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Inventory.Application.Movements.Queries.GetStockMovements;
+using OrderPro.Modules.Inventory.Application.Movements.Queries.GetInventoryOperations;
 
 namespace OrderPro.Modules.Inventory.Presentation.Inventory;
 

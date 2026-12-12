@@ -1,18 +1,13 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Inventory.Domain.Stock;
 using OrderPro.Modules.Inventory.Domain.Warehouses;
-using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.SearchWarehouseProducts;
 
 internal sealed class SearchWarehouseProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog)
+    ICatalogApi catalog)
     : IQueryHandler<SearchWarehouseProductsQuery, SearchWarehouseProductsResponse>
 {
     private const int DefaultLimit = 20;
@@ -127,9 +122,9 @@ internal sealed class SearchWarehouseProductsQueryHandler(
         CancellationToken cancellationToken)
     {
         Guid[] ids = [.. rows.Select(row => row.ProductId).Where(id => id != Guid.Empty).Distinct()];
-        IReadOnlyList<ProductLookupDto> products = ids.Length == 0
+        IReadOnlyList<CatalogProductLookupItem> products = ids.Length == 0
             ? []
-            : await catalog.GetProductsAsync(ids, cancellationToken);
+            : await catalog.LookupProductsAsync(ids, cancellationToken);
         var names = products
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)

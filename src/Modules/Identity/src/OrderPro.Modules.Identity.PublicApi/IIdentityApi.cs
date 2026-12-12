@@ -19,4 +19,13 @@ public interface IIdentityApi
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, IdentityUserLookup>>(
             new Dictionary<Guid, IdentityUserLookup>());
+
+    /// <summary>
+    /// Reads a boolean runtime setting. Missing/invalid values return <paramref name="fallback"/>.
+    /// </summary>
+    Task<bool> GetBoolRuntimeSettingAsync(
+        string key,
+        bool fallback,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(fallback);
 }

@@ -11,6 +11,7 @@ using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCategoryProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.LookupProducts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.SearchProductIds;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.PublicApi;
 
@@ -141,6 +142,29 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 VendorId: item.VendorId,
                 IsActive: item.IsActive))
         ];
+    }
+
+    public async Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+        string searchTerm,
+        CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<Guid>> result =
+            await sender.Send(new SearchProductIdsQuery(searchTerm), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi SearchProductIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
     }
 
     public async Task<IReadOnlyList<CatalogProductDisplayLookup>> LookupProductDisplaysAsync(

@@ -1,7 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Domain;
 using OrderPro.Modules.Inventory.Domain.Documents;
 
 namespace OrderPro.Modules.Inventory.Application.Abstractions.Idempotency;

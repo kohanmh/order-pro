@@ -1,18 +1,13 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Inventory.Application.Abstractions.Catalog;
-using OrderPro.Modules.Inventory.Application.Abstractions.Pricing;
+using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.Stocks.Queries.GetStocks;
 
 internal sealed class GetStocksQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogClient catalog,
-    IVendorBranchLookupClient vendorBranches)
+    ICatalogApi catalog,
+    IPricingApi pricingApi)
     : IQueryHandler<GetStocksQuery, PaginatedResult<StockAdminResponse>>
 {
     internal const string SelectSql =
@@ -52,7 +47,7 @@ internal sealed class GetStocksQueryHandler(
                 .Distinct()];
             matchedWarehouseIds = await MatchWarehouseIdsAsync(
                 connection,
-                vendorBranches,
+                pricingApi,
                 term,
                 cancellationToken);
         }
@@ -109,7 +104,7 @@ internal sealed class GetStocksQueryHandler(
         };
 
         List<StockRow> rows = (await connection.QueryAsync<StockRow>(new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-        IReadOnlyDictionary<Guid, ProductLookupDto> products = await LoadProductsAsync(
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem> products = await LoadProductsAsync(
             catalog,
             rows.Select(row => row.ProductId),
             cancellationToken);
@@ -120,12 +115,15 @@ internal sealed class GetStocksQueryHandler(
 
     internal static StockAdminResponse Map(
         StockRow row,
-        IReadOnlyDictionary<Guid, ProductLookupDto>? products = null)
+        IReadOnlyDictionary<Guid, CatalogProductLookupItem>? products = null)
     {
-        ProductLookupDto? product = null;
+        CatalogProductLookupItem? product = null;
         products?.TryGetValue(row.ProductId, out product);
+        return Map(row, product?.Name ?? string.Empty, product?.Sku ?? string.Empty);
+    }
 
-        return new StockAdminResponse(
+    internal static StockAdminResponse Map(StockRow row, string productName, string productSku) =>
+        new(
             row.Id,
             row.OnHand,
             row.Reserved,
@@ -133,22 +131,21 @@ internal sealed class GetStocksQueryHandler(
             row.Available,
             row.IsActive,
             Convert.ToBase64String(row.RowVersion),
-            new StockProductRef(row.ProductId, product?.Name ?? string.Empty, product?.Sku ?? string.Empty),
+            new StockProductRef(row.ProductId, productName, productSku),
             new StockNamedRef(row.WarehouseId, row.WarehouseName ?? string.Empty));
-    }
 
-    internal static async Task<IReadOnlyDictionary<Guid, ProductLookupDto>> LoadProductsAsync(
-        ICatalogClient catalog,
+    internal static async Task<IReadOnlyDictionary<Guid, CatalogProductLookupItem>> LoadProductsAsync(
+        ICatalogApi catalog,
         IEnumerable<Guid> productIds,
         CancellationToken cancellationToken)
     {
         Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
         if (ids.Length == 0)
         {
-            return new Dictionary<Guid, ProductLookupDto>();
+            return new Dictionary<Guid, CatalogProductLookupItem>();
         }
 
-        IReadOnlyList<ProductLookupDto> products = await catalog.GetProductsAsync(ids, cancellationToken);
+        IReadOnlyList<CatalogProductLookupItem> products = await catalog.LookupProductsAsync(ids, cancellationToken);
         return products
             .Where(item => item.Id != Guid.Empty)
             .GroupBy(item => item.Id)
@@ -157,7 +154,7 @@ internal sealed class GetStocksQueryHandler(
 
     private static async Task<Guid[]> MatchWarehouseIdsAsync(
         DbConnection connection,
-        IVendorBranchLookupClient vendorBranches,
+        IPricingApi pricingApi,
         string term,
         CancellationToken cancellationToken)
     {
@@ -169,14 +166,18 @@ internal sealed class GetStocksQueryHandler(
 
         List<WarehouseMatchRow> warehouses = (await connection.QueryAsync<WarehouseMatchRow>(new CommandDefinition(sql, cancellationToken: cancellationToken))).AsList();
 
-        IReadOnlyList<VendorBranchLookupItem> branches = await vendorBranches.GetAsync(
-            warehouses
+        Guid[] branchIds =
+        [
+            .. warehouses
                 .Select(row => row.VendorBranchId)
                 .Where(id => id is Guid branchId && branchId != Guid.Empty)
                 .Select(id => id!.Value)
                 .Distinct()
-                .ToArray(),
-            cancellationToken);
+        ];
+
+        IReadOnlyList<PricingVendorBranchLookup> branches = branchIds.Length == 0
+            ? []
+            : await pricingApi.LookupVendorBranchesAsync(branchIds, cancellationToken);
 
         var byId = branches
             .Where(item => item.Id != Guid.Empty)
@@ -191,7 +192,7 @@ internal sealed class GetStocksQueryHandler(
 
     private static bool Matches(
         WarehouseMatchRow row,
-        Dictionary<Guid, VendorBranchLookupItem> branches,
+        Dictionary<Guid, PricingVendorBranchLookup> branches,
         string term)
     {
         if (Contains(row.Name, term) || Contains(row.Code, term))
@@ -204,7 +205,7 @@ internal sealed class GetStocksQueryHandler(
             return false;
         }
 
-        if (!branches.TryGetValue(branchId, out VendorBranchLookupItem? branch))
+        if (!branches.TryGetValue(branchId, out PricingVendorBranchLookup? branch))
         {
             return false;
         }

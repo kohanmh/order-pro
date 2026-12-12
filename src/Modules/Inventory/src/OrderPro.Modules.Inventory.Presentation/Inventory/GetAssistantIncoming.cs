@@ -5,7 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using OrderPro.Modules.Inventory.Application.Assistant.Queries.GetAssistantProductAvailability;
+using OrderPro.Modules.Inventory.Application.Assistant.Queries.GetAssistantIncoming;
 
 namespace OrderPro.Modules.Inventory.Presentation.Inventory;
 

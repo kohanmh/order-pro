@@ -1,7 +1,5 @@
-using MediatR;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.BuildingBlocks.Application.Exceptions;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Application.Reservations.Commands.ReleaseOrderStock;
 using OrderPro.Modules.Inventory.IntegrationEvents;
 

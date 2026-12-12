@@ -214,7 +214,8 @@ public class ModuleTests : BaseTest
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
             InventoryPublicApiNamespace,
-            OrderingPublicApiNamespace
+            OrderingPublicApiNamespace,
+            FieldSalesPublicApiNamespace
         ];
 
         List<Assembly> pricingAssemblies =
@@ -254,7 +255,8 @@ public class ModuleTests : BaseTest
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
             EngagementPublicApiNamespace,
-            InventoryPublicApiNamespace
+            InventoryPublicApiNamespace,
+            OrderingPublicApiNamespace
         ];
 
         List<Assembly> inventoryAssemblies =

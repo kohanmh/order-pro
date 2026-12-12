@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Inventory.Domain.Lots;
 
 namespace OrderPro.Modules.Inventory.Domain.Documents;
