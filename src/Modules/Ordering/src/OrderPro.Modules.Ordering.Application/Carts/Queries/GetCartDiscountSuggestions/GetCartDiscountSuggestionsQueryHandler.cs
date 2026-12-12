@@ -83,6 +83,48 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return Result.Failure<CartDiscountSuggestionsPageResponse>(
                 CartErrors.NotFound(request.CartId));
         }
+
+        Result<CartDiscountSuggestionsPageResponse>? branchRouting = await TryCompleteBranchRoutingAsync(
+            request,
+            scope,
+            currentItems,
+            cancellationToken);
+        if (branchRouting is not null)
+        {
+            return branchRouting;
+        }
+
+        var buildContext = new SuggestionBuildContext(request, scope, currentItems, cartMs, stopwatch);
+        (Result<CartDiscountSuggestionsPageResponse>? scopedComplete, ScopedCandidatesPrepared? scoped) =
+            await PrepareScopedCandidatesAsync(buildContext, cancellationToken);
+        if (scopedComplete is not null)
+        {
+            return scopedComplete;
+        }
+
+        (Result<CartDiscountSuggestionsPageResponse>? pricedComplete, PricedCandidatesBuilt? priced) =
+            await BuildPricedCandidatesAsync(buildContext, scoped!, cancellationToken);
+        if (pricedComplete is not null)
+        {
+            return pricedComplete;
+        }
+
+        (Result<CartDiscountSuggestionsPageResponse>? planComplete, EvaluateAndQuotePlan? plan) =
+            await PlanEvaluateAndQuoteOptionsAsync(buildContext, priced!, cancellationToken);
+        if (planComplete is not null)
+        {
+            return planComplete;
+        }
+
+        return await SelectSuggestionsAfterInventoryAsync(buildContext, plan!, cancellationToken);
+    }
+
+    private async Task<Result<CartDiscountSuggestionsPageResponse>?> TryCompleteBranchRoutingAsync(
+        GetCartDiscountSuggestionsQuery request,
+        CartScope scope,
+        CurrentCartItem[] currentItems,
+        CancellationToken cancellationToken)
+    {
         if (request.VendorBranchId is null
             && currentItems.Length > 0
             && currentItems.All(item => item.VendorBranchId.HasValue))
@@ -98,24 +140,38 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     cancellationToken);
             }
         }
+
         if (request.VendorBranchId is Guid requestedBranch)
         {
             if (requestedBranch == Guid.Empty)
             {
                 return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
             }
+
             IReadOnlyList<Guid> assignedBranches = await customers.GetStoreVendorBranchIdsAsync(
                 scope.StoreId, cancellationToken);
             if (!assignedBranches.Contains(requestedBranch))
             {
                 return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
             }
+
             if (!currentItems.Any(item => item.VendorBranchId == requestedBranch))
             {
                 return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
             }
         }
 
+        return null;
+    }
+
+    private async Task<(Result<CartDiscountSuggestionsPageResponse>? Complete, ScopedCandidatesPrepared? Prepared)>
+        PrepareScopedCandidatesAsync(
+            SuggestionBuildContext context,
+            CancellationToken cancellationToken)
+    {
+        GetCartDiscountSuggestionsQuery request = context.Request;
+        CartScope scope = context.Scope;
+        CurrentCartItem[] currentItems = context.CurrentItems;
         string[] coupons = ParseCoupons(scope.CouponCodes);
 
         Result<CustomerDiscountFacts> audience = await LoadAudienceAsync(
@@ -125,7 +181,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             cancellationToken);
         if (audience.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("customer-audience", audience.Error);
+            return (NoSuggestionsForDependencyFailure("customer-audience", audience.Error), null);
         }
 
         var candidateTimer = Stopwatch.StartNew();
@@ -142,11 +198,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long candidateMs = candidateTimer.ElapsedMilliseconds;
         if (candidateResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("discount-candidates", candidateResult.Error);
+            return (NoSuggestionsForDependencyFailure("discount-candidates", candidateResult.Error), null);
         }
 
-        using var remoteGate = new SemaphoreSlim(8);
-        var targetQuotes = new SuggestionRequestLookup<(Guid VendorProductId, int Quantity), VerifiedQuote>();
         var existingProductIds = currentItems.Select(item => item.ProductId).ToHashSet();
         int scopedExistingCount = request.VendorBranchId is Guid activeBranchId
             ? currentItems.Count(item => item.VendorBranchId == activeBranchId)
@@ -172,7 +226,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             cancellationToken);
         if (permittedResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("catalog-permitted-scope", permittedResult.Error);
+            return (NoSuggestionsForDependencyFailure("catalog-permitted-scope", permittedResult.Error), null);
         }
 
         var permittedIds = permittedResult.Value.ToHashSet();
@@ -191,12 +245,12 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     1, candidateResult.Value.ProductIds.Count, 0, 0, blockedItems.Length, 0);
             }
 
-            return CartDiscountSuggestionsPageResponse.Blocked(
+            return (CartDiscountSuggestionsPageResponse.Blocked(
             [
                 .. blockedItems.Select(item => new CartDiscountSuggestionBlockedItemResponse(
                     item.Id,
                     item.ProductId))
-            ]);
+            ]), null);
         }
 
         Guid[] permittedPool = [.. candidatePool.Where(permittedIds.Contains)];
@@ -210,16 +264,43 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 request.VendorBranchId, cancellationToken);
         if (offerResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("candidate-offers", offerResult.Error);
+            return (NoSuggestionsForDependencyFailure("candidate-offers", offerResult.Error), null);
         }
+
         (Guid[] newProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> newOffers) = offerResult.Value;
         int offerRejectedCount = permittedPool.Length - newProductIds.Length;
         Guid[] factProductIds = existingProductIds.Concat(newProductIds).Distinct().ToArray();
         if (factProductIds.Length == 0)
         {
-            return Empty(request, "no-permitted-offers", candidateResult.Value.ProductIds.Count,
-                categoryRejectedCount, offerRejectedCount);
+            return (Empty(request, "no-permitted-offers", candidateResult.Value.ProductIds.Count,
+                categoryRejectedCount, offerRejectedCount), null);
         }
+
+        return (null, new ScopedCandidatesPrepared(
+            coupons,
+            audience.Value,
+            candidateResult.Value,
+            candidateMs,
+            categoryRejectedCount,
+            offerRejectedCount,
+            newProductIds,
+            newOffers,
+            existingProductIds));
+    }
+
+    private async Task<(Result<CartDiscountSuggestionsPageResponse>? Complete, PricedCandidatesBuilt? Priced)>
+        BuildPricedCandidatesAsync(
+            SuggestionBuildContext context,
+            ScopedCandidatesPrepared scoped,
+            CancellationToken cancellationToken)
+    {
+        GetCartDiscountSuggestionsQuery request = context.Request;
+        CartScope scope = context.Scope;
+        CurrentCartItem[] currentItems = context.CurrentItems;
+        Guid[] factProductIds =
+        [
+            .. scoped.ExistingProductIds.Concat(scoped.NewProductIds).Distinct()
+        ];
 
         Result<IReadOnlyDictionary<Guid, CatalogDiscountFacts>> factResult =
             await LoadCatalogFactsAsync(
@@ -230,7 +311,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 cancellationToken);
         if (factResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("catalog-facts", factResult.Error);
+            return (NoSuggestionsForDependencyFailure("catalog-facts", factResult.Error), null);
         }
 
         VerifiedQuoteRequest[] currentQuoteRequests =
@@ -263,21 +344,22 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         {
             logger.LogWarning(
                 "Discount suggestions failed to load one or more existing cart lines");
-            return NoSuggestionsForDependencyFailure(
+            return (NoSuggestionsForDependencyFailure(
                 "existing-cart-lines",
-                OrderingErrors.ExternalCallFailed);
+                OrderingErrors.ExternalCallFailed), null);
         }
+
         if (request.VendorBranchId is Guid cartBranch
             && !existingLoaded.OfType<Candidate>().Any(candidate =>
                 candidate.Offer.VendorBranchId == cartBranch))
         {
-            return Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch);
+            return (Result.Failure<CartDiscountSuggestionsPageResponse>(CartErrors.InvalidSuggestionBranch), null);
         }
 
         var newCandidateTimer = Stopwatch.StartNew();
         Candidate?[] newLoaded = LoadNewCandidates(
-            newProductIds
-                .Select(id => newOffers.GetValueOrDefault(id))
+            scoped.NewProductIds
+                .Select(id => scoped.NewOffers.GetValueOrDefault(id))
                 .OfType<ResolvedProductOffer>()
                 .ToArray(),
             factResult.Value);
@@ -286,28 +368,58 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         Candidate[] candidates = existingLoaded.Concat(newLoaded).OfType<Candidate>().ToArray();
         if (candidates.Length == 0)
         {
-            return Empty(request, "no-priced-candidates", candidateResult.Value.ProductIds.Count,
-                categoryRejectedCount, offerRejectedCount);
+            return (Empty(request, "no-priced-candidates", scoped.CandidateResult.ProductIds.Count,
+                scoped.CategoryRejectedCount, scoped.OfferRejectedCount), null);
         }
+
+        return (null, new PricedCandidatesBuilt(
+            scoped,
+            currentQuotes,
+            candidates,
+            currentQuoteMs,
+            currentFallbackMs,
+            newCandidateMs));
+    }
+
+    private async Task<(Result<CartDiscountSuggestionsPageResponse>? Complete, EvaluateAndQuotePlan? Plan)>
+        PlanEvaluateAndQuoteOptionsAsync(
+            SuggestionBuildContext context,
+            PricedCandidatesBuilt priced,
+            CancellationToken cancellationToken)
+    {
+        GetCartDiscountSuggestionsQuery request = context.Request;
+        CartScope scope = context.Scope;
+        CurrentCartItem[] currentItems = context.CurrentItems;
+        ScopedCandidatesPrepared scoped = priced.Scoped;
+        CustomerDiscountFacts audience = scoped.Audience;
+        DiscountProductCandidates candidateResult = scoped.CandidateResult;
+        int categoryRejectedCount = scoped.CategoryRejectedCount;
+        int offerRejectedCount = scoped.OfferRejectedCount;
+        string[] coupons = scoped.Coupons;
+        Candidate[] candidates = priced.Candidates;
+        Dictionary<VerifiedQuoteRequest, VerifiedQuote> currentQuotes = priced.CurrentQuotes;
+
+        using var remoteGate = new SemaphoreSlim(8);
+        var targetQuotes = new SuggestionRequestLookup<(Guid VendorProductId, int Quantity), VerifiedQuote>();
 
         var currentPreviewTimer = Stopwatch.StartNew();
         Result<IReadOnlyList<CartPricePreviewResult>> currentPreviewResult =
             await PreviewAsync(
                 candidates,
-                audience.Value,
+                audience,
                 scope,
                 cancellationToken);
         long currentPreviewMs = currentPreviewTimer.ElapsedMilliseconds;
         if (currentPreviewResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("current-price-preview", currentPreviewResult.Error);
+            return (NoSuggestionsForDependencyFailure("current-price-preview", currentPreviewResult.Error), null);
         }
 
         if (currentPreviewResult.Value.Count != candidates.Length)
         {
-            return NoSuggestionsForDependencyFailure(
+            return (NoSuggestionsForDependencyFailure(
                 "current-price-preview",
-                OrderingErrors.DiscountQuoteFailed);
+                OrderingErrors.DiscountQuoteFailed), null);
         }
 
         IReadOnlyDictionary<PreviewLookupKey, CartPricePreviewResult> currentPreviews =
@@ -323,20 +435,20 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 || request.AllowedProductIds.Contains(target.Candidate.Offer.ProductId))
             .ToArray();
         CandidateTargetPlan[] cartonPlans = BuildCartonVolumeTargetPlans(
-            candidateResult.Value.EffectiveCartonVolumeCandidates,
+            candidateResult.EffectiveCartonVolumeCandidates,
             candidates,
             request.VendorBranchId,
             request.AllowedProductIds);
         CandidateTargetPlan[] targetPlans = MergeTargetPlans(previewPlans, cartonPlans);
         ComboTargetPlan[] comboPlans = BuildComboTargetPlans(
-            candidateResult.Value.ComboCandidates,
+            candidateResult.ComboCandidates,
             candidates,
             request.VendorBranchId,
             request.AllowedProductIds);
         if (targetPlans.Length == 0 && comboPlans.Length == 0)
         {
-            return Empty(request, "no-valid-targets", candidateResult.Value.ProductIds.Count,
-                categoryRejectedCount, offerRejectedCount);
+            return (Empty(request, "no-valid-targets", candidateResult.ProductIds.Count,
+                categoryRejectedCount, offerRejectedCount), null);
         }
 
         VerifiedQuoteRequest[] quoteRequests =
@@ -403,9 +515,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         }
         if (targets.Length == 0 && comboTargets.Length == 0)
         {
-            return NoSuggestionsForDependencyFailure(
+            return (NoSuggestionsForDependencyFailure(
                 "candidate-repricing",
-                OrderingErrors.PricingQuoteFailed);
+                OrderingErrors.PricingQuoteFailed), null);
         }
 
         var targetPreviewTimer = Stopwatch.StartNew();
@@ -413,20 +525,20 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             ? Result.Success<IReadOnlyList<CartPricePreviewResult>>([])
             : await PreviewTargetsAsync(
                 targets,
-                audience.Value,
+                audience,
                 scope,
                 cancellationToken);
         long targetPreviewMs = targetPreviewTimer.ElapsedMilliseconds;
         if (targetPreviewResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("target-price-preview", targetPreviewResult.Error);
+            return (NoSuggestionsForDependencyFailure("target-price-preview", targetPreviewResult.Error), null);
         }
 
         if (targetPreviewResult.Value.Count != targets.Length)
         {
-            return NoSuggestionsForDependencyFailure(
+            return (NoSuggestionsForDependencyFailure(
                 "target-price-preview",
-                OrderingErrors.DiscountQuoteFailed);
+                OrderingErrors.DiscountQuoteFailed), null);
         }
 
         CandidateSaving[] preliminary = targets
@@ -444,15 +556,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ToArray();
         if (preliminary.Length == 0)
         {
-            return Empty(request, "no-preview-benefit", candidateResult.Value.ProductIds.Count,
-                categoryRejectedCount, offerRejectedCount);
+            return (Empty(request, "no-preview-benefit", candidateResult.ProductIds.Count,
+                categoryRejectedCount, offerRejectedCount), null);
         }
 
         Candidate[] currentCandidates = candidates.Where(candidate => candidate.IsExisting).ToArray();
         if (currentCandidates.Length == 0)
         {
-            return Empty(request, "no-baseline-cart-lines", candidateResult.Value.ProductIds.Count,
-                categoryRejectedCount, offerRejectedCount);
+            return (Empty(request, "no-baseline-cart-lines", candidateResult.ProductIds.Count,
+                categoryRejectedCount, offerRejectedCount), null);
         }
 
         var baselineKey = Guid.NewGuid();
@@ -471,8 +583,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         Result<IReadOnlyList<DiscountQuoteAlternativeResult>> quoteResult =
             await QuoteAlternativesAsync(
                 scope.CustomerId,
-                audience.Value.CustomerCategoryIds,
-                audience.Value.StoreCategoryIds,
+                audience.CustomerCategoryIds,
+                audience.StoreCategoryIds,
                 coupons,
                 distinctAlternatives,
                 request.PaymentMethodId,
@@ -480,7 +592,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long alternativeQuoteMs = alternativeQuoteTimer.ElapsedMilliseconds;
         if (quoteResult.IsFailure)
         {
-            return NoSuggestionsForDependencyFailure("discount-alternatives", quoteResult.Error);
+            return (NoSuggestionsForDependencyFailure("discount-alternatives", quoteResult.Error), null);
         }
 
         var distinctQuotes = quoteResult.Value
@@ -491,9 +603,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ToDictionary(pair => pair.Key, pair => distinctQuotes[pair.Value]);
         if (!quotes.TryGetValue(baselineKey, out CheckoutDiscountQuote? baselineQuote))
         {
-            return NoSuggestionsForDependencyFailure(
+            return (NoSuggestionsForDependencyFailure(
                 "discount-baseline",
-                OrderingErrors.DiscountQuoteFailed);
+                OrderingErrors.DiscountQuoteFailed), null);
         }
 
         CandidateSaving[] quoted = preliminary
@@ -508,6 +620,44 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
             .ThenBy(item => item.Key)
             .ToArray();
+
+        return (null, new EvaluateAndQuotePlan(
+            priced,
+            targets,
+            preliminary,
+            quoted,
+            currentCandidates,
+            targetBatchCount,
+            targetBatchMs,
+            targetQuotes.LoadCount,
+            targetRepricingMs,
+            currentPreviewMs,
+            targetPreviewMs,
+            alternativeQuoteMs,
+            distinctAlternatives.Length));
+    }
+
+    private async Task<Result<CartDiscountSuggestionsPageResponse>> SelectSuggestionsAfterInventoryAsync(
+        SuggestionBuildContext context,
+        EvaluateAndQuotePlan plan,
+        CancellationToken cancellationToken)
+    {
+        GetCartDiscountSuggestionsQuery request = context.Request;
+        CartScope scope = context.Scope;
+        CurrentCartItem[] currentItems = context.CurrentItems;
+        Stopwatch stopwatch = context.Stopwatch;
+        long cartMs = context.CartMs;
+        PricedCandidatesBuilt priced = plan.Priced;
+        ScopedCandidatesPrepared scoped = priced.Scoped;
+        DiscountProductCandidates candidateResult = scoped.CandidateResult;
+        int categoryRejectedCount = scoped.CategoryRejectedCount;
+        int offerRejectedCount = scoped.OfferRejectedCount;
+        Candidate[] candidates = priced.Candidates;
+        Dictionary<VerifiedQuoteRequest, VerifiedQuote> currentQuotes = priced.CurrentQuotes;
+        CandidateSaving[] quoted = plan.Quoted;
+        CandidateSaving[] preliminary = plan.Preliminary;
+        Candidate[] currentCandidates = plan.CurrentCandidates;
+        CandidateTarget[] targets = plan.Targets;
 
         var stockTimer = Stopwatch.StartNew();
         StockLookup availableStock = await LoadAvailableStockAsync(
@@ -545,19 +695,20 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         // Keep every confirmed quote until after stock; then pick the nearest
         // purchasable carton tier per discount+branch so a sold-out nearer step
         // can fall through without promoting a farther tier while a nearer one exists.
-        var nearestPurchasableTierByDiscountBranch = purchasable
-            .Where(item => item.Target.CartonDiscountId.HasValue
-                && item.Target.TargetCartonShare is decimal)
-            .GroupBy(item => (item.Target.CartonDiscountId!.Value, item.Target.Offer.VendorBranchId))
-            .ToDictionary(
-                group => group.Key,
-                group => group.Min(item => item.Target.TargetCartonShare!.Value));
+        IReadOnlyDictionary<(Guid DiscountId, Guid VendorBranchId), decimal>
+            nearestPurchasableTierByDiscountBranch =
+                DiscountSuggestionSelection.NearestPurchasableCartonShares(
+                    purchasable.Select(item => (
+                        item.Target.CartonDiscountId,
+                        item.Target.Offer.VendorBranchId,
+                        item.Target.TargetCartonShare)));
 
         CandidateSaving[] confirmed = purchasable
-            .Where(item => item.Target.CartonDiscountId is not Guid discountId
-                || item.Target.TargetCartonShare is not decimal targetShare
-                || nearestPurchasableTierByDiscountBranch[(discountId, item.Target.Offer.VendorBranchId)]
-                    == targetShare)
+            .Where(item => DiscountSuggestionSelection.IsNearestPurchasableCartonTier(
+                item.Target.CartonDiscountId,
+                item.Target.Offer.VendorBranchId,
+                item.Target.TargetCartonShare,
+                nearestPurchasableTierByDiscountBranch))
             .GroupBy(item => DiscountSuggestionDeduplicationPolicy.Key(
                 item.Targets.Select(target => new DiscountSuggestionTargetIdentity(
                     target.Offer.VendorProductId,
@@ -585,22 +736,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .ThenBy(item => item.Key)
             .ToArray();
 
-        var available = new List<CandidateSaving>();
-        var suggestionCountsByVendorBranch = new Dictionary<Guid, int>();
-        int finalCapRejectedCount = 0;
-        foreach (CandidateSaving item in confirmed)
-        {
-            Guid vendorBranchId = item.Target.Offer.VendorBranchId;
-            suggestionCountsByVendorBranch.TryGetValue(vendorBranchId, out int branchSuggestionCount);
-            if (branchSuggestionCount >= SuggestionCountPerVendorBranch)
-            {
-                finalCapRejectedCount++;
-                continue;
-            }
-
-            available.Add(item);
-            suggestionCountsByVendorBranch[vendorBranchId] = branchSuggestionCount + 1;
-        }
+        IReadOnlyList<CandidateSaving> available = DiscountSuggestionSelection.CapPerVendorBranch(
+            confirmed,
+            item => item.Target.Offer.VendorBranchId,
+            SuggestionCountPerVendorBranch,
+            out int finalCapRejectedCount);
 
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> names = await LoadProductNamesAsync(
             available.Select(item => item.Target.Offer.ProductId).Distinct().ToArray(),
@@ -653,24 +793,25 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 !currentQuotes.ContainsKey(new VerifiedQuoteRequest(item.VendorProductId, item.Quantity)));
             logger.LogInformation(
                 "Discount suggestion stages: TotalMs={TotalMs}, CartMs={CartMs}, CandidateMs={CandidateMs}, CandidateCount={CandidateCount}, NewProductCount={NewProductCount}, CurrentQuoteBatches={CurrentQuoteBatches}, CurrentQuoteMs={CurrentQuoteMs}, CurrentQuoteFallbacks={CurrentQuoteFallbacks}, CurrentFallbackMs={CurrentFallbackMs}, NewCandidateBatchMs={NewCandidateBatchMs}, TargetQuoteBatches={TargetQuoteBatches}, TargetBatchMs={TargetBatchMs}, TargetQuoteFallbacks={TargetQuoteFallbacks}, TargetRepricingMs={TargetRepricingMs}, CurrentPreviewCalls={CurrentPreviewCalls}, CurrentPreviewMs={CurrentPreviewMs}, TargetPreviewCalls={TargetPreviewCalls}, TargetPreviewMs={TargetPreviewMs}, AlternativeQuoteCalls={AlternativeQuoteCalls}, AlternativeCount={AlternativeCount}, AlternativeQuoteMs={AlternativeQuoteMs}, StockMs={StockMs}, Suggestions={Suggestions}",
-                stopwatch.ElapsedMilliseconds, cartMs, candidateMs, candidates.Length,
-                newProductIds.Length, 1, currentQuoteMs, currentFallbacks,
-                currentFallbackMs, newCandidateMs, targetBatchCount, targetBatchMs, targetQuotes.LoadCount,
-                targetRepricingMs,
-                1, currentPreviewMs, targets.Length == 0 ? 0 : 1,
-                targetPreviewMs,
-                1, distinctAlternatives.Length, alternativeQuoteMs, stockMs, response.Length);
+                stopwatch.ElapsedMilliseconds, cartMs, scoped.CandidateMs, candidates.Length,
+                scoped.NewProductIds.Length, 1, priced.CurrentQuoteMs, currentFallbacks,
+                priced.CurrentFallbackMs, priced.NewCandidateMs, plan.TargetBatchCount, plan.TargetBatchMs,
+                plan.TargetQuoteLoadCount,
+                plan.TargetRepricingMs,
+                1, plan.CurrentPreviewMs, targets.Length == 0 ? 0 : 1,
+                plan.TargetPreviewMs,
+                1, plan.DistinctAlternativeCount, plan.AlternativeQuoteMs, stockMs, response.Length);
         }
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
                 "Discount suggestion filtering: EngagementCalls={EngagementCalls}, CandidatesReceived={CandidatesReceived}, CategoryRejected={CategoryRejected}, OfferRejected={OfferRejected}, InvalidExisting={InvalidExisting}, Suggestions={Suggestions}",
-                1, candidateResult.Value.ProductIds.Count, categoryRejectedCount, offerRejectedCount, 0, response.Length);
+                1, candidateResult.ProductIds.Count, categoryRejectedCount, offerRejectedCount, 0, response.Length);
             if (request.VendorBranchId is Guid measuredBranch)
             {
                 logger.LogInformation(
                     "Branch discount suggestion summary: BranchId={BranchId}, CandidateCount={CandidateCount}, CategoryRejected={CategoryRejected}, OfferOrCapRejected={OfferOrCapRejected}, PricedOptions={PricedOptions}, StockRejected={StockRejected}, StockLookupFailed={StockLookupFailed}, FinalCapRejected={FinalCapRejected}, Suggestions={Suggestions}, TotalMs={TotalMs}",
-                    measuredBranch, candidateResult.Value.ProductIds.Count, categoryRejectedCount,
+                    measuredBranch, candidateResult.ProductIds.Count, categoryRejectedCount,
                     offerRejectedCount, preliminary.Length, stockRejectedCount, stockLookupFailedCount, finalCapRejectedCount,
                     response.Length, stopwatch.ElapsedMilliseconds);
             }
@@ -1845,6 +1986,47 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+
+    private sealed record SuggestionBuildContext(
+        GetCartDiscountSuggestionsQuery Request,
+        CartScope Scope,
+        CurrentCartItem[] CurrentItems,
+        long CartMs,
+        Stopwatch Stopwatch);
+
+    private sealed record ScopedCandidatesPrepared(
+        string[] Coupons,
+        CustomerDiscountFacts Audience,
+        DiscountProductCandidates CandidateResult,
+        long CandidateMs,
+        int CategoryRejectedCount,
+        int OfferRejectedCount,
+        Guid[] NewProductIds,
+        IReadOnlyDictionary<Guid, ResolvedProductOffer> NewOffers,
+        HashSet<Guid> ExistingProductIds);
+
+    private sealed record PricedCandidatesBuilt(
+        ScopedCandidatesPrepared Scoped,
+        Dictionary<VerifiedQuoteRequest, VerifiedQuote> CurrentQuotes,
+        Candidate[] Candidates,
+        long CurrentQuoteMs,
+        long CurrentFallbackMs,
+        long NewCandidateMs);
+
+    private sealed record EvaluateAndQuotePlan(
+        PricedCandidatesBuilt Priced,
+        CandidateTarget[] Targets,
+        CandidateSaving[] Preliminary,
+        CandidateSaving[] Quoted,
+        Candidate[] CurrentCandidates,
+        int TargetBatchCount,
+        long TargetBatchMs,
+        int TargetQuoteLoadCount,
+        long TargetRepricingMs,
+        long CurrentPreviewMs,
+        long TargetPreviewMs,
+        long AlternativeQuoteMs,
+        int DistinctAlternativeCount);
 
     private sealed record CartScope(Guid CustomerId, Guid StoreId, string CouponCodes, byte[] RowVersion);
 
