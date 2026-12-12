@@ -111,7 +111,11 @@ WebApplication app = builder.Build();
 if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains("Local") || app.Environment.IsEnvironment("Stage"))
 {
     app.UseSwagger();
-    app.UseSwaggerUI(options => options.EnablePersistAuthorization());
+    app.UseSwaggerUI(options =>
+    {
+        options.EnablePersistAuthorization();
+        options.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
+    });
 }
 
 app.UseSerilogRequestLogging();

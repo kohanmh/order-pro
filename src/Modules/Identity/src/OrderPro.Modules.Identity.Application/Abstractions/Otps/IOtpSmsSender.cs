@@ -4,5 +4,5 @@ namespace OrderPro.Modules.Identity.Application.Abstractions.Otps;
 
 public interface IOtpSmsSender
 {
-    Task<Result> SendAsync(string mobile, string code, string idempotencyKey, CancellationToken cancellationToken);
+    Task<Result> SendAsync(IReadOnlyCollection<string> mobiles, string code, string idempotencyKey, CancellationToken cancellationToken);
 }

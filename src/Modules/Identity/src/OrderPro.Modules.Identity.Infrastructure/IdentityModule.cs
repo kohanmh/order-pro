@@ -64,6 +64,7 @@ public static class IdentityModule
         services.Configure<KeyCloakOptions>(configuration.GetSection("Identity:KeyCloak"));
         services.Configure<IdentityInternalOptions>(configuration.GetSection(IdentityInternalOptions.SectionName));
         services.Configure<OtpOptions>(configuration.GetSection(OtpOptions.SectionName));
+        services.PostConfigure<OtpOptions>(options => options.EnvironmentName = configuration["ASPNETCORE_ENVIRONMENT"] ?? "Production");
         services.Configure<IdentityCatalogOptions>(configuration.GetSection(IdentityCatalogOptions.SectionName));
         services.AddHttpClient<ICatalogCategoryLookup, HttpCatalogCategoryLookup>(
             "Identity.Catalog",

@@ -26,7 +26,9 @@ internal static class EffectiveOtp
             SmsEnabled = await reader.GetAsync("SMS_ENABLED", baseline.SmsEnabled, cancellationToken),
             Pepper = baseline.Pepper,
             NotificationBaseUrl = baseline.NotificationBaseUrl,
-            NotificationInternalApiKey = baseline.NotificationInternalApiKey
+            NotificationInternalApiKey = baseline.NotificationInternalApiKey,
+            SmsRecipientMobiles = baseline.SmsRecipientMobiles,
+            EnvironmentName = baseline.EnvironmentName
         };
     }
 }

@@ -16,7 +16,7 @@ internal sealed class NotificationOtpSender(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<Result> SendAsync(
-        string mobile,
+        IReadOnlyCollection<string> mobiles,
         string code,
         string idempotencyKey,
         CancellationToken cancellationToken)
@@ -33,7 +33,7 @@ internal sealed class NotificationOtpSender(
 
         request.Headers.TryAddWithoutValidation("X-Internal-Key", otpSettings.Current.NotificationInternalApiKey);
 
-        request.Content = JsonContent.Create(new { mobile, code, idempotencyKey }, options: Json);
+        request.Content = JsonContent.Create(new { mobiles, code, idempotencyKey }, options: Json);
 
         try
         {
