@@ -14,6 +14,5 @@ public sealed record ResolveVerifiedOfferQuotesQuery(
     Guid CustomerId,
     Guid StoreId,
     DateTime? AtUtc,
-    Guid? VisitorVendorBranchId = null,
-    IReadOnlySet<Guid>? VisitorProductIds = null)
+    bool IsVisitorSession = false)
     : IQuery<VerifiedOfferQuotesResponse>;

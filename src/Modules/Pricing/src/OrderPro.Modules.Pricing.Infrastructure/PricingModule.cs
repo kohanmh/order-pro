@@ -9,7 +9,6 @@ using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Pricing.Application.Abstractions.Data;
-using OrderPro.Modules.Pricing.Application.Abstractions.FieldSales;
 using OrderPro.Modules.Pricing.Application.Abstractions.Ordering;
 using OrderPro.Modules.Pricing.Infrastructure.Database;
 using OrderPro.Modules.Pricing.Infrastructure.Http;
@@ -28,7 +27,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 using Polly.Hedging;
-using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.Modules.Pricing.Infrastructure.VendorBranches;
 
 namespace OrderPro.Modules.Pricing.Infrastructure;
@@ -73,18 +71,6 @@ public static class PricingModule
         services.AddTransient<AuthTokenHandler>();
 
         services.AddHttpClient().ConfigureHttpClientDefaults(AddIdempotentRequestHedging);
-
-        Uri fieldSalesBaseAddress = configuration.GetValue<Uri>("Pricing:FieldSales:BaseUrl")
-            ?? throw new InvalidOperationException("Pricing:FieldSales:BaseUrl is required.");
-        services.AddHttpClient<IVisitorSalesScopeClient, VisitorSalesScopeClient>(
-            "Pricing.FieldSales.VisitorScope",
-            client =>
-            {
-                client.BaseAddress = fieldSalesBaseAddress;
-                client.Timeout = TimeSpan.FromSeconds(5);
-            })
-            .AddHttpMessageHandler<AuthTokenHandler>()
-            .AddHttpMessageHandler<VisitorStoreSessionForwardingHandler>();
 
         Uri orderingBaseAddress = configuration.GetValue<Uri>("Pricing:Ordering:BaseUrl")
             ?? throw new InvalidOperationException("Pricing:Ordering:BaseUrl is required.");

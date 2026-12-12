@@ -6,6 +6,7 @@
     <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.PublicApi\OrderPro.Modules.Ordering.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\FieldSales\src\OrderPro.Modules.FieldSales.PublicApi\OrderPro.Modules.FieldSales.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Pricing.IntegrationTests" />

@@ -1,46 +1,44 @@
-
-using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Domain.VendorProducts;
 
 public static class VendorProductErrors
 {
     public static Error NotFound(Guid vendorProductId) =>
-        Error.NotFound("VendorProducts.NotFound", $"The vendor product with the identifier {vendorProductId} was not found");
+        Error.NotFound("VendorProducts.NotFound", $"محصول تامین کننده با شناسه {vendorProductId} یافت نشد.");
 
     public static Error CatalogProductNotFound(Guid productId) =>
         Error.NotFound(
             "VendorProducts.CatalogProductNotFound",
-            $"The catalog product with the identifier {productId} was not found");
+            $"محصول کاتالوگ با شناسه {productId} یافت نشد.");
 
     public static readonly Error ProductVendorMismatch =
-        Error.Problem("VendorProducts.ProductVendorMismatch", "Product vendor does not match vendor branch");
+        Error.Problem("VendorProducts.ProductVendorMismatch", "تامین کننده محصول با شعبه تامین کننده مطابقت ندارد.");
 
     public static readonly Error IdentifiersRequired =
-        Error.Problem("VendorProducts.IdentifiersRequired", "Vendor branch and product identifiers are required");
+        Error.Problem("VendorProducts.IdentifiersRequired", "شناسه های شعبه تامین کننده و محصول الزامی هستند.");
 
     public static readonly Error InvalidMinimumQuantity =
-        Error.Problem("VendorProducts.InvalidMinimumQuantity", "Minimum quantity must be at least 1");
+        Error.Problem("VendorProducts.InvalidMinimumQuantity", "حداقل تعداد سفارش باید حداقل 1 باشد.");
 
     public static readonly Error InvalidProductMinimum =
-        Error.Problem("VendorProducts.InvalidProductMinimum", "Product minimum quantity must be at least 1");
+        Error.Problem("VendorProducts.InvalidProductMinimum", "حداقل تعداد محصول باید حداقل 1 باشد.");
 
     public static readonly Error InvalidPackSize =
-        Error.Problem("VendorProducts.InvalidPackSize", "Pack size must be at least 1");
+        Error.Problem("VendorProducts.InvalidPackSize", "تعداد در بسته باید حداقل 1 باشد.");
 
     public static readonly Error NoPackMultipleInRange =
         Error.Problem(
             "VendorProducts.NoPackMultipleInRange",
-            "The vendor minimum leaves no valid pack multiple within the product maximum");
+            "حداقل سفارش تامین کننده هیچ مضربی از بسته را در محدوده حداکثر محصول باقی نمی گذارد.");
 
     public static readonly Error AlreadyExists =
-        Error.Conflict("VendorProducts.AlreadyExists", "Vendor product already exists for this branch");
+        Error.Conflict("VendorProducts.AlreadyExists", "محصول تامین کننده برای این شعبه از قبل وجود دارد.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("VendorProducts.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("VendorProducts.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("VendorProducts.ConcurrencyConflict", "Vendor product changed since it was loaded");
+        Error.Conflict("VendorProducts.ConcurrencyConflict", "محصول تامین کننده از زمان بارگذاری تغییر کرده است.");
 
     public static readonly Error EmptySelection =
-        Error.Problem("VendorProducts.EmptySelection", "Select at least one vendor product");
+        Error.Problem("VendorProducts.EmptySelection", "حداقل یک محصول تامین کننده را انتخاب کنید.");
 }

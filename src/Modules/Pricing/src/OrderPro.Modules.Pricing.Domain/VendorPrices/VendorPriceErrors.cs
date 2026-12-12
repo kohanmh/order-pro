@@ -1,39 +1,37 @@
-
-using OrderPro.Modules.Pricing.Domain.Vendors;
 namespace OrderPro.Modules.Pricing.Domain.VendorPrices;
 
 public static class VendorPriceErrors
 {
     public static Error NotFound(Guid vendorPriceId) =>
-        Error.NotFound("VendorPrices.NotFound", $"The vendor price with the identifier {vendorPriceId} was not found");
+        Error.NotFound("VendorPrices.NotFound", $"قیمت تامین کننده با شناسه {vendorPriceId} یافت نشد.");
 
     public static readonly Error VendorProductRequired =
-        Error.Problem("VendorPrices.VendorProductRequired", "Vendor product identifier is required");
+        Error.Problem("VendorPrices.VendorProductRequired", "شناسه محصول تامین کننده الزامی است.");
 
     public static readonly Error StoreRequiresCustomer =
-        Error.Problem("VendorPrices.StoreRequiresCustomer", "A store-specific price must also identify its owning customer");
+        Error.Problem("VendorPrices.StoreRequiresCustomer", "قیمت اختصاصی فروشگاه باید مشتری صاحب آن را نیز مشخص کند.");
 
     public static readonly Error InvalidMinimumQuantity =
-        Error.Problem("VendorPrices.InvalidMinimumQuantity", "Minimum quantity must be at least 1");
+        Error.Problem("VendorPrices.InvalidMinimumQuantity", "حداقل تعداد سفارش باید حداقل 1 باشد.");
 
     public static readonly Error NegativePrice =
-        Error.Problem("VendorPrices.NegativePrice", "Price cannot be negative");
+        Error.Problem("VendorPrices.NegativePrice", "قیمت نمی تواند منفی باشد.");
 
     public static readonly Error NegativeUnitCost =
-        Error.Problem("VendorPrices.NegativeUnitCost", "Unit cost cannot be negative");
+        Error.Problem("VendorPrices.NegativeUnitCost", "بهای تمام شده واحد نمی تواند منفی باشد.");
 
     public static readonly Error MonetaryValueTooLarge =
-        Error.Problem("VendorPrices.MonetaryValueTooLarge", "Monetary values must fit decimal(15,2)");
+        Error.Problem("VendorPrices.MonetaryValueTooLarge", "مقادیر پولی باید در قالب decimal(15,2) جای بگیرند.");
 
     public static readonly Error InvalidValidityWindow =
-        Error.Problem("VendorPrices.InvalidValidityWindow", "Price validity must end after it starts");
+        Error.Problem("VendorPrices.InvalidValidityWindow", "پایان اعتبار قیمت باید بعد از شروع آن باشد.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("VendorPrices.ConcurrencyConflict", "Vendor price changed since it was loaded");
+        Error.Conflict("VendorPrices.ConcurrencyConflict", "قیمت تامین کننده از زمان بارگذاری تغییر کرده است.");
 
     public static readonly Error EmptySelection =
-        Error.Problem("VendorPrices.EmptySelection", "Select at least one vendor price");
+        Error.Problem("VendorPrices.EmptySelection", "حداقل یک قیمت تامین کننده را انتخاب کنید.");
 
     public static readonly Error AlreadyExists =
-        Error.Conflict("VendorPrices.AlreadyExists", "Vendor price already exists");
+        Error.Conflict("VendorPrices.AlreadyExists", "قیمت تامین کننده از قبل وجود دارد.");
 }

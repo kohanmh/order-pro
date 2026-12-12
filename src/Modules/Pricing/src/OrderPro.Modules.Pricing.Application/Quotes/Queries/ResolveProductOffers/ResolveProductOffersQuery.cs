@@ -7,5 +7,4 @@ public sealed record ResolveProductOffersQuery(
     Guid StoreId,
     IReadOnlyList<ProductOfferLineRequest> Lines,
     Guid UserId,
-    Guid? VisitorVendorBranchId = null,
-    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<ResolvedProductOffersResponse>;
+    bool IsVisitorSession = false) : IQuery<ResolvedProductOffersResponse>;
