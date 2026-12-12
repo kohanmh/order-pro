@@ -36,9 +36,10 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         Guid storeId,
         IReadOnlyList<(Guid ProductId, int Quantity)> lines,
         string idempotencyKey,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowPartialStockFailures = false)
     {
-        if (lines.Count == 0)
+        if (lines.Count == 0 || lines.Any(line => line.Quantity <= 0))
         {
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
@@ -50,9 +51,10 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             lines = lines.Select(line => new
             {
                 productId = line.ProductId,
-                quantity = Math.Max(1, line.Quantity)
+                quantity = line.Quantity
             }),
-            idempotencyKey
+            idempotencyKey,
+            allowPartialStockFailures
         };
         Result<string> posted = await SendAsync(
             HttpMethod.Post,

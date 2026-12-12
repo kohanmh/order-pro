@@ -7,7 +7,9 @@ public sealed record AssistantToolScope(
     Guid CustomerId,
     Guid StoreId,
     Guid TurnId,
-    string Bearer);
+    string Bearer,
+    IReadOnlyList<Guid>? ShownProductIds = null,
+    IReadOnlyList<Guid>? OrderableProductIds = null);
 
 public sealed record AssistantToolResult(string Name, string ArgumentsJson, string ResultJson, bool Mutating, bool Success);
 

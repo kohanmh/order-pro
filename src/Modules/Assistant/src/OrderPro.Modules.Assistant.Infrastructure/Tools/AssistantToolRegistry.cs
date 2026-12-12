@@ -9,6 +9,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Infrastructure.Catalog;
@@ -65,7 +66,7 @@ internal sealed class AssistantToolRegistry(
         Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string")), "period"),
         Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string")), "period"),
         Schema("reorder_to_cart", "Add lines of a past order to the cart.", Param(("order_number", "string")), "order_number"),
-        Schema("add_to_cart", "Add a catalog product to the live cart. Use product_id when known; otherwise provide product_query or barcode for backend matching. quantity is carton/pack count. After this, stop tools and report added or skipped.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number")), "quantity"),
+        Schema("add_to_cart", "Add a catalog product to the live cart. Use product_id from the shown list. quantity is the amount; unit is piece (عدد) or carton (کارتن). Omit unit for legacy base pieces. only_available=true adds only previously orderable items and skips others with reasons. After this, stop tools and report per item.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number"), ("unit", "string"), ("only_available", "boolean")), "quantity"),
         Schema("remove_from_cart", "Remove a catalog product from the live cart. product_id from search_products or get_cart. After this, stop tools and report the result.", Param(("product_id", "string")), "product_id"),
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
@@ -83,7 +84,7 @@ internal sealed class AssistantToolRegistry(
         Schema("complete_visit_mission", "Complete a FieldSales visit. outcome must be no_order, closed, owner_absent, or refused; ordered requires the checkout flow.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
         Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters.",
             Param(("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("max_items", "integer"))),
-        Schema("check_availability", "Orderability and approximate stock for one product.", Param(("product_id", "string")), "product_id"),
+        Schema("check_availability", "Store-scoped orderability for one or more shown products. Pass product_id or product_ids, optional quantity and unit (piece|carton). Uses the store offer branch stock, not total warehouses. Does not change the cart.", Param(("product_id", "string"), ("product_ids", "array"), ("quantity", "number"), ("unit", "string"))),
         Schema("suggest_substitutes", "Same-category/brand substitutes.", Param(("product_id", "string"), ("limit", "integer")), "product_id"),
         Schema("list_incoming_stock", "Incoming stock / ETA.", Param(("product_id", "string"))),
         Schema("get_credit_terms", "Approved credit terms and remaining balance.", Param()),
@@ -111,17 +112,21 @@ internal sealed class AssistantToolRegistry(
 
         try
         {
-            var quantities = new Dictionary<Guid, int>();
+            var requests = new List<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)>();
+            bool onlyAvailable = false;
             foreach (string arguments in argumentsJson)
             {
                 using var document = JsonDocument.Parse(
                     string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
-                if (!TryReadGuid(document.RootElement, out Guid productId, "product_id", "productId"))
+                JsonElement root = document.RootElement;
+                onlyAvailable = onlyAvailable || AssistantCartPurchase.ReadBool(root, "only_available")
+                    || AssistantCartPurchase.ReadBool(root, "onlyAvailable");
+                if (!TryReadGuid(root, out Guid productId, "product_id", "productId"))
                 {
-                    string query = ReadString(document.RootElement, "product_query");
+                    string query = ReadString(root, "product_query");
                     if (query.Length == 0)
                     {
-                        query = ReadString(document.RootElement, "barcode");
+                        query = ReadString(root, "barcode");
                     }
 
                     if (query.Length == 0)
@@ -144,22 +149,33 @@ internal sealed class AssistantToolRegistry(
                     productId = matches.Value[0].ProductId;
                 }
 
-                int quantity = ReadQuantity(document.RootElement);
-                if (!quantities.TryGetValue(productId, out int current))
+                if (!AssistantCartQuantity.TryParseUnit(ReadString(root, "unit"), out AssistantQuantityUnit unit))
                 {
-                    quantities[productId] = quantity;
-                    continue;
+                    return Result.Failure<AssistantToolResult>(Error.Problem(
+                        "Assistant.InvalidUnit",
+                        "واحد باید عدد یا کارتن باشد."));
                 }
 
-                quantities[productId] = checked(current + quantity);
+                decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
+                if (amount <= 0)
+                {
+                    return Result.Failure<AssistantToolResult>(Error.Problem(
+                        "Assistant.InvalidQuantity",
+                        "تعداد باید بزرگ\u200Cتر از صفر باشد."));
+                }
+
+                requests.Add((productId, amount, unit));
             }
 
-            Result<string> payload = await ordering.AddProductsAsync(
-                scope.Bearer,
-                scope.CustomerId,
-                scope.StoreId,
-                [.. quantities.Select(item => (item.Key, item.Value))],
+            Result<string> payload = await AssistantCartPurchase.AddPreparedAsync(
+                catalog,
+                pricing,
+                ordering,
+                http,
+                requests,
+                scope,
                 scope.TurnId.ToString("N"),
+                onlyAvailable,
                 cancellationToken);
             if (payload.IsFailure)
             {
@@ -168,7 +184,18 @@ internal sealed class AssistantToolRegistry(
 
             return new AssistantToolResult(
                 "add_to_cart",
-                JsonSerializer.Serialize(new { lines = quantities.Select(item => new { productId = item.Key, quantity = item.Value }) }, AssistantJson.Web),
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        lines = requests.Select(item => new
+                        {
+                            productId = item.ProductId,
+                            quantity = item.Amount,
+                            unit = AssistantCartQuantity.UnitLabel(item.Unit)
+                        }),
+                        onlyAvailable
+                    },
+                    AssistantJson.Web),
                 payload.Value,
                 Mutating.Contains("add_to_cart"),
                 ReadSuccess(payload.Value));
@@ -236,7 +263,8 @@ internal sealed class AssistantToolRegistry(
             "preview_checkout" => await PreviewCheckout(root, scope, cancellationToken),
             "get_visit_plan" => await Get("Assistant.FieldSales", "v1/fieldsales/weekly-plans", scope.Bearer, cancellationToken),
             "complete_visit_mission" => await CompleteFieldSalesVisit(root, scope, cancellationToken),
-            "check_availability" => await ProductPath(root, scope, id => $"v1/inventory/assistant/customer/products/{id}/availability", "Assistant.Inventory", cancellationToken),
+            "check_availability" => await AssistantCartPurchase.CheckAvailabilityAsync(
+                catalog, pricing, ordering, http, root, scope, cancellationToken),
             "suggest_substitutes" => await ProductPath(
                 root,
                 scope,
@@ -438,13 +466,32 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        int quantity = ReadQuantity(root);
-        return await ordering.AddProductsAsync(
-            scope.Bearer,
-            scope.CustomerId,
-            scope.StoreId,
-            [(productId, quantity)],
+        if (!AssistantCartQuantity.TryParseUnit(ReadString(root, "unit"), out AssistantQuantityUnit unit))
+        {
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.InvalidUnit",
+                "واحد باید عدد یا کارتن باشد."));
+        }
+
+        decimal amount = AssistantCartPurchase.ReadDecimal(root, "quantity", fallback: 0m);
+        if (amount <= 0)
+        {
+            return Result.Failure<string>(Error.Problem(
+                "Assistant.InvalidQuantity",
+                "تعداد باید بزرگ\u200Cتر از صفر باشد."));
+        }
+
+        bool onlyAvailable = AssistantCartPurchase.ReadBool(root, "only_available")
+            || AssistantCartPurchase.ReadBool(root, "onlyAvailable");
+        return await AssistantCartPurchase.AddPreparedAsync(
+            catalog,
+            pricing,
+            ordering,
+            http,
+            [(productId, amount, unit)],
+            scope,
             $"{scope.TurnId:N}-{productId:N}",
+            onlyAvailable,
             cancellationToken);
     }
 
@@ -1050,12 +1097,6 @@ internal sealed class AssistantToolRegistry(
         root.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal number)
             ? number
             : fallback;
-
-    private static int ReadQuantity(JsonElement root)
-    {
-        int quantity = (int)decimal.Truncate(ReadDecimal(root, "quantity", 1));
-        return quantity < 1 ? 1 : quantity;
-    }
 
     private static long ReadLong(JsonElement root, params string[] names)
     {

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
+using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Pricing;
 
@@ -41,6 +42,33 @@ internal static class AssistantOfferMerger
         string skipReason) =>
         [.. products.Select(product => product with { SkipReason = skipReason })];
 
+    public static IReadOnlyList<AssistantResolvedOffer> ParseResolved(
+        string offersJson,
+        IReadOnlyList<(Guid ProductId, int Quantity)> lines)
+    {
+        Dictionary<Guid, Offer> offers = ReadOffers(offersJson);
+        return [.. lines.Select(line =>
+        {
+            if (!offers.TryGetValue(line.ProductId, out Offer? offer))
+            {
+                return new AssistantResolvedOffer(line.ProductId, line.Quantity, null, null, "offer_unavailable");
+            }
+
+            string? skip = offer.SkipReason;
+            if (string.IsNullOrWhiteSpace(skip) && offer.VendorBranchId is null)
+            {
+                skip = "offer_unavailable";
+            }
+
+            return new AssistantResolvedOffer(
+                line.ProductId,
+                line.Quantity,
+                offer.VendorBranchId,
+                offer.VendorProductId,
+                skip);
+        })];
+    }
+
     private static Dictionary<Guid, Offer> ReadOffers(string json)
     {
         var map = new Dictionary<Guid, Offer>();
@@ -62,6 +90,7 @@ internal static class AssistantOfferMerger
             decimal? sellPrice = null;
             decimal? finalPrice = null;
             Guid? vendorProductId = null;
+            Guid? vendorBranchId = null;
             string? currency = null;
             if ((row.TryGetProperty("offer", out JsonElement offerNode) || row.TryGetProperty("Offer", out offerNode))
                 && offerNode.ValueKind is JsonValueKind.Object)
@@ -78,10 +107,15 @@ internal static class AssistantOfferMerger
                     vendorProductId = vendor;
                 }
 
+                if (TryGuid(offerNode, "vendorBranchId", out Guid branch) || TryGuid(offerNode, "VendorBranchId", out branch))
+                {
+                    vendorBranchId = branch;
+                }
+
                 currency = ReadString(offerNode, "currency") ?? ReadString(offerNode, "Currency");
             }
 
-            map[productId] = new Offer(sellPrice, finalPrice, vendorProductId, currency, skip);
+            map[productId] = new Offer(sellPrice, finalPrice, vendorProductId, vendorBranchId, currency, skip);
         }
 
         return map;
@@ -130,6 +164,7 @@ internal static class AssistantOfferMerger
         decimal? SellPrice,
         decimal? FinalPrice,
         Guid? VendorProductId,
+        Guid? VendorBranchId,
         string? Currency,
         string? SkipReason);
 }

@@ -135,6 +135,36 @@ public sealed class AddActiveProductToCartTests
     }
 
     [Fact]
+    public async Task Add_products_partial_stock_failures_skip_line_instead_of_failing_batch()
+    {
+        AddProductsToCartCommandHandler handler = new(
+            new MemoryCarts(OwnedCart()),
+            new MemoryOperations(),
+            new MemoryPricing(offer: true),
+            new MemoryFacts(),
+            new MemoryInventory(Result.Success(0m)),
+            new ImmediateUnitOfWork(),
+            new FixedClock());
+
+        Result<ReorderResultResponse> result = await handler.Handle(
+            new AddProductsToCartCommand(
+                UserId,
+                "token",
+                CustomerId,
+                StoreId,
+                [new ProductCartLine(ProductId, 1)],
+                "partial-add",
+                AllowPartialStockFailures: true),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value.Added);
+        Assert.Contains(
+            result.Value.Skipped,
+            line => line.ProductId == ProductId && line.ReasonCode == CartErrors.InsufficientStock.Code);
+    }
+
+    [Fact]
     public async Task Add_item_forbidden_inventory_is_403_not_500()
     {
         Result<CartResponse> result = await AddItem(

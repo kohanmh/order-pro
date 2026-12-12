@@ -26,4 +26,11 @@ public interface IAssistantCatalogClient
         string query,
         int limit,
         CancellationToken cancellationToken);
+
+    Task<Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>>> GetPackagingAsync(
+        string bearer,
+        Guid customerId,
+        Guid storeId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken);
 }
