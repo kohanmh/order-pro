@@ -1,6 +1,3 @@
-using OrderPro.Modules.Finance.Domain;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 
 internal static class RowVersionParser
