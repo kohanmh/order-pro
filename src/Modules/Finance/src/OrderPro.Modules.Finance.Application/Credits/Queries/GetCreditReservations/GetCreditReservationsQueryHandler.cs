@@ -1,8 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditReservations;
@@ -17,14 +12,19 @@ internal sealed class GetCreditReservationsQueryHandler(IDbConnectionFactory dbC
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
-        const string sql =
-            """
-            SELECT TOP (@Take) Id, AccountId, OrderId, AmountMinorUnits, Status
-            FROM [finance].CreditReservations
-            WHERE Id > @After
-              AND (@AccountId IS NULL OR AccountId = @AccountId)
-              AND (@Status IS NULL OR Status = @Status)
-            ORDER BY Id
+        string sql =
+            $"""
+            SELECT TOP (@Take)
+                [Id] AS {nameof(Row.Id)},
+                [AccountId] AS {nameof(Row.AccountId)},
+                [OrderId] AS {nameof(Row.OrderId)},
+                [AmountMinorUnits] AS {nameof(Row.AmountMinorUnits)},
+                [Status] AS {nameof(Row.Status)}
+            FROM [finance].[CreditReservations]
+            WHERE [Id] > @After
+              AND (@AccountId IS NULL OR [AccountId] = @AccountId)
+              AND (@Status IS NULL OR [Status] = @Status)
+            ORDER BY [Id];
             """;
         List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, new
         {

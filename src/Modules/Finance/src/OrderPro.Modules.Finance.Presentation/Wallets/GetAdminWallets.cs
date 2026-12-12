@@ -17,18 +17,15 @@ internal sealed class GetAdminWallets : IEndpoint
     {
         app.MapGet("finance/admin/wallets", async (
             [AsParameters] GetAdminWalletsRequest request,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-
             Result<PaginatedResult<WalletAdminResponse>> result = await sender.Send(
                 new GetWalletsQuery(
                     Page: request.Page,
                     PageSize: request.PageSize ?? 10,
                     SearchTerm: request.SearchTerm ?? string.Empty,
-                    CustomerId: request.CustomerId,
-                    AccessToken: Bearer(httpContext)),
+                    CustomerId: request.CustomerId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
@@ -36,15 +33,6 @@ internal sealed class GetAdminWallets : IEndpoint
         .Produces<Result<PaginatedResult<WalletAdminResponse>>>(StatusCodes.Status200OK, "application/json")
         .HasApiVersion(ApiVersions.V1)
         .WithTags(Tags.Wallets);
-    }
-
-    private static string Bearer(HttpContext httpContext)
-    {
-        string raw = httpContext.Request.Headers.Authorization.ToString();
-        const string prefix = "Bearer ";
-        return raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            ? raw[prefix.Length..].Trim()
-            : raw.Trim();
     }
 }
 

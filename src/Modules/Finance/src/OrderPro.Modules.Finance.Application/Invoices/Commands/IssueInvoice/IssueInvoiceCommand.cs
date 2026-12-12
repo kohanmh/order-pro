@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.IssueInvoice;
 
 public sealed record IssueInvoiceCommand(

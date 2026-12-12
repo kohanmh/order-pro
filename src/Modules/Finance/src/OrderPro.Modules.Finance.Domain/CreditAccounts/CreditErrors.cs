@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.CreditAccounts;
 
 public static class CreditErrors

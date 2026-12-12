@@ -1,15 +1,32 @@
-
-using OrderPro.Modules.Finance.Domain;
 using OrderPro.Modules.Finance.Domain.CreditAccounts;
 namespace OrderPro.Modules.Finance.Domain.CreditLedgers;
 
-public sealed class CreditLedger
+public sealed class CreditLedger : Entity
 {
     private CreditLedger()
     {
     }
+    private CreditLedger(
+        Guid id,
+        Guid customerId,
+        Guid? reservationId,
+        Guid? orderId,
+        CreditOperationType operation,
+        long amountMinorUnits,
+        string idempotencyKey,
+        DateTime occurredAtUtc,
+        long? balanceAfterMinorUnits) : base(id)
+    {
+        CustomerId = customerId;
+        ReservationId = reservationId;
+        OrderId = orderId;
+        Operation = operation;
+        AmountMinorUnits = amountMinorUnits;
+        IdempotencyKey = idempotencyKey;
+        OccurredAtUtc = occurredAtUtc;
+        BalanceAfterMinorUnits = balanceAfterMinorUnits;
+    }
 
-    public Guid Id { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid? ReservationId { get; private set; }
     public Guid? OrderId { get; private set; }
@@ -40,17 +57,16 @@ public sealed class CreditLedger
             return Result.Failure<CreditLedger>(key.Error);
         }
 
-        return new CreditLedger
-        {
-            Id = Guid.NewGuid(),
-            CustomerId = customerId,
-            ReservationId = reservationId,
-            OrderId = orderId,
-            Operation = operation,
-            AmountMinorUnits = amount,
-            IdempotencyKey = key.Value,
-            OccurredAtUtc = occurredAtUtc,
-            BalanceAfterMinorUnits = balanceAfter
-        };
+        return new CreditLedger(
+            Guid.NewGuid(),
+            customerId,
+            reservationId,
+            orderId,
+            operation,
+            amount,
+            key.Value,
+            occurredAtUtc,
+            balanceAfter);
+
     }
 }

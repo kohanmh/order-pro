@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.CreditAccounts;
 
 public sealed class CreditAccount : Entity
@@ -7,8 +6,7 @@ public sealed class CreditAccount : Entity
     {
     }
 
-    private CreditAccount(Guid id, Guid customerId, long limitMinorUnits)
-        : base(id)
+    private CreditAccount(Guid id, Guid customerId, long limitMinorUnits) : base(id)
     {
         CustomerId = customerId;
         LimitMinorUnits = limitMinorUnits;

@@ -1,9 +1,4 @@
 using OrderPro.Modules.Finance.Domain.CreditAccounts;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditAccountById;
 
@@ -16,21 +11,30 @@ internal sealed class GetCreditAccountByIdQueryHandler(IDbConnectionFactory dbCo
     {
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
-            """
-            SELECT Id, CustomerId, LimitMinorUnits, CommittedMinorUnits, ReservedMinorUnits
+            $"""
+            SELECT 
+                [Id] AS {nameof(Row.Id)}, 
+                [CustomerId] AS {nameof(Row.CustomerId)}, 
+                [LimitMinorUnits] AS {nameof(Row.LimitMinorUnits)}, 
+                [CommittedMinorUnits] AS {nameof(Row.CommittedMinorUnits)}, 
+                [ReservedMinorUnits] AS {nameof(Row.ReservedMinorUnits)}
             FROM [finance].CreditAccounts
-            WHERE Id = @Id
+            WHERE [Id] = @Id
             """;
-        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
-        return row is null
-            ? Result.Failure<CreditAccountResponse>(CreditErrors.NotFound(request.Id))
-            : new CreditAccountResponse(
-                row.Id,
-                row.CustomerId,
-                row.LimitMinorUnits,
-                row.CommittedMinorUnits,
-                row.ReservedMinorUnits,
-                row.LimitMinorUnits - row.CommittedMinorUnits - row.ReservedMinorUnits);
+        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(
+            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+
+        if (row is null)
+        {
+            return Result.Failure<CreditAccountResponse>(CreditErrors.NotFound(request.Id));
+        }
+        return new CreditAccountResponse(
+            row.Id,
+            row.CustomerId,
+            row.LimitMinorUnits,
+            row.CommittedMinorUnits,
+            row.ReservedMinorUnits,
+            row.LimitMinorUnits - row.CommittedMinorUnits - row.ReservedMinorUnits);
     }
 
     private sealed record Row(

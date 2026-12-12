@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 
 public static class WalletTopUpInputPolicy

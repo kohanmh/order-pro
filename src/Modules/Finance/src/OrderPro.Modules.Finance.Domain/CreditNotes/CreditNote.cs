@@ -1,5 +1,3 @@
-
-using OrderPro.Modules.Finance.Domain;
 using OrderPro.Modules.Finance.Domain.CreditNotes.CreditNoteLines;
 using OrderPro.Modules.Finance.Domain.Invoices;
 namespace OrderPro.Modules.Finance.Domain.CreditNotes;

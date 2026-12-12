@@ -1,10 +1,4 @@
 using OrderPro.Modules.Finance.Domain.Invoices;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 
 namespace OrderPro.Modules.Finance.Application.Invoices.Queries.GetInvoices;
@@ -22,19 +16,31 @@ internal sealed class GetInvoicesQueryHandler(
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
         string? status = string.IsNullOrWhiteSpace(request.Status) ? null : request.Status.Trim();
-        const string sql =
-            """
+        string sql =
+            $"""
             SELECT TOP (@Take)
-                Id, InvoiceNumber, CustomerId, OrderId, Currency,
-                TotalMinorUnits, PaidMinorUnits, CreditedMinorUnits, ReversedMinorUnits,
-                Status, DocumentStatus, IssuedAtUtc, DueDate,
-                CustomerNameSnapshot, StoreNameSnapshot, VendorNameSnapshot,
-                RowVersion
-            FROM [finance].Invoices
-            WHERE Id > @After
-              AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
-              AND (@Status IS NULL OR Status = @Status)
-            ORDER BY Id
+                [Id] AS {nameof(Row.Id)},
+                [InvoiceNumber] AS {nameof(Row.InvoiceNumber)},
+                [CustomerId] AS {nameof(Row.CustomerId)},
+                [OrderId] AS {nameof(Row.OrderId)},
+                [Currency] AS {nameof(Row.Currency)},
+                [TotalMinorUnits] AS {nameof(Row.TotalMinorUnits)},
+                [PaidMinorUnits] AS {nameof(Row.PaidMinorUnits)},
+                [CreditedMinorUnits] AS {nameof(Row.CreditedMinorUnits)},
+                [ReversedMinorUnits] AS {nameof(Row.ReversedMinorUnits)},
+                [Status] AS {nameof(Row.Status)},
+                [DocumentStatus] AS {nameof(Row.DocumentStatus)},
+                [IssuedAtUtc] AS {nameof(Row.IssuedAtUtc)},
+                [DueDate] AS {nameof(Row.DueDate)},
+                [CustomerNameSnapshot] AS {nameof(Row.CustomerNameSnapshot)},
+                [StoreNameSnapshot] AS {nameof(Row.StoreNameSnapshot)},
+                [VendorNameSnapshot] AS {nameof(Row.VendorNameSnapshot)},
+                [RowVersion] AS {nameof(Row.RowVersion)}
+            FROM [finance].[Invoices]
+            WHERE [Id] > @After
+              AND (@CustomerId IS NULL OR [CustomerId] = @CustomerId)
+              AND (@Status IS NULL OR [Status] = @Status)
+            ORDER BY [Id]
             """;
         List<Row> rows = (await connection.QueryAsync<Row>(new CommandDefinition(sql, new
         {

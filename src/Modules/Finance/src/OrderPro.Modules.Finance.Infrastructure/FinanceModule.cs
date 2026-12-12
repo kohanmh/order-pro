@@ -11,10 +11,8 @@ using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Domain.WalletTopUpRequests;
 using OrderPro.Modules.Finance.Domain.WalletTransactions;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
-using OrderPro.Modules.Finance.Application.Abstractions.Customers;
 using OrderPro.Modules.Finance.Application.Abstractions.Data;
 using OrderPro.Modules.Finance.Application.Abstractions.Wallets;
-using OrderPro.Modules.Finance.Infrastructure.Customers;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 using OrderPro.Modules.Finance.Infrastructure.Finance;
 using OrderPro.Modules.Finance.Infrastructure.Invoices;
@@ -23,7 +21,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -60,29 +57,6 @@ public static class FinanceModule
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
-
-        services.Configure<CustomersClientOptions>(configuration.GetSection(CustomersClientOptions.SectionName));
-        services
-            .AddHttpClient<ICustomerFinancialAccessClient, CustomerFinancialAccessClient>(
-                "Finance.Customers",
-                (serviceProvider, httpClient) =>
-                {
-                    CustomersClientOptions options = serviceProvider
-                        .GetRequiredService<IOptions<CustomersClientOptions>>().Value;
-                    if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
-                    {
-                        throw new InvalidOperationException("Finance:Customers:BaseUrl is required.");
-                    }
-
-                    string absolute = baseAddress.AbsoluteUri;
-                    if (!absolute.EndsWith('/'))
-                    {
-                        absolute += "/";
-                    }
-
-                    httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-                    httpClient.Timeout = TimeSpan.FromSeconds(5);
-                });
 
         services.AddDbContext<FinanceDbContext>((sp, options) =>
             options

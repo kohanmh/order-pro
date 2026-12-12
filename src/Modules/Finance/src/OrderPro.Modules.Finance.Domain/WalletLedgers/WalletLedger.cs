@@ -1,7 +1,6 @@
-
-using OrderPro.Modules.Finance.Domain;
 using OrderPro.Modules.Finance.Domain.Wallets;
 using OrderPro.Modules.Finance.Domain.WalletTransactions;
+
 namespace OrderPro.Modules.Finance.Domain.WalletLedgers;
 
 public sealed class WalletLedger : AggregateRoot

@@ -18,7 +18,6 @@ internal sealed class PostPortalWalletTopUp : IEndpoint
         app.MapPost("finance/wallet/topups", async (
             Request body,
             ClaimsPrincipal claims,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
@@ -27,11 +26,9 @@ internal sealed class PostPortalWalletTopUp : IEndpoint
                 return Results.Unauthorized();
             }
 
-            string token = AccessToken.From(httpContext);
             Result<WalletTopUpResponse> result = await sender.Send(
                 new SubmitPortalWalletTopUpCommand(
                     actorId,
-                    token,
                     body.CustomerId,
                     body.AmountMinorUnits,
                     body.ReferenceNumber,

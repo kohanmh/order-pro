@@ -1,5 +1,3 @@
-using FluentValidation;
-
 namespace OrderPro.Modules.Finance.Application.Invoices.Commands.IssueInvoice;
 
 internal sealed class IssueInvoiceCommandValidator : AbstractValidator<IssueInvoiceCommand>

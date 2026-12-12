@@ -31,8 +31,7 @@ internal sealed class GetWalletReceiptByPath : IEndpoint
                 new GetWalletReceiptByPathQuery(
                     receiptPath,
                     actorId,
-                    CurrentUser.CanReadFinance(claims),
-                    AccessToken.From(httpContext)),
+                    CurrentUser.CanReadFinance(claims)),
                 cancellationToken);
             return await WalletReceiptHttp.RespondAsync(result, store, httpContext, cancellationToken);
         })

@@ -1,8 +1,3 @@
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Finance.Application.Abstractions.Concurrency;
 
 namespace OrderPro.Modules.Finance.Application.Credits.Queries.GetCreditLedger;
@@ -17,12 +12,20 @@ internal sealed class GetCreditLedgerQueryHandler(IDbConnectionFactory dbConnect
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         int limit = FinanceLimit.Clamp(request.Limit);
         Guid after = FinanceLimit.Cursor(request.Cursor);
-        const string sql =
-            """
-            SELECT TOP (@Take) Id, CustomerId, ReservationId, OrderId, Operation, AmountMinorUnits, OccurredAtUtc
-            FROM [finance].CreditLedger
-            WHERE Id > @After AND (@CustomerId IS NULL OR CustomerId = @CustomerId)
-            ORDER BY Id
+        string sql =
+           $"""
+            SELECT TOP (@Take) 
+                [Id] AS {nameof(CreditLedgerResponse.Id)}, 
+                [CustomerId] AS {nameof(CreditLedgerResponse.CustomerId)}, 
+                [ReservationId] AS {nameof(CreditLedgerResponse.ReservationId)}, 
+                [OrderId] AS {nameof(CreditLedgerResponse.OrderId)}, 
+                [Operation] AS {nameof(CreditLedgerResponse.Operation)}, 
+                [AmountMinorUnits] AS {nameof(CreditLedgerResponse.AmountMinorUnits)}, 
+                [OccurredAtUtc] AS {nameof(CreditLedgerResponse.OccurredAtUtc)}
+            FROM [finance].[CreditLedger]
+            WHERE [Id] > @After 
+              AND (@CustomerId IS NULL OR [CustomerId] = @CustomerId)
+            ORDER BY [Id];
             """;
         List<CreditLedgerResponse> rows = (await connection.QueryAsync<CreditLedgerResponse>(new CommandDefinition(sql, new
         {

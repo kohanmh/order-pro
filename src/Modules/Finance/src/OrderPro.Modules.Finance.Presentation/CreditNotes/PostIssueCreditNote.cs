@@ -19,11 +19,10 @@ internal sealed class PostIssueCreditNote : IEndpoint
             Guid invoiceId,
             Request body,
             ClaimsPrincipal claims,
-            HttpContext httpContext,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetId(claims, out Guid _))
+            if (!CurrentUser.TryGetId(claims, out Guid actorId))
             {
                 return Results.Unauthorized();
             }
@@ -38,7 +37,7 @@ internal sealed class PostIssueCreditNote : IEndpoint
                     body.Reason,
                     lines,
                     body.IdempotencyKey,
-                    AccessToken.From(httpContext),
+                    actorId,
                     CurrentUser.CanReadFinance(claims)),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

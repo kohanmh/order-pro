@@ -92,6 +92,15 @@ public interface ICustomerApi
         Guid storeId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// True when the user is a member of the customer (portal financial scope).
+    /// </summary>
+    Task<bool> CanAccessFinancialScopeAsync(
+        Guid userId,
+        Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+
     Task<IReadOnlyDictionary<Guid, string>> GetCustomerNamesAsync(
         IReadOnlyList<Guid> customerIds,
         CancellationToken cancellationToken = default);
