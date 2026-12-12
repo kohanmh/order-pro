@@ -10,4 +10,6 @@ public sealed record UpsertCartItemCommand(
     int Quantity,
     string IdempotencyKey,
     string? ExpectedCartRowVersion = null,
-    string? MutationSource = null) : ICommand<CartResponse>;
+    string? MutationSource = null,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<CartResponse>;

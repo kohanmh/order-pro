@@ -117,7 +117,9 @@ internal static class CheckoutWorkflow
         IPricingApi pricing,
         string bearer,
         DateTime now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false)
     {
         Result itemsValid = CartPricing.ValidateItems(items, now);
         if (itemsValid.IsFailure)
@@ -180,6 +182,8 @@ internal static class CheckoutWorkflow
             storeId,
             quoteRequests,
             bearer,
+            pricingUserId,
+            isVisitorSession,
             cancellationToken);
 
         if (offerResults.IsFailure)

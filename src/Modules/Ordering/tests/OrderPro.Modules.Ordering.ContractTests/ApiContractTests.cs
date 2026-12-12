@@ -141,6 +141,37 @@ public sealed class ApiContractTests
     }
 
     [Fact]
+    public void CartDiscountSuggestionsPageFailedBranchesAreAdditive()
+    {
+        var branchId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        string emptyJson = JsonSerializer.Serialize(
+            CartDiscountSuggestionsPageResponse.Ok([]),
+            SerializerOptions);
+        Assert.Contains("\"status\":\"ok\"", emptyJson, StringComparison.Ordinal);
+        Assert.Contains("\"suggestions\":[]", emptyJson, StringComparison.Ordinal);
+        Assert.Contains("\"blockedItems\":[]", emptyJson, StringComparison.Ordinal);
+        Assert.Contains("\"failedVendorBranchIds\":[]", emptyJson, StringComparison.Ordinal);
+
+        string partialJson = JsonSerializer.Serialize(
+            CartDiscountSuggestionsPageResponse.Ok([], [branchId]),
+            SerializerOptions);
+        Assert.Contains(
+            "\"failedVendorBranchIds\":[\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\"]",
+            partialJson,
+            StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"", partialJson, StringComparison.Ordinal);
+
+        CartDiscountSuggestionsPageResponse? missing = JsonSerializer.Deserialize<CartDiscountSuggestionsPageResponse>(
+            """{"status":"unavailable","suggestions":[],"blockedItems":[]}""",
+            SerializerOptions);
+        Assert.NotNull(missing);
+        Assert.Equal(CartDiscountSuggestionsPageResponse.StatusUnavailable, missing.Status);
+        Assert.Empty(missing.Suggestions);
+        Assert.Empty(missing.BlockedItems);
+        Assert.Empty(missing.FailedVendorBranchIds);
+    }
+
+    [Fact]
     public void VisitorOrderScopeCannotBeBroadenedByQueryParameters()
     {
         var subjectId = Guid.NewGuid();

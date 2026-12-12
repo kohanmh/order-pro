@@ -145,7 +145,9 @@ internal sealed class CheckoutCartCommandHandler(
             pricing,
             request.BearerToken,
             now,
-            cancellationToken);
+            cancellationToken,
+            request.PricingUserId,
+            request.IsVisitorSession);
 
         if (context.IsFailure)
         {
@@ -611,7 +613,9 @@ internal sealed class CheckoutCartCommandHandler(
                 pricing,
                 inventory,
                 cancellationToken,
-                committed);
+                committed,
+                request.PricingUserId,
+                request.IsVisitorSession);
 
             CartVolumeGiftChoice? choice = choices.FirstOrDefault(item => item.DiscountId == reward.DiscountId);
             VolumeGiftCheckoutAction action = VolumeGiftCheckout.Decide(reward, choice, stock.States,

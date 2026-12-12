@@ -39,10 +39,18 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
                 return ApiResults.Problem(Result.Failure(DiscountErrors.StoreScopeRequired));
             }
 
-            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
-                && (customerId != session.CustomerId || storeId != session.StoreId))
+            bool isVisitorSession = VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session);
+            if (isVisitorSession && (customerId != session.CustomerId || storeId != session.StoreId))
             {
                 return Results.Forbid();
+            }
+
+            // Ordering carts are owned by the FieldSales actor; pricing uses the visitor subject.
+            Guid actorUserId = isVisitorSession ? session.ActorId : userId;
+            Guid pricingUserId = isVisitorSession ? session.SubjectId : userId;
+            if (actorUserId == Guid.Empty || pricingUserId == Guid.Empty)
+            {
+                return Results.Unauthorized();
             }
 
             if (body.CartId is Guid && string.IsNullOrWhiteSpace(body.CartRowVersion))
@@ -67,13 +75,15 @@ internal sealed class GetMobilePromotionStatus : IEndpoint
             }
 
             var query = new GetMobilePromotionStatusQuery(
-                userId,
+                actorUserId,
                 customerId,
                 storeId,
                 promotionId,
                 body.CartId,
                 body.CartRowVersion,
-                bearer);
+                bearer,
+                PricingUserId: pricingUserId,
+                IsVisitorSession: isVisitorSession);
 
             Result<MobilePromotionStatusResponse> result = await sender.Send(query, cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

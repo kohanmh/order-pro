@@ -69,6 +69,8 @@ internal sealed class AddCartItemCommandHandler(
             storeId,
             [new PricingProductOfferLine(request.ProductId, request.Quantity)],
             request.BearerToken,
+            request.PricingUserId,
+            request.IsVisitorSession,
             cancellationToken);
 
         if (discovered.IsFailure)
@@ -162,6 +164,8 @@ internal sealed class AddCartItemCommandHandler(
             cart.CustomerId,
             storeId,
             request.BearerToken,
+            request.PricingUserId,
+            request.IsVisitorSession,
             cancellationToken);
 
         if (resolvedQuote.IsFailure)

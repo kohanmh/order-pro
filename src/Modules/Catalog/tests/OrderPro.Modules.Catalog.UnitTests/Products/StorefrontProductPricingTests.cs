@@ -312,6 +312,8 @@ public sealed class StorefrontProductPricingTests
             IReadOnlyList<PricingSelectedVendorOffer> offers,
             Guid customerId,
             Guid storeId,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             SelectedPriceCalls++;
@@ -356,6 +358,8 @@ public sealed class StorefrontProductPricingTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             LegacyPriceCalls++;
@@ -381,7 +385,9 @@ public sealed class StorefrontProductPricingTests
         public Task<IReadOnlyList<PricingActiveBranchProduct>> GetActiveBranchProductsAsync(IReadOnlyCollection<Guid> vendorBranchIds, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(IReadOnlyList<PricingVendorListPriceItem> items, Guid? vendorId = null, Guid? customerId = null, Guid? storeId = null, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(IReadOnlyList<PricingVendorListPriceItem> items, Guid? vendorId = null, Guid? customerId = null, Guid? storeId = null, Guid userId = default,
+            bool isVisitorSession = false,
+            CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<Guid>> GetActiveProductIdsForBranchesAsync(IReadOnlyCollection<Guid> vendorBranchIds, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default) =>

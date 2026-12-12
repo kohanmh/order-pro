@@ -16,7 +16,9 @@ internal sealed class RepriceCart : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId) || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims, out Guid userId, out Guid pricingUserId, out bool isVisitorSession, out _)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
@@ -27,7 +29,9 @@ internal sealed class RepriceCart : IEndpoint
                     bearer,
                     id,
                     request.VendorBranchId,
-                    request.IdempotencyKey),
+                    request.IdempotencyKey,
+                    pricingUserId,
+                    isVisitorSession),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

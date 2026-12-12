@@ -122,6 +122,8 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
                 request.StoreId,
                 cartId,
                 request.BearerToken,
+                request.PricingUserId,
+                request.IsVisitorSession,
                 cancellationToken);
             if (cartResult.IsFailure)
             {

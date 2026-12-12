@@ -16,17 +16,15 @@ internal sealed class ReorderOrder : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims, out Guid userId, out Guid pricingUserId, out bool isVisitorSession, out _)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
 
-            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
-            {
-                return Results.Unauthorized();
-            }
-
-            var command = new ReorderOrderCommand(userId, bearer, orderId, request.StoreId, request.IdempotencyKey);
+            var command = new ReorderOrderCommand(
+                userId, bearer, orderId, request.StoreId, request.IdempotencyKey, pricingUserId, isVisitorSession);
 
             Result<ReorderResultResponse> result = await sender.Send(command, cancellationToken);
 

@@ -21,7 +21,9 @@ internal static class VolumeGiftStock
         IPricingApi pricing,
         IInventoryApi inventory,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<Guid, int>? committedGifts = null)
+        IReadOnlyDictionary<Guid, int>? committedGifts = null,
+        Guid pricingUserId = default,
+        bool isVisitorSession = false)
     {
         var states = new Dictionary<Guid, VolumeGiftOptionAvailability>();
         var verified = new Dictionary<(Guid OptionId, Guid ProductId), PricingVerifiedOffer>();
@@ -43,7 +45,7 @@ internal static class VolumeGiftStock
         foreach (PricingProductOfferLine[] batch in requests.Chunk(500))
         {
             Result<IReadOnlyList<PricingResolvedProductOffer>> result = await pricing.ResolveProductOffersAsync(
-                customerId, store, batch, bearer, cancellationToken);
+                customerId, store, batch, bearer, pricingUserId, isVisitorSession, cancellationToken);
             if (result.IsSuccess)
             {
                 foreach (PricingResolvedProductOffer offer in result.Value)

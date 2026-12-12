@@ -417,6 +417,8 @@ public sealed class AddActiveProductToCartTests
             Guid? vendorId = null,
             Guid? customerId = null,
             Guid? storeId = null,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -426,6 +428,8 @@ public sealed class AddActiveProductToCartTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -467,6 +471,8 @@ public sealed class AddActiveProductToCartTests
             Guid storeId,
             IReadOnlyList<PricingProductOfferLine> lines,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             DiscoveryCalls++;
@@ -489,6 +495,8 @@ public sealed class AddActiveProductToCartTests
             Guid customerId,
             Guid? storeId,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             StandaloneQuoteCalls++;
@@ -501,6 +509,8 @@ public sealed class AddActiveProductToCartTests
             Guid customerId,
             Guid storeId,
             string accessToken,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             SelectedOfferCalls++;

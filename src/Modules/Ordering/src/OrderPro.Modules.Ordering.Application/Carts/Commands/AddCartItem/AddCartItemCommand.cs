@@ -8,4 +8,6 @@ public sealed record AddCartItemCommand(
     Guid CartId,
     Guid ProductId,
     int Quantity,
-    string IdempotencyKey) : ICommand<CartResponse>;
+    string IdempotencyKey,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false) : ICommand<CartResponse>;

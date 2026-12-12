@@ -220,9 +220,22 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
 
         if (TryGetProperty(cart, out JsonElement branches, "vendorBranches", "VendorBranches"))
         {
-            return branches.ValueKind == JsonValueKind.Array
-                ? cart.GetRawText()
-                : Result.Failure<string>(CartPayloadInvalid);
+            if (branches.ValueKind != JsonValueKind.Array)
+            {
+                return Result.Failure<string>(CartPayloadInvalid);
+            }
+
+            foreach (JsonElement branch in branches.EnumerateArray())
+            {
+                if (branch.ValueKind != JsonValueKind.Object
+                    || !TryGetProperty(branch, out JsonElement branchItems, "items", "Items")
+                    || branchItems.ValueKind != JsonValueKind.Array)
+                {
+                    return Result.Failure<string>(CartPayloadInvalid);
+                }
+            }
+
+            return cart.GetRawText();
         }
 
         if (TryGetProperty(cart, out JsonElement items, "items", "Items"))

@@ -563,13 +563,18 @@ internal static class AssistantCartPurchase
                 var branched = new List<CartLineQuantity>();
                 foreach (JsonElement branch in branches.EnumerateArray())
                 {
+                    if (branch.ValueKind != JsonValueKind.Object)
+                    {
+                        return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+                    }
+
                     Guid? branchId = null;
                     if (TryReadGuid(branch, out Guid id, "vendorBranchId", "VendorBranchId"))
                     {
                         branchId = id;
                     }
 
-                    Result appended = AppendCartItems(branch, branchId, branched);
+                    Result appended = AppendCartItems(branch, branchId, branched, itemsRequired: true);
                     if (appended.IsFailure)
                     {
                         return Result.Failure<IReadOnlyList<CartLineQuantity>>(appended.Error);
@@ -591,7 +596,7 @@ internal static class AssistantCartPurchase
             }
 
             var flat = new List<CartLineQuantity>();
-            Result flatAppended = AppendCartItems(root, vendorBranchId: null, flat);
+            Result flatAppended = AppendCartItems(root, vendorBranchId: null, flat, itemsRequired: true);
             return flatAppended.IsFailure
                 ? Result.Failure<IReadOnlyList<CartLineQuantity>>(flatAppended.Error)
                 : flat;
@@ -600,17 +605,24 @@ internal static class AssistantCartPurchase
         {
             return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
         }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+        }
     }
 
     private static Result AppendCartItems(
         JsonElement parent,
         Guid? vendorBranchId,
-        List<CartLineQuantity> lines)
+        List<CartLineQuantity> lines,
+        bool itemsRequired)
     {
         if (!parent.TryGetProperty("items", out JsonElement items)
             && !parent.TryGetProperty("Items", out items))
         {
-            return Result.Success();
+            return itemsRequired
+                ? Result.Failure(AssistantErrors.Invalid)
+                : Result.Success();
         }
 
         if (items.ValueKind != JsonValueKind.Array)

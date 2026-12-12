@@ -69,6 +69,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid storeId,
         IReadOnlyList<PricingProductOfferLine> lines,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
         Result<ResolvedProductOffersResponse> result = await sender.Send(
@@ -76,7 +78,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 customerId,
                 storeId,
                 [.. lines.Select(line => new ProductOfferLineRequest(line.ProductId, line.Quantity))],
-                UserId: Guid.Empty),
+                UserId: userId,
+                IsVisitorSession: isVisitorSession),
             cancellationToken);
 
         return result.IsFailure
@@ -95,16 +98,19 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid customerId,
         Guid? storeId,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
         Result<VerifiedOfferQuoteResponse> result = await sender.Send(
             new ResolveVerifiedOfferQuoteQuery(
                 vendorProductId,
                 quantity,
-                UserId: Guid.Empty,
+                UserId: userId,
                 customerId,
                 storeId,
                 AtUtc: null,
+                IsVisitorSession: isVisitorSession,
                 IncludeDisplayPrice: false),
             cancellationToken);
 
@@ -118,6 +124,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid storeId,
         IReadOnlyList<PricingVerifiedOfferRequest> items,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
         if (items.Count == 0)
@@ -128,10 +136,11 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Result<VerifiedOfferQuotesResponse> result = await sender.Send(
             new ResolveVerifiedOfferQuotesQuery(
                 [.. items.Select(item => new VerifiedOfferRequest(item.VendorProductId, item.Quantity))],
-                UserId: Guid.Empty,
+                UserId: userId,
                 customerId,
                 storeId,
-                AtUtc: null),
+                AtUtc: null,
+                IsVisitorSession: isVisitorSession),
             cancellationToken);
 
         if (result.IsFailure)
@@ -165,6 +174,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid customerId,
         Guid storeId,
         string accessToken,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
         if (selectedOffer.VendorProductId == Guid.Empty || selectedOffer.VendorBranchId == Guid.Empty)
@@ -176,10 +187,11 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             new ResolveVerifiedOfferQuoteQuery(
                 selectedOffer.VendorProductId,
                 quantity,
-                UserId: Guid.Empty,
+                UserId: userId,
                 customerId,
                 storeId,
                 AtUtc: null,
+                IsVisitorSession: isVisitorSession,
                 ValidatedCartBranchId: selectedOffer.VendorBranchId,
                 IncludeDisplayPrice: false),
             cancellationToken);
@@ -395,6 +407,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid? vendorId = null,
         Guid? customerId = null,
         Guid? storeId = null,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         await GetVendorListPricesCoreAsync(
             items,
@@ -402,6 +416,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             customerId,
             storeId,
             allowedVendorBranchIds: null,
+            userId,
+            isVisitorSession,
             cancellationToken);
 
     public async Task<IReadOnlyList<PricingVendorListPrice>> GetVendorListPricesAsync(
@@ -410,6 +426,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid? customerId,
         Guid? storeId,
         IReadOnlyCollection<Guid> allowedVendorBranchIds,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default) =>
         await GetVendorListPricesCoreAsync(
             items,
@@ -417,12 +435,16 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
             customerId,
             storeId,
             allowedVendorBranchIds,
+            userId,
+            isVisitorSession,
             cancellationToken);
 
     public async Task<IReadOnlyList<PricingVendorListPrice>> GetSelectedVendorListPricesAsync(
         IReadOnlyList<PricingSelectedVendorOffer> offers,
         Guid customerId,
         Guid storeId,
+        Guid userId = default,
+        bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
         if (offers.Count == 0 || customerId == Guid.Empty || storeId == Guid.Empty)
@@ -437,6 +459,8 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 VendorId: null,
                 CustomerId: customerId,
                 StoreId: storeId,
+                IsVisitorSession: isVisitorSession,
+                UserId: userId,
                 SelectedOffers: [.. offers.Select(offer => new SelectedVendorListPriceOffer(
                     offer.ProductId, offer.VendorId, offer.VendorBranchId,
                     offer.VendorProductId, offer.Quantity, offer.MinimumQuantity))]),
@@ -458,7 +482,9 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
         Guid? customerId,
         Guid? storeId,
         IReadOnlyCollection<Guid>? allowedVendorBranchIds,
-        CancellationToken cancellationToken)
+        Guid userId = default,
+        bool isVisitorSession = false,
+        CancellationToken cancellationToken = default)
     {
         if (items is null || items.Count == 0)
         {
@@ -479,7 +505,9 @@ internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : I
                 vendorId,
                 customerId,
                 storeId,
-                AllowedVendorBranchIds: branchScope),
+                IsVisitorSession: isVisitorSession,
+                AllowedVendorBranchIds: branchScope,
+                UserId: userId),
             cancellationToken);
 
         if (result.IsFailure)

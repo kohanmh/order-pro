@@ -1,17 +1,18 @@
-﻿using System.Numerics;
-using OrderPro.Modules.Ordering.Domain.Carts;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.Http;
+using System.Numerics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Customers;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
-using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Ordering.Domain.Carts;
 using OrderPro.Modules.Pricing.PublicApi;
 using CatalogProductLookupItem = OrderPro.Modules.Ordering.Application.Abstractions.Catalog.CatalogProductLookupItem;
 
@@ -30,10 +31,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     private const int SuggestionCountPerVendorBranch = 5;
     private const int MaximumNewCandidates = 80;
 
+    private Guid _pricingUserId;
+    private bool _isVisitorSession;
+
     public async Task<Result<CartDiscountSuggestionsPageResponse>> Handle(
         GetCartDiscountSuggestionsQuery request,
         CancellationToken cancellationToken)
     {
+        _pricingUserId = request.PricingUserId;
+        _isVisitorSession = request.IsVisitorSession;
         try
         {
             return await BuildSuggestionsAsync(request, cancellationToken);
@@ -825,38 +831,99 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         CancellationToken cancellationToken)
     {
         Result<CartDiscountSuggestionsPageResponse>[] results = await Task.WhenAll(
-            branchIds.Select(branchId => BuildSuggestionsAsync(
+            branchIds.Select(branchId => BuildBranchSuggestionsSafeAsync(
                 request with { VendorBranchId = branchId },
                 cancellationToken)));
-        if (results.Any(result => result.IsFailure))
+
+        Result<CartDiscountSuggestionsPageResponse> merged =
+            MergeBranchSuggestionPages(results, branchIds);
+        if (merged.IsSuccess
+            && merged.Value.FailedVendorBranchIds.Count > 0
+            && merged.Value.Status != CartDiscountSuggestionsPageResponse.StatusUnavailable)
         {
-            return results.First(result => result.IsFailure);
+            logger.LogWarning(
+                "Discount suggestions kept healthy branches after sibling failures. FailedBranchCount={FailedBranchCount}",
+                merged.Value.FailedVendorBranchIds.Count);
         }
 
-        if (results.Any(result => result.Value.Status == CartDiscountSuggestionsPageResponse.StatusUnavailable))
+        return merged;
+    }
+
+    /// <summary>
+    /// Keeps ok/blocked pages from healthy branches when siblings are unavailable or failed.
+    /// </summary>
+    internal static Result<CartDiscountSuggestionsPageResponse> MergeBranchSuggestionPages(
+        IReadOnlyList<Result<CartDiscountSuggestionsPageResponse>> results,
+        IReadOnlyList<Guid>? branchIds = null)
+    {
+        var usable = new List<Result<CartDiscountSuggestionsPageResponse>>();
+        var failedBranchIds = new List<Guid>();
+        for (int index = 0; index < results.Count; index++)
         {
-            return CartDiscountSuggestionsPageResponse.Unavailable();
+            Result<CartDiscountSuggestionsPageResponse> result = results[index];
+            if (result.IsSuccess
+                && result.Value.Status != CartDiscountSuggestionsPageResponse.StatusUnavailable)
+            {
+                usable.Add(result);
+                continue;
+            }
+
+            if (branchIds is not null && index < branchIds.Count)
+            {
+                failedBranchIds.Add(branchIds[index]);
+            }
+        }
+
+        if (usable.Count == 0)
+        {
+            if (results.Any(result => result.IsFailure))
+            {
+                return results.First(result => result.IsFailure);
+            }
+
+            return CartDiscountSuggestionsPageResponse.Unavailable([.. failedBranchIds]);
         }
 
         CartDiscountSuggestionResponse[] suggestions =
         [
-            .. results.SelectMany(result => result.Value.Suggestions)
+            .. usable.SelectMany(result => result.Value.Suggestions)
         ];
         CartDiscountSuggestionBlockedItemResponse[] blockedItems =
         [
-            .. results.SelectMany(result => result.Value.BlockedItems)
+            .. usable.SelectMany(result => result.Value.BlockedItems)
         ];
+        Guid[] failed = [.. failedBranchIds];
         if (suggestions.Length > 0)
         {
             return new CartDiscountSuggestionsPageResponse(
                 CartDiscountSuggestionsPageResponse.StatusOk,
                 suggestions,
-                blockedItems);
+                blockedItems,
+                failed);
         }
 
         return blockedItems.Length > 0
-            ? CartDiscountSuggestionsPageResponse.Blocked(blockedItems)
-            : CartDiscountSuggestionsPageResponse.Ok([]);
+            ? CartDiscountSuggestionsPageResponse.Blocked(blockedItems, failed)
+            : CartDiscountSuggestionsPageResponse.Ok([], failed);
+    }
+
+    private async Task<Result<CartDiscountSuggestionsPageResponse>> BuildBranchSuggestionsSafeAsync(
+        GetCartDiscountSuggestionsQuery request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BuildSuggestionsAsync(request, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException
+            || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                exception,
+                "Discount suggestions recovered from an optional dependency failure. BranchId={BranchId}",
+                request.VendorBranchId);
+            return CartDiscountSuggestionsPageResponse.Unavailable();
+        }
     }
 
     private CartDiscountSuggestionsPageResponse Empty(
@@ -1053,6 +1120,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 scope.StoreId,
                 chunk.Select(id => new PricingProductOfferLine(id, 1)).ToArray(),
                 bearer,
+                _pricingUserId,
+                _isVisitorSession,
                 cancellationToken);
             if (resolved.IsFailure)
             {
@@ -1473,6 +1542,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             storeId,
             [.. items.Select(item => new PricingVerifiedOfferRequest(item.VendorProductId, item.Quantity))],
             bearer,
+            _pricingUserId,
+            _isVisitorSession,
             cancellationToken);
         return offers.IsFailure
             ? Result.Failure<IReadOnlyList<VerifiedQuote>>(offers.Error)
@@ -1493,6 +1564,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             customerId,
             storeId,
             bearer,
+            _pricingUserId,
+            _isVisitorSession,
             cancellationToken);
         return offer.IsFailure
             ? Result.Failure<VerifiedQuote>(offer.Error)

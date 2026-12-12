@@ -33,11 +33,20 @@ internal sealed class GetMobilePromotionStatuses : IEndpoint
             {
                 return ApiResults.Problem(Result.Failure(DiscountErrors.StoreScopeRequired));
             }
-            if (VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session)
-                && (customerId != session.CustomerId || storeId != session.StoreId))
+            bool isVisitorSession = VisitorStoreSessionContract.TryRead(claims, out VisitorStoreSession session);
+            if (isVisitorSession && (customerId != session.CustomerId || storeId != session.StoreId))
             {
                 return Results.Forbid();
             }
+
+            // Ordering carts are owned by the FieldSales actor; pricing uses the visitor subject.
+            Guid actorUserId = isVisitorSession ? session.ActorId : userId;
+            Guid pricingUserId = isVisitorSession ? session.SubjectId : userId;
+            if (actorUserId == Guid.Empty || pricingUserId == Guid.Empty)
+            {
+                return Results.Unauthorized();
+            }
+
             if (body.CartId is Guid && string.IsNullOrWhiteSpace(body.CartRowVersion))
             {
                 return ApiResults.Problem(Result.Failure(DiscountErrors.InvalidRowVersion));
@@ -52,8 +61,10 @@ internal sealed class GetMobilePromotionStatuses : IEndpoint
             }
             Result<IReadOnlyList<MobilePromotionStatusBatchItem>> result = await sender.Send(
                 new GetMobilePromotionStatusesQuery(
-                    userId, customerId, storeId, body.PromotionIds ?? [], body.CartId,
-                    body.CartRowVersion, bearer), cancellationToken);
+                    actorUserId, customerId, storeId, body.PromotionIds ?? [], body.CartId,
+                    body.CartRowVersion, bearer,
+                    pricingUserId,
+                    isVisitorSession), cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })
         .RequireAuthorization(Permissions.CustomerPromotionsRead)

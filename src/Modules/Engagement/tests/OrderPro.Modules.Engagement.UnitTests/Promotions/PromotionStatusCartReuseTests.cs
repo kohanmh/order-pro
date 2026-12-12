@@ -50,6 +50,8 @@ public sealed class PromotionStatusCartReuseTests
             Guid cartId,
             string cartRowVersion,
             string bearerToken,
+            Guid pricingUserId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -59,6 +61,8 @@ public sealed class PromotionStatusCartReuseTests
             Guid storeId,
             Guid cartId,
             string bearerToken,
+            Guid pricingUserId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default)
         {
             LatestCalls++;

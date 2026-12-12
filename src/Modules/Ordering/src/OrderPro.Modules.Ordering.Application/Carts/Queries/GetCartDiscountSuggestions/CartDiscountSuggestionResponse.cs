@@ -74,26 +74,36 @@ public sealed record CartDiscountSuggestionActionResponse(
 /// (<see cref="StatusOk"/>), existing cart lines that must be removed before
 /// suggestions can be computed (<see cref="StatusBlocked"/>), and a temporary
 /// dependency failure that may be retried (<see cref="StatusUnavailable"/>).
+/// <see cref="FailedVendorBranchIds"/> stays empty for a single-branch response.
+/// A multi-branch page lists siblings that were unavailable or failed while
+/// healthy branches are still returned.
 /// </summary>
 public sealed record CartDiscountSuggestionsPageResponse(
     string Status,
     IReadOnlyList<CartDiscountSuggestionResponse> Suggestions,
-    IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> BlockedItems)
+    IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> BlockedItems,
+    IReadOnlyList<Guid>? FailedVendorBranchIds = null)
 {
     public const string StatusOk = "ok";
     public const string StatusBlocked = "blocked";
     public const string StatusUnavailable = "unavailable";
 
+    public IReadOnlyList<Guid> FailedVendorBranchIds { get; init; } =
+        FailedVendorBranchIds is { Count: > 0 } ? FailedVendorBranchIds : [];
+
     public static CartDiscountSuggestionsPageResponse Ok(
-        IReadOnlyList<CartDiscountSuggestionResponse> suggestions) =>
-        new(StatusOk, suggestions, []);
+        IReadOnlyList<CartDiscountSuggestionResponse> suggestions,
+        IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
+        new(StatusOk, suggestions, [], failedVendorBranchIds);
 
     public static CartDiscountSuggestionsPageResponse Blocked(
-        IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> blockedItems) =>
-        new(StatusBlocked, [], blockedItems);
+        IReadOnlyList<CartDiscountSuggestionBlockedItemResponse> blockedItems,
+        IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
+        new(StatusBlocked, [], blockedItems, failedVendorBranchIds);
 
-    public static CartDiscountSuggestionsPageResponse Unavailable() =>
-        new(StatusUnavailable, [], []);
+    public static CartDiscountSuggestionsPageResponse Unavailable(
+        IReadOnlyList<Guid>? failedVendorBranchIds = null) =>
+        new(StatusUnavailable, [], [], failedVendorBranchIds);
 }
 
 public sealed record CartDiscountSuggestionBlockedItemResponse(

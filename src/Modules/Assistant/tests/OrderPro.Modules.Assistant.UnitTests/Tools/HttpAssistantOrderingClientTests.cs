@@ -192,6 +192,27 @@ public sealed class HttpAssistantOrderingClientTests
     }
 
     [Fact]
+    public void NormalizeCartJson_rejects_branch_missing_items()
+    {
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson(
+            """{"customerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","vendorBranches":[{}]}""",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+
+        Assert.True(json.IsFailure);
+        Assert.Equal("Assistant.CartPayloadInvalid", json.Error.Code);
+    }
+
+    [Fact]
+    public void NormalizeCartJson_accepts_branch_with_empty_items()
+    {
+        Result<string> json = HttpAssistantOrderingClient.NormalizeCartJson(
+            """{"customerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[]}]}""",
+            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+
+        Assert.True(json.IsSuccess);
+    }
+
+    [Fact]
     public async Task GetCartAsync_rejects_incomplete_success_body()
     {
         using var inner = new CaptureHandler("{}");

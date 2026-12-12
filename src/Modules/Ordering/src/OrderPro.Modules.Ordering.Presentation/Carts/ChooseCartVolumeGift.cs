@@ -15,12 +15,9 @@ internal sealed class ChooseCartVolumeGift : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!CurrentUser.TryGetTrustedId(claims, out Guid userId))
-            {
-                return Results.Unauthorized();
-            }
-
-            if (!CurrentUser.TryGetBearer(httpRequest, out string bearer))
+            if (!CurrentUser.TryReadOrderingCaller(
+                    claims, out Guid userId, out Guid pricingUserId, out bool isVisitorSession, out _)
+                || !CurrentUser.TryGetBearer(httpRequest, out string bearer))
             {
                 return Results.Unauthorized();
             }
@@ -36,7 +33,9 @@ internal sealed class ChooseCartVolumeGift : IEndpoint
                     request.Waived,
                     request.CartRowVersion,
                     request.PaymentMethodId,
-                    request.TierId),
+                    request.TierId,
+                    pricingUserId,
+                    isVisitorSession),
                 cancellationToken);
             return result.Match(Results.NoContent, ApiResults.Problem);
         })

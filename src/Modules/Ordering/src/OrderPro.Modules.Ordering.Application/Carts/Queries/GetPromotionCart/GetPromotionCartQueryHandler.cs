@@ -123,7 +123,8 @@ internal sealed class GetPromotionCartQueryHandler(
             .. items.Select(x => new PricingVerifiedOfferRequest(x.Item.VendorProductId, x.Item.Quantity)).Distinct()
         ];
         Result<IReadOnlyList<PricingVerifiedOffer>> offerResult = await pricing.ResolveVerifiedOffersAsync(
-            cart.CustomerId, request.StoreId, quoteRequests, request.BearerToken, cancellationToken);
+            cart.CustomerId, request.StoreId, quoteRequests, request.BearerToken,
+            request.PricingUserId, request.IsVisitorSession, cancellationToken);
         Result<IReadOnlyList<VerifiedQuote>> quoteResult = offerResult.IsFailure
             ? Result.Failure<IReadOnlyList<VerifiedQuote>>(offerResult.Error)
             : Result.Success<IReadOnlyList<VerifiedQuote>>([.. offerResult.Value.Select(Map)]);

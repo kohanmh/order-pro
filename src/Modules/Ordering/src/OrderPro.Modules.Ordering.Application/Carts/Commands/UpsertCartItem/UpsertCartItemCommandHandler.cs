@@ -91,6 +91,8 @@ internal sealed class UpsertCartItemCommandHandler(
             cart.CustomerId,
             cart.StoreId,
             request.BearerToken,
+            request.PricingUserId,
+            request.IsVisitorSession,
             cancellationToken);
 
         if (resolvedQuote.IsFailure)

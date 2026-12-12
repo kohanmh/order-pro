@@ -306,6 +306,10 @@ public sealed class AssistantCartPurchaseFlowTests
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"vendorBranches":{}}""")]
+    [InlineData("""{"vendorBranches":[{}]}""")]
+    [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd"}]}""")]
+    [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":null}]}""")]
+    [InlineData("""{"vendorBranches":[null]}""")]
     [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"product":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}]}]}""")]
     [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"product":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},"quantity":"x"}]}]}""")]
     [InlineData("""{"vendorBranches":[{"vendorBranchId":"dddddddd-dddd-dddd-dddd-dddddddddddd","items":[{"quantity":2}]}]}""")]
@@ -316,6 +320,17 @@ public sealed class AssistantCartPurchaseFlowTests
             AssistantCartPurchase.ParseCartSnapshot(payload);
 
         Assert.True(parsed.IsFailure);
+    }
+
+    [Fact]
+    public void ParseCartSnapshot_branch_with_empty_items_is_valid_empty()
+    {
+        Result<IReadOnlyList<AssistantCartPurchase.CartLineQuantity>> parsed =
+            AssistantCartPurchase.ParseCartSnapshot(
+                $$"""{"vendorBranches":[{"vendorBranchId":"{{BranchId}}","items":[]}]}""");
+
+        Assert.True(parsed.IsSuccess);
+        Assert.Empty(parsed.Value);
     }
 
     [Fact]
@@ -379,6 +394,57 @@ public sealed class AssistantCartPurchaseFlowTests
         Assert.DoesNotContain("\"orderable\":true", checkedAvailability.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("\"existingCartQuantity\":0", checkedAvailability.Value, StringComparison.Ordinal);
         Assert.Equal(0, http.AvailabilityPosts);
+    }
+
+    [Fact]
+    public async Task Incomplete_branch_without_items_is_cart_read_failed_not_orderable()
+    {
+        var ordering = new FakeOrdering("""{"vendorBranches":[{}]}""");
+        var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
+        AssistantToolScope scope = Scope([OilId]);
+
+        using var checkArgs = JsonDocument.Parse(
+            $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
+        Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
+            new FakeCatalog(),
+            new FakePricing(),
+            ordering,
+            http,
+            checkArgs.RootElement,
+            scope,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(checkedAvailability.IsSuccess);
+        Assert.Contains("cart_read_failed", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Contains("\"orderable\":false", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"orderable\":true", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"existingCartQuantity\":0", checkedAvailability.Value, StringComparison.Ordinal);
+        Assert.Equal(0, http.AvailabilityPosts);
+    }
+
+    [Fact]
+    public async Task Incomplete_branch_blocks_only_available_add_without_ordering_call()
+    {
+        var ordering = new FakeOrdering("""{"vendorBranches":[{}]}""");
+        var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
+        AssistantToolScope scope = Scope([OilId]);
+
+        Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
+            new FakeCatalog(),
+            new FakePricing(),
+            ordering,
+            http,
+            [(OilId, 1m, AssistantQuantityUnit.Carton)],
+            scope,
+            "idem-incomplete-branch",
+            onlyAvailable: true,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(added.IsSuccess);
+        Assert.Null(ordering.LastLines);
+        Assert.Equal(0, ordering.AddCalls);
+        Assert.Contains("cart_read_failed", added.Value, StringComparison.Ordinal);
+        Assert.Contains("\"success\":false", added.Value, StringComparison.Ordinal);
     }
 
     [Fact]

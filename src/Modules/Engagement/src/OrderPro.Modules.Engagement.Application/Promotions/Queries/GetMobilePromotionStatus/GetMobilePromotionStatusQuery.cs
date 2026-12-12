@@ -13,5 +13,7 @@ public sealed record GetMobilePromotionStatusQuery(
     string? CartRowVersion,
     string BearerToken,
     CustomerStorefrontAudience? Storefront = null,
-    PromotionCartSnapshot? PreloadedCart = null)
+    PromotionCartSnapshot? PreloadedCart = null,
+    Guid PricingUserId = default,
+    bool IsVisitorSession = false)
     : IQuery<MobilePromotionStatusResponse>;

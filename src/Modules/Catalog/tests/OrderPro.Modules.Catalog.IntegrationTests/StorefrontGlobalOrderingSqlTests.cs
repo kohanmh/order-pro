@@ -477,6 +477,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? vendorId = null,
             Guid? customerId = null,
             Guid? storeId = null,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
 
@@ -486,6 +488,8 @@ public sealed class StorefrontGlobalOrderingSqlTests
             Guid? customerId,
             Guid? storeId,
             IReadOnlyCollection<Guid> allowedVendorBranchIds,
+            Guid userId = default,
+            bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PricingVendorListPrice>>([]);
 
