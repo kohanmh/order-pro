@@ -216,14 +216,8 @@ internal static class AssistantShownProductList
             }
         }
 
-        if (root.TryGetProperty("substitutes", out JsonElement substitutes)
-            && substitutes.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in substitutes.EnumerateArray())
-            {
-                yield return item;
-            }
-        }
+        // Nested substitutes (e.g. from check_availability) stay out of AllowedIds until
+        // the customer confirms via suggest_substitutes / an explicit list tool.
     }
 
     private static bool TryParseRoot(string json, out JsonElement root)

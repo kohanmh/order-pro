@@ -17,5 +17,4 @@ public sealed record ListedConversation(
 public sealed record ListConversationsQuery(
     int Page,
     int PageSize,
-    string? Status,
-    string Bearer) : IQuery<PaginatedResult<ListedConversation>>;
+    string? Status) : IQuery<PaginatedResult<ListedConversation>>;

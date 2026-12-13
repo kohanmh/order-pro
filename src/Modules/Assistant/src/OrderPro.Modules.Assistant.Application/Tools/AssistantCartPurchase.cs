@@ -7,10 +7,11 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Json;
+using OrderPro.Modules.Assistant.Application.Catalog;
+using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Catalog.PublicApi;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Tools;
+namespace OrderPro.Modules.Assistant.Application.Tools;
 
 internal static class AssistantCartPurchase
 {
@@ -46,7 +47,7 @@ internal static class AssistantCartPurchase
     /// Batch offer + branch stock check. Returns orderability only (never raw stock quantities).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, (bool? Orderable, string Status)>> EvaluateOrderabilityAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
@@ -114,7 +115,7 @@ internal static class AssistantCartPurchase
     }
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
@@ -228,7 +229,8 @@ internal static class AssistantCartPurchase
                 storeId = scope.StoreId,
                 items,
                 substitutes,
-                substituteKind = substitutes.Length > 0 ? "alternate_available" : null
+                substituteKind = substitutes.Length > 0 ? "alternate_available" : null,
+                requiresConfirmation = substitutes.Length > 0
             },
             AssistantJson.Web);
     }
@@ -264,7 +266,7 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<object[]> LoadPurchasableSubstitutesAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
@@ -336,6 +338,7 @@ internal static class AssistantCartPurchase
                     orderable = true,
                     orderabilityStatus = AssistantOrderability.OrderableForRequested,
                     substituteKind = "alternate_type_or_pack",
+                    requiresConfirmation = true,
                     suggestionReason = AssistantSuggestionRanker.ReasonRelevantAvailable
                 })
         ];
@@ -367,7 +370,7 @@ internal static class AssistantCartPurchase
         };
 
     internal static async Task<Result<string>> AddPreparedAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
@@ -589,7 +592,7 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<Result<IReadOnlyList<PreparedLine>>> PrepareLinesAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         AssistantToolScope scope,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
@@ -605,12 +608,14 @@ internal static class AssistantCartPurchase
             ? [.. scope.ShownProductIds]
             : null;
 
-        Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging = await catalog.GetPackagingAsync(
-            scope.Bearer,
-            scope.CustomerId,
-            scope.StoreId,
-            [.. requests.Select(item => item.ProductId)],
-            cancellationToken);
+        Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging =
+            await AssistantCatalogQueries.GetPackagingAsync(
+                catalog,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                [.. requests.Select(item => item.ProductId)],
+                cancellationToken);
         if (packaging.IsFailure)
         {
             return Result.Failure<IReadOnlyList<PreparedLine>>(packaging.Error);
@@ -647,6 +652,17 @@ internal static class AssistantCartPurchase
             if (packOk.IsFailure)
             {
                 converted.Add((request.ProductId, name, request.Unit, request.Amount, baseQuantity.Value, packOk.Error.Code));
+                continue;
+            }
+
+            Result bounds = AssistantCartQuantity.EnsureOrderQuantityBounds(
+                baseQuantity.Value,
+                pack.MinOrderQuantity,
+                pack.MaxOrderQuantity,
+                pack.PackSize);
+            if (bounds.IsFailure)
+            {
+                converted.Add((request.ProductId, name, request.Unit, request.Amount, baseQuantity.Value, bounds.Error.Code));
                 continue;
             }
 

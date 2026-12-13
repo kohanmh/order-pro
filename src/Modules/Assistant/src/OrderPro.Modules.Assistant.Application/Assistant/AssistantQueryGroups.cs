@@ -87,9 +87,43 @@ internal static class AssistantQueryGroups
         return parts;
     }
 
-    private static bool LooksLikeSingleCompoundName(string left, string right) =>
-        left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3
-        || right.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3;
+    private static bool LooksLikeSingleCompoundName(string left, string right)
+    {
+        // «دو کارتن رب و سه باکس نوشابه» are independent lines, not one compound name.
+        if (StartsWithQuantityPhrase(left) && StartsWithQuantityPhrase(right))
+        {
+            return false;
+        }
+
+        return left.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3
+            || right.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3;
+    }
+
+    private static bool StartsWithQuantityPhrase(string value)
+    {
+        ReadOnlySpan<char> span = value.AsSpan().TrimStart();
+        if (span.Length == 0)
+        {
+            return false;
+        }
+
+        if (char.IsDigit(span[0]) || span[0] is >= '\u06F0' and <= '\u06F9' or >= '\u0660' and <= '\u0669')
+        {
+            return true;
+        }
+
+        string[] words = ["یک", "یکی", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده"];
+        foreach (string word in words)
+        {
+            if (span.StartsWith(word, StringComparison.Ordinal)
+                && (span.Length == word.Length || char.IsWhiteSpace(span[word.Length])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static string Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();

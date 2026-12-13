@@ -1,6 +1,6 @@
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Json;
+using OrderPro.Modules.Assistant.Application.Json;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Ordering;
 

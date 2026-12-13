@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 
 public sealed record CheckoutProxyCommand(

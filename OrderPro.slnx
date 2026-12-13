@@ -86,6 +86,7 @@
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj" />
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/OrderPro.Modules.Finance.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/OrderPro.Modules.Finance.Presentation.csproj" />
+    <Project Path="src/Modules/Finance/src/OrderPro.Modules.Finance.PublicApi/OrderPro.Modules.Finance.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Finance/tests/">
     <Project Path="src/Modules/Finance/tests/OrderPro.Modules.Finance.ArchitectureTests/OrderPro.Modules.Finance.ArchitectureTests.csproj" />
@@ -170,9 +171,7 @@
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderPro.Modules.Ordering.Infrastructure.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.IntegrationEvents/OrderPro.Modules.Ordering.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.Presentation/OrderPro.Modules.Ordering.Presentation.csproj" />
-    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.PublicApi/OrderPro.Modules.Ordering.PublicApi.csproj">
-      <Build Solution="Debug|*" Project="true" />
-    </Project>
+    <Project Path="src/Modules/Ordering/src/OrderPro.Modules.Ordering.PublicApi/OrderPro.Modules.Ordering.PublicApi.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Ordering/tests/">
     <Project Path="src/Modules/Ordering/tests/OrderPro.Modules.Ordering.ArchitectureTests/OrderPro.Modules.Ordering.ArchitectureTests.csproj" />

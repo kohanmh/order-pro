@@ -35,6 +35,7 @@ internal sealed class GetProductLookupsQueryHandler(IDbConnectionFactory dbConne
                 p.[MinOrderQuantity] AS MinOrderQuantity,
                 p.[MaxOrderQuantity] AS MaxOrderQuantity,
                 p.[PackSize] AS PackSize,
+                p.[PiecesPerCarton] AS PiecesPerCarton,
                 p.[BasePrice] AS BasePrice,
                 p.[VendorID] AS VendorId,
                 p.[IsActive] AS IsActive,

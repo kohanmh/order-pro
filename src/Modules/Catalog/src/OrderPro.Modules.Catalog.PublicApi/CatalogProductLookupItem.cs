@@ -19,4 +19,5 @@ public sealed record CatalogProductLookupItem(
     decimal DiscountPercent = 0m,
     decimal MaxMarginPercent = 0m,
     Guid? VendorId = null,
-    bool IsActive = true);
+    bool IsActive = true,
+    int PiecesPerCarton = 1);

@@ -44,6 +44,7 @@ COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Domain/OrderPro.Modules.
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/OrderPro.Modules.Finance.Infrastructure.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Infrastructure/"]
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/OrderPro.Modules.Finance.IntegrationEvents.csproj","src/Modules/Finance/src/OrderPro.Modules.Finance.IntegrationEvents/"]
 COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/OrderPro.Modules.Finance.Presentation.csproj", "src/Modules/Finance/src/OrderPro.Modules.Finance.Presentation/"]
+COPY ["src/Modules/Finance/src/OrderPro.Modules.Finance.PublicApi/OrderPro.Modules.Finance.PublicApi.csproj","src/Modules/Finance/src/OrderPro.Modules.Finance.PublicApi/"]
 
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/OrderPro.Modules.Identity.Domain.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Domain/"]
 COPY ["src/Modules/Identity/src/OrderPro.Modules.Identity.Application/OrderPro.Modules.Identity.Application.csproj", "src/Modules/Identity/src/OrderPro.Modules.Identity.Application/"]

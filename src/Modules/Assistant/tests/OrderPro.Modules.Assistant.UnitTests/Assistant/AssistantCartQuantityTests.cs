@@ -43,12 +43,27 @@ public sealed class AssistantCartQuantityTests
     [Theory]
     [InlineData("carton", true)]
     [InlineData("کارتن", true)]
+    [InlineData("باکس", true)]
+    [InlineData("box", true)]
     [InlineData("piece", true)]
     [InlineData("عدد", true)]
     [InlineData("", true)]
-    [InlineData("box", false)]
-    public void TryParseUnit_accepts_piece_and_carton(string raw, bool expected)
+    [InlineData("bag", false)]
+    public void TryParseUnit_accepts_piece_carton_and_box(string raw, bool expected)
     {
         Assert.Equal(expected, AssistantCartQuantity.TryParseUnit(raw, out _));
+    }
+
+    [Fact]
+    public void ToBaseQuantity_rejects_carton_when_pieces_per_carton_invalid()
+    {
+        Assert.True(AssistantCartQuantity.ToBaseQuantity(1, AssistantQuantityUnit.Carton, piecesPerCarton: 1).IsFailure);
+    }
+
+    [Fact]
+    public void FirstValidOrderQuantity_uses_min_order_not_pack_alone()
+    {
+        Assert.Equal(12, AssistantCartQuantity.FirstValidOrderQuantity(minOrderQuantity: 10, packSize: 6));
+        Assert.Equal(6, AssistantCartQuantity.FirstValidOrderQuantity(minOrderQuantity: 1, packSize: 6));
     }
 }

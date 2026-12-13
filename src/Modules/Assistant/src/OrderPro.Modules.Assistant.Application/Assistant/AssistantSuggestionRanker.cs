@@ -9,7 +9,8 @@ internal enum AssistantSuggestionIntent
 internal sealed record AssistantRankSignals(
     IReadOnlyDictionary<Guid, int> PurchaseRecencyScore,
     IReadOnlyDictionary<Guid, int> RelatedStorePopularity,
-    bool RelatedStoreSampleSufficient);
+    bool RelatedStoreSampleSufficient,
+    IReadOnlySet<Guid>? ForgottenProductIds = null);
 
 internal sealed record AssistantRankCandidate(
     Guid ProductId,
@@ -26,6 +27,7 @@ internal sealed record AssistantRankCandidate(
 internal static class AssistantSuggestionRanker
 {
     internal const string ReasonPreviouslyPurchased = "previously_purchased";
+    internal const string ReasonForgotten = "forgotten_from_typical_pattern";
     internal const string ReasonRelatedStorePopular = "popular_in_related_stores";
     internal const string ReasonValidatedDiscount = "validated_discount_for_quantity";
     internal const string ReasonRelevantAvailable = "relevant_and_orderable";
@@ -57,6 +59,12 @@ internal static class AssistantSuggestionRanker
             && candidate.DiscountPercent is > 0)
         {
             return ReasonValidatedDiscount;
+        }
+
+        if (signals.ForgottenProductIds is { Count: > 0 }
+            && signals.ForgottenProductIds.Contains(candidate.ProductId))
+        {
+            return ReasonForgotten;
         }
 
         if (signals.PurchaseRecencyScore.ContainsKey(candidate.ProductId))
@@ -94,6 +102,12 @@ internal static class AssistantSuggestionRanker
             }
 
             return score;
+        }
+
+        if (signals.ForgottenProductIds is { Count: > 0 }
+            && signals.ForgottenProductIds.Contains(candidate.ProductId))
+        {
+            score += 2_000_000L;
         }
 
         if (signals.PurchaseRecencyScore.TryGetValue(candidate.ProductId, out int purchase))

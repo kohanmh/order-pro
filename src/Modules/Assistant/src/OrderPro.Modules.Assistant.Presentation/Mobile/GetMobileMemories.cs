@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using OrderPro.BuildingBlocks.Infrastructure.Authentication;
 using OrderPro.BuildingBlocks.Presentation.Results;
 using MediatR;
 
@@ -10,12 +12,12 @@ internal sealed class GetMobileMemories : IEndpoint
         app.MapGet("mobile/assistant/memories", async (
             Guid customerId,
             Guid storeId,
-            HttpContext httpContext,
+            ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
             Result<IReadOnlyList<AssistantChatMemory>> result = await sender.Send(
-                new ListCustomerMemoriesQuery(customerId, storeId, AssistantHttp.Bearer(httpContext)),
+                new ListCustomerMemoriesQuery(claims.GetUserId(), customerId, storeId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

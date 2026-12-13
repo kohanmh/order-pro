@@ -8,7 +8,8 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
-using OrderPro.Modules.Assistant.Infrastructure.Tools;
+using OrderPro.Modules.Assistant.Application.Tools;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Assistant;
 
@@ -50,7 +51,22 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
             http,
             searchArgs.RootElement,
             scope,
-            (_, _, _) => Task.FromResult(Result.Success("{}")),
+            (_, _, _) =>
+            {
+                string json = JsonSerializer.Serialize(new
+                {
+                    items = new[]
+                    {
+                        new { id = OilA, name = "روغن مایع ۱" },
+                        new { id = OilB, name = "روغن مایع ۲" },
+                        new { id = OilC, name = "روغن مایع ۳" },
+                        new { id = OilD, name = "روغن مایع ۴" },
+                        new { id = SolidMissing, name = "روغن جامد" }
+                    }
+                });
+                return Task.FromResult(Result.Success(json));
+            },
+            resolveBrand: null,
             searchPages: 1,
             pageSize: 24,
             perGroupLimit: 4,
@@ -105,34 +121,104 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
         Assert.True(http.AvailabilityPosts <= 3);
     }
 
-    private sealed class FakeCatalog : IAssistantCatalogClient
+    private sealed class FakeCatalog : ICatalogApi
     {
-        public Task<Result<IReadOnlyList<AssistantProductHit>>> SearchAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            string query,
-            int limit,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success<IReadOnlyList<AssistantProductHit>>(
-            [
-                new(OilA, "روغن مایع ۱", null, 1000m, true),
-                new(OilB, "روغن مایع ۲", null, 1000m, true),
-                new(OilC, "روغن مایع ۳", null, 1000m, true),
-                new(OilD, "روغن مایع ۴", null, 1000m, true),
-                new(SolidMissing, "روغن جامد", null, 1000m, true)
-            ]));
+        private static readonly (Guid Id, string Name)[] Products =
+        [
+            (OilA, "روغن مایع ۱"),
+            (OilB, "روغن مایع ۲"),
+            (OilC, "روغن مایع ۳"),
+            (OilD, "روغن مایع ۴"),
+            (SolidMissing, "روغن جامد")
+        ];
 
-        public Task<Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>>> GetPackagingAsync(
-            string bearer,
+        public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+            string searchTerm,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([.. Products.Select(item => item.Id)]);
+
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>(
+                [
+                    .. Products
+                        .Where(item => productIds.Contains(item.Id))
+                        .Select(item => new CatalogProductLookupItem(
+                            item.Id,
+                            item.Name,
+                            item.Id.ToString("N")[..8],
+                            1,
+                            999,
+                            1,
+                            1000m))
+                ]);
+
+        public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
+            IReadOnlyList<Guid> productIds,
             Guid customerId,
             Guid storeId,
-            IReadOnlyList<Guid> productIds,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(
-                productIds.ToDictionary(
-                    id => id,
-                    id => new AssistantProductPackaging(id, id.ToString("D"), 12, 1))));
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            Dictionary<Guid, string> names = Products.ToDictionary(item => item.Id, item => item.Name);
+            return Task.FromResult(Result.Success<IReadOnlyList<CatalogProductDiscountFacts>>(
+                [
+                    .. productIds.Select(id => new CatalogProductDiscountFacts(
+                        id,
+                        names.GetValueOrDefault(id, id.ToString("D")),
+                        id.ToString("N")[..8],
+                        "عدد",
+                        1,
+                        999,
+                        1,
+                        12,
+                        0m,
+                        [],
+                        null,
+                        null))
+                ]));
+        }
+
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+            Guid productId,
+            Guid customerId,
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success(new CatalogProductDiscountFacts(
+                productId,
+                productId.ToString("D"),
+                productId.ToString("N")[..8],
+                "عدد",
+                1,
+                999,
+                1,
+                12,
+                0m,
+                [],
+                null,
+                null)));
+
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakePricing : IAssistantPricingClient

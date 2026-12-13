@@ -7,10 +7,11 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Json;
+using OrderPro.Modules.Assistant.Application.Catalog;
+using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Catalog.PublicApi;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Tools;
+namespace OrderPro.Modules.Assistant.Application.Tools;
 
 /// <summary>
 /// Purchasable, ranked catalog suggestions for the assistant search path.
@@ -33,13 +34,14 @@ internal static class AssistantCatalogSuggest
         string? SubstituteKind = null);
 
     internal static async Task<Result<string>> SearchAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
         JsonElement root,
         AssistantToolScope scope,
         Func<string, string, string, Task<Result<string>>> getCatalog,
+        Func<string, CancellationToken, Task<Result<Guid?>>>? resolveBrand,
         int searchPages,
         int pageSize,
         int perGroupLimit,
@@ -56,17 +58,28 @@ internal static class AssistantCatalogSuggest
             ? AssistantSuggestionIntent.PreferDiscount
             : AssistantSuggestionIntent.General;
 
-        IReadOnlyList<string> groups = AssistantQueryGroups.Split(
+        IReadOnlyList<AssistantParsedRequestLine> lines = AssistantRequestLineParser.ParseGroups(
             ReadString(root, "query"),
             ReadStringList(root, "queries"));
-        if (groups.Count == 0 && string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category))
+        if (lines.Count == 0 && string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category))
         {
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        if (groups.Count == 0)
+        if (lines.Count == 0)
         {
-            groups = [string.IsNullOrWhiteSpace(category) ? brand : category];
+            string fallback = string.IsNullOrWhiteSpace(category) ? brand : category;
+            lines = [new AssistantParsedRequestLine(fallback, null, null, fallback)];
+        }
+
+        Guid? brandId = null;
+        if (!string.IsNullOrWhiteSpace(brand) && resolveBrand is not null)
+        {
+            Result<Guid?> resolved = await resolveBrand(brand, cancellationToken);
+            if (resolved.IsSuccess)
+            {
+                brandId = resolved.Value;
+            }
         }
 
         int pages = Math.Clamp(searchPages, 1, 5);
@@ -77,6 +90,7 @@ internal static class AssistantCatalogSuggest
             Math.Max(perGroupLimit, 12));
 
         AssistantRankSignals signals = await LoadRankSignalsAsync(
+            ordering,
             http,
             scope,
             relatedStoreMinSample,
@@ -87,8 +101,9 @@ internal static class AssistantCatalogSuggest
         int pricingCalls = 0;
         int availabilityPosts = 0;
 
-        foreach (string group in groups)
+        foreach (AssistantParsedRequestLine line in lines)
         {
+            string group = line.Query;
             Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int AvailabilityPosts)> groupResult =
                 await SearchGroupAsync(
                     catalog,
@@ -98,8 +113,10 @@ internal static class AssistantCatalogSuggest
                     scope,
                     getCatalog,
                     group,
-                    brand,
+                    brandId,
                     category,
+                    line.Amount,
+                    line.Unit,
                     intent,
                     signals,
                     pages,
@@ -112,7 +129,10 @@ internal static class AssistantCatalogSuggest
                 {
                     group,
                     status = "failed",
+                    matchState = "unresolved",
                     reason = groupResult.Error.Code,
+                    requestedAmount = line.Amount,
+                    requestedUnit = line.Unit is null ? null : AssistantCartQuantity.UnitLabel(line.Unit.Value),
                     itemCount = 0
                 });
                 continue;
@@ -121,10 +141,19 @@ internal static class AssistantCatalogSuggest
             pricingCalls += groupResult.Value.PricingCalls;
             availabilityPosts += groupResult.Value.AvailabilityPosts;
             items.AddRange(groupResult.Value.Items);
+            string matchState = groupResult.Value.Items.Count switch
+            {
+                0 => "none",
+                1 => "single",
+                _ => "multiple"
+            };
             groupSummaries.Add(new
             {
                 group,
                 status = groupResult.Value.Items.Count > 0 ? "ok" : "empty",
+                matchState,
+                requestedAmount = line.Amount,
+                requestedUnit = line.Unit is null ? null : AssistantCartQuantity.UnitLabel(line.Unit.Value),
                 itemCount = groupResult.Value.Items.Count
             });
         }
@@ -145,15 +174,17 @@ internal static class AssistantCatalogSuggest
     }
 
     private static async Task<Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int AvailabilityPosts)>> SearchGroupAsync(
-        IAssistantCatalogClient catalog,
+        ICatalogApi catalog,
         IAssistantPricingClient pricing,
         IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         Func<string, string, string, Task<Result<string>>> getCatalog,
         string group,
-        string brand,
+        Guid? brandId,
         string category,
+        decimal? requestedAmount,
+        AssistantQuantityUnit? requestedUnit,
         AssistantSuggestionIntent intent,
         AssistantRankSignals signals,
         int pages,
@@ -166,15 +197,13 @@ internal static class AssistantCatalogSuggest
         for (int page = 1; page <= pages; page++)
         {
             Result<IReadOnlyList<AssistantProductHit>> pageHits = await FetchCandidatesAsync(
-                catalog,
                 getCatalog,
                 scope,
                 group,
-                brand,
+                brandId,
                 category,
                 page,
-                pageSize,
-                cancellationToken);
+                pageSize);
             if (pageHits.IsFailure)
             {
                 if (candidates.Count == 0)
@@ -214,12 +243,14 @@ internal static class AssistantCatalogSuggest
             candidates,
             cancellationToken);
 
-        Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging = await catalog.GetPackagingAsync(
-            scope.Bearer,
-            scope.CustomerId,
-            scope.StoreId,
-            [.. priced.Select(item => item.ProductId)],
-            cancellationToken);
+        Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging =
+            await AssistantCatalogQueries.GetPackagingAsync(
+                catalog,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                [.. priced.Select(item => item.ProductId)],
+                cancellationToken);
 
         var requests = new List<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)>();
         foreach (AssistantProductHit hit in priced)
@@ -229,15 +260,25 @@ internal static class AssistantCatalogSuggest
                 continue;
             }
 
-            int minQty = 1;
-            if (packaging is { IsSuccess: true }
-                && packaging.Value.TryGetValue(hit.ProductId, out AssistantProductPackaging? pack)
-                && pack.PackSize > 1)
+            AssistantQuantityUnit unit = requestedUnit ?? AssistantQuantityUnit.Piece;
+            decimal amount;
+            if (requestedAmount is > 0)
             {
-                minQty = pack.PackSize;
+                amount = requestedAmount.Value;
+            }
+            else if (packaging is { IsSuccess: true }
+                && packaging.Value.TryGetValue(hit.ProductId, out AssistantProductPackaging? pack))
+            {
+                amount = AssistantCartQuantity.FirstValidOrderQuantity(pack.MinOrderQuantity, pack.PackSize);
+                unit = AssistantQuantityUnit.Piece;
+            }
+            else
+            {
+                amount = 1;
+                unit = AssistantQuantityUnit.Piece;
             }
 
-            requests.Add((hit.ProductId, minQty, AssistantQuantityUnit.Piece));
+            requests.Add((hit.ProductId, amount, unit));
         }
 
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
@@ -302,34 +343,20 @@ internal static class AssistantCatalogSuggest
     }
 
     private static async Task<Result<IReadOnlyList<AssistantProductHit>>> FetchCandidatesAsync(
-        IAssistantCatalogClient catalog,
         Func<string, string, string, Task<Result<string>>> getCatalog,
         AssistantToolScope scope,
         string group,
-        string brand,
+        Guid? brandId,
         string category,
         int page,
-        int pageSize,
-        CancellationToken cancellationToken)
+        int pageSize)
     {
-        if (string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category) && page == 1)
-        {
-            return await catalog.SearchAsync(
-                scope.Bearer,
-                scope.CustomerId,
-                scope.StoreId,
-                group,
-                pageSize,
-                cancellationToken);
-        }
-
-        // Later pages (and brand/category filters) use the paginated products list so
-        // purchasable alternatives beyond the first search page are not dropped.
+        // Always use storefront-scoped catalog/products (eligibility, brandIds, paging).
         string path =
             $"v1/catalog/products?page={page}&pageSize={pageSize}&searchTerm={Uri.EscapeDataString(group)}&category={Uri.EscapeDataString(category ?? string.Empty)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
-        if (!string.IsNullOrWhiteSpace(brand))
+        if (brandId is Guid id && id != Guid.Empty)
         {
-            path += $"&searchBrand={Uri.EscapeDataString(brand)}";
+            path += $"&brandIds={id:D}";
         }
 
         Result<string> cards = await getCatalog("Assistant.Catalog", path, scope.Bearer);
@@ -349,6 +376,7 @@ internal static class AssistantCatalogSuggest
     }
 
     private static async Task<AssistantRankSignals> LoadRankSignalsAsync(
+        IAssistantOrderingClient ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         int relatedStoreMinSample,
@@ -368,12 +396,74 @@ internal static class AssistantCatalogSuggest
             scope.Bearer,
             null,
             cancellationToken);
-        Result<string>[] baskets = await Task.WhenAll(typicalTask, neighbourhoodTask);
+        Task<Result<string>> cartTask = ordering.GetCartAsync(
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            cancellationToken);
+        Result<string>[] parallel = await Task.WhenAll(typicalTask, neighbourhoodTask, cartTask);
 
-        Dictionary<Guid, int> purchases = ParseBasketScores(baskets[0]);
-        Dictionary<Guid, int> related = ParseBasketScores(baskets[1]);
+        Dictionary<Guid, int> purchases = ParseBasketScores(parallel[0]);
+        Dictionary<Guid, int> related = ParseBasketScores(parallel[1]);
+        HashSet<Guid> inCart = ParseCartProductIds(parallel[2]);
+        HashSet<Guid> forgotten =
+        [
+            .. purchases.Keys.Where(id => !inCart.Contains(id))
+        ];
         bool sufficient = related.Count >= Math.Max(1, relatedStoreMinSample);
-        return new AssistantRankSignals(purchases, related, sufficient);
+        return new AssistantRankSignals(purchases, related, sufficient, forgotten);
+    }
+
+    private static HashSet<Guid> ParseCartProductIds(Result<string> payload)
+    {
+        var ids = new HashSet<Guid>();
+        if (payload.IsFailure || string.IsNullOrWhiteSpace(payload.Value))
+        {
+            return ids;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payload.Value);
+            JsonElement root = document.RootElement;
+            if (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    if (TryReadGuid(item, out Guid productId, "productId", "ProductId"))
+                    {
+                        ids.Add(productId);
+                    }
+                }
+            }
+
+            if (root.TryGetProperty("vendorBranches", out JsonElement branches)
+                && branches.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement branch in branches.EnumerateArray())
+                {
+                    if (!branch.TryGetProperty("items", out JsonElement branchItems)
+                        || branchItems.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    foreach (JsonElement item in branchItems.EnumerateArray())
+                    {
+                        if (TryReadGuid(item, out Guid productId, "productId", "ProductId"))
+                        {
+                            ids.Add(productId);
+                        }
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return ids;
+        }
+
+        return ids;
     }
 
     private static Dictionary<Guid, int> ParseBasketScores(Result<string> payload)

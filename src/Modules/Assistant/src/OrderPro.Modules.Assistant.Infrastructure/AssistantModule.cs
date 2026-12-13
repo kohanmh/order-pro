@@ -2,11 +2,7 @@ using Microsoft.Extensions.Http.Resilience;
 using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
-using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
-using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
-using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
-using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
@@ -16,11 +12,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Customers;
 using OrderPro.Modules.Assistant.Infrastructure.Database;
-using OrderPro.Modules.Assistant.Infrastructure.Directory;
-using OrderPro.Modules.Assistant.Infrastructure.Finance;
 using OrderPro.Modules.Assistant.Infrastructure.Http;
 using OrderPro.Modules.Assistant.Infrastructure.Jobs;
 using OrderPro.Modules.Assistant.Infrastructure.Llm;
@@ -29,7 +21,7 @@ using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
 using OrderPro.Modules.Assistant.Infrastructure.Pricing;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
-using OrderPro.Modules.Assistant.Infrastructure.Tools;
+using OrderPro.Modules.Assistant.Application.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -49,10 +41,7 @@ public static class AssistantModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.Configure<AssistantOrderingOptions>(configuration.GetSection(AssistantOrderingOptions.SectionName));
-        services.Configure<AssistantCustomersOptions>(configuration.GetSection(AssistantCustomersOptions.SectionName));
-        services.Configure<AssistantCatalogOptions>(configuration.GetSection(AssistantCatalogOptions.SectionName));
         services.Configure<AssistantPricingOptions>(configuration.GetSection(AssistantPricingOptions.SectionName));
-        services.Configure<AssistantFinanceOptions>(configuration.GetSection(AssistantFinanceOptions.SectionName));
         services.Configure<AssistantLlmOptions>(configuration.GetSection(AssistantLlmOptions.SectionName));
         services.Configure<AssistantRateLimitOptions>(configuration.GetSection(AssistantRateLimitOptions.SectionName));
         services.AddSingleton(sp =>
@@ -77,7 +66,6 @@ public static class AssistantModule
         services.AddScoped<IClaimGuard, ClaimGuard>();
         services.AddScoped<IAssistantRateLimiter, CacheAssistantRateLimiter>();
         services.AddScoped<IAssistantToolRegistry, AssistantToolRegistry>();
-        services.AddScoped<IAssistantDirectoryClient, HttpAssistantDirectoryClient>();
         services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
         services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
@@ -85,6 +73,7 @@ public static class AssistantModule
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();
         services.ConfigureOptions<ConfigureAssistantRetentionJob>();
+        RegisterPeerClient(services, configuration, "Assistant.Catalog", "Assistant:Catalog");
         RegisterPeerClient(services, configuration, "Assistant.Inventory", "Assistant:Inventory");
         RegisterPeerClient(services, configuration, "Assistant.SalesAi", "Assistant:SalesAi");
         RegisterPeerClient(services, configuration, "Assistant.Engagement", "Assistant:Engagement");
@@ -108,25 +97,10 @@ public static class AssistantModule
             "Assistant.OrderingClient",
             AssistantOrderingOptions.SectionName,
             options => options.BaseUrl);
-        RegisterHttpClient<ICustomerStoreAccess, HttpCustomerStoreAccess, AssistantCustomersOptions>(
-            services,
-            "Assistant.Customers",
-            AssistantCustomersOptions.SectionName,
-            options => options.BaseUrl);
-        RegisterHttpClient<IAssistantCatalogClient, HttpAssistantCatalogClient, AssistantCatalogOptions>(
-            services,
-            "Assistant.Catalog",
-            AssistantCatalogOptions.SectionName,
-            options => options.BaseUrl);
         RegisterHttpClient<IAssistantPricingClient, HttpAssistantPricingClient, AssistantPricingOptions>(
             services,
             "Assistant.Pricing",
             AssistantPricingOptions.SectionName,
-            options => options.BaseUrl);
-        RegisterHttpClient<IAssistantFinanceClient, HttpAssistantFinanceClient, AssistantFinanceOptions>(
-            services,
-            "Assistant.Finance",
-            AssistantFinanceOptions.SectionName,
             options => options.BaseUrl);
         IHttpClientBuilder llmClient = services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>(
             "Assistant.Llm",

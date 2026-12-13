@@ -51,7 +51,7 @@ public sealed class StrictCheckoutBudgetMigrationTests
 
         Assert.True(preflight.IsFailure);
         Assert.Equal(CheckoutErrors.PreflightIncomplete.Code, preflight.Error.Code);
-        Assert.Equal("checkout_preflight_incomplete", preflight.Error.Description);
+        Assert.Equal(CheckoutErrors.PreflightIncomplete.Description, preflight.Error.Description);
 
         Order order = OrderingFactory.Value(Order.Create(Guid.NewGuid(), Guid.NewGuid(), Now));
         for (int i = 0; i < expected.Length; i++)

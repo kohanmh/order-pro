@@ -1,19 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
-using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal sealed class AssistantTurnRunner(
     IAssistantRepository store,
-    ICustomerStoreAccess customers,
+    ICustomerApi customers,
     IRuntimeSettingsClient runtimeSettings,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
@@ -45,14 +45,13 @@ internal sealed class AssistantTurnRunner(
             return Result.Failure<AssistantTurnOutcome>(AssistantErrors.Disabled);
         }
 
-        Result access = await customers.EnsureAccessibleAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.Bearer,
-            cancellationToken);
-        if (access.IsFailure)
+        if (!await customers.IsStoreAccessibleAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken))
         {
-            return Result.Failure<AssistantTurnOutcome>(access.Error);
+            return Result.Failure<AssistantTurnOutcome>(AssistantErrors.Invalid);
         }
 
         Result budget = await rateLimiter.ReserveTurnAsync(request.UserId, request.CustomerId, cancellationToken);

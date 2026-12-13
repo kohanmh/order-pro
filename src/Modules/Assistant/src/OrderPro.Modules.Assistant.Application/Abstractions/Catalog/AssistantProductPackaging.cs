@@ -4,4 +4,6 @@ public sealed record AssistantProductPackaging(
     Guid ProductId,
     string Name,
     int PiecesPerCarton,
-    int PackSize);
+    int PackSize,
+    int MinOrderQuantity = 1,
+    int MaxOrderQuantity = int.MaxValue);
