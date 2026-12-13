@@ -6,6 +6,8 @@ namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSug
 /// </summary>
 internal static class DiscountSuggestionSelection
 {
+    public const int DefaultMaxSuggestions = 10;
+
     public static IReadOnlyDictionary<(Guid DiscountId, Guid VendorBranchId), decimal>
         NearestPurchasableCartonShares(
             IEnumerable<(Guid? CartonDiscountId, Guid VendorBranchId, decimal? TargetCartonShare)> purchasable) =>
@@ -54,5 +56,58 @@ internal static class DiscountSuggestionSelection
         }
 
         return available;
+    }
+
+    /// <summary>
+    /// Next-tier first, then independent; total unique capped at <paramref name="maxTotal"/>.
+    /// Within next-tier, best option per plan (ReasonDiscountId / carton id) is kept first.
+    /// </summary>
+    public static IReadOnlyList<T> TakeNextTierThenIndependent<T>(
+        IEnumerable<T> ranked,
+        Func<T, string> suggestionKind,
+        Func<T, Guid?> planId,
+        Func<T, long> additionalPurchaseGross,
+        Func<T, long> incrementalSavingsGross,
+        Func<T, int> addedUnits,
+        Func<T, Guid> stableKey,
+        int maxTotal,
+        out int rejectedByCap)
+    {
+        T[] nextTier =
+        [
+            .. ranked
+                .Where(item => suggestionKind(item) == CartDiscountSuggestionKinds.NextTier)
+                .GroupBy(item => planId(item) ?? stableKey(item))
+                .Select(group => group
+                    .OrderBy(item => additionalPurchaseGross(item))
+                    .ThenByDescending(item => incrementalSavingsGross(item))
+                    .ThenBy(item => addedUnits(item))
+                    .ThenBy(item => stableKey(item))
+                    .First())
+                .OrderBy(item => additionalPurchaseGross(item))
+                .ThenByDescending(item => incrementalSavingsGross(item))
+                .ThenBy(item => addedUnits(item))
+                .ThenBy(item => stableKey(item))
+        ];
+
+        T[] independent =
+        [
+            .. ranked
+                .Where(item => suggestionKind(item) != CartDiscountSuggestionKinds.NextTier)
+                .OrderBy(item => additionalPurchaseGross(item))
+                .ThenByDescending(item => incrementalSavingsGross(item))
+                .ThenBy(item => addedUnits(item))
+                .ThenBy(item => stableKey(item))
+        ];
+
+        T[] ordered = [.. nextTier, .. independent];
+        if (ordered.Length <= maxTotal)
+        {
+            rejectedByCap = 0;
+            return ordered;
+        }
+
+        rejectedByCap = ordered.Length - maxTotal;
+        return ordered.Take(maxTotal).ToArray();
     }
 }
