@@ -667,9 +667,9 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
 
         var stockTimer = Stopwatch.StartNew();
         StockLookup availableStock = await LoadAvailableStockAsync(
-            scope.StoreId,
+                scope.StoreId,
             quoted.SelectMany(item => RequiredStockKeys(item, currentCandidates)).Distinct().ToArray(),
-            cancellationToken);
+                cancellationToken);
         long stockMs = stockTimer.ElapsedMilliseconds;
 
         var purchasable = new List<CandidateSaving>();
@@ -1122,11 +1122,11 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     private async Task<Result<(Guid[] ProductIds, IReadOnlyDictionary<Guid, ResolvedProductOffer> Offers)>>
         ResolveNewCandidateOffersAsync(
             Guid[] candidatePool,
-            CartScope scope,
-            string bearer,
+        CartScope scope,
+        string bearer,
             int limit,
         Guid? vendorBranchId,
-            CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var offers = new Dictionary<Guid, ResolvedProductOffer>();
         var orderable = new List<Guid>();
@@ -1138,15 +1138,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         foreach (Guid[] chunk in candidatePool.Chunk(100))
         {
             Result<IReadOnlyList<PricingResolvedProductOffer>> resolved = await pricing.ResolveProductOffersAsync(
-                scope.CustomerId,
-                scope.StoreId,
+            scope.CustomerId,
+            scope.StoreId,
                 chunk.Select(id => new PricingProductOfferLine(id, 1)).ToArray(),
-                bearer,
+            bearer,
                 _pricingUserId,
                 _isVisitorSession,
-                cancellationToken);
-            if (resolved.IsFailure)
-            {
+            cancellationToken);
+        if (resolved.IsFailure)
+        {
                 return Result.Failure<(Guid[], IReadOnlyDictionary<Guid, ResolvedProductOffer>)>(
                     resolved.Error);
             }
