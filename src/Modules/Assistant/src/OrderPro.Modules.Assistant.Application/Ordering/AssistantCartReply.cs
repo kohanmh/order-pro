@@ -2,7 +2,7 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Json;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Ordering;
+namespace OrderPro.Modules.Assistant.Application.Ordering;
 
 internal static class AssistantCartReply
 {

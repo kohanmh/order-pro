@@ -6,8 +6,6 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Finance;
 using OrderPro.Modules.Finance.PublicApi;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
@@ -15,14 +13,18 @@ using OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Catalog;
 using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Assistant.Application.Ordering;
+using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Tools;
 
 internal sealed class AssistantToolRegistry(
     ICatalogApi catalog,
-    IAssistantPricingClient pricing,
-    IAssistantOrderingClient ordering,
+    IPricingApi pricing,
+    IOrderingCartApi ordering,
     IFinanceApi finance,
     IAssistantHttpGateway http,
     IAssistantRepository store,
@@ -232,10 +234,12 @@ internal sealed class AssistantToolRegistry(
         {
             "search_products" or "browse_catalog" => await SearchCatalog(root, scope, cancellationToken),
             "get_product_prices" => await GetProductPrices(root, scope, cancellationToken),
-            "get_cart" => await ordering.GetCartAsync(scope.Bearer, scope.CustomerId, scope.StoreId, cancellationToken),
+            "get_cart" => await AssistantOrderingQueries.GetCartAsync(
+                ordering, scope.Bearer, scope.UserId, scope.CustomerId, scope.StoreId, cancellationToken),
             "add_to_cart" => await AddToCart(root, scope, cancellationToken),
             "remove_from_cart" => await RemoveFromCart(root, scope, cancellationToken),
-            "get_recent_orders" => await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 5, cancellationToken),
+            "get_recent_orders" => await AssistantOrderingQueries.GetRecentOrdersAsync(
+                ordering, scope.Bearer, scope.UserId, scope.CustomerId, scope.StoreId, 5, cancellationToken),
             "get_order_items" or "get_order_status" => await GetOrder(root, scope, cancellationToken),
             "reorder_to_cart" => await Reorder(root, scope, cancellationToken),
             "get_typical_basket" => await Get(
@@ -414,10 +418,12 @@ internal sealed class AssistantToolRegistry(
         IReadOnlyList<AssistantProductHit> hits,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<AssistantProductHit> priced = await pricing.ApplyOffersAsync(
+        IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
+            pricing,
             scope.Bearer,
             scope.CustomerId,
             scope.StoreId,
+            scope.UserId,
             hits,
             cancellationToken);
         return JsonSerializer.Serialize(new { success = true, items = priced }, AssistantJson.Web);
@@ -466,8 +472,10 @@ internal sealed class AssistantToolRegistry(
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        return await ordering.RemoveFromCartAsync(
+        return await AssistantOrderingQueries.RemoveFromCartAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             productId,
@@ -486,7 +494,8 @@ internal sealed class AssistantToolRegistry(
                 cancellationToken);
         }
 
-        Result<string> list = await ordering.GetRecentOrdersAsync(scope.Bearer, scope.CustomerId, scope.StoreId, 20, cancellationToken);
+        Result<string> list = await AssistantOrderingQueries.GetRecentOrdersAsync(
+            ordering, scope.Bearer, scope.UserId, scope.CustomerId, scope.StoreId, 20, cancellationToken);
         if (list.IsFailure)
         {
             return list;
@@ -585,8 +594,10 @@ internal sealed class AssistantToolRegistry(
             return JsonSerializer.Serialize(new { success = false, added_count = 0, source = basket.Value }, AssistantJson.Web);
         }
 
-        Result<string> added = await ordering.AddProductsAsync(
+        Result<string> added = await AssistantOrderingQueries.AddProductsAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             lines,
@@ -612,8 +623,10 @@ internal sealed class AssistantToolRegistry(
             return JsonSerializer.Serialize(new { success = false, added_count = 0 }, AssistantJson.Web);
         }
 
-        Result<string> added = await ordering.AddProductsAsync(
+        Result<string> added = await AssistantOrderingQueries.AddProductsAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             lines,
@@ -645,8 +658,10 @@ internal sealed class AssistantToolRegistry(
 
     private async Task<Result<string>> DiscountHints(AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        Result<string> cart = await ordering.GetCartAsync(
+        Result<string> cart = await AssistantOrderingQueries.GetCartAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             cancellationToken);
@@ -862,8 +877,10 @@ internal sealed class AssistantToolRegistry(
 
     private async Task<Result<string>> PreviewCheckout(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
     {
-        Result<string> cart = await ordering.GetCartAsync(
+        Result<string> cart = await AssistantOrderingQueries.GetCartAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             cancellationToken);
@@ -1006,8 +1023,10 @@ internal sealed class AssistantToolRegistry(
         string addedJson = """{"success":false}""";
         if (lines.Length > 0)
         {
-            Result<string> added = await ordering.AddProductsAsync(
+            Result<string> added = await AssistantOrderingQueries.AddProductsAsync(
+                ordering,
                 scope.Bearer,
+                scope.UserId,
                 scope.CustomerId,
                 scope.StoreId,
                 lines,

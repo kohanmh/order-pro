@@ -5,9 +5,6 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
-using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
@@ -19,7 +16,6 @@ using OrderPro.Modules.Assistant.Infrastructure.Llm;
 using OrderPro.Modules.Assistant.Infrastructure.Identity;
 using OrderPro.Modules.Assistant.Infrastructure.Ordering;
 using OrderPro.Modules.Assistant.Infrastructure.Persistence;
-using OrderPro.Modules.Assistant.Infrastructure.Pricing;
 using OrderPro.Modules.Assistant.Infrastructure.Safety;
 using OrderPro.Modules.Assistant.Application.Tools;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +37,6 @@ public static class AssistantModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.Configure<AssistantOrderingOptions>(configuration.GetSection(AssistantOrderingOptions.SectionName));
-        services.Configure<AssistantPricingOptions>(configuration.GetSection(AssistantPricingOptions.SectionName));
         services.Configure<AssistantLlmOptions>(configuration.GetSection(AssistantLlmOptions.SectionName));
         services.Configure<AssistantRateLimitOptions>(configuration.GetSection(AssistantRateLimitOptions.SectionName));
         services.AddSingleton(sp =>
@@ -81,27 +76,6 @@ public static class AssistantModule
         RegisterPeerClient(services, configuration, "Assistant.Notification", "Assistant:Notification");
         RegisterPeerClient(services, configuration, "Assistant.MarketingIntel", "Assistant:MarketingIntel");
 
-        RegisterHttpClient<IRuntimeSettingsClient, HttpRuntimeSettingsClient, AssistantOrderingOptions>(
-            services,
-            "Assistant.Identity",
-            AssistantOrderingOptions.SectionName,
-            options => options.BaseUrl)
-            .AddHttpMessageHandler<AuthTokenHandler>();
-        RegisterHttpClient<IOrderCheckout, HttpOrderCheckout, AssistantOrderingOptions>(
-            services,
-            "Assistant.Ordering",
-            AssistantOrderingOptions.SectionName,
-            options => options.BaseUrl);
-        RegisterHttpClient<IAssistantOrderingClient, HttpAssistantOrderingClient, AssistantOrderingOptions>(
-            services,
-            "Assistant.OrderingClient",
-            AssistantOrderingOptions.SectionName,
-            options => options.BaseUrl);
-        RegisterHttpClient<IAssistantPricingClient, HttpAssistantPricingClient, AssistantPricingOptions>(
-            services,
-            "Assistant.Pricing",
-            AssistantPricingOptions.SectionName,
-            options => options.BaseUrl);
         IHttpClientBuilder llmClient = services.AddHttpClient<IAssistantLlmClient, HttpAssistantLlmClient>(
             "Assistant.Llm",
             (serviceProvider, httpClient) =>

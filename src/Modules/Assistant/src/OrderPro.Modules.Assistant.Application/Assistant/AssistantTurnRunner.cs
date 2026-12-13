@@ -2,19 +2,19 @@ using System.Globalization;
 using System.Text.Json;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
-using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal sealed class AssistantTurnRunner(
     IAssistantRepository store,
     ICustomerApi customers,
-    IRuntimeSettingsClient runtimeSettings,
+    IIdentityApi identity,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     IAssistantLlmClient llm,
@@ -40,7 +40,7 @@ internal sealed class AssistantTurnRunner(
         AssistantTurnRequest request,
         CancellationToken cancellationToken)
     {
-        if (!await runtimeSettings.GetBoolAsync("ASSISTANT_ENABLED", true, cancellationToken))
+        if (!await identity.GetBoolRuntimeSettingAsync("ASSISTANT_ENABLED", true, cancellationToken))
         {
             return Result.Failure<AssistantTurnOutcome>(AssistantErrors.Disabled);
         }
@@ -195,11 +195,17 @@ internal sealed class AssistantTurnRunner(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        string claimMode = await runtimeSettings.GetStringAsync("ASSISTANT_CLAIM_GUARD", "enforce", cancellationToken);
+        string claimMode = await identity.GetStringRuntimeSettingAsync(
+            "ASSISTANT_CLAIM_GUARD",
+            "enforce",
+            cancellationToken);
         int llmTimeoutSeconds = ClampLlmSeconds(
-            await runtimeSettings.GetIntAsync("LLM_TIMEOUT_SECONDS", runtime.TimeoutSeconds, cancellationToken));
+            await identity.GetIntRuntimeSettingAsync(
+                "LLM_TIMEOUT_SECONDS",
+                runtime.TimeoutSeconds,
+                cancellationToken));
         int turnDeadlineSeconds = ClampLlmSeconds(
-            await runtimeSettings.GetIntAsync(
+            await identity.GetIntRuntimeSettingAsync(
                 "ASSISTANT_TURN_DEADLINE_SECONDS",
                 runtime.TurnDeadlineSeconds,
                 cancellationToken));

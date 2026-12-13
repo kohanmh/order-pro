@@ -2,11 +2,10 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Application.Tools;
+using OrderPro.Modules.Assistant.UnitTests.Fakes;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Tools;
@@ -30,8 +29,8 @@ public sealed class AssistantCatalogSuggestTests
             ["روغن"] = [Hit(SolidOil, "روغن جامد"), Hit(LiquidOil, "روغن مایع")],
             ["شامپو گیاهی"] = [Hit(Shampoo, "شامپو گیاهی")]
         });
-        var pricing = new FakePricing();
-        var ordering = new FakeOrdering();
+        FakePricingApi pricing = new(defaultBranchId: Branch);
+        var ordering = new FakeOrderingCartApi();
         var http = new FakeHttp(new Dictionary<Guid, decimal>
         {
             [Paste] = 100m,
@@ -89,8 +88,8 @@ public sealed class AssistantCatalogSuggestTests
     public async Task Expanded_pages_surface_orderable_liquid_oil_beyond_first_page()
     {
         var catalog = new ExpandingCatalog();
-        var pricing = new FakePricing();
-        var ordering = new FakeOrdering();
+        FakePricingApi pricing = new(defaultBranchId: Branch);
+        var ordering = new FakeOrderingCartApi();
         var http = new FakeHttp(new Dictionary<Guid, decimal>
         {
             [SolidOil] = 0m,
@@ -288,55 +287,6 @@ public sealed class AssistantCatalogSuggestTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakePricing : IAssistantPricingClient
-    {
-        public Task<IReadOnlyList<AssistantProductHit>> ApplyOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<AssistantProductHit> products,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(products);
-
-        public Task<IReadOnlyList<AssistantResolvedOffer>> ResolveOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AssistantResolvedOffer>>(
-                lines.Select(line => new AssistantResolvedOffer(
-                    line.ProductId,
-                    line.Quantity,
-                    Branch,
-                    Guid.NewGuid(),
-                    null)).ToArray());
-    }
-
-    private sealed class FakeOrdering : IAssistantOrderingClient
-    {
-        public Task<Result<string>> GetCartAsync(
-            string bearer, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("""{"items":[]}"""));
-
-        public Task<Result<string>> AddProductsAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            string idempotencyKey,
-            CancellationToken cancellationToken,
-            bool allowPartialStockFailures = false) =>
-            Task.FromResult(Result.Success("""{"success":true,"added":[]}"""));
-
-        public Task<Result<string>> RemoveFromCartAsync(
-            string bearer, Guid customerId, Guid storeId, Guid productId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("{}"));
-
-        public Task<Result<string>> GetRecentOrdersAsync(
-            string bearer, Guid customerId, Guid storeId, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("[]"));
-    }
 
     private sealed class FakeHttp(Dictionary<Guid, decimal> stock) : IAssistantHttpGateway
     {
