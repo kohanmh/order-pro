@@ -16,7 +16,7 @@ public sealed class AssistantRequestLineParserTests
         Assert.Equal(AssistantQuantityUnit.Carton, lines[0].Unit);
         Assert.Equal("نوشابه مشکی", lines[1].Query);
         Assert.Equal(3m, lines[1].Amount);
-        Assert.Equal(AssistantQuantityUnit.Carton, lines[1].Unit);
+        Assert.Equal(AssistantQuantityUnit.Box, lines[1].Unit);
         Assert.Equal("تن ماهی اقتصادی", lines[2].Query);
         Assert.Equal(4m, lines[2].Amount);
         Assert.Equal(AssistantQuantityUnit.Carton, lines[2].Unit);

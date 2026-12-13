@@ -121,4 +121,28 @@ public sealed class AssistantDomainTests
         Assert.True(preview.Consume(preview.Token, "fp-1", now).IsSuccess);
         Assert.True(preview.Consume(preview.Token, "fp-1", now).IsFailure);
     }
+
+    [Fact]
+    public void Checkout_preview_validate_does_not_consume()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var preview = CheckoutPreview.Issue(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "fp-1",
+            "{}",
+            now,
+            TimeSpan.FromMinutes(5));
+        Assert.True(preview.ValidateForConfirm(preview.Token, "fp-1", now).IsSuccess);
+        Assert.Null(preview.ConsumedAtUtc);
+        Assert.True(preview.ValidateForConfirm(preview.Token, "fp-2", now).IsFailure);
+        Assert.True(preview.ValidateForConfirm("other-token", "fp-1", now).IsFailure);
+        Assert.True(preview.ValidateForConfirm(preview.Token, "fp-1", now.AddMinutes(6)).IsFailure);
+        Assert.Null(preview.ConsumedAtUtc);
+        Assert.True(preview.Consume(preview.Token, "fp-1", now).IsSuccess);
+        Assert.Equal(now, preview.ConsumedAtUtc);
+        Assert.True(preview.ValidateForConfirm(preview.Token, "fp-1", now).IsFailure);
+        Assert.True(preview.Consume(preview.Token, "fp-1", now).IsFailure);
+        Assert.Equal(now, preview.ConsumedAtUtc);
+    }
 }

@@ -123,4 +123,36 @@ public sealed class DiscountSuggestionSelectionTests
             CartDiscountSuggestionKinds.IndependentDiscount,
             capped[6].Kind);
     }
+
+    [Fact]
+    public void Take_next_tier_keeps_non_equivalent_alternatives_for_same_plan()
+    {
+        var plan = Guid.NewGuid();
+        (string Kind, Guid? Plan, long Purchase, long Savings, int Units, Guid Key)[] ranked =
+        [
+            (CartDiscountSuggestionKinds.NextTier, plan, 100, 40, 2, Guid.NewGuid()),
+            (CartDiscountSuggestionKinds.NextTier, plan, 150, 50, 3, Guid.NewGuid()),
+            (CartDiscountSuggestionKinds.NextTier, plan, 100, 40, 2, Guid.NewGuid()), // equivalent duplicate
+            (CartDiscountSuggestionKinds.IndependentDiscount, null, 200, 10, 1, Guid.NewGuid())
+        ];
+
+        IReadOnlyList<(string Kind, Guid? Plan, long Purchase, long Savings, int Units, Guid Key)> capped =
+            DiscountSuggestionSelection.TakeNextTierThenIndependent(
+                ranked,
+                item => item.Kind,
+                item => item.Plan,
+                item => item.Purchase,
+                item => item.Savings,
+                item => item.Units,
+                item => item.Key,
+                maxTotal: 10,
+                out int rejected);
+
+        Assert.Equal(0, rejected);
+        Assert.Equal(3, capped.Count);
+        Assert.Equal(2, capped.Count(item => item.Kind == CartDiscountSuggestionKinds.NextTier));
+        Assert.Equal(1, capped.Count(item => item.Kind == CartDiscountSuggestionKinds.IndependentDiscount));
+        Assert.Equal(100, capped[0].Purchase);
+        Assert.Equal(150, capped[1].Purchase);
+    }
 }

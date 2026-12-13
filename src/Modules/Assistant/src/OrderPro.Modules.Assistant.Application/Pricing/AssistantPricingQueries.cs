@@ -159,12 +159,15 @@ internal static class AssistantPricingQueries
             Guid? vendorProductId = row.Offer.VendorProductId == Guid.Empty
                 ? null
                 : row.Offer.VendorProductId;
+            // Offer sell price is authoritative for this quantity. Catalog DiscountPercent is not
+            // confirmed by ResolveProductOffers and must not be treated as an applied discount.
             return product with
             {
                 Price = row.Offer.SellPrice,
                 VendorPrice = row.Offer.SellPrice,
                 VendorProductId = vendorProductId,
                 Currency = row.Offer.Currency,
+                DiscountPercent = null,
                 SkipReason = row.SkipReason ?? product.SkipReason
             };
         })];

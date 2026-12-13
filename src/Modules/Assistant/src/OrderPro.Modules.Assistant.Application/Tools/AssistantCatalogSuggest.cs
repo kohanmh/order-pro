@@ -254,12 +254,16 @@ internal static class AssistantCatalogSuggest
             AssistantQuantityUnit unit = requestedUnit ?? AssistantQuantityUnit.Piece;
             decimal amount;
             int piecesPerCarton = 1;
+            int piecesPerBox = 0;
+            int piecesPerPackage = 0;
             int minOrder = 1;
             int packSize = 1;
             if (packaging is { IsSuccess: true }
                 && packaging.Value.TryGetValue(hit.ProductId, out AssistantProductPackaging? pack))
             {
                 piecesPerCarton = pack.PiecesPerCarton;
+                piecesPerBox = pack.PiecesPerBox;
+                piecesPerPackage = pack.PiecesPerPackage;
                 minOrder = pack.MinOrderQuantity;
                 packSize = pack.PackSize;
             }
@@ -274,7 +278,12 @@ internal static class AssistantCatalogSuggest
                 unit = AssistantQuantityUnit.Piece;
             }
 
-            Result<int> baseQuantity = AssistantCartQuantity.ToBaseQuantity(amount, unit, piecesPerCarton);
+            Result<int> baseQuantity = AssistantCartQuantity.ToBaseQuantity(
+                amount,
+                unit,
+                piecesPerCarton,
+                piecesPerBox,
+                piecesPerPackage);
             int pricedQuantity = baseQuantity.IsSuccess ? baseQuantity.Value : Math.Max(1, (int)amount);
             requestByProduct[hit.ProductId] = (amount, unit);
             quantities[hit.ProductId] = pricedQuantity;
@@ -306,8 +315,8 @@ internal static class AssistantCatalogSuggest
             requests.Add((hit.ProductId, request.Amount, request.Unit));
         }
 
-        IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
-            await AssistantCartPurchase.EvaluateOrderabilityAsync(
+        AssistantCartPurchase.OrderabilityEvaluation orderability =
+            await AssistantCartPurchase.EvaluateOrderabilityDetailedAsync(
                 catalog,
                 pricing,
                 ordering,
@@ -319,7 +328,7 @@ internal static class AssistantCatalogSuggest
         var orderableHits = new List<AssistantProductHit>();
         foreach (AssistantProductHit hit in priced)
         {
-            if (!orderability.TryGetValue(hit.ProductId, out (bool? Orderable, string Status) decision))
+            if (!orderability.Map.TryGetValue(hit.ProductId, out (bool? Orderable, string Status) decision))
             {
                 continue;
             }
@@ -336,9 +345,9 @@ internal static class AssistantCatalogSuggest
                 group,
                 hit.Name,
                 hit.Brand,
+                // Catalog DiscountPercent is potential only — ConditionsMet stays false without confirmed savings.
                 hit.DiscountPercent,
-                // Offer resolved for the requested quantity — catalog DiscountPercent alone is not proof.
-                ConditionsMet: string.IsNullOrWhiteSpace(hit.SkipReason) && hit.VendorProductId is not null,
+                ConditionsMet: false,
                 PreferDiscountIntent: intent == AssistantSuggestionIntent.PreferDiscount)),
             intent,
             signals);
@@ -356,7 +365,8 @@ internal static class AssistantCatalogSuggest
                     hit.Currency,
                     hit.VendorProductId,
                     hit.SkipReason,
-                    hit.DiscountPercent,
+                    // Do not present catalog percent as a confirmed discount.
+                    DiscountPercent: null,
                     group,
                     entry.Reason,
                     AssistantOrderability.OrderableForRequested,
@@ -364,8 +374,9 @@ internal static class AssistantCatalogSuggest
             })
         ];
 
-        // One pricing resolve for the page + one availability batch (EvaluateOrderability posts once per branch).
-        return (items, PricingCalls: 1, AvailabilityPosts: 1);
+        // ApplyOffers (1 when candidates exist) + orderability ResolveOffers + real availability posts.
+        int pricingCalls = (candidates.Count == 0 ? 0 : 1) + orderability.PricingCalls;
+        return (items, pricingCalls, orderability.AvailabilityPosts);
     }
 
     private static async Task<Result<IReadOnlyList<AssistantProductHit>>> FetchCandidatesAsync(

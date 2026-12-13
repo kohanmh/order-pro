@@ -41,23 +41,67 @@ public sealed class AssistantCartQuantityTests
     }
 
     [Theory]
-    [InlineData("carton", true)]
-    [InlineData("کارتن", true)]
-    [InlineData("باکس", true)]
-    [InlineData("box", true)]
-    [InlineData("piece", true)]
-    [InlineData("عدد", true)]
-    [InlineData("", true)]
-    [InlineData("bag", false)]
-    public void TryParseUnit_accepts_piece_carton_and_box(string raw, bool expected)
+    [InlineData("carton", "Carton")]
+    [InlineData("کارتن", "Carton")]
+    [InlineData("باکس", "Box")]
+    [InlineData("box", "Box")]
+    [InlineData("بسته", "Package")]
+    [InlineData("package", "Package")]
+    [InlineData("piece", "Piece")]
+    [InlineData("عدد", "Piece")]
+    [InlineData("", "Piece")]
+    public void TryParseUnit_distinguishes_box_package_and_carton(string raw, string expectedName)
     {
-        Assert.Equal(expected, AssistantCartQuantity.TryParseUnit(raw, out _));
+        Assert.True(AssistantCartQuantity.TryParseUnit(raw, out AssistantQuantityUnit unit));
+        Assert.Equal(expectedName, unit.ToString());
+    }
+
+    [Fact]
+    public void TryParseUnit_rejects_unknown_unit()
+    {
+        Assert.False(AssistantCartQuantity.TryParseUnit("bag", out _));
     }
 
     [Fact]
     public void ToBaseQuantity_rejects_carton_when_pieces_per_carton_invalid()
     {
         Assert.True(AssistantCartQuantity.ToBaseQuantity(1, AssistantQuantityUnit.Carton, piecesPerCarton: 1).IsFailure);
+    }
+
+    [Fact]
+    public void ToBaseQuantity_box_requires_pieces_per_box_not_carton()
+    {
+        Result<int> withoutBox = AssistantCartQuantity.ToBaseQuantity(
+            3,
+            AssistantQuantityUnit.Box,
+            piecesPerCarton: 24,
+            piecesPerBox: 0,
+            piecesPerPackage: 0);
+        Result<int> withBox = AssistantCartQuantity.ToBaseQuantity(
+            3,
+            AssistantQuantityUnit.Box,
+            piecesPerCarton: 24,
+            piecesPerBox: 6,
+            piecesPerPackage: 0);
+
+        Assert.True(withoutBox.IsFailure);
+        Assert.Equal("Assistant.PackagingAmbiguous", withoutBox.Error.Code);
+        Assert.True(withBox.IsSuccess);
+        Assert.Equal(18, withBox.Value);
+    }
+
+    [Fact]
+    public void ToBaseQuantity_package_uses_pieces_per_package()
+    {
+        Result<int> result = AssistantCartQuantity.ToBaseQuantity(
+            2,
+            AssistantQuantityUnit.Package,
+            piecesPerCarton: 12,
+            piecesPerBox: 0,
+            piecesPerPackage: 4);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(8, result.Value);
     }
 
     [Fact]

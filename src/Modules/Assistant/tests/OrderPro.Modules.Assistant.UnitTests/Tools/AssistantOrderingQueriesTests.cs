@@ -133,6 +133,23 @@ public sealed class AssistantOrderingQueriesTests
     }
 
     [Fact]
+    public void NormalizeCartJson_rejects_mixed_valid_and_missing_product_id()
+    {
+        var customerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        string payload =
+            "{\"customerId\":\"" + customerId + "\",\"vendorBranches\":[{"
+            + "\"vendorBranchId\":\"dddddddd-dddd-dddd-dddd-dddddddddddd\",\"items\":["
+            + "{\"id\":\"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee\",\"product\":{\"id\":\"" + productId + "\"}},"
+            + "{\"id\":\"ffffffff-ffff-ffff-ffff-ffffffffffff\",\"product\":{}}"
+            + "]}]}";
+        Result<string> json = AssistantOrderingQueries.NormalizeCartJson(payload, customerId);
+
+        Assert.True(json.IsFailure);
+        Assert.Equal("Assistant.CartPayloadIncomplete", json.Error.Code);
+    }
+
+    [Fact]
     public async Task GetCartAsync_rejects_incomplete_success_body()
     {
         var ordering = new FakeOrderingCartApi("{}");

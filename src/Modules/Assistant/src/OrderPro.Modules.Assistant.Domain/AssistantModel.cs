@@ -19,6 +19,8 @@ public static class AssistantErrors
     public static readonly Error UnknownTool = Error.Problem("Assistant.UnknownTool", "Unknown assistant tool");
     public static readonly Error ToolDenied = Error.Problem("Assistant.ToolDenied", "Tool call was denied for this scope");
     public static readonly Error PreviewInvalid = Error.Problem("Assistant.PreviewInvalid", "Checkout preview token is invalid or expired");
+    public static readonly Error PaymentMethodRequired = Error.Problem("Assistant.PaymentMethodRequired", "A valid payment method is required to confirm checkout");
+    public static readonly Error DeliveryMethodRequired = Error.Problem("Assistant.DeliveryMethodRequired", "A valid delivery method is required to confirm checkout");
     public static readonly Error Forbidden = Error.Problem("Assistant.Forbidden", "Assistant admin permission is required");
     public static readonly Error Disabled = Error.Problem("Assistant.Disabled", "The sales assistant is disabled");
     public static readonly Error MemoryConfirmationConflict = Error.Conflict(

@@ -55,7 +55,7 @@ public sealed class CheckoutPreview : Entity
             ttl);
     }
 
-    public Result Consume(string token, string cartFingerprint, DateTime now)
+    public Result ValidateForConfirm(string token, string cartFingerprint, DateTime now)
     {
         if (ConsumedAtUtc is not null
             || now > ExpiresAtUtc
@@ -63,6 +63,17 @@ public sealed class CheckoutPreview : Entity
             || !string.Equals(CartFingerprint, cartFingerprint, StringComparison.Ordinal))
         {
             return Result.Failure(AssistantErrors.PreviewInvalid);
+        }
+
+        return Result.Success();
+    }
+
+    public Result Consume(string token, string cartFingerprint, DateTime now)
+    {
+        Result valid = ValidateForConfirm(token, cartFingerprint, now);
+        if (valid.IsFailure)
+        {
+            return valid;
         }
 
         ConsumedAtUtc = now;

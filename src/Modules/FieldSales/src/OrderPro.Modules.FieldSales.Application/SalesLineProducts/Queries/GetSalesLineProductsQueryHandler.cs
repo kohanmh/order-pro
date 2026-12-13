@@ -4,12 +4,14 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Application.Abstractions.Catalog;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.SalesLineProducts.Queries;
 
 internal sealed class GetSalesLineProductsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    ICatalogProductLookupClient catalog)
+    ICatalogProductLookupClient catalog,
+    IPricingApi pricing)
     : IQueryHandler<GetSalesLineProductsQuery, IReadOnlyList<SalesLineProductResponse>>
 {
     public async Task<Result<IReadOnlyList<SalesLineProductResponse>>> Handle(
@@ -22,25 +24,30 @@ internal sealed class GetSalesLineProductsQueryHandler(
             SELECT TOP (500) p.SalesLineId, p.ProductId
             FROM [fieldsales].SalesLineProducts AS p
             WHERE (@SalesLineId IS NULL OR p.SalesLineId = @SalesLineId)
-              AND (
-                    @VendorBranchId IS NULL
-                    OR EXISTS (
-                        SELECT 1
-                        FROM [pricing].VendorProducts AS vp
-                        WHERE vp.ProductId = p.ProductId
-                          AND vp.VendorBranchId = @VendorBranchId
-                          AND vp.IsActive = 1
-                    )
-                  )
             ORDER BY p.SalesLineId, p.ProductId;
             """;
 
         List<SalesLineProductRow> rows = (await connection.QueryAsync<SalesLineProductRow>(new CommandDefinition(
             sql,
-            new { request.SalesLineId, request.VendorBranchId }, cancellationToken: cancellationToken))).AsList();
+            new { request.SalesLineId }, cancellationToken: cancellationToken))).AsList();
         if (rows.Count == 0)
         {
             return Array.Empty<SalesLineProductResponse>();
+        }
+
+        if (request.VendorBranchId is Guid vendorBranchId)
+        {
+            Guid[] productIds = [.. rows.Select(row => row.ProductId).Distinct()];
+            IReadOnlyList<Guid> activeIds = await pricing.GetActiveProductIdsForBranchesAsync(
+                [vendorBranchId],
+                productIds,
+                cancellationToken);
+            HashSet<Guid> allowed = [.. activeIds];
+            rows = [.. rows.Where(row => allowed.Contains(row.ProductId))];
+            if (rows.Count == 0)
+            {
+                return Array.Empty<SalesLineProductResponse>();
+            }
         }
 
         IReadOnlyDictionary<Guid, CatalogProductLookupItem> products = await catalog.GetByIdsAsync(

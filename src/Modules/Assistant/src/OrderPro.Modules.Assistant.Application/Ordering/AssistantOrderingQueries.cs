@@ -206,6 +206,10 @@ internal static class AssistantOrderingQueries
         "Assistant.CartPayloadInvalid",
         "پاسخ سبد نامعتبر یا ناقص است.");
 
+    private static readonly Error CartPayloadIncomplete = Error.Problem(
+        "Assistant.CartPayloadIncomplete",
+        "پاسخ سبد ناقص است و برای پیشنهاد وابسته به سبد قابل اعتماد نیست.");
+
     private static Result<string> RequireRecognizableCart(JsonElement cart)
     {
         if (cart.ValueKind != JsonValueKind.Object)
@@ -220,6 +224,11 @@ internal static class AssistantOrderingQueries
                 return Result.Failure<string>(CartPayloadInvalid);
             }
 
+            if (branches.GetArrayLength() == 0)
+            {
+                return cart.GetRawText();
+            }
+
             foreach (JsonElement branch in branches.EnumerateArray())
             {
                 if (branch.ValueKind != JsonValueKind.Object
@@ -228,6 +237,12 @@ internal static class AssistantOrderingQueries
                 {
                     return Result.Failure<string>(CartPayloadInvalid);
                 }
+
+                Result itemsOk = ValidateCartItems(branchItems);
+                if (itemsOk.IsFailure)
+                {
+                    return Result.Failure<string>(itemsOk.Error);
+                }
             }
 
             return cart.GetRawText();
@@ -235,12 +250,39 @@ internal static class AssistantOrderingQueries
 
         if (TryGetProperty(cart, out JsonElement items, "items", "Items"))
         {
-            return items.ValueKind == JsonValueKind.Array
-                ? cart.GetRawText()
-                : Result.Failure<string>(CartPayloadInvalid);
+            if (items.ValueKind != JsonValueKind.Array)
+            {
+                return Result.Failure<string>(CartPayloadInvalid);
+            }
+
+            Result itemsOk = ValidateCartItems(items);
+            return itemsOk.IsFailure
+                ? Result.Failure<string>(itemsOk.Error)
+                : cart.GetRawText();
         }
 
         return Result.Failure<string>(CartPayloadInvalid);
+    }
+
+    /// <summary>
+    /// Incomplete rows (missing/empty product id) must not be treated as a trustworthy cart snapshot.
+    /// </summary>
+    private static Result ValidateCartItems(JsonElement items)
+    {
+        foreach (JsonElement item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                return Result.Failure(CartPayloadIncomplete);
+            }
+
+            if (!TryReadLineProductId(item, out Guid productId) || productId == Guid.Empty)
+            {
+                return Result.Failure(CartPayloadIncomplete);
+            }
+        }
+
+        return Result.Success();
     }
 
     private static Result<string> ValidEmptyCart(Guid customerId) =>

@@ -3,7 +3,9 @@ namespace OrderPro.Modules.Assistant.Application.Assistant;
 internal enum AssistantQuantityUnit
 {
     Piece = 0,
-    Carton = 1
+    Carton = 1,
+    Box = 2,
+    Package = 3
 }
 
 internal static class AssistantCartQuantity
@@ -17,12 +19,22 @@ internal static class AssistantCartQuantity
             return true;
         }
 
-        // باکس/بسته فقط وقتی به کارتن تبدیل می‌شوند که بسته‌بندی معتبر PiecesPerCarton داشته باشد
-        // (در ToBaseQuantity بررسی می‌شود).
-        if (value is "carton" or "cartons" or "کارتن" or "کارتن\u200Cها" or "کارتنها" or "ctn"
-            or "box" or "boxes" or "باکس" or "بسته" or "بسته\u200Cها")
+        if (value is "carton" or "cartons" or "کارتن" or "کارتن\u200Cها" or "کارتنها" or "ctn")
         {
             unit = AssistantQuantityUnit.Carton;
+            return true;
+        }
+
+        // Box and package are distinct units — never silently aliased to carton.
+        if (value is "box" or "boxes" or "باکس")
+        {
+            unit = AssistantQuantityUnit.Box;
+            return true;
+        }
+
+        if (value is "package" or "packages" or "بسته" or "بسته\u200Cها")
+        {
+            unit = AssistantQuantityUnit.Package;
             return true;
         }
 
@@ -42,12 +54,24 @@ internal static class AssistantCartQuantity
     }
 
     /// <summary>
-    /// Legacy tool calls without unit stay base pieces (what Ordering already consumed).
+    /// Legacy overload: carton conversion only. Prefer the packaging overload for box/package.
     /// </summary>
     internal static Result<int> ToBaseQuantity(
         decimal rawQuantity,
         AssistantQuantityUnit unit,
-        int piecesPerCarton)
+        int piecesPerCarton) =>
+        ToBaseQuantity(rawQuantity, unit, piecesPerCarton, piecesPerBox: 0, piecesPerPackage: 0);
+
+    /// <summary>
+    /// Converts a requested amount into Ordering base pieces using product packaging facts.
+    /// Box/Package require their own conversion ratios; PiecesPerCarton alone is not enough.
+    /// </summary>
+    internal static Result<int> ToBaseQuantity(
+        decimal rawQuantity,
+        AssistantQuantityUnit unit,
+        int piecesPerCarton,
+        int piecesPerBox,
+        int piecesPerPackage)
     {
         if (rawQuantity <= 0 || rawQuantity > int.MaxValue)
         {
@@ -69,16 +93,25 @@ internal static class AssistantCartQuantity
             return count;
         }
 
-        if (piecesPerCarton < 2)
+        int factor = unit switch
         {
+            AssistantQuantityUnit.Carton => piecesPerCarton,
+            AssistantQuantityUnit.Box => piecesPerBox,
+            AssistantQuantityUnit.Package => piecesPerPackage,
+            _ => 0
+        };
+
+        if (factor < 2)
+        {
+            string unitName = UnitLabel(unit);
             return Result.Failure<int>(Error.Problem(
-                "Assistant.PackagingMissing",
-                "تبدیل کارتن/باکس فقط با تعداد در کارتن معتبر مجاز است."));
+                "Assistant.PackagingAmbiguous",
+                $"ضریب تبدیل «{unitName}» برای این کالا مشخص نیست؛ تعداد را به عدد بگویید یا واحد را روشن کنید."));
         }
 
         try
         {
-            return checked(count * piecesPerCarton);
+            return checked(count * factor);
         }
         catch (OverflowException)
         {
@@ -133,5 +166,11 @@ internal static class AssistantCartQuantity
     }
 
     internal static string UnitLabel(AssistantQuantityUnit unit) =>
-        unit == AssistantQuantityUnit.Carton ? "کارتن" : "عدد";
+        unit switch
+        {
+            AssistantQuantityUnit.Carton => "کارتن",
+            AssistantQuantityUnit.Box => "باکس",
+            AssistantQuantityUnit.Package => "بسته",
+            _ => "عدد"
+        };
 }

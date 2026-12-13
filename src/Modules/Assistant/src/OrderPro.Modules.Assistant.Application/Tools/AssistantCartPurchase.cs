@@ -46,6 +46,11 @@ internal static class AssistantCartPurchase
 
     private const int AvailabilityBatchLimit = 500;
 
+    internal sealed record OrderabilityEvaluation(
+        IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> Map,
+        int PricingCalls,
+        int AvailabilityPosts);
+
     /// <summary>
     /// Batch offer + branch stock check. Returns orderability only (never raw stock quantities).
     /// </summary>
@@ -58,13 +63,33 @@ internal static class AssistantCartPurchase
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         CancellationToken cancellationToken)
     {
+        OrderabilityEvaluation evaluated = await EvaluateOrderabilityDetailedAsync(
+            catalog,
+            pricing,
+            ordering,
+            http,
+            scope,
+            requests,
+            cancellationToken);
+        return evaluated.Map;
+    }
+
+    internal static async Task<OrderabilityEvaluation> EvaluateOrderabilityDetailedAsync(
+        ICatalogApi catalog,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
+        CancellationToken cancellationToken)
+    {
         var map = new Dictionary<Guid, (bool? Orderable, string Status)>();
         if (requests.Count == 0)
         {
-            return map;
+            return new OrderabilityEvaluation(map, 0, 0);
         }
 
-        Result<IReadOnlyList<PreparedLine>> prepared = await PrepareLinesAsync(
+        Result<(IReadOnlyList<PreparedLine> Lines, int PricingCalls)> prepared = await PrepareLinesDetailedAsync(
             catalog,
             pricing,
             scope,
@@ -78,17 +103,18 @@ internal static class AssistantCartPurchase
                 map[request.ProductId] = (null, "offer_or_packaging_failed");
             }
 
-            return map;
+            return new OrderabilityEvaluation(map, 0, 0);
         }
 
         Result<IReadOnlyList<CartLineQuantity>> cart = await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
-        PreparedLine[] offerable = [.. prepared.Value.Where(line => line.RejectReason is null)];
-        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> stockByKey =
+        PreparedLine[] offerable = [.. prepared.Value.Lines.Where(line => line.RejectReason is null)];
+        (IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> StockByKey, int AvailabilityPosts) stock =
             cart.IsSuccess
-                ? await LoadBranchAvailabilityAsync(http, scope, offerable, cancellationToken)
-                : new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+                ? await LoadBranchAvailabilityDetailedAsync(http, scope, offerable, cancellationToken)
+                : (new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>(), 0);
+        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> stockByKey = stock.StockByKey;
 
-        foreach (PreparedLine line in prepared.Value)
+        foreach (PreparedLine line in prepared.Value.Lines)
         {
             if (line.RejectReason is not null)
             {
@@ -102,19 +128,19 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
-            Result<decimal> stock = ResolveStock(stockByKey, line);
-            if (stock.IsFailure)
+            Result<decimal> available = ResolveStock(stockByKey, line);
+            if (available.IsFailure)
             {
                 map[line.ProductId] = (null, "availability_check_failed");
                 continue;
             }
 
             int existing = ReadExistingCartQuantity(cart.Value, line);
-            bool enough = stock.Value >= line.BaseQuantity + existing;
+            bool enough = available.Value >= line.BaseQuantity + existing;
             map[line.ProductId] = (enough, enough ? "orderable" : "insufficient_stock");
         }
 
-        return map;
+        return new OrderabilityEvaluation(map, prepared.Value.PricingCalls, stock.AvailabilityPosts);
     }
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
@@ -606,9 +632,29 @@ internal static class AssistantCartPurchase
         bool enforceShownList,
         CancellationToken cancellationToken)
     {
+        Result<(IReadOnlyList<PreparedLine> Lines, int PricingCalls)> detailed = await PrepareLinesDetailedAsync(
+            catalog,
+            pricing,
+            scope,
+            requests,
+            enforceShownList,
+            cancellationToken);
+        return detailed.IsFailure
+            ? Result.Failure<IReadOnlyList<PreparedLine>>(detailed.Error)
+            : Result.Success(detailed.Value.Lines);
+    }
+
+    private static async Task<Result<(IReadOnlyList<PreparedLine> Lines, int PricingCalls)>> PrepareLinesDetailedAsync(
+        ICatalogApi catalog,
+        IPricingApi pricing,
+        AssistantToolScope scope,
+        IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
+        bool enforceShownList,
+        CancellationToken cancellationToken)
+    {
         if (requests.Count == 0)
         {
-            return Result.Failure<IReadOnlyList<PreparedLine>>(AssistantErrors.Invalid);
+            return Result.Failure<(IReadOnlyList<PreparedLine>, int)>(AssistantErrors.Invalid);
         }
 
         HashSet<Guid>? shown = scope.ShownProductIds is { Count: > 0 }
@@ -625,7 +671,7 @@ internal static class AssistantCartPurchase
                 cancellationToken);
         if (packaging.IsFailure)
         {
-            return Result.Failure<IReadOnlyList<PreparedLine>>(packaging.Error);
+            return Result.Failure<(IReadOnlyList<PreparedLine>, int)>(packaging.Error);
         }
 
         var converted = new List<(Guid ProductId, string Name, AssistantQuantityUnit Unit, decimal Amount, int BaseQuantity, string? Reject)>();
@@ -648,7 +694,9 @@ internal static class AssistantCartPurchase
             Result<int> baseQuantity = AssistantCartQuantity.ToBaseQuantity(
                 request.Amount,
                 request.Unit,
-                pack.PiecesPerCarton);
+                pack.PiecesPerCarton,
+                pack.PiecesPerBox,
+                pack.PiecesPerPackage);
             if (baseQuantity.IsFailure)
             {
                 converted.Add((request.ProductId, name, request.Unit, request.Amount, 0, baseQuantity.Error.Code));
@@ -736,7 +784,8 @@ internal static class AssistantCartPurchase
                 null));
         }
 
-        return result;
+        int pricingCalls = offerLines.Length == 0 ? 0 : 1;
+        return (result, pricingCalls);
     }
 
     private static async Task<Result<IReadOnlyList<CartLineQuantity>>> LoadCartSnapshotAsync(
@@ -951,7 +1000,19 @@ internal static class AssistantCartPurchase
         IReadOnlyList<PreparedLine> lines,
         CancellationToken cancellationToken)
     {
+        (IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> StockByKey, int _) detailed =
+            await LoadBranchAvailabilityDetailedAsync(http, scope, lines, cancellationToken);
+        return detailed.StockByKey;
+    }
+
+    private static async Task<(IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> StockByKey, int AvailabilityPosts)> LoadBranchAvailabilityDetailedAsync(
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        IReadOnlyList<PreparedLine> lines,
+        CancellationToken cancellationToken)
+    {
         var result = new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+        int posts = 0;
         foreach (IGrouping<Guid, PreparedLine> group in lines
                      .Where(line => line.VendorBranchId is Guid branch && branch != Guid.Empty)
                      .GroupBy(line => line.VendorBranchId!.Value))
@@ -967,10 +1028,11 @@ internal static class AssistantCartPurchase
                     batch,
                     result,
                     cancellationToken);
+                posts++;
             }
         }
 
-        return result;
+        return (result, posts);
     }
 
     private static async Task FillAvailabilityBatchAsync(
