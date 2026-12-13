@@ -33,13 +33,6 @@ if (builder.Environment.IsEnvironment("Local") || builder.Environment.IsEnvironm
     builder.Configuration.AddUserSecrets<Program>(optional: true);
 }
 
-if (builder.Environment.IsDevelopment() ||
-    builder.Environment.IsEnvironment("Local") ||
-    builder.Environment.IsEnvironment("Local-stage"))
-{
-    builder.Configuration.AddJsonFile("appsettings.GiveApi.Local.json", optional: true);
-}
-
 builder.Host.UseSerilog((context, loggerConfig) => loggerConfig.ReadFrom.Configuration(context.Configuration));
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();

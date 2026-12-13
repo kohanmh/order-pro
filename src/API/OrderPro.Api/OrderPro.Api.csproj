@@ -5,10 +5,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Update="appsettings.GiveApi.Local.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
-  </ItemGroup>
-
-  <ItemGroup>
       <!-- <PackageReference Include="Microsoft.AspNetCore.OpenApi" /> -->
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
