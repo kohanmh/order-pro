@@ -28,7 +28,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
     ILogger<GetCartDiscountSuggestionsQueryHandler> logger)
     : IQueryHandler<GetCartDiscountSuggestionsQuery, CartDiscountSuggestionsPageResponse>
 {
-    private const int SuggestionCountPerVendorBranch = 5;
+    private const int SuggestionCountPerVendorBranch = DiscountSuggestionSelection.DefaultMaxSuggestions;
     private const int MaximumNewCandidates = 80;
 
     private Guid _pricingUserId;
@@ -725,8 +725,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 CandidateSaving[] ranked =
                 [
                     .. group
-                        .OrderBy(item => item.AdditionalPurchaseMinorUnits)
-                        .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
+                        .OrderBy(item => item.AdditionalPurchaseGrossMinorUnits)
+                        .ThenByDescending(item => item.IncrementalSavingsGrossMinorUnits)
                         .ThenBy(item => item.Key)
                 ];
                 CandidateSaving first = ranked[0];
@@ -737,14 +737,16 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     .ToArray();
                 return first with { Reasons = reasons };
             })
-            .OrderBy(item => item.AdditionalPurchaseMinorUnits)
-            .ThenByDescending(item => item.IncrementalSavingsMinorUnits)
-            .ThenBy(item => item.Key)
             .ToArray();
 
-        IReadOnlyList<CandidateSaving> available = DiscountSuggestionSelection.CapPerVendorBranch(
+        IReadOnlyList<CandidateSaving> available = DiscountSuggestionSelection.TakeNextTierThenIndependent(
             confirmed,
-            item => item.Target.Offer.VendorBranchId,
+            item => item.SuggestionKind,
+            item => item.Target.CartonDiscountId ?? item.ReasonDiscountId,
+            item => item.AdditionalPurchaseGrossMinorUnits,
+            item => item.IncrementalSavingsGrossMinorUnits,
+            item => Math.Max(0, item.TargetQuantity - item.Candidate.CurrentQuantity),
+            item => item.Key,
             SuggestionCountPerVendorBranch,
             out int finalCapRejectedCount);
 
@@ -791,7 +793,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                         target.TargetQuantity,
                         target.TargetQuantity - target.Candidate.CurrentQuantity))
                     .ToArray(),
-                item.Reasons);
+                item.Reasons,
+                item.SuggestionKind,
+                item.AdditionalPurchaseGrossMinorUnits,
+                item.IncrementalSavingsGrossMinorUnits,
+                item.CartPayableDeltaGrossMinorUnits,
+                item.ExistingLinesIncrementalSavingsGrossMinorUnits,
+                item.NewItemsDiscountGrossMinorUnits,
+                item.AmountsIncludeTax);
         }).ToArray();
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -884,9 +893,22 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             return CartDiscountSuggestionsPageResponse.Unavailable([.. failedBranchIds]);
         }
 
-        CartDiscountSuggestionResponse[] suggestions =
+        CartDiscountSuggestionResponse[] mergedSuggestions =
         [
             .. usable.SelectMany(result => result.Value.Suggestions)
+        ];
+        CartDiscountSuggestionResponse[] suggestions =
+        [
+            .. DiscountSuggestionSelection.TakeNextTierThenIndependent(
+                mergedSuggestions,
+                item => item.SuggestionKind,
+                item => item.Reasons is { Count: > 0 } ? item.Reasons[0].DiscountId : null,
+                item => item.AdditionalPurchaseGrossMinorUnits,
+                item => item.IncrementalSavingsGrossMinorUnits,
+                item => Math.Max(0, item.SuggestedQuantity),
+                item => item.SuggestionId,
+                DiscountSuggestionSelection.DefaultMaxSuggestions,
+                out _)
         ];
         CartDiscountSuggestionBlockedItemResponse[] blockedItems =
         [
@@ -2178,7 +2200,14 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         long AdditionalPurchaseMinorUnits,
         Guid? ReasonDiscountId,
         CartDiscountSuggestionReasonResponse[] Reasons,
-        IReadOnlyList<CandidateBenefit> Benefits)
+        IReadOnlyList<CandidateBenefit> Benefits,
+        string SuggestionKind = CartDiscountSuggestionKinds.IndependentDiscount,
+        long AdditionalPurchaseGrossMinorUnits = 0,
+        long IncrementalSavingsGrossMinorUnits = 0,
+        long CartPayableDeltaGrossMinorUnits = 0,
+        long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
+        long NewItemsDiscountGrossMinorUnits = 0,
+        bool AmountsIncludeTax = false)
     {
         internal static CandidateSaving FromPreview(
             CandidateTarget target,
@@ -2269,10 +2298,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                     Candidate.Facts.TaxPercent)
                 * TargetQuantity);
             CandidateBenefit[] benefits = BuildBenefits(targetQuote, baselineQuote, currentCandidates);
+            string suggestionKind = ClassifySuggestionKind(targetQuote, baselineQuote);
             CartDiscountSuggestionReasonResponse[] reasons = BuildReasons(
                 targetQuote,
                 baselineQuote,
-                benefits);
+                benefits,
+                suggestionKind);
+            DiscountSuggestionTaxAmounts.GrossBreakdown gross = CalculateGrossAmounts(
+                targetQuote,
+                baselineQuote);
             return this with
             {
                 DiscountPercent = targetSubtotal <= 0
@@ -2286,8 +2320,67 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 AdditionalPurchaseMinorUnits = CalculateAdditionalPurchaseMinorUnits(),
                 FinalPriceMinorUnits = Math.Max(0, targetSubtotal - targetLineDiscount),
                 Reasons = reasons,
-                Benefits = benefits
+                Benefits = benefits,
+                SuggestionKind = suggestionKind,
+                AdditionalPurchaseGrossMinorUnits = gross.AdditionalPurchaseGrossMinorUnits,
+                IncrementalSavingsGrossMinorUnits = gross.IncrementalSavingsGrossMinorUnits,
+                CartPayableDeltaGrossMinorUnits = gross.CartPayableDeltaGrossMinorUnits,
+                ExistingLinesIncrementalSavingsGrossMinorUnits =
+                    gross.ExistingLinesIncrementalSavingsGrossMinorUnits,
+                NewItemsDiscountGrossMinorUnits = gross.NewItemsDiscountGrossMinorUnits,
+                AmountsIncludeTax = gross.AmountsIncludeTax
             };
+        }
+
+        private string ClassifySuggestionKind(
+            CheckoutDiscountQuote targetQuote,
+            CheckoutDiscountQuote baselineQuote)
+        {
+            (Guid ItemId, bool IsExisting, decimal TaxPercent)[] lines =
+            [
+                .. Targets.Select(target => (
+                    target.Candidate.ItemId,
+                    target.Candidate.IsExisting || target.Candidate.CurrentQuantity > 0,
+                    target.Candidate.Facts.TaxPercent))
+            ];
+            IReadOnlyList<DiscountSuggestionKindClassifier.LineState> states =
+                DiscountSuggestionKindClassifier.BuildLineStates(baselineQuote, targetQuote, lines);
+            return DiscountSuggestionKindClassifier.Classify(states);
+        }
+
+        private DiscountSuggestionTaxAmounts.GrossBreakdown CalculateGrossAmounts(
+            CheckoutDiscountQuote targetQuote,
+            CheckoutDiscountQuote baselineQuote)
+        {
+            DiscountSuggestionTaxAmounts.AddedLine[] added =
+            [
+                .. Targets
+                    .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
+                    .Select(target => new DiscountSuggestionTaxAmounts.AddedLine(
+                        target.UnitPriceMinorUnits,
+                        target.TargetQuantity - target.Candidate.CurrentQuantity,
+                        target.Candidate.Facts.TaxPercent))
+            ];
+
+            var baselineByItem = baselineQuote.Applied
+                .SelectMany(discount => discount.Allocations)
+                .GroupBy(allocation => allocation.ItemId)
+                .ToDictionary(group => group.Key, group => group.Sum(item => item.AmountMinorUnits));
+            var targetByItem = targetQuote.Applied
+                .SelectMany(discount => discount.Allocations)
+                .GroupBy(allocation => allocation.ItemId)
+                .ToDictionary(group => group.Key, group => group.Sum(item => item.AmountMinorUnits));
+
+            DiscountSuggestionTaxAmounts.DiscountDeltaLine[] deltas =
+            [
+                .. Targets.Select(target => new DiscountSuggestionTaxAmounts.DiscountDeltaLine(
+                    target.Candidate.IsExisting || target.Candidate.CurrentQuantity > 0,
+                    target.Candidate.Facts.TaxPercent,
+                    baselineByItem.GetValueOrDefault(target.Candidate.ItemId),
+                    targetByItem.GetValueOrDefault(target.Candidate.ItemId)))
+            ];
+
+            return DiscountSuggestionTaxAmounts.Calculate(added, deltas);
         }
 
         /// <summary>
@@ -2344,7 +2437,8 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         private CartDiscountSuggestionReasonResponse[] BuildReasons(
             CheckoutDiscountQuote targetQuote,
             CheckoutDiscountQuote baselineQuote,
-            IReadOnlyList<CandidateBenefit> benefits)
+            IReadOnlyList<CandidateBenefit> benefits,
+            string suggestionKind)
         {
             CandidateTarget[] changedTargets = Targets
                 .Where(target => target.TargetQuantity > target.Candidate.CurrentQuantity)
@@ -2381,12 +2475,15 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
                 {
                     bool isCarton = Target.CartonDiscountId == item.Discount.DiscountId;
                     bool isCombo = Target.CartonDiscountId is null && ReasonDiscountId == item.Discount.DiscountId;
-                    string type = CartDiscountSuggestionReasonTypes.Unknown;
-                    if (isCarton)
+                    // Primary kind for UI grouping; keep carton/combo as detail when they apply.
+                    string type = suggestionKind == CartDiscountSuggestionKinds.NextTier
+                        ? CartDiscountSuggestionReasonTypes.NextTier
+                        : CartDiscountSuggestionReasonTypes.IndependentDiscount;
+                    if (isCarton && suggestionKind == CartDiscountSuggestionKinds.NextTier)
                     {
                         type = CartDiscountSuggestionReasonTypes.CollectiveCondition;
                     }
-                    else if (isCombo)
+                    else if (isCombo && suggestionKind == CartDiscountSuggestionKinds.NextTier)
                     {
                         type = CartDiscountSuggestionReasonTypes.BasketCombo;
                     }

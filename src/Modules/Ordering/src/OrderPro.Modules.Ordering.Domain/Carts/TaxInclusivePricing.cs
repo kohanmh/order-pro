@@ -19,4 +19,20 @@ public static class TaxInclusivePricing
             0,
             MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Inverse of <see cref="NetMinorUnits"/> for suggestion display amounts.
+    /// </summary>
+    public static long GrossMinorUnits(long netMinorUnits, decimal taxPercent)
+    {
+        if (netMinorUnits <= 0 || taxPercent <= 0)
+        {
+            return netMinorUnits;
+        }
+
+        return (long)decimal.Round(
+            netMinorUnits * (100m + taxPercent) / 100m,
+            0,
+            MidpointRounding.AwayFromZero);
+    }
 }
