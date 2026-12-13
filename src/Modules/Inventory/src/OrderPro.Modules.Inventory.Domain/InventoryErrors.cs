@@ -1,21 +1,19 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Inventory.Domain;
 
 public static class InventoryErrors
 {
     public static readonly Error IdempotencyKeyRequired =
-        Error.Problem("Inventory.IdempotencyKeyRequired", "Idempotency key is required");
+        Error.Problem("Inventory.IdempotencyKeyRequired", "کلید یکتای درخواست (Idempotency Key) الزامی است.");
 
     public static readonly Error IdempotencyConflict =
-        Error.Conflict("Inventory.IdempotencyConflict", "idempotency_conflict");
+        Error.Conflict("Inventory.IdempotencyConflict", "درخواست تکراری با داده های متفاوت ارسال شده است.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Problem("Inventory.ConcurrencyConflict", "Row version changed.");
+        Error.Problem("Inventory.ConcurrencyConflict", "نسخه داده از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error InvalidRowVersion =
-        Error.Problem("Inventory.InvalidRowVersion", "Invalid row version");
+        Error.Problem("Inventory.InvalidRowVersion", "نسخه داده ارسال شده نامعتبر است.");
 
     public static readonly Error SnapshotNotFound =
-        Error.NotFound("Inventory.SnapshotNotFound", "Related ordering snapshot was not found.");
+        Error.NotFound("Inventory.SnapshotNotFound", "اطلاعات ثبت شده (Snapshot) مربوط به سفارش یافت نشد.");
 }

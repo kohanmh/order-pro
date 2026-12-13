@@ -1,6 +1,6 @@
 using OrderPro.Modules.Inventory.Domain.Warehouses;
 
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.Transfers;
 
 public sealed class StockTransfer : AggregateRoot
 {
@@ -57,7 +57,7 @@ public sealed class StockTransfer : AggregateRoot
             return Result.Failure<StockTransfer>(InventoryDocumentErrors.WarehousesMustDiffer);
         }
 
-        Result<string> transferNumber = PurchaseReceipt.DocumentNumber(number);
+        Result<string> transferNumber = InventoryDocumentNumber.Normalize(number);
         if (transferNumber.IsFailure)
         {
             return Result.Failure<StockTransfer>(transferNumber.Error);

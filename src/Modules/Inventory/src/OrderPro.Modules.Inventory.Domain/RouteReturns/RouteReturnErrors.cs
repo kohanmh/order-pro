@@ -3,44 +3,44 @@ namespace OrderPro.Modules.Inventory.Domain.RouteReturns;
 public static class RouteReturnErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("RouteReturns.IdentifiersRequired", "Route-return identifiers are required");
+        Error.Problem("RouteReturns.IdentifiersRequired", "شناسه های مرجوعی مسیر الزامی هستند.");
 
     public static readonly Error InvalidQuantity =
-        Error.Problem("RouteReturns.InvalidQuantity", "Route-return quantities are invalid");
+        Error.Problem("RouteReturns.InvalidQuantity", "تعداد های مرجوعی مسیر نامعتبر هستند.");
 
     public static readonly Error InvalidText =
-        Error.Problem("RouteReturns.InvalidText", "Route-return text is invalid");
+        Error.Problem("RouteReturns.InvalidText", "متن مرجوعی مسیر نامعتبر است.");
 
     public static readonly Error RequiresCommittedReservation =
-        Error.Problem("RouteReturns.RequiresCommittedReservation", "route_return_requires_committed_reservation");
+        Error.Problem("RouteReturns.RequiresCommittedReservation", "مرجوعی مسیر نیازمند یک رزرو قطعی شده است.");
 
     public static readonly Error OriginalLotNotFound =
-        Error.Problem("RouteReturns.OriginalLotNotFound", "route_return_original_lot_not_found");
+        Error.Problem("RouteReturns.OriginalLotNotFound", "محفظه (Lot) اصلی مرجوعی مسیر یافت نشد.");
 
     public static readonly Error ExceedsAllocation =
-        Error.Problem("RouteReturns.ExceedsAllocation", "route_return_exceeds_committed_lot_allocation");
+        Error.Problem("RouteReturns.ExceedsAllocation", "مرجوعی مسیر از تخصیص محفظه قطعی شده فراتر می رود.");
 
     public static readonly Error StockLotMismatch =
-        Error.Problem("RouteReturns.StockLotMismatch", "route_return_stock_lot_mismatch");
+        Error.Problem("RouteReturns.StockLotMismatch", "محفظه موجودی با مرجوعی مسیر مطابقت ندارد.");
 
     public static readonly Error DamagedLotNotQuarantined =
-        Error.Problem("RouteReturns.DamagedLotNotQuarantined", "route_return_damaged_lot_not_quarantined");
+        Error.Problem("RouteReturns.DamagedLotNotQuarantined", "محفظه آسیب دیده در قرنطینه قرار ندارد.");
 
     public static readonly Error RouteNotFound =
-        Error.NotFound("RouteReturns.RouteNotFound", "Delivery route was not found.");
+        Error.NotFound("RouteReturns.RouteNotFound", "مسیر تحویل یافت نشد.");
 
     public static readonly Error ShipmentItemNotFound =
-        Error.NotFound("RouteReturns.ShipmentItemNotFound", "Shipment item was not found.");
+        Error.NotFound("RouteReturns.ShipmentItemNotFound", "قلم مرسوله یافت نشد.");
 
     public static readonly Error RouteShipmentMismatch =
-        Error.Problem("RouteReturns.RouteShipmentMismatch", "route_does_not_own_shipment_item");
+        Error.Problem("RouteReturns.RouteShipmentMismatch", "مسیر مالک این قلم مرسوله نیست.");
 
     public static readonly Error NotDelivered =
-        Error.Problem("RouteReturns.NotDelivered", "shipment_item_not_delivered");
+        Error.Problem("RouteReturns.NotDelivered", "قلم مرسوله تحویل داده نشده است.");
 
     public static readonly Error ReservationOrderMismatch =
-        Error.Problem("RouteReturns.ReservationOrderMismatch", "reservation_does_not_match_shipment_order_line");
+        Error.Problem("RouteReturns.ReservationOrderMismatch", "رزرو با ردیف سفارش مرسوله مطابقت ندارد.");
 
     public static readonly Error LotSnapshotRejected =
-        Error.Problem("RouteReturns.LotSnapshotRejected", "lot_snapshot_does_not_match_allocation");
+        Error.Problem("RouteReturns.LotSnapshotRejected", "اطلاعات ثبت شده (Snapshot) محفظه با تخصیص مطابقت ندارد.");
 }

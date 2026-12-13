@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.Transfers;
 
 public enum TransferStatus
 {

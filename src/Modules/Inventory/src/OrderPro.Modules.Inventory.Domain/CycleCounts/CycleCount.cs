@@ -1,6 +1,7 @@
 using OrderPro.Modules.Inventory.Domain.Warehouses;
+using OrderPro.Modules.Inventory.Domain.Documents;
 
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.CycleCounts;
 
 public sealed class CycleCount : AggregateRoot
 {
@@ -42,7 +43,7 @@ public sealed class CycleCount : AggregateRoot
             return Result.Failure<CycleCount>(InventoryDocumentErrors.IdentifiersRequired);
         }
 
-        Result<string> countNumber = PurchaseReceipt.DocumentNumber(number);
+        Result<string> countNumber = InventoryDocumentNumber.Normalize(number);
         if (countNumber.IsFailure)
         {
             return Result.Failure<CycleCount>(countNumber.Error);

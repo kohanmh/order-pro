@@ -1,6 +1,7 @@
 using OrderPro.Modules.Inventory.Domain.Lots;
+using OrderPro.Modules.Inventory.Domain.Documents;
 
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.CycleCounts;
 
 public sealed class CycleCountLine : Entity
 {
