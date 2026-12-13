@@ -152,3 +152,5 @@ stages:
                docker image prune -f
        
              displayName: 'Deploy with Docker Compose'
+             env:
+               NESHAN_MAP_API_KEY: $(NESHAN_MAP_API_KEY)
