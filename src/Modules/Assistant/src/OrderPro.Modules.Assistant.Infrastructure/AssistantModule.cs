@@ -66,7 +66,11 @@ public static class AssistantModule
                 MaxHistoryMessages = llm.MaxHistoryMessages,
                 MemoryContextLimit = llm.MemoryContextLimit,
                 TimeoutSeconds = llm.TimeoutSeconds,
-                TurnDeadlineSeconds = llm.TurnDeadlineSeconds
+                TurnDeadlineSeconds = llm.TurnDeadlineSeconds,
+                SuggestionSearchPages = llm.SuggestionSearchPages > 0 ? llm.SuggestionSearchPages : 3,
+                SuggestionSearchPageSize = llm.SuggestionSearchPageSize > 0 ? llm.SuggestionSearchPageSize : 24,
+                SuggestionPerGroupLimit = llm.SuggestionPerGroupLimit > 0 ? llm.SuggestionPerGroupLimit : 4,
+                RelatedStoreMinSample = llm.RelatedStoreMinSample > 0 ? llm.RelatedStoreMinSample : 3
             };
         });
 

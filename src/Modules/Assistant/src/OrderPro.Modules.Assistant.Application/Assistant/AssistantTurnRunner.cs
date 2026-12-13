@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
@@ -9,7 +7,6 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Abstractions.Llm;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
-using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;

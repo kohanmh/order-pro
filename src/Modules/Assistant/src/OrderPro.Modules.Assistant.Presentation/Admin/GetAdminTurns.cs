@@ -15,7 +15,7 @@ internal sealed class GetAdminTurns : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedAssistantResult<ListedTurn>> result = await sender.Send(
+            Result<PaginatedResult<ListedTurn>> result = await sender.Send(
                 new ListTurnsQuery(page ?? 1, pageSize ?? 50, conversationId, status),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

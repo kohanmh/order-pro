@@ -22,7 +22,7 @@ internal sealed class GetAdminConversations : IEndpoint
             }
 
             string bearer = header.ToString()["Bearer ".Length..].Trim();
-            Result<PaginatedAssistantResult<ListedConversation>> result = await sender.Send(
+            Result<PaginatedResult<ListedConversation>> result = await sender.Send(
                 new ListConversationsQuery(page ?? 1, pageSize ?? 50, status, bearer),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

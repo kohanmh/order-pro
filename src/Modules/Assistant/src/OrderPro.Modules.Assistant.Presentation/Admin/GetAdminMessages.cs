@@ -16,7 +16,7 @@ internal sealed class GetAdminMessages : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedAssistantResult<ListedMessage>> result = await sender.Send(
+            Result<PaginatedResult<ListedMessage>> result = await sender.Send(
                 new ListMessagesQuery(page ?? 1, pageSize ?? 50, conversationId, role, toolName),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -7,6 +7,7 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Infrastructure.Catalog;
 using OrderPro.Modules.Assistant.Infrastructure.Json;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Tools;
@@ -40,6 +41,77 @@ internal static class AssistantCartPurchase
         int Quantity);
 
     private const int AvailabilityBatchLimit = 500;
+
+    /// <summary>
+    /// Batch offer + branch stock check. Returns orderability only (never raw stock quantities).
+    /// </summary>
+    internal static async Task<IReadOnlyDictionary<Guid, (bool? Orderable, string Status)>> EvaluateOrderabilityAsync(
+        IAssistantCatalogClient catalog,
+        IAssistantPricingClient pricing,
+        IAssistantOrderingClient ordering,
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
+        CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<Guid, (bool? Orderable, string Status)>();
+        if (requests.Count == 0)
+        {
+            return map;
+        }
+
+        Result<IReadOnlyList<PreparedLine>> prepared = await PrepareLinesAsync(
+            catalog,
+            pricing,
+            scope,
+            requests,
+            enforceShownList: false,
+            cancellationToken);
+        if (prepared.IsFailure)
+        {
+            foreach ((Guid ProductId, decimal Amount, AssistantQuantityUnit Unit) request in requests)
+            {
+                map[request.ProductId] = (null, "offer_or_packaging_failed");
+            }
+
+            return map;
+        }
+
+        Result<IReadOnlyList<CartLineQuantity>> cart = await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
+        PreparedLine[] offerable = [.. prepared.Value.Where(line => line.RejectReason is null)];
+        IReadOnlyDictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>> stockByKey =
+            cart.IsSuccess
+                ? await LoadBranchAvailabilityAsync(http, scope, offerable, cancellationToken)
+                : new Dictionary<(Guid VendorBranchId, Guid ProductId), Result<decimal>>();
+
+        foreach (PreparedLine line in prepared.Value)
+        {
+            if (line.RejectReason is not null)
+            {
+                map[line.ProductId] = (false, line.RejectReason);
+                continue;
+            }
+
+            if (cart.IsFailure)
+            {
+                map[line.ProductId] = (null, "cart_read_failed");
+                continue;
+            }
+
+            Result<decimal> stock = ResolveStock(stockByKey, line);
+            if (stock.IsFailure)
+            {
+                map[line.ProductId] = (null, "availability_check_failed");
+                continue;
+            }
+
+            int existing = ReadExistingCartQuantity(cart.Value, line);
+            bool enough = stock.Value >= line.BaseQuantity + existing;
+            map[line.ProductId] = (enough, enough ? "orderable" : "insufficient_stock");
+        }
+
+        return map;
+    }
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
         IAssistantCatalogClient catalog,
@@ -88,83 +160,211 @@ internal static class AssistantCartPurchase
         {
             if (line.RejectReason is not null)
             {
-                items.Add(new
-                {
-                    productId = line.ProductId,
-                    name = line.Name,
-                    unit = AssistantCartQuantity.UnitLabel(line.Unit),
-                    requestedQuantity = line.RequestedAmount,
-                    baseQuantity = line.BaseQuantity,
-                    vendorBranchId = line.VendorBranchId,
-                    orderable = false,
-                    inStock = false,
-                    status = line.RejectReason,
-                    available = 0m
-                });
+                items.Add(AvailabilityItem(
+                    line,
+                    orderable: false,
+                    status: line.RejectReason,
+                    orderabilityStatus: AssistantOrderability.NotOrderableForRequested));
                 continue;
             }
 
             if (cart.IsFailure)
             {
-                items.Add(new
-                {
-                    productId = line.ProductId,
-                    name = line.Name,
-                    unit = AssistantCartQuantity.UnitLabel(line.Unit),
-                    requestedQuantity = line.RequestedAmount,
-                    baseQuantity = line.BaseQuantity,
-                    vendorBranchId = line.VendorBranchId,
-                    orderable = false,
-                    inStock = false,
-                    status = "cart_read_failed",
-                    available = 0m,
-                    detail = cart.Error.Code
-                });
+                items.Add(AvailabilityItem(
+                    line,
+                    orderable: false,
+                    status: "cart_read_failed",
+                    orderabilityStatus: AssistantOrderability.Unverified,
+                    detail: cart.Error.Code));
                 continue;
             }
 
             Result<decimal> stock = ResolveStock(stockByKey, line);
             if (stock.IsFailure)
             {
-                items.Add(new
-                {
-                    productId = line.ProductId,
-                    name = line.Name,
-                    unit = AssistantCartQuantity.UnitLabel(line.Unit),
-                    requestedQuantity = line.RequestedAmount,
-                    baseQuantity = line.BaseQuantity,
-                    vendorBranchId = line.VendorBranchId,
-                    orderable = false,
-                    inStock = false,
-                    status = "availability_check_failed",
-                    available = 0m,
-                    detail = stock.Error.Code
-                });
+                items.Add(AvailabilityItem(
+                    line,
+                    orderable: false,
+                    status: "availability_check_failed",
+                    orderabilityStatus: AssistantOrderability.Unverified,
+                    detail: stock.Error.Code));
                 continue;
             }
 
             int existing = ReadExistingCartQuantity(cart.Value, line);
             int required = line.BaseQuantity + existing;
             bool enough = stock.Value >= required;
-            items.Add(new
-            {
-                productId = line.ProductId,
-                name = line.Name,
-                unit = AssistantCartQuantity.UnitLabel(line.Unit),
-                requestedQuantity = line.RequestedAmount,
-                baseQuantity = line.BaseQuantity,
-                existingCartQuantity = existing,
-                requiredQuantity = required,
-                vendorBranchId = line.VendorBranchId,
-                available = stock.Value,
-                orderable = enough,
-                inStock = enough,
-                status = enough ? "orderable" : "insufficient_stock"
-            });
+            items.Add(AvailabilityItem(
+                line,
+                orderable: enough,
+                status: enough ? "orderable" : "insufficient_stock",
+                orderabilityStatus: AssistantOrderability.FromDecision(enough),
+                existingCartQuantity: existing,
+                requiredQuantity: required));
         }
 
-        return JsonSerializer.Serialize(new { success = true, storeId = scope.StoreId, items }, AssistantJson.Web);
+        object[] substitutes = [];
+        if (productIds.Length == 1
+            && items.Count == 1
+            && items[0] is { } first
+            && IsNotOrderablePayload(first))
+        {
+            substitutes = await LoadPurchasableSubstitutesAsync(
+                catalog,
+                pricing,
+                ordering,
+                http,
+                scope,
+                productIds[0],
+                requestedAmount,
+                unit,
+                cancellationToken);
+        }
+
+        return JsonSerializer.Serialize(
+            new
+            {
+                success = true,
+                storeId = scope.StoreId,
+                items,
+                substitutes,
+                substituteKind = substitutes.Length > 0 ? "alternate_available" : null
+            },
+            AssistantJson.Web);
     }
+
+    private static bool IsNotOrderablePayload(object item)
+    {
+        string json = JsonSerializer.Serialize(item, AssistantJson.Web);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.TryGetProperty("orderable", out JsonElement orderable)
+                && orderable.ValueKind == JsonValueKind.True)
+            {
+                return false;
+            }
+
+            if (document.RootElement.TryGetProperty("orderabilityStatus", out JsonElement status)
+                && status.ValueKind == JsonValueKind.String
+                && string.Equals(
+                    status.GetString(),
+                    AssistantOrderability.OrderableForRequested,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+    }
+
+    private static async Task<object[]> LoadPurchasableSubstitutesAsync(
+        IAssistantCatalogClient catalog,
+        IAssistantPricingClient pricing,
+        IAssistantOrderingClient ordering,
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        Guid productId,
+        decimal requestedAmount,
+        AssistantQuantityUnit unit,
+        CancellationToken cancellationToken)
+    {
+        Result<string> raw = await http.SendAsync(
+            "Assistant.Catalog",
+            "GET",
+            $"v1/catalog/products/{productId:D}/substitutes?limit=8&customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            null,
+            cancellationToken);
+        if (raw.IsFailure)
+        {
+            return [];
+        }
+
+        IReadOnlyList<AssistantProductHit> hits;
+        try
+        {
+            hits = AssistantCatalogHits.Parse(raw.Value, 8);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        hits = [.. hits.Where(item => item.ProductId != productId).Take(8)];
+        if (hits.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<AssistantProductHit> priced = await pricing.ApplyOffersAsync(
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            hits,
+            cancellationToken);
+        IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
+            await EvaluateOrderabilityAsync(
+                catalog,
+                pricing,
+                ordering,
+                http,
+                scope,
+                priced.Select(item => (item.ProductId, requestedAmount, unit)).ToArray(),
+                cancellationToken);
+
+        return
+        [
+            .. priced
+                .Where(item => orderability.TryGetValue(item.ProductId, out (bool? Orderable, string Status) decision)
+                    && decision.Orderable == true)
+                .Take(4)
+                .Select(item => (object)new
+                {
+                    productId = item.ProductId,
+                    name = item.Name,
+                    brand = item.Brand,
+                    price = item.Price,
+                    currency = item.Currency,
+                    vendorProductId = item.VendorProductId,
+                    discountPercent = item.DiscountPercent,
+                    orderable = true,
+                    orderabilityStatus = AssistantOrderability.OrderableForRequested,
+                    substituteKind = "alternate_type_or_pack",
+                    suggestionReason = AssistantSuggestionRanker.ReasonRelevantAvailable
+                })
+        ];
+    }
+
+    private static object AvailabilityItem(
+        PreparedLine line,
+        bool orderable,
+        string status,
+        string orderabilityStatus,
+        string? detail = null,
+        int? existingCartQuantity = null,
+        int? requiredQuantity = null) =>
+        new
+        {
+            productId = line.ProductId,
+            name = line.Name,
+            unit = AssistantCartQuantity.UnitLabel(line.Unit),
+            requestedQuantity = line.RequestedAmount,
+            baseQuantity = line.BaseQuantity,
+            existingCartQuantity,
+            requiredQuantity,
+            vendorBranchId = line.VendorBranchId,
+            orderable,
+            inStock = orderable,
+            status,
+            orderabilityStatus,
+            detail
+        };
 
     internal static async Task<Result<string>> AddPreparedAsync(
         IAssistantCatalogClient catalog,

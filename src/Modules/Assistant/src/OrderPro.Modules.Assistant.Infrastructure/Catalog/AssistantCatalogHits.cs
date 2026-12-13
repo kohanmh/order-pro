@@ -15,7 +15,7 @@ internal static class AssistantCatalogHits
         }
 
         var hits = new List<AssistantProductHit>();
-        foreach (JsonElement item in items.EnumerateArray().Take(Math.Clamp(limit, 1, 24)))
+        foreach (JsonElement item in items.EnumerateArray().Take(Math.Clamp(limit, 1, 48)))
         {
             Guid id = ResolveProductId(item);
             if (id == Guid.Empty)

@@ -19,4 +19,8 @@ internal sealed class AssistantLlmOptions
     public int TurnDeadlineSeconds { get; init; } = 60;
     public int MaxAttempts { get; init; } = 3;
     public int RetryBaseDelayMilliseconds { get; init; } = 100;
+    public int SuggestionSearchPages { get; init; } = 3;
+    public int SuggestionSearchPageSize { get; init; } = 24;
+    public int SuggestionPerGroupLimit { get; init; } = 4;
+    public int RelatedStoreMinSample { get; init; } = 3;
 }

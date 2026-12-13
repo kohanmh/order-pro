@@ -1,6 +1,4 @@
 using System.Text.Json;
-using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
@@ -8,7 +6,9 @@ internal sealed record ShownProductEntry(
     Guid ProductId,
     int DisplayOrder,
     string? Name,
-    bool? Orderable);
+    bool? Orderable,
+    string? GroupKey = null,
+    int ListGeneration = 0);
 
 internal static class AssistantShownProductList
 {
@@ -30,6 +30,7 @@ internal static class AssistantShownProductList
     {
         var byId = new Dictionary<Guid, ShownProductEntry>();
         int order = 0;
+        int listGeneration = 0;
         foreach (ConversationMessage message in history)
         {
             if (message.Role != MessageRole.Tool
@@ -41,16 +42,16 @@ internal static class AssistantShownProductList
 
             if (ListTools.Contains(message.ToolName))
             {
-                foreach ((Guid productId, string? name) in ReadListedProducts(message.ToolResultJson))
+                listGeneration++;
+                foreach ((Guid productId, string? name, string? group, bool? orderable) in ReadListedProducts(message.ToolResultJson))
                 {
-                    if (!byId.TryGetValue(productId, out ShownProductEntry existing))
-                    {
-                        byId[productId] = new ShownProductEntry(productId, order++, name, null);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(name))
-                    {
-                        byId[productId] = existing with { Name = name };
-                    }
+                    byId[productId] = new ShownProductEntry(
+                        productId,
+                        order++,
+                        name,
+                        orderable,
+                        group,
+                        listGeneration);
                 }
             }
             else if (AvailabilityTools.Contains(message.ToolName))
@@ -64,7 +65,7 @@ internal static class AssistantShownProductList
                     }
                     else
                     {
-                        byId[productId] = new ShownProductEntry(productId, order++, name, orderable);
+                        byId[productId] = new ShownProductEntry(productId, order++, name, orderable, null, listGeneration);
                     }
                 }
             }
@@ -73,13 +74,36 @@ internal static class AssistantShownProductList
         return [.. byId.Values.OrderBy(item => item.DisplayOrder)];
     }
 
+    /// <summary>
+    /// Default referent for «از همه»: only the latest search/browse/substitutes list generation.
+    /// </summary>
+    internal static IReadOnlyList<ShownProductEntry> LatestList(IReadOnlyList<ShownProductEntry> shown)
+    {
+        if (shown.Count == 0)
+        {
+            return shown;
+        }
+
+        int generation = shown.Max(item => item.ListGeneration);
+        if (generation <= 0)
+        {
+            return shown;
+        }
+
+        return [.. shown.Where(item => item.ListGeneration == generation).OrderBy(item => item.DisplayOrder)];
+    }
+
     internal static HashSet<Guid> AllowedIds(IReadOnlyList<ShownProductEntry> shown) =>
-        [.. shown.Select(item => item.ProductId)];
+        [.. LatestList(shown).Select(item => item.ProductId)];
 
     internal static HashSet<Guid> OrderableIds(IReadOnlyList<ShownProductEntry> shown) =>
-        [.. shown.Where(item => item.Orderable == true).Select(item => item.ProductId)];
+        [
+            .. LatestList(shown)
+                .Where(item => item.Orderable == true)
+                .Select(item => item.ProductId)
+        ];
 
-    private static IEnumerable<(Guid ProductId, string? Name)> ReadListedProducts(string json)
+    private static IEnumerable<(Guid ProductId, string? Name, string? Group, bool? Orderable)> ReadListedProducts(string json)
     {
         if (!TryParseRoot(json, out JsonElement root))
         {
@@ -90,7 +114,32 @@ internal static class AssistantShownProductList
         {
             if (TryReadGuid(item, out Guid id, "productId", "product_id", "id"))
             {
-                yield return (id, ReadString(item, "name") ?? ReadString(item, "title"));
+                bool? orderable = null;
+                if (item.TryGetProperty("orderable", out JsonElement flag))
+                {
+                    if (flag.ValueKind == JsonValueKind.True)
+                    {
+                        orderable = true;
+                    }
+                    else if (flag.ValueKind == JsonValueKind.False)
+                    {
+                        orderable = false;
+                    }
+                }
+                else if (item.TryGetProperty("orderabilityStatus", out JsonElement status)
+                    && status.ValueKind == JsonValueKind.String)
+                {
+                    orderable = string.Equals(
+                        status.GetString(),
+                        AssistantOrderability.OrderableForRequested,
+                        StringComparison.OrdinalIgnoreCase);
+                }
+
+                yield return (
+                    id,
+                    ReadString(item, "name") ?? ReadString(item, "title"),
+                    ReadString(item, "group") ?? ReadString(item, "groupKey"),
+                    orderable);
             }
         }
     }
@@ -125,6 +174,15 @@ internal static class AssistantShownProductList
 
     private static bool IsOrderable(JsonElement item)
     {
+        if (item.TryGetProperty("orderabilityStatus", out JsonElement status)
+            && status.ValueKind == JsonValueKind.String)
+        {
+            return string.Equals(
+                status.GetString(),
+                AssistantOrderability.OrderableForRequested,
+                StringComparison.OrdinalIgnoreCase);
+        }
+
         if (item.TryGetProperty("orderable", out JsonElement orderable))
         {
             if (orderable.ValueKind == JsonValueKind.True)
@@ -138,9 +196,9 @@ internal static class AssistantShownProductList
             }
         }
 
-        if (item.TryGetProperty("status", out JsonElement status)
-            && status.ValueKind == JsonValueKind.String
-            && string.Equals(status.GetString(), "orderable", StringComparison.OrdinalIgnoreCase))
+        if (item.TryGetProperty("status", out JsonElement legacy)
+            && legacy.ValueKind == JsonValueKind.String
+            && string.Equals(legacy.GetString(), "orderable", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -156,8 +214,6 @@ internal static class AssistantShownProductList
             {
                 yield return item;
             }
-
-            yield break;
         }
 
         if (root.TryGetProperty("substitutes", out JsonElement substitutes)

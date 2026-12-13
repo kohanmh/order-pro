@@ -1,16 +1,15 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
 namespace OrderPro.Modules.Assistant.Application.Messages.Queries.ListMessages;
 
 internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
-    : IQueryHandler<ListMessagesQuery, PaginatedAssistantResult<ListedMessage>>
+    : IQueryHandler<ListMessagesQuery, PaginatedResult<ListedMessage>>
 {
-    public async Task<Result<PaginatedAssistantResult<ListedMessage>>> Handle(
+    public async Task<Result<PaginatedResult<ListedMessage>>> Handle(
         ListMessagesQuery request,
         CancellationToken cancellationToken)
     {
@@ -27,7 +26,7 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
             items.Select(item => item.ConversationId).Distinct().ToArray(),
             cancellationToken);
         var titles = conversations.ToDictionary(item => item.Id, item => item.Title);
-        return new PaginatedAssistantResult<ListedMessage>(
+        return new PaginatedResult<ListedMessage>(
             items.Select(item => new ListedMessage(
                 item.Id,
                 new AssistantConversationRef(
@@ -36,9 +35,9 @@ internal sealed class ListMessagesQueryHandler(IAssistantRepository store)
                 item.Role.ToString(),
                 item.Body,
                 item.ToolName,
-                item.CreatedAtUtc)).ToArray(),
-            total,
+                item.CreatedAtUtc)).ToList(),
             page,
-            pageSize);
+            pageSize,
+            total);
     }
 }
