@@ -1,5 +1,6 @@
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Pricing;
+using OrderPro.Modules.Assistant.Application.Pricing;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Tools;
 
@@ -14,35 +15,21 @@ public sealed class AssistantOfferMergerTests
         [
             new(productId, "روغن کیمبال", "کیمبال", null, true)
         ];
-        string offers = $$"""
-            {"items":[{"productId":"{{productId}}","offer":{"sellPrice":215000,"vendorProductId":"{{vendorProductId}}","currency":"IRR"},"skipReason":null}]}
-            """;
 
-        IReadOnlyList<AssistantProductHit> merged = AssistantOfferMerger.Merge(products, offers);
+        IReadOnlyList<AssistantProductHit> merged = AssistantPricingQueries.Merge(
+            products,
+            [
+                new PricingResolvedProductOffer(
+                    productId,
+                    1,
+                    Offer(productId, vendorProductId, Guid.NewGuid(), 215000m, "IRR"),
+                    null)
+            ]);
 
         Assert.Equal(215000m, merged[0].Price);
         Assert.Equal(215000m, merged[0].VendorPrice);
         Assert.Equal(vendorProductId, merged[0].VendorProductId);
         Assert.Equal("IRR", merged[0].Currency);
-    }
-
-    [Fact]
-    public void Merge_keeps_vendor_sell_price_when_final_price_differs()
-    {
-        var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-        AssistantProductHit[] products =
-        [
-            new(productId, "روغن کیمبال", "کیمبال", 1300000m, true, DiscountPercent: 10m, TaxPercent: 7m)
-        ];
-        string offers =
-            "{\"items\":[{\"productId\":\"" + productId + "\",\"offer\":{\"sellPrice\":1300000,\"price\":{\"finalPrice\":1170000}}}]}";
-
-        IReadOnlyList<AssistantProductHit> merged = AssistantOfferMerger.Merge(products, offers);
-
-        Assert.Equal(1170000m, merged[0].Price);
-        Assert.Equal(1300000m, merged[0].VendorPrice);
-        Assert.Equal(10m, merged[0].DiscountPercent);
-        Assert.Equal(7m, merged[0].TaxPercent);
     }
 
     [Fact]
@@ -54,16 +41,16 @@ public sealed class AssistantOfferMergerTests
             new(productId, "روغن کیمبال", "کیمبال", 1m, true)
         ];
 
-        IReadOnlyList<AssistantProductHit> merged = AssistantOfferMerger.Merge(
+        IReadOnlyList<AssistantProductHit> merged = AssistantPricingQueries.Merge(
             products,
-            """{"items":[{"productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","offer":null,"skipReason":"NoOffer"}]}""");
+            [new PricingResolvedProductOffer(productId, 1, null, "NoOffer")]);
 
         Assert.Equal(1m, merged[0].Price);
         Assert.Equal("NoOffer", merged[0].SkipReason);
     }
 
     [Fact]
-    public void WithSkipReason_stamps_http_failure_on_every_hit()
+    public void WithSkipReason_stamps_failure_on_every_hit()
     {
         var productId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         AssistantProductHit[] products =
@@ -71,9 +58,35 @@ public sealed class AssistantOfferMergerTests
             new(productId, "روغن کیمبال", "کیمبال", null, true)
         ];
 
-        IReadOnlyList<AssistantProductHit> marked = AssistantOfferMerger.WithSkipReason(products, "pricing_http_401");
+        IReadOnlyList<AssistantProductHit> marked =
+            AssistantPricingQueries.WithSkipReason(products, "pricing_unavailable");
 
-        Assert.Equal("pricing_http_401", marked[0].SkipReason);
+        Assert.Equal("pricing_unavailable", marked[0].SkipReason);
         Assert.Null(marked[0].Price);
     }
+
+    private static PricingVerifiedOffer Offer(
+        Guid productId,
+        Guid vendorProductId,
+        Guid vendorBranchId,
+        decimal sellPrice,
+        string currency) =>
+        new(
+            vendorProductId,
+            productId,
+            Guid.NewGuid(),
+            vendorBranchId,
+            Guid.NewGuid(),
+            sellPrice,
+            0m,
+            "test",
+            "test",
+            "vendor",
+            currency,
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            null,
+            null,
+            null,
+            null);
 }

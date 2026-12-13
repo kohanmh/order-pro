@@ -2,12 +2,11 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Tools;
+using OrderPro.Modules.Assistant.UnitTests.Fakes;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Assistant;
@@ -24,12 +23,24 @@ public sealed class AssistantCartPurchaseFlowTests
     private static readonly Guid CustomerId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid StoreId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
+    private static FakePricingApi CreatePricing(Func<Guid, Guid>? branchForProduct = null) =>
+        new(branchForProduct, BranchId)
+        {
+            VendorProductFor = id => id switch
+            {
+                _ when id == OilId => OilVendorProductId,
+                _ when id == PowderId => PowderVendorProductId,
+                _ => Guid.NewGuid()
+            },
+            MissingVendorProductIds = [MissingId]
+        };
+
     [Fact]
     public async Task Suggest_check_one_carton_then_add_available_sends_base_quantities_12_and_4()
     {
         var catalog = new FakeCatalog();
-        var pricing = new FakePricing();
-        var ordering = new FakeOrdering(BranchedCartJson());
+        FakePricingApi pricing = CreatePricing();
+        var ordering = new FakeOrderingCartApi(BranchedCartJson());
         var http = new FakeHttp(new Dictionary<Guid, decimal>
         {
             [OilId] = 100m,
@@ -96,7 +107,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Check_includes_existing_branched_cart_quantity_and_rejects_final_over_stock()
     {
-        var ordering = new FakeOrdering($$"""
+        var ordering = new FakeOrderingCartApi($$"""
             {
               "id":"33333333-3333-3333-3333-333333333333",
               "customerId":"{{CustomerId}}",
@@ -121,7 +132,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -138,7 +149,7 @@ public sealed class AssistantCartPurchaseFlowTests
 
         Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             [(OilId, 1m, AssistantQuantityUnit.Carton)],
@@ -157,8 +168,8 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Multi_branch_lines_issue_one_cart_read_and_one_availability_post_per_branch()
     {
-        var pricing = new FakePricing(product => product == PowderId ? BranchBId : BranchId);
-        var ordering = new FakeOrdering(BranchedCartJson());
+        FakePricingApi pricing = CreatePricing(product => product == PowderId ? BranchBId : BranchId);
+        var ordering = new FakeOrderingCartApi(BranchedCartJson());
         var http = new FakeHttp(new Dictionary<Guid, decimal>
         {
             [OilId] = 100m,
@@ -187,7 +198,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Cart_read_failure_is_not_treated_as_zero_or_orderable()
     {
-        var ordering = new FakeOrdering(Result.Failure<string>(Error.Problem("Ordering.Down", "cart unavailable")));
+        var ordering = new FakeOrderingCartApi(Result.Failure<string>(Error.Problem("Ordering.Down", "cart unavailable")));
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
 
@@ -195,7 +206,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -212,7 +223,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Availability_branch_failure_is_not_treated_as_insufficient_stock()
     {
-        var ordering = new FakeOrdering(BranchedCartJson());
+        var ordering = new FakeOrderingCartApi(BranchedCartJson());
         var http = new FakeHttp(failBranch: BranchId);
         AssistantToolScope scope = Scope([OilId]);
 
@@ -220,7 +231,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -236,7 +247,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Ordering_rejection_after_check_is_reported_without_false_success()
     {
-        var ordering = new FakeOrdering(
+        var ordering = new FakeOrderingCartApi(
             BranchedCartJson(),
             addResult: Result.Success("""{"success":false,"added":[],"skipped":[{"productId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","reasonCode":"insufficient_stock"}]}"""));
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
@@ -244,7 +255,7 @@ public sealed class AssistantCartPurchaseFlowTests
 
         Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             [(OilId, 1m, AssistantQuantityUnit.Carton)],
@@ -374,7 +385,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Incomplete_cart_body_is_cart_read_failed_not_orderable()
     {
-        var ordering = new FakeOrdering("{}");
+        var ordering = new FakeOrderingCartApi("{}");
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
 
@@ -382,7 +393,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -400,7 +411,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Incomplete_branch_without_items_is_cart_read_failed_not_orderable()
     {
-        var ordering = new FakeOrdering("""{"vendorBranches":[{}]}""");
+        var ordering = new FakeOrderingCartApi("""{"vendorBranches":[{}]}""");
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
 
@@ -408,7 +419,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -426,13 +437,13 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Incomplete_branch_blocks_only_available_add_without_ordering_call()
     {
-        var ordering = new FakeOrdering("""{"vendorBranches":[{}]}""");
+        var ordering = new FakeOrderingCartApi("""{"vendorBranches":[{}]}""");
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
 
         Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             [(OilId, 1m, AssistantQuantityUnit.Carton)],
@@ -451,7 +462,7 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Valid_empty_cart_continues_availability_with_zero_existing()
     {
-        var ordering = new FakeOrdering(
+        var ordering = new FakeOrderingCartApi(
             $$"""{"id":"33333333-3333-3333-3333-333333333333","customerId":"{{CustomerId}}","vendorBranches":[]}""");
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
@@ -460,7 +471,7 @@ public sealed class AssistantCartPurchaseFlowTests
             $$"""{"product_ids":["{{OilId}}"],"quantity":1,"unit":"carton"}""");
         Result<string> checkedAvailability = await AssistantCartPurchase.CheckAvailabilityAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             checkArgs.RootElement,
@@ -476,14 +487,14 @@ public sealed class AssistantCartPurchaseFlowTests
     [Fact]
     public async Task Incomplete_cart_blocks_only_available_add_without_ordering_call()
     {
-        var ordering = new FakeOrdering(
+        var ordering = new FakeOrderingCartApi(
             $$$"""{"vendorBranches":[{"vendorBranchId":"{{{BranchId}}}","items":[{"product":{"id":"{{{OilId}}}"}}]}]}""");
         var http = new FakeHttp(new Dictionary<Guid, decimal> { [OilId] = 100m });
         AssistantToolScope scope = Scope([OilId]);
 
         Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
             new FakeCatalog(),
-            new FakePricing(),
+            CreatePricing(),
             ordering,
             http,
             [(OilId, 1m, AssistantQuantityUnit.Carton)],
@@ -505,8 +516,8 @@ public sealed class AssistantCartPurchaseFlowTests
         var unrelated = Guid.Parse("99999999-9999-9999-9999-999999999999");
         Result<string> added = await AssistantCartPurchase.AddPreparedAsync(
             new FakeCatalog(),
-            new FakePricing(),
-            new FakeOrdering(BranchedCartJson()),
+            CreatePricing(),
+            new FakeOrderingCartApi(BranchedCartJson()),
             new FakeHttp(new Dictionary<Guid, decimal>()),
             [(unrelated, 1m, AssistantQuantityUnit.Carton)],
             new AssistantToolScope(
@@ -636,107 +647,6 @@ public sealed class AssistantCartPurchaseFlowTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakePricing(Func<Guid, Guid>? branchForProduct = null) : IAssistantPricingClient
-    {
-        public Task<IReadOnlyList<AssistantProductHit>> ApplyOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<AssistantProductHit> products,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(products);
-
-        public Task<IReadOnlyList<AssistantResolvedOffer>> ResolveOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            CancellationToken cancellationToken)
-        {
-            IReadOnlyList<AssistantResolvedOffer> offers =
-            [
-                .. lines.Select(line =>
-                {
-                    Guid branch = branchForProduct?.Invoke(line.ProductId) ?? BranchId;
-                    Guid? vendorProduct = line.ProductId switch
-                    {
-                        _ when line.ProductId == OilId => OilVendorProductId,
-                        _ when line.ProductId == PowderId => PowderVendorProductId,
-                        _ => Guid.NewGuid()
-                    };
-                    return line.ProductId == MissingId
-                        ? new AssistantResolvedOffer(line.ProductId, line.Quantity, branch, null, null)
-                        : new AssistantResolvedOffer(line.ProductId, line.Quantity, branch, vendorProduct, null);
-                })
-            ];
-            return Task.FromResult(offers);
-        }
-    }
-
-    private sealed class FakeOrdering : IAssistantOrderingClient
-    {
-        private readonly Result<string> _cart;
-        private readonly Result<string>? _addResult;
-
-        public FakeOrdering(string cartJson)
-            : this(Result.Success(cartJson))
-        {
-        }
-
-        public FakeOrdering(Result<string> cart, Result<string>? addResult = null)
-        {
-            _cart = cart;
-            _addResult = addResult;
-        }
-
-        public IReadOnlyList<(Guid ProductId, int Quantity)>? LastLines { get; private set; }
-        public bool AllowPartial { get; private set; }
-        public int GetCartCalls { get; private set; }
-        public int AddCalls { get; private set; }
-        public string? LastIdempotencyKey { get; private set; }
-
-        public Task<Result<string>> GetCartAsync(
-            string bearer, Guid customerId, Guid storeId, CancellationToken cancellationToken)
-        {
-            GetCartCalls++;
-            return Task.FromResult(_cart);
-        }
-
-        public Task<Result<string>> AddProductsAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            string idempotencyKey,
-            CancellationToken cancellationToken,
-            bool allowPartialStockFailures = false)
-        {
-            AddCalls++;
-            LastLines = lines;
-            AllowPartial = allowPartialStockFailures;
-            LastIdempotencyKey = idempotencyKey;
-            if (_addResult is not null)
-            {
-                return Task.FromResult(_addResult);
-            }
-
-            string json = JsonSerializer.Serialize(new
-            {
-                success = true,
-                added = lines.Select(line => new { productId = line.ProductId, quantity = line.Quantity }),
-                skipped = Array.Empty<object>()
-            });
-            return Task.FromResult(Result.Success(json));
-        }
-
-        public Task<Result<string>> RemoveFromCartAsync(
-            string bearer, Guid customerId, Guid storeId, Guid productId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("{}"));
-
-        public Task<Result<string>> GetRecentOrdersAsync(
-            string bearer, Guid customerId, Guid storeId, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("[]"));
-    }
 
     private sealed class FakeHttp(
         IReadOnlyDictionary<Guid, decimal>? available = null,

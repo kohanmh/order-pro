@@ -2,13 +2,12 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 using OrderPro.Modules.Assistant.Application.Tools;
+using OrderPro.Modules.Assistant.UnitTests.Fakes;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Assistant;
@@ -31,8 +30,8 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
     public async Task Suggest_filter_refer_all_add_reports_per_line_without_raw_stock()
     {
         var catalog = new FakeCatalog();
-        var pricing = new FakePricing();
-        var ordering = new FakeOrdering();
+        FakePricingApi pricing = new(defaultBranchId: Branch);
+        var ordering = new FakeOrderingCartApi();
         var http = new FakeHttp(new Dictionary<Guid, decimal>
         {
             [OilA] = 100m,
@@ -221,62 +220,6 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakePricing : IAssistantPricingClient
-    {
-        public Task<IReadOnlyList<AssistantProductHit>> ApplyOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<AssistantProductHit> products,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(products);
-
-        public Task<IReadOnlyList<AssistantResolvedOffer>> ResolveOffersAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AssistantResolvedOffer>>(
-                lines.Select(line => new AssistantResolvedOffer(
-                    line.ProductId, line.Quantity, Branch, Guid.NewGuid(), null)).ToArray());
-    }
-
-    private sealed class FakeOrdering : IAssistantOrderingClient
-    {
-        public IReadOnlyList<(Guid ProductId, int Quantity)>? LastLines { get; private set; }
-
-        public Task<Result<string>> GetCartAsync(
-            string bearer, Guid customerId, Guid storeId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("""{"items":[]}"""));
-
-        public Task<Result<string>> AddProductsAsync(
-            string bearer,
-            Guid customerId,
-            Guid storeId,
-            IReadOnlyList<(Guid ProductId, int Quantity)> lines,
-            string idempotencyKey,
-            CancellationToken cancellationToken,
-            bool allowPartialStockFailures = false)
-        {
-            LastLines = lines;
-            string json = JsonSerializer.Serialize(new
-            {
-                success = true,
-                added = lines.Select(line => new { productId = line.ProductId, quantity = line.Quantity }),
-                skipped = Array.Empty<object>()
-            });
-            return Task.FromResult(Result.Success(json));
-        }
-
-        public Task<Result<string>> RemoveFromCartAsync(
-            string bearer, Guid customerId, Guid storeId, Guid productId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("{}"));
-
-        public Task<Result<string>> GetRecentOrdersAsync(
-            string bearer, Guid customerId, Guid storeId, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success("[]"));
-    }
 
     private sealed class FakeHttp(Dictionary<Guid, decimal> stock) : IAssistantHttpGateway
     {

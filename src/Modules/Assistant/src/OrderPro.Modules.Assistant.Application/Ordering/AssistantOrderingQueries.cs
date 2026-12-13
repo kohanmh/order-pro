@@ -1,27 +1,20 @@
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Ordering.PublicApi;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Ordering;
+namespace OrderPro.Modules.Assistant.Application.Ordering;
 
-internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssistantOrderingClient
+internal static class AssistantOrderingQueries
 {
-    public async Task<Result<string>> GetCartAsync(
+    internal static async Task<Result<string>> GetCartAsync(
+        IOrderingCartApi ordering,
         string bearer,
+        Guid userId,
         Guid customerId,
         Guid storeId,
         CancellationToken cancellationToken)
     {
-        Result<string> listed = await SendAsync(
-            HttpMethod.Get,
-            $"v1/ordering/carts?storeId={storeId}",
-            bearer,
-            null,
-            cancellationToken);
+        Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
         if (listed.IsFailure)
         {
             return listed;
@@ -30,8 +23,10 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         return NormalizeCartJson(listed.Value, customerId);
     }
 
-    public async Task<Result<string>> AddProductsAsync(
+    internal static async Task<Result<string>> AddProductsAsync(
+        IOrderingCartApi ordering,
         string bearer,
+        Guid userId,
         Guid customerId,
         Guid storeId,
         IReadOnlyList<(Guid ProductId, int Quantity)> lines,
@@ -44,23 +39,16 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
             return Result.Failure<string>(AssistantErrors.Invalid);
         }
 
-        var payload = new
-        {
+        Result<string> posted = await ordering.AddProductsAsync(
+            userId,
             customerId,
             storeId,
-            lines = lines.Select(line => new
-            {
-                productId = line.ProductId,
-                quantity = line.Quantity
-            }),
+            [.. lines.Select(line => new OrderingCartProductLine(line.ProductId, line.Quantity))],
             idempotencyKey,
-            allowPartialStockFailures
-        };
-        Result<string> posted = await SendAsync(
-            HttpMethod.Post,
-            "v1/ordering/carts/add-products",
             bearer,
-            JsonSerializer.Serialize(payload, AssistantJson.Web),
+            allowPartialStockFailures,
+            pricingUserId: userId,
+            isVisitorSession: false,
             cancellationToken);
         if (posted.IsFailure)
         {
@@ -77,19 +65,16 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         }
     }
 
-    public async Task<Result<string>> RemoveFromCartAsync(
+    internal static async Task<Result<string>> RemoveFromCartAsync(
+        IOrderingCartApi ordering,
         string bearer,
+        Guid userId,
         Guid customerId,
         Guid storeId,
         Guid productId,
         CancellationToken cancellationToken)
     {
-        Result<string> listed = await SendAsync(
-            HttpMethod.Get,
-            $"v1/ordering/carts?storeId={storeId}",
-            bearer,
-            null,
-            cancellationToken);
+        Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
         if (listed.IsFailure)
         {
             return listed;
@@ -115,26 +100,36 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         }
 
         string key = Guid.NewGuid().ToString("N");
-        return await SendAsync(
-            HttpMethod.Delete,
-            $"v1/ordering/carts/{cartId}/items/{itemId}?key={key}",
-            bearer,
-            null,
-            cancellationToken);
+        return await ordering.RemoveCartItemAsync(userId, cartId, itemId, key, bearer, cancellationToken);
     }
 
-    public Task<Result<string>> GetRecentOrdersAsync(
+    internal static Task<Result<string>> GetRecentOrdersAsync(
+        IOrderingCartApi ordering,
         string bearer,
+        Guid userId,
         Guid customerId,
         Guid storeId,
         int limit,
         CancellationToken cancellationToken) =>
-        SendAsync(
-            HttpMethod.Get,
-            $"v1/orders?customerId={customerId}&storeId={storeId}&pageSize={Math.Clamp(limit, 1, 20)}",
-            bearer,
-            null,
-            cancellationToken);
+        ordering.GetRecentOrdersAsync(userId, customerId, storeId, limit, bearer, cancellationToken);
+
+    internal static Task<Result<string>> PreviewCheckoutAsync(
+        IOrderingCartApi ordering,
+        Guid cartId,
+        Guid userId,
+        string bearer,
+        string bodyJson,
+        CancellationToken cancellationToken) =>
+        ordering.PreviewCheckoutAsync(userId, cartId, bearer, bodyJson, userId, false, cancellationToken);
+
+    internal static Task<Result<string>> ConfirmCheckoutAsync(
+        IOrderingCartApi ordering,
+        Guid cartId,
+        Guid userId,
+        string bearer,
+        string bodyJson,
+        CancellationToken cancellationToken) =>
+        ordering.ConfirmCheckoutAsync(userId, userId, cartId, bearer, bodyJson, null, userId, false, cancellationToken);
 
     internal static string NormalizeAddJson(string payload)
     {
@@ -380,31 +375,6 @@ internal sealed class HttpAssistantOrderingClient(HttpClient httpClient) : IAssi
         return element.TryGetProperty(name, out JsonElement value)
             && value.ValueKind == JsonValueKind.String
             && Guid.TryParse(value.GetString(), out id);
-    }
-
-    private async Task<Result<string>> SendAsync(
-        HttpMethod method,
-        string path,
-        string bearer,
-        string? body,
-        CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        if (body is not null)
-        {
-            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-        }
-
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
-        string payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (response.IsSuccessStatusCode)
-        {
-            return payload;
-        }
-
-        string detail = payload.Length <= 800 ? payload : payload[..800];
-        return Result.Failure<string>(Error.Problem(AssistantErrors.ToolDenied.Code, detail));
     }
 
     private static bool MatchesCustomer(JsonElement cart, Guid customerId)

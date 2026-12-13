@@ -2,14 +2,17 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Catalog;
 using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Assistant.Application.Ordering;
+using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Tools;
 
@@ -48,8 +51,8 @@ internal static class AssistantCartPurchase
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, (bool? Orderable, string Status)>> EvaluateOrderabilityAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
@@ -116,8 +119,8 @@ internal static class AssistantCartPurchase
 
     internal static async Task<Result<string>> CheckAvailabilityAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         JsonElement root,
         AssistantToolScope scope,
@@ -267,8 +270,8 @@ internal static class AssistantCartPurchase
 
     private static async Task<object[]> LoadPurchasableSubstitutesAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         Guid productId,
@@ -304,10 +307,12 @@ internal static class AssistantCartPurchase
             return [];
         }
 
-        IReadOnlyList<AssistantProductHit> priced = await pricing.ApplyOffersAsync(
+        IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
+            pricing,
             scope.Bearer,
             scope.CustomerId,
             scope.StoreId,
+            scope.UserId,
             hits,
             cancellationToken);
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
@@ -371,8 +376,8 @@ internal static class AssistantCartPurchase
 
     internal static async Task<Result<string>> AddPreparedAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         AssistantToolScope scope,
@@ -471,8 +476,10 @@ internal static class AssistantCartPurchase
             }, AssistantJson.Web);
         }
 
-        Result<string> posted = await ordering.AddProductsAsync(
+        Result<string> posted = await AssistantOrderingQueries.AddProductsAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             eligible,
@@ -593,7 +600,7 @@ internal static class AssistantCartPurchase
 
     private static async Task<Result<IReadOnlyList<PreparedLine>>> PrepareLinesAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
+        IPricingApi pricing,
         AssistantToolScope scope,
         IReadOnlyList<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)> requests,
         bool enforceShownList,
@@ -675,10 +682,12 @@ internal static class AssistantCartPurchase
         ];
         IReadOnlyList<AssistantResolvedOffer> offers = offerLines.Length == 0
             ? []
-            : await pricing.ResolveOffersAsync(
+            : await AssistantPricingQueries.ResolveOffersAsync(
+                pricing,
                 scope.Bearer,
                 scope.CustomerId,
                 scope.StoreId,
+                scope.UserId,
                 offerLines,
                 cancellationToken);
         var offerById = offers.ToDictionary(item => item.ProductId);
@@ -731,12 +740,14 @@ internal static class AssistantCartPurchase
     }
 
     private static async Task<Result<IReadOnlyList<CartLineQuantity>>> LoadCartSnapshotAsync(
-        IAssistantOrderingClient ordering,
+        IOrderingCartApi ordering,
         AssistantToolScope scope,
         CancellationToken cancellationToken)
     {
-        Result<string> cart = await ordering.GetCartAsync(
+        Result<string> cart = await AssistantOrderingQueries.GetCartAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             cancellationToken);

@@ -2,14 +2,16 @@ using System.Text.Json;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Application.Catalog;
 using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Assistant.Application.Ordering;
+using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Ordering.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Tools;
 
@@ -35,8 +37,8 @@ internal static class AssistantCatalogSuggest
 
     internal static async Task<Result<string>> SearchAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         JsonElement root,
         AssistantToolScope scope,
@@ -175,8 +177,8 @@ internal static class AssistantCatalogSuggest
 
     private static async Task<Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int AvailabilityPosts)>> SearchGroupAsync(
         ICatalogApi catalog,
-        IAssistantPricingClient pricing,
-        IAssistantOrderingClient ordering,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         Func<string, string, string, Task<Result<string>>> getCatalog,
@@ -236,21 +238,57 @@ internal static class AssistantCatalogSuggest
             return (Array.Empty<SuggestedItem>(), 0, 0);
         }
 
-        IReadOnlyList<AssistantProductHit> priced = await pricing.ApplyOffersAsync(
-            scope.Bearer,
-            scope.CustomerId,
-            scope.StoreId,
-            candidates,
-            cancellationToken);
-
         Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging =
             await AssistantCatalogQueries.GetPackagingAsync(
                 catalog,
                 scope.CustomerId,
                 scope.StoreId,
                 scope.UserId,
-                [.. priced.Select(item => item.ProductId)],
+                [.. candidates.Select(item => item.ProductId)],
                 cancellationToken);
+
+        var requestByProduct = new Dictionary<Guid, (decimal Amount, AssistantQuantityUnit Unit)>();
+        var quantities = new Dictionary<Guid, int>();
+        foreach (AssistantProductHit hit in candidates)
+        {
+            AssistantQuantityUnit unit = requestedUnit ?? AssistantQuantityUnit.Piece;
+            decimal amount;
+            int piecesPerCarton = 1;
+            int minOrder = 1;
+            int packSize = 1;
+            if (packaging is { IsSuccess: true }
+                && packaging.Value.TryGetValue(hit.ProductId, out AssistantProductPackaging? pack))
+            {
+                piecesPerCarton = pack.PiecesPerCarton;
+                minOrder = pack.MinOrderQuantity;
+                packSize = pack.PackSize;
+            }
+
+            if (requestedAmount is > 0)
+            {
+                amount = requestedAmount.Value;
+            }
+            else
+            {
+                amount = AssistantCartQuantity.FirstValidOrderQuantity(minOrder, packSize);
+                unit = AssistantQuantityUnit.Piece;
+            }
+
+            Result<int> baseQuantity = AssistantCartQuantity.ToBaseQuantity(amount, unit, piecesPerCarton);
+            int pricedQuantity = baseQuantity.IsSuccess ? baseQuantity.Value : Math.Max(1, (int)amount);
+            requestByProduct[hit.ProductId] = (amount, unit);
+            quantities[hit.ProductId] = pricedQuantity;
+        }
+
+        IReadOnlyList<AssistantProductHit> priced = await AssistantPricingQueries.ApplyOffersAsync(
+            pricing,
+            scope.Bearer,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            candidates,
+            quantities,
+            cancellationToken);
 
         var requests = new List<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)>();
         foreach (AssistantProductHit hit in priced)
@@ -260,25 +298,12 @@ internal static class AssistantCatalogSuggest
                 continue;
             }
 
-            AssistantQuantityUnit unit = requestedUnit ?? AssistantQuantityUnit.Piece;
-            decimal amount;
-            if (requestedAmount is > 0)
+            if (!requestByProduct.TryGetValue(hit.ProductId, out (decimal Amount, AssistantQuantityUnit Unit) request))
             {
-                amount = requestedAmount.Value;
-            }
-            else if (packaging is { IsSuccess: true }
-                && packaging.Value.TryGetValue(hit.ProductId, out AssistantProductPackaging? pack))
-            {
-                amount = AssistantCartQuantity.FirstValidOrderQuantity(pack.MinOrderQuantity, pack.PackSize);
-                unit = AssistantQuantityUnit.Piece;
-            }
-            else
-            {
-                amount = 1;
-                unit = AssistantQuantityUnit.Piece;
+                continue;
             }
 
-            requests.Add((hit.ProductId, amount, unit));
+            requests.Add((hit.ProductId, request.Amount, request.Unit));
         }
 
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
@@ -312,7 +337,8 @@ internal static class AssistantCatalogSuggest
                 hit.Name,
                 hit.Brand,
                 hit.DiscountPercent,
-                ConditionsMet: string.IsNullOrWhiteSpace(hit.SkipReason) && hit.DiscountPercent is > 0,
+                // Offer resolved for the requested quantity — catalog DiscountPercent alone is not proof.
+                ConditionsMet: string.IsNullOrWhiteSpace(hit.SkipReason) && hit.VendorProductId is not null,
                 PreferDiscountIntent: intent == AssistantSuggestionIntent.PreferDiscount)),
             intent,
             signals);
@@ -376,7 +402,7 @@ internal static class AssistantCatalogSuggest
     }
 
     private static async Task<AssistantRankSignals> LoadRankSignalsAsync(
-        IAssistantOrderingClient ordering,
+        IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
         int relatedStoreMinSample,
@@ -396,8 +422,10 @@ internal static class AssistantCatalogSuggest
             scope.Bearer,
             null,
             cancellationToken);
-        Task<Result<string>> cartTask = ordering.GetCartAsync(
+        Task<Result<string>> cartTask = AssistantOrderingQueries.GetCartAsync(
+            ordering,
             scope.Bearer,
+            scope.UserId,
             scope.CustomerId,
             scope.StoreId,
             cancellationToken);
@@ -405,32 +433,39 @@ internal static class AssistantCatalogSuggest
 
         Dictionary<Guid, int> purchases = ParseBasketScores(parallel[0]);
         Dictionary<Guid, int> related = ParseBasketScores(parallel[1]);
-        HashSet<Guid> inCart = ParseCartProductIds(parallel[2]);
-        HashSet<Guid> forgotten =
-        [
-            .. purchases.Keys.Where(id => !inCart.Contains(id))
-        ];
+        CartProductParseResult cartProducts = ParseCartProductIds(parallel[2]);
+        // Failed / incomplete cart must not invent "forgotten" for every typical purchase.
+        HashSet<Guid> forgotten = cartProducts.Trusted
+            ? [.. purchases.Keys.Where(id => !cartProducts.ProductIds.Contains(id))]
+            : [];
         bool sufficient = related.Count >= Math.Max(1, relatedStoreMinSample);
         return new AssistantRankSignals(purchases, related, sufficient, forgotten);
     }
 
-    private static HashSet<Guid> ParseCartProductIds(Result<string> payload)
+    internal readonly record struct CartProductParseResult(bool Trusted, HashSet<Guid> ProductIds);
+
+    /// <summary>
+    /// Reads catalog product ids from Ordering cart JSON (flat items and vendorBranches[].items[].product.id).
+    /// </summary>
+    internal static CartProductParseResult ParseCartProductIds(Result<string> payload)
     {
         var ids = new HashSet<Guid>();
         if (payload.IsFailure || string.IsNullOrWhiteSpace(payload.Value))
         {
-            return ids;
+            return new CartProductParseResult(Trusted: false, ids);
         }
 
         try
         {
             using var document = JsonDocument.Parse(payload.Value);
             JsonElement root = document.RootElement;
+            bool sawRecognizableShape = false;
             if (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
             {
+                sawRecognizableShape = true;
                 foreach (JsonElement item in items.EnumerateArray())
                 {
-                    if (TryReadGuid(item, out Guid productId, "productId", "ProductId"))
+                    if (TryReadCartLineProductId(item, out Guid productId))
                     {
                         ids.Add(productId);
                     }
@@ -440,30 +475,48 @@ internal static class AssistantCatalogSuggest
             if (root.TryGetProperty("vendorBranches", out JsonElement branches)
                 && branches.ValueKind == JsonValueKind.Array)
             {
+                sawRecognizableShape = true;
                 foreach (JsonElement branch in branches.EnumerateArray())
                 {
                     if (!branch.TryGetProperty("items", out JsonElement branchItems)
                         || branchItems.ValueKind != JsonValueKind.Array)
                     {
-                        continue;
+                        return new CartProductParseResult(Trusted: false, []);
                     }
 
                     foreach (JsonElement item in branchItems.EnumerateArray())
                     {
-                        if (TryReadGuid(item, out Guid productId, "productId", "ProductId"))
+                        if (TryReadCartLineProductId(item, out Guid productId))
                         {
                             ids.Add(productId);
                         }
                     }
                 }
             }
+
+            return new CartProductParseResult(Trusted: sawRecognizableShape, ids);
         }
         catch (JsonException)
         {
-            return ids;
+            return new CartProductParseResult(Trusted: false, []);
+        }
+    }
+
+    private static bool TryReadCartLineProductId(JsonElement item, out Guid productId)
+    {
+        if (TryReadGuid(item, out productId, "productId", "ProductId"))
+        {
+            return true;
         }
 
-        return ids;
+        if (item.TryGetProperty("product", out JsonElement product)
+            || item.TryGetProperty("Product", out product))
+        {
+            return TryReadGuid(product, out productId, "id", "Id");
+        }
+
+        productId = Guid.Empty;
+        return false;
     }
 
     private static Dictionary<Guid, int> ParseBasketScores(Result<string> payload)
