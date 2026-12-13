@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.FieldSales.Application.Abstractions.Notifications;
 
 public sealed record VisitorGpsReminderNotification(

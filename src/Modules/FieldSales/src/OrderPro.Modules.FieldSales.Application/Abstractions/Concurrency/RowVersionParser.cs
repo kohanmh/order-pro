@@ -1,5 +1,4 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.FieldSales.Domain;
 
 namespace OrderPro.Modules.FieldSales.Application.Abstractions.Concurrency;
 
