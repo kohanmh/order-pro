@@ -5,6 +5,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_HTTP_PORTS=8080
+      - NESHAN_MAP_API_KEY
     ports:
       - 5000:8080
     volumes:
