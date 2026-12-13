@@ -26,7 +26,8 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             INNER JOIN [ordering].OrderLines AS l ON l.OrderId = o.Id
             WHERE o.UserId = @ActorUserId
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId);
+              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+              AND o.Status NOT IN (0, 8, 9); -- exclude Draft, Cancelled, Rejected
             """;
 
         List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(

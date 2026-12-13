@@ -26,8 +26,11 @@ internal sealed class AssistantToolRegistry(
     IAssistantRepository store,
     IUnitOfWork unitOfWork,
     ISender sender,
-    IAssistantOutbound outbound) : IAssistantToolRegistry
+    IAssistantOutbound outbound,
+    AssistantRuntimeOptions? runtimeOptions = null) : IAssistantToolRegistry
 {
+    private readonly AssistantRuntimeOptions _runtime = runtimeOptions ?? new AssistantRuntimeOptions();
+
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         "search_products", "browse_catalog", "get_product_prices", "get_cart", "add_to_cart", "remove_from_cart",
@@ -53,10 +56,10 @@ internal sealed class AssistantToolRegistry(
 
     public IReadOnlyList<object> Schemas { get; } =
     [
-        Schema("search_products", "Search catalog. Each item includes shop sell price, currency, vendorProductId and skipReason from Pricing. Call this in the same turn before quoting a price.",
-            Param(("query", "string"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("limit", "integer")), "query"),
-        Schema("browse_catalog", "Same as search_products for category/brand browsing. Results include shop sell prices.",
-            Param(("query", "string"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("limit", "integer"))),
+        Schema("search_products", "Search catalog for purchasable options only. Splits multi-item requests (queries[] or comma/و). Each item has price, orderabilityStatus, group, suggestionReason. Raw stock quantities are never returned. Prefer one call per customer request.",
+            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer")), "query"),
+        Schema("browse_catalog", "Same as search_products for category/brand browsing. Returns purchasable priced options only.",
+            Param(("query", "string"), ("queries", "array"), ("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("prefer_discount", "boolean"), ("limit", "integer"))),
         Schema("get_product_prices", "Resolve shop sell prices for catalog product_ids from search_products. Use this when you already have ids and need prices. Returns price, currency, vendorProductId, skipReason.",
             PriceParams(), "product_ids"),
         Schema("get_cart", "Read current cart lines and totals.", Param()),
@@ -84,8 +87,8 @@ internal sealed class AssistantToolRegistry(
         Schema("complete_visit_mission", "Complete a FieldSales visit. outcome must be no_order, closed, owner_absent, or refused; ordered requires the checkout flow.", Param(("mission_id", "string"), ("outcome", "string")), "mission_id"),
         Schema("fill_shelf_from_filters", "Fill the cart from brand/category/promotion filters.",
             Param(("brand", "string"), ("category_slug", "string"), ("on_promotion_only", "boolean"), ("max_items", "integer"))),
-        Schema("check_availability", "Store-scoped orderability for one or more shown products. Pass product_id or product_ids, optional quantity and unit (piece|carton). Uses the store offer branch stock, not total warehouses. Does not change the cart.", Param(("product_id", "string"), ("product_ids", "array"), ("quantity", "number"), ("unit", "string"))),
-        Schema("suggest_substitutes", "Same-category/brand substitutes.", Param(("product_id", "string"), ("limit", "integer")), "product_id"),
+        Schema("check_availability", "Store-scoped orderability for shown products. Pass product_id or product_ids, optional quantity and unit (piece|carton). Returns orderabilityStatus only (never raw stock). If a specific product is not orderable, purchasable substitutes may be included. Does not change the cart.", Param(("product_id", "string"), ("product_ids", "array"), ("quantity", "number"), ("unit", "string"))),
+        Schema("suggest_substitutes", "Same-category/brand substitutes that are purchasable for this store. Prefer check_availability which may already attach substitutes.", Param(("product_id", "string"), ("limit", "integer")), "product_id"),
         Schema("list_incoming_stock", "Incoming stock / ETA.", Param(("product_id", "string"))),
         Schema("get_credit_terms", "Approved credit terms and remaining balance.", Param()),
         Schema("request_credit_offer", "Request a credit offer for manager approval.", Param(("terms_days", "integer"))),
@@ -300,66 +303,20 @@ internal sealed class AssistantToolRegistry(
             ReadSuccess(payload.Value));
     }
 
-    private async Task<Result<string>> SearchCatalog(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)
-    {
-        string query = ReadString(root, "query");
-        string brand = ReadString(root, "brand");
-        string category = ReadString(root, "category_slug");
-        int limit = Math.Clamp(ReadInt(root, "limit", string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category) ? 6 : 12), 1, 24);
-        Result<IReadOnlyList<AssistantProductHit>> hits;
-        if (string.IsNullOrWhiteSpace(brand) && string.IsNullOrWhiteSpace(category))
-        {
-            hits = await catalog.SearchAsync(
-                scope.Bearer,
-                scope.CustomerId,
-                scope.StoreId,
-                query,
-                limit,
-                cancellationToken);
-        }
-        else
-        {
-            string path =
-                $"v1/catalog/products?page=1&pageSize={limit}&searchTerm={Uri.EscapeDataString(query)}&category={Uri.EscapeDataString(category)}&customerId={scope.CustomerId}&storeId={scope.StoreId}";
-            if (!string.IsNullOrWhiteSpace(brand))
-            {
-                Result<Guid?> brandId = await ResolveCatalogBrandAsync(brand.Trim(), scope.Bearer, cancellationToken);
-                if (brandId.IsFailure)
-                {
-                    return Result.Failure<string>(brandId.Error);
-                }
-
-                if (brandId.Value is not Guid resolvedBrandId)
-                {
-                    return await SerializePriced(scope, [], cancellationToken);
-                }
-
-                path += $"&brandIds={resolvedBrandId:D}";
-            }
-
-            Result<string> cards = await Get("Assistant.Catalog", path, scope.Bearer, cancellationToken);
-            if (cards.IsFailure)
-            {
-                return Result.Failure<string>(cards.Error);
-            }
-
-            try
-            {
-                hits = Result.Success(AssistantCatalogHits.Parse(cards.Value, limit));
-            }
-            catch (JsonException)
-            {
-                hits = Result.Success<IReadOnlyList<AssistantProductHit>>([]);
-            }
-        }
-
-        if (hits.IsFailure)
-        {
-            return Result.Failure<string>(hits.Error);
-        }
-
-        return await SerializePriced(scope, hits.Value, cancellationToken);
-    }
+    private Task<Result<string>> SearchCatalog(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken) =>
+        AssistantCatalogSuggest.SearchAsync(
+            catalog,
+            pricing,
+            ordering,
+            http,
+            root,
+            scope,
+            (client, path, bearer) => Get(client, path, bearer, cancellationToken),
+            _runtime.SuggestionSearchPages,
+            _runtime.SuggestionSearchPageSize,
+            _runtime.SuggestionPerGroupLimit,
+            _runtime.RelatedStoreMinSample,
+            cancellationToken);
 
     private async Task<Result<Guid?>> ResolveCatalogBrandAsync(
         string brand, string bearer, CancellationToken cancellationToken)

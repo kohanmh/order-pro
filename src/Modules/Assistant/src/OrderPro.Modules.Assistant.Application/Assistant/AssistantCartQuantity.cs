@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal enum AssistantQuantityUnit

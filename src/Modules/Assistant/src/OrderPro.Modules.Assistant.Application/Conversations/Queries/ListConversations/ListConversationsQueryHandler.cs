@@ -2,7 +2,6 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Directory;
-using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
 
@@ -11,9 +10,9 @@ namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.ListConve
 internal sealed class ListConversationsQueryHandler(
     IAssistantRepository store,
     IAssistantDirectoryClient directory)
-    : IQueryHandler<ListConversationsQuery, PaginatedAssistantResult<ListedConversation>>
+    : IQueryHandler<ListConversationsQuery, PaginatedResult<ListedConversation>>
 {
-    public async Task<Result<PaginatedAssistantResult<ListedConversation>>> Handle(
+    public async Task<Result<PaginatedResult<ListedConversation>>> Handle(
         ListConversationsQuery request,
         CancellationToken cancellationToken)
     {
@@ -41,7 +40,7 @@ internal sealed class ListConversationsQueryHandler(
             request.Bearer,
             cancellationToken);
 
-        return new PaginatedAssistantResult<ListedConversation>(
+        return new PaginatedResult<ListedConversation>(
             items.Select(item => new ListedConversation(
                 item.Id,
                 item.Title,
@@ -49,10 +48,10 @@ internal sealed class ListConversationsQueryHandler(
                 new AssistantPartyRef(item.UserId, NameOrEmpty(users, item.UserId)),
                 new AssistantPartyRef(item.StoreId, NameOrEmpty(stores, item.StoreId)),
                 item.Status.ToString(),
-                item.UpdatedAtUtc)).ToArray(),
-            total,
+                item.UpdatedAtUtc)).ToList(),
             page,
-            pageSize);
+            pageSize,
+            total);
     }
 
     private static string NameOrEmpty(IReadOnlyDictionary<Guid, string> names, Guid id) =>

@@ -9,6 +9,12 @@ internal static class ToolResultModelProjection
     private const int MaxStringLength = 256;
     private const int MaxOutputLength = 12000;
 
+    private static readonly HashSet<string> StockQuantityFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "available", "availableQuantity", "onHand", "onHandQuantity", "reserved", "quarantined",
+        "warehouseCount", "stock", "stockQuantity", "inventory", "inventoryQuantity", "branchAvailable"
+    };
+
     private static readonly HashSet<string> RootFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "success", "status", "statusCode", "error", "code", "detail", "message", "reason",
@@ -16,19 +22,20 @@ internal static class ToolResultModelProjection
         "name", "title", "currency", "unit", "quantity", "requestedQuantity", "confirmedQuantity",
         "subtotal", "subtotalMinorUnits", "total", "totalMinorUnits", "payableMinorUnits", "discountMinorUnits",
         "taxMinorUnits", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
-        "discountPercent", "minimumQuantity", "remainingQuantity", "available", "availableQuantity", "inStock",
-        "orderable", "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity", "vendorBranchId",
+        "discountPercent", "minimumQuantity", "remainingQuantity", "inStock", "orderable", "orderabilityStatus",
+        "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity",
         "replayed", "duplicated", "applied", "eligible", "conditionsMet", "purchaseConditionMet",
         "requiresCode", "nextAction", "generatedCount", "detectedCount", "skippedExistingCount", "totalCount",
         "page", "pageSize", "hasNextPage", "hasPreviousPage", "hasMore", "truncated", "eta", "estimatedAtUtc",
-        "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion"
+        "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion", "group", "groupKey", "suggestionReason",
+        "substituteKind", "intent"
     };
 
     private static readonly HashSet<string> CollectionFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "items", "products", "results", "lines", "added", "skipped", "offers", "hints", "opportunities",
         "orders", "substitutes", "alternatives", "visits", "missions", "categories", "discounts", "appliedDiscounts",
-        "conditions", "tiers", "cartItems", "vendorBranches", "productIds", "orderIds", "opportunityIds"
+        "conditions", "tiers", "cartItems", "vendorBranches", "productIds", "orderIds", "opportunityIds", "groups"
     };
 
     private static readonly HashSet<string> ItemFields = new(StringComparer.OrdinalIgnoreCase)
@@ -37,10 +44,11 @@ internal static class ToolResultModelProjection
         "status", "statusCode", "reason", "reasonCode", "error", "quantity", "requestedQuantity", "confirmedQuantity",
         "unit", "currency", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
         "subtotalMinorUnits", "discountMinorUnits", "taxMinorUnits", "totalMinorUnits", "payableMinorUnits",
-        "discountPercent", "available", "availableQuantity", "inStock", "orderable", "eligible", "conditionsMet", "applied",
-        "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity", "vendorBranchId",
+        "discountPercent", "inStock", "orderable", "orderabilityStatus", "eligible", "conditionsMet", "applied",
+        "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity",
         "replayed", "duplicated", "nextAction", "eta", "estimatedAtUtc", "validUntilUtc", "startsAtUtc", "endsAtUtc",
-        "orderNumber", "orderId", "vendorName", "vendorBranchName", "currency", "progress", "remainingQuantity"
+        "orderNumber", "orderId", "vendorName", "vendorBranchName", "progress", "remainingQuantity",
+        "group", "groupKey", "suggestionReason", "substituteKind", "brand"
     };
 
     internal static string Compact(
@@ -64,6 +72,11 @@ internal static class ToolResultModelProjection
         };
         foreach (KeyValuePair<string, JsonNode?> property in source)
         {
+            if (StockQuantityFields.Contains(property.Key))
+            {
+                continue;
+            }
+
             if (RootFields.Contains(property.Key))
             {
                 JsonNode? value = Normalize(property.Value);
@@ -142,6 +155,11 @@ internal static class ToolResultModelProjection
                 var projected = new JsonObject();
                 foreach (KeyValuePair<string, JsonNode?> property in objectItem)
                 {
+                    if (StockQuantityFields.Contains(property.Key))
+                    {
+                        continue;
+                    }
+
                     if (ItemFields.Contains(property.Key))
                     {
                         JsonNode? value = Normalize(property.Value);
@@ -152,6 +170,7 @@ internal static class ToolResultModelProjection
                     }
                 }
 
+                EnsureOrderabilityStatus(projected);
                 result.Add(projected);
             }
             else if (item is JsonValue value)
@@ -161,6 +180,21 @@ internal static class ToolResultModelProjection
         }
 
         return result;
+    }
+
+    private static void EnsureOrderabilityStatus(JsonObject projected)
+    {
+        if (projected.ContainsKey("orderabilityStatus"))
+        {
+            return;
+        }
+
+        if (projected["orderable"] is JsonValue orderable
+            && orderable.TryGetValue(out bool? flag)
+            && flag is bool known)
+        {
+            projected["orderabilityStatus"] = AssistantOrderability.FromDecision(known);
+        }
     }
 
     private static JsonNode? Normalize(JsonNode? value)
@@ -175,6 +209,11 @@ internal static class ToolResultModelProjection
             var result = new JsonObject();
             foreach (KeyValuePair<string, JsonNode?> property in objectValue)
             {
+                if (StockQuantityFields.Contains(property.Key))
+                {
+                    continue;
+                }
+
                 if (ItemFields.Contains(property.Key))
                 {
                     JsonNode? child = Normalize(property.Value);
@@ -185,6 +224,7 @@ internal static class ToolResultModelProjection
                 }
             }
 
+            EnsureOrderabilityStatus(result);
             return result;
         }
 
@@ -193,7 +233,7 @@ internal static class ToolResultModelProjection
             return ProjectArray(arrayValue);
         }
 
-        if (value is JsonValue jsonValue && jsonValue.TryGetValue<string>(out string? text))
+        if (value is JsonValue jsonValue && jsonValue.TryGetValue(out string? text))
         {
             return JsonValue.Create(text is null || text.Length <= MaxStringLength
                 ? text
@@ -216,7 +256,7 @@ internal static class ToolResultModelProjection
         }
 
         return value is JsonValue jsonValue
-            && jsonValue.TryGetValue<string>(out string? text)
+            && jsonValue.TryGetValue(out string? text)
             && text is not null
             && text.Length > MaxStringLength;
     }

@@ -1,15 +1,14 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Turns.Queries.ListTurns;
 
 internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
-    : IQueryHandler<ListTurnsQuery, PaginatedAssistantResult<ListedTurn>>
+    : IQueryHandler<ListTurnsQuery, PaginatedResult<ListedTurn>>
 {
-    public async Task<Result<PaginatedAssistantResult<ListedTurn>>> Handle(
+    public async Task<Result<PaginatedResult<ListedTurn>>> Handle(
         ListTurnsQuery request,
         CancellationToken cancellationToken)
     {
@@ -21,16 +20,16 @@ internal sealed class ListTurnsQueryHandler(IAssistantRepository store)
             request.ConversationId,
             status,
             cancellationToken);
-        return new PaginatedAssistantResult<ListedTurn>(
+        return new PaginatedResult<ListedTurn>(
             items.Select(item => new ListedTurn(
                 item.Id,
                 item.ConversationId,
                 item.Status.ToString(),
                 item.RequestId,
                 item.CreatedAtUtc,
-                item.ErrorCode)).ToArray(),
-            total,
+                item.ErrorCode)).ToList(),
             page,
-            pageSize);
+            pageSize,
+            total);
     }
 }
