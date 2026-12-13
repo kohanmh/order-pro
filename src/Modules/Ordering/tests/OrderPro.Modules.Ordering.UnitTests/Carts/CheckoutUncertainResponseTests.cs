@@ -144,6 +144,19 @@ public sealed class CheckoutUncertainResponseTests
         Assert.Equal(1, session.Engagement.ReserveCalls);
     }
 
+    [Fact]
+    public async Task Store_inactive_at_commit_blocks_checkout_after_successful_preflight()
+    {
+        var session = Session.Create(commitSucceeds: true, storeActiveAtCommit: false);
+
+        Result<CheckoutResponse> result = await session.Handle(session.Command());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Stores.Inactive", result.Error.Code);
+        Assert.Equal(1, session.Engagement.ReserveCalls);
+        Assert.Equal(0, session.Engagement.CommitCalls);
+    }
+
     private static void AssertSucceeded(Result<CheckoutResponse> result) =>
         Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.Error.Code);
 
@@ -172,7 +185,7 @@ public sealed class CheckoutUncertainResponseTests
         public Guid DeliveryMethodId { get; }
         public string RowVersion { get; }
 
-        public static Session Create(bool commitSucceeds)
+        public static Session Create(bool commitSucceeds, bool storeActiveAtCommit = true)
         {
             Cart cart = Cart.Create(UserId, CustomerId, StoreId, At).Value;
             CartItem item = CartItem.Create(
@@ -202,7 +215,7 @@ public sealed class CheckoutUncertainResponseTests
                 new MemoryOperations(),
                 new MemoryPayments(payment),
                 new MemoryDeliveries(delivery),
-                new MemoryCustomers(),
+                new MemoryCustomers(storeActiveAtCommit),
                 new MemoryCatalog(),
                 new MemoryPricing(),
                 new MemoryInventory(),
@@ -498,8 +511,15 @@ public sealed class CheckoutUncertainResponseTests
         }
     }
 
-    private sealed class MemoryCustomers : ICustomerApi
+    internal sealed class MemoryCustomers(bool active = true) : ICustomerApi
     {
+        public Task<Result<T>> WithActiveStoreAsync<T>(
+            Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action,
+            CancellationToken cancellationToken = default) =>
+            active
+                ? action(cancellationToken)
+                : Task.FromResult(Result.Failure<T>(Error.Conflict("Stores.Inactive", "The store is inactive.")));
+
         public Task<CustomerDiscountAudienceLookup> GetDiscountAudienceAsync(
             Guid userId, Guid customerId, Guid? storeId, bool delegated = false, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CustomerDiscountAudienceLookup(

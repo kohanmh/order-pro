@@ -1,11 +1,13 @@
 using OrderPro.Modules.Ordering.Domain.Orders;
 using OrderPro.Modules.Identity.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Ordering.Application.Orders.Queries.GetOrder;
 
 internal sealed class GetOrderQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
-    IIdentityApi identity)
+    IIdentityApi identity,
+    ICustomerApi customers)
     : IQueryHandler<GetOrderQuery, OrderResponse>
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderQuery request, CancellationToken cancellationToken)
@@ -28,6 +30,12 @@ internal sealed class GetOrderQueryHandler(
         if (!request.StoreId.HasValue || request.StoreId == Guid.Empty)
         {
             return Result.Failure<OrderResponse>(OrderErrors.StoreRequired);
+        }
+
+        if (!request.FilterByCreator && !await customers.CanAccessStoreOrderHistoryAsync(
+                request.ActorUserId, request.CustomerId.Value, request.StoreId.Value, cancellationToken))
+        {
+            return Result.Failure<OrderResponse>(OrderErrors.NotFound(request.OrderId));
         }
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);

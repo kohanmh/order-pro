@@ -1,0 +1,140 @@
+using System.Reflection;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OrderPro.BuildingBlocks.Application;
+using OrderPro.BuildingBlocks.Application.Clock;
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
+using OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
+using OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
+using OrderPro.Modules.Customers.Domain.Countries;
+using OrderPro.Modules.Customers.Domain.Customers;
+using OrderPro.Modules.Customers.Domain.Customers.CustomerMemberships;
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.Modules.Customers.Domain.Stores;
+using OrderPro.Modules.Customers.Domain.Stores.StoreVendorBranches;
+using OrderPro.Modules.Customers.Infrastructure;
+using OrderPro.Modules.Customers.Infrastructure.Database;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Pricing.PublicApi;
+
+namespace OrderPro.Modules.Customers.IntegrationTests;
+
+public sealed class StoreRegistrationSqlTests
+{
+    [Fact]
+    public async Task Store_registration_persists_only_unique_matches_and_reads_current_links()
+    {
+        string? database = Environment.GetEnvironmentVariable("ORDERPRO_COVERAGE_QA_SQL");
+        Assert.SkipWhen(string.IsNullOrEmpty(database), "Requires a migrated SQL Server test database.");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
+        IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
+        await using ServiceProvider services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton(pricing)
+            .AddSingleton<InsertOutboxMessagesInterceptor>()
+            .AddSingleton<IDateTimeProvider, TestClock>()
+            .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(database))
+            .AddApplication([Application.AssemblyReference.Assembly])
+            .AddCustomersModule(configuration)
+            .BuildServiceProvider();
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+
+        string code = Guid.NewGuid().ToString("N");
+        Customer customer = Customer.Create("Store QA", code, "", "", "", "", "", "", "", "", 0, "", "", null, DateTime.UtcNow).Value;
+        var user = Guid.NewGuid();
+        var operation = Guid.NewGuid();
+        var rejectedOperation = Guid.NewGuid();
+        var country = Country.Create("Coverage QA", code[..3]);
+        context.AddRange(customer, CustomerMembership.Create(user, customer.Id), country);
+        await context.SaveChangesAsync(ct);
+        var province = Province.Create(country.Id, "Province QA", code[..3]);
+        context.Add(province);
+        await context.SaveChangesAsync(ct);
+        var city = City.Create(province.Id, "City QA");
+        context.Add(city);
+        await context.SaveChangesAsync(ct);
+
+        try
+        {
+            var command = new CreateMyStoreCommand(user, customer.Id, operation, "QA store", city.Id,
+                "Address", "1234567890", 51.5m, 35.5m);
+            Result<CreateMyStoreResponse> created = await sender.Send(command, ct);
+            Assert.True(created.IsSuccess, created.Error.Code);
+            Assert.Equal(3, created.Value.Coverage.Count);
+            Guid branchId = Assert.Single(created.Value.Coverage, item => item.CandidateCount == 1).BranchId!.Value;
+
+            Result<CreateMyStoreResponse> replay = await sender.Send(command, ct);
+            Assert.Equal(operation, replay.Value.StoreId);
+            StoreVendorBranch mapping = Assert.Single(await context.Set<StoreVendorBranch>()
+                .Where(row => row.StoreId == operation).ToListAsync(ct));
+            Assert.Equal(branchId, mapping.VendorBranchId);
+
+            Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
+            Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
+            MyStoreResponse store = Assert.Single((await sender.Send(new GetMyStoresQuery(user, customer.Id), ct)).Value);
+            Assert.False(store.IsActive);
+            ICustomerApi customers = scope.ServiceProvider.GetRequiredService<ICustomerApi>();
+            Assert.True(await customers.CanAccessStoreOrderHistoryAsync(user, customer.Id, operation, ct));
+            Assert.False(await customers.CanAccessStoreOrderHistoryAsync(Guid.NewGuid(), customer.Id, operation, ct));
+            Assert.Equal(branchId, Assert.Single(store.CurrentBranches).Id);
+
+            ((PricingStub)pricing).DuplicateMatchForVendor = true;
+            Result<CreateMyStoreResponse> rejected = await sender.Send(command with { OperationId = rejectedOperation }, ct);
+            Assert.True(rejected.IsFailure);
+            Assert.False(await context.Set<Store>().AnyAsync(row => row.Id == rejectedOperation, ct));
+            Assert.False(await context.Set<StoreVendorBranch>().AnyAsync(row => row.StoreId == rejectedOperation, ct));
+        }
+        finally
+        {
+            await context.Set<StoreVendorBranch>().Where(row => row.StoreId == operation || row.StoreId == rejectedOperation).ExecuteDeleteAsync(ct);
+            await context.Set<Store>().Where(row => row.Id == operation || row.Id == rejectedOperation).ExecuteDeleteAsync(ct);
+            await context.Set<CustomerMembership>().Where(row => row.CustomerId == customer.Id).ExecuteDeleteAsync(ct);
+            await context.Set<Customer>().Where(row => row.Id == customer.Id).ExecuteDeleteAsync(ct);
+            await context.Set<City>().Where(row => row.Id == city.Id).ExecuteDeleteAsync(ct);
+            await context.Set<Province>().Where(row => row.Id == province.Id).ExecuteDeleteAsync(ct);
+            await context.Set<Country>().Where(row => row.Id == country.Id).ExecuteDeleteAsync(ct);
+        }
+    }
+
+    private sealed class TestClock : IDateTimeProvider
+    {
+        public DateTime Now => UtcNow;
+        public DateTime UtcNow => DateTime.UtcNow;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1852", Justification = "DispatchProxy generates the derived type at runtime.")]
+    internal class PricingStub : DispatchProxy
+    {
+        private readonly PricingVendorBranchLookup _branch =
+            new(Guid.NewGuid(), "Branch", "B01", Guid.NewGuid(), "Vendor", true);
+
+        public bool DuplicateMatchForVendor { get; set; }
+
+        protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name switch
+            {
+                nameof(IPricingApi.LookupVendorBranchesAsync) => Task.FromResult<IReadOnlyList<PricingVendorBranchLookup>>([_branch]),
+                nameof(IPricingApi.MatchCoverageAsync) => Task.FromResult(Result.Success(Matches())),
+                _ => throw new NotSupportedException(targetMethod?.Name)
+            };
+
+        private IReadOnlyList<PricingCoverageMatch> Matches()
+        {
+            PricingCoverageMatch selected = new(_branch.VendorId, _branch.VendorName, 1, _branch.Id, _branch.Name);
+            return DuplicateMatchForVendor
+                ? [selected, selected with { BranchId = Guid.NewGuid() }]
+                : [selected, new(Guid.NewGuid(), "Outside", 0, null, null), new(Guid.NewGuid(), "Boundary", 2, null, null)];
+        }
+    }
+}

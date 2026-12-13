@@ -75,6 +75,14 @@ public sealed class Store : AggregateRoot
     public string? Description { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public bool IsActive { get; private set; }
+    public string? RegistrationFingerprint { get; private set; }
+    public string? InitialCoverage { get; private set; }
+
+    public void RecordRegistration(string fingerprint, string coverage)
+    {
+        RegistrationFingerprint = fingerprint;
+        InitialCoverage = coverage;
+    }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public byte[] RowVersion { get; private set; } = null!;

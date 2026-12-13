@@ -16,15 +16,27 @@ internal sealed class OtpRepository(IdentityDbContext context) : IOtpRepository
     public void InsertSend(OtpSend send) => context.OtpSends.Add(send);
 
     public Task InvalidateOpenAsync(string mobile, CancellationToken cancellationToken = default) =>
+        InvalidateAsync(mobile, OtpPurpose.Login, cancellationToken);
+
+    public Task InvalidateRegistrationAsync(string mobile, CancellationToken cancellationToken) =>
+        InvalidateAsync(mobile, OtpPurpose.CustomerRegistration, cancellationToken);
+
+    private Task<int> InvalidateAsync(string mobile, OtpPurpose purpose, CancellationToken cancellationToken) =>
         context.OtpCodes
-            .Where(code => code.Mobile == mobile && !code.IsUsed)
+            .Where(code => code.Mobile == mobile && code.Purpose == purpose && !code.IsUsed)
             .ExecuteUpdateAsync(setters => setters.SetProperty(code => code.IsUsed, true), cancellationToken);
 
     public void Insert(OtpCode code) => context.OtpCodes.Add(code);
 
     public Task<OtpCode?> GetCurrentAsync(string mobile, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+        GetCurrentAsync(mobile, nowUtc, OtpPurpose.Login, cancellationToken);
+
+    public Task<OtpCode?> GetCurrentRegistrationAsync(string mobile, DateTime nowUtc, CancellationToken cancellationToken) =>
+        GetCurrentAsync(mobile, nowUtc, OtpPurpose.CustomerRegistration, cancellationToken);
+
+    private Task<OtpCode?> GetCurrentAsync(string mobile, DateTime nowUtc, OtpPurpose purpose, CancellationToken cancellationToken) =>
         context.OtpCodes
-            .Where(code => code.Mobile == mobile && !code.IsUsed && code.ExpiresAtUtc > nowUtc)
+            .Where(code => code.Mobile == mobile && code.Purpose == purpose && !code.IsUsed && code.ExpiresAtUtc > nowUtc)
             .OrderByDescending(code => code.CreatedAtUtc)
             .ThenByDescending(code => code.Id)
             .FirstOrDefaultAsync(cancellationToken);

@@ -23,6 +23,8 @@ using OrderPro.Modules.Customers.Infrastructure.StoreCategories;
 using OrderPro.Modules.Customers.Infrastructure.Stores;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
+using OrderPro.Modules.Customers.Application.Abstractions.Geography;
+using OrderPro.Modules.Customers.Infrastructure.Geography;
 using Polly;
 using Polly.Hedging;
 using MassTransit;
@@ -58,10 +60,17 @@ public static class CustomersModule
     {
         registrationConfigurator.AddConsumer<IntegrationEventConsumer<UserRegisteredIntegrationEvent>>()
             .Endpoint(c => c.InstanceId = instanceId);
+        registrationConfigurator.AddConsumer<IntegrationEventConsumer<CustomerMobileConfirmedIntegrationEvent>>()
+            .Endpoint(c => c.InstanceId = instanceId);
     }
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddHttpClient<IStoreAddressLookup, NeshanStoreAddressLookup>(
+                client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Neshan:TimeoutSeconds", 5), 1, 60)))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
         // EF Core - Write

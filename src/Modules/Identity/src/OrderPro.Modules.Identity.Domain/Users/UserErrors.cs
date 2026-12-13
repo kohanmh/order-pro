@@ -5,6 +5,9 @@ namespace OrderPro.Modules.Identity.Domain.Users;
 
 public static class UserErrors
 {
+    public static readonly Error RegistrationPersistenceConflict = Error.Conflict(
+        "Registration.ConcurrencyConflict", "وضعیت ثبت نام تغییر کرده است. دوباره تلاش کنید.");
+
     public static Error NotFound(Guid userId) =>
         Error.NotFound("Users.NotFound", $"The user with the identifier {userId} not found");
 

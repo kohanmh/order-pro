@@ -1,4 +1,5 @@
 using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
 using System.Security.Cryptography;
@@ -24,7 +25,8 @@ internal sealed class VerifyOtpCommandHandler(
     IRuntimeSettingReader runtimeSettings,
     IIdentityProviderService identityProvider,
     IEncryptionService encryptionService,
-    IHashingService hashingService) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    IHashingService hashingService,
+    IRoleRepository roles) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {
@@ -48,7 +50,35 @@ internal sealed class VerifyOtpCommandHandler(
 
         DateTime now = clock.UtcNow;
         string ip = request.IpAddress ?? string.Empty;
-        OtpCode? current = await otps.GetCurrentAsync(mobile.Value, now, cancellationToken);
+        bool registration = request.Purpose == OtpPurpose.CustomerRegistration;
+        User? pendingUser = null;
+        string? registrationProof = null;
+        string? nationalCode = null;
+        if (registration)
+        {
+            if (request.ClientId != "customer" || string.IsNullOrWhiteSpace(request.RegistrationNationalCode))
+            {
+                return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+            }
+
+            nationalCode = IranianMobile.TranslateDigits(request.RegistrationNationalCode).Trim();
+            if (nationalCode.Length != 10 || nationalCode.Any(character => !char.IsAsciiDigit(character)))
+            {
+                return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+            }
+
+            pendingUser = await users.GetByMobileAsync(mobile.Value, cancellationToken);
+            registrationProof = OtpCodeHasher.Hash(settings.Pepper, $"customer-registration:{mobile.Value}:{nationalCode}");
+            if (pendingUser is null || !pendingUser.CanConfirmCustomerMobile(now)
+                || !string.Equals(pendingUser.RegistrationProof, registrationProof, StringComparison.Ordinal))
+            {
+                return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+            }
+        }
+
+        OtpCode? current = registration
+            ? await otps.GetCurrentRegistrationAsync(mobile.Value, now, cancellationToken)
+            : await otps.GetCurrentAsync(mobile.Value, now, cancellationToken);
         if (current is null)
         {
             otps.InsertAttempt(OtpVerifyAttempt.Record(null, ip, false, now));
@@ -72,23 +102,59 @@ internal sealed class VerifyOtpCommandHandler(
             return Result.Failure<VerifyOtpResponse>(OtpErrors.VerifyRateLimited);
         }
 
-        int consumed = await otps.ConsumeAsync(current.Id, OtpCodeHasher.Hash(settings.Pepper, code), now, cancellationToken);
-        if (consumed != 1)
+        string codeHash = OtpCodeHasher.Hash(settings.Pepper, code);
+        User? user;
+        if (registration)
         {
-            return Result.Failure<VerifyOtpResponse>(OtpErrors.CodeInvalid);
+            user = pendingUser!;
+            Role? role = await roles.GetAsync(RoleIds.Customer, cancellationToken);
+            if (role is null)
+            {
+                return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);
+            }
+
+            Result confirmed = await unitOfWork.ExecuteRegistrationAsync(async ct =>
+            {
+                int consumed = await otps.ConsumeAsync(current.Id, codeHash, now, ct);
+                if (consumed != 1)
+                {
+                    return Result.Failure(OtpErrors.CodeInvalid);
+                }
+
+                Result activated = user.ConfirmCustomerMobile(mobile.Value, nationalCode!, registrationProof!, role, now);
+                return activated.IsFailure
+                    ? activated
+                    : await identityProvider.EnableRegisteredCustomerAsync(user.Id, ct);
+            }, cancellationToken);
+            if (confirmed.IsFailure)
+            {
+                return Result.Failure<VerifyOtpResponse>(confirmed.Error);
+            }
+
+        }
+        else
+        {
+            int consumed = await otps.ConsumeAsync(current.Id, codeHash, now, cancellationToken);
+            if (consumed != 1)
+            {
+                return Result.Failure<VerifyOtpResponse>(OtpErrors.CodeInvalid);
+            }
+
+            user = await users.GetByMobileAsync(mobile.Value, cancellationToken);
+            if (user is null)
+            {
+                return Result.Failure<VerifyOtpResponse>(UserErrors.NotFoundByMobile);
+            }
+            if (user.Status != UserStatus.Active)
+            {
+                return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
+            }
         }
 
-        User? user = await users.GetByMobileAsync(mobile.Value, cancellationToken);
-        if (user is null)
-        {
-            return Result.Failure<VerifyOtpResponse>(UserErrors.NotFoundByMobile);
-        }
-        if (user.Status != UserStatus.Active)
-        {
-            return Result.Failure<VerifyOtpResponse>(UserErrors.AccountNotActive);
-        }
-
-        string? username = string.IsNullOrWhiteSpace(user.Email) ? user.Username : user.Email;
+        bool useUsername = string.IsNullOrWhiteSpace(user.Email)
+            || user.MobileVerified && (user.Username == user.Mobile
+                || user.Username?.StartsWith(User.RegistrationUsernamePrefix, StringComparison.Ordinal) == true);
+        string? username = useUsername ? user.Username : user.Email;
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             return Result.Failure<VerifyOtpResponse>(OtpErrors.NotAllowed);

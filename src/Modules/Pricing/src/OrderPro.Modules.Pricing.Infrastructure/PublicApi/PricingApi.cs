@@ -9,6 +9,7 @@ using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranc
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.LookupVendorBranches;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetVendorBranchMethodRestrictions;
 using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.GetActiveBranchProductIds;
+using OrderPro.Modules.Pricing.Application.VendorBranches.Queries.MatchBranchCoverage;
 using OrderPro.Modules.Pricing.Application.Vendors.Queries.LookupVendorProfiles;
 using OrderPro.Modules.Pricing.Application.VendorPrices.Commands.ImportVendorPrices;
 using OrderPro.Modules.Pricing.Application.VendorProducts.Commands.ImportVendorProducts;
@@ -24,6 +25,16 @@ namespace OrderPro.Modules.Pricing.Infrastructure.PublicApi;
 
 internal sealed class PricingApi(ISender sender, ILogger<PricingApi> logger) : IPricingApi
 {
+    public async Task<Result<IReadOnlyList<PricingCoverageMatch>>> MatchCoverageAsync(
+        decimal longitude, decimal latitude, CancellationToken cancellationToken = default)
+    {
+        Result<IReadOnlyList<BranchCoverageMatchResponse>> result =
+            await sender.Send(new MatchBranchCoverageQuery(longitude, latitude), cancellationToken);
+        return result.IsSuccess
+            ? Result.Success<IReadOnlyList<PricingCoverageMatch>>([.. result.Value.Select(row =>
+                new PricingCoverageMatch(row.VendorId, row.VendorName, row.CandidateCount, row.BranchId, row.BranchName))])
+            : Result.Failure<IReadOnlyList<PricingCoverageMatch>>(result.Error);
+    }
     public async Task<IReadOnlyList<VendorLookup>> GetVendorsAsync(CancellationToken cancellationToken = default)
     {
         Result<IReadOnlyList<VendorDirectoryResponse>> result = await sender.Send(

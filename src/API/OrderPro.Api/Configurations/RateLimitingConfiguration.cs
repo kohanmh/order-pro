@@ -45,6 +45,15 @@ internal static class RateLimitingConfiguration
                 await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
             };
 
+            options.AddPolicy("customer-registration", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    static _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 12,
+                        Window = TimeSpan.FromMinutes(1)
+                    }));
+
             options.AddPolicy(DefaultPolicyName, httpContext =>
             {
                 // Prefer OrderPro user id from claims transformation after Keycloak JWT validation.

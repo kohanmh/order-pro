@@ -11,6 +11,7 @@ using OrderPro.Modules.Identity.Domain.Users;
 using OrderPro.Modules.Identity.Domain.Users.UserProductCategories;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using Microsoft.EntityFrameworkCore;
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.BuildingBlocks.Infrastructure.Inbox;
 
@@ -31,6 +32,41 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<PushSubscription> PushSubscriptions { get; set; }
     internal DbSet<Role> Roles { get; set; }
     internal DbSet<Permission> Permissions { get; set; }
+
+    public async Task<Result> ExecuteRegistrationAsync(
+        Func<CancellationToken, Task<Result>> action, CancellationToken cancellationToken)
+    {
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+            await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+
+        try
+        {
+            Result result = await action(cancellationToken);
+            if (result.IsSuccess)
+            {
+                await SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure(UserErrors.RegistrationPersistenceConflict);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception) when (exception.Number is -2 or 1205 or 1222)
+        {
+            ChangeTracker.Clear();
+            return Result.Failure(UserErrors.RegistrationPersistenceConflict);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is Microsoft.Data.SqlClient.SqlException
+               { Number: -2 or 1205 or 1222 or 2601 or 2627 })
+        {
+            ChangeTracker.Clear();
+            return Result.Failure(UserErrors.RegistrationPersistenceConflict);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

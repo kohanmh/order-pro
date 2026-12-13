@@ -6,7 +6,10 @@ public sealed record UserModel(
     string Email,
     string Password,
     string FirstName,
-    string LastName);
+    string LastName,
+    bool EmailVerified = true,
+    bool Enabled = true,
+    string? RegistrationUsername = null);
 
 public sealed record ChangePasswordModel(
     string OldPassword,

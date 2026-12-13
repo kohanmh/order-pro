@@ -39,24 +39,7 @@ internal sealed class OtpEndpoints : IEndpoint
                     ClientIp(httpContext),
                     httpContext.Request.Headers.UserAgent.ToString()),
                 cancellationToken);
-            if (result.IsFailure)
-            {
-                return ToResult(result);
-            }
-
-            if (result.Value.DevicePending)
-            {
-                return Results.Json(
-                    new { success = true, devicePending = true, userId = result.Value.UserId },
-                    statusCode: StatusCodes.Status202Accepted);
-            }
-
-            return result.Value.Tokens is null
-                ? Results.Problem(
-                    statusCode: StatusCodes.Status502BadGateway,
-                    title: IdentityProviderErrors.UserTokenIssueFailed.Code,
-                    detail: IdentityProviderErrors.UserTokenIssueFailed.Description)
-                : Results.Ok(result.Value.Tokens);
+            return ToLoginResult(result);
         })
         .AllowAnonymous()
         .Produces<UserLoginResponse>()
@@ -85,7 +68,29 @@ internal sealed class OtpEndpoints : IEndpoint
         return httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
     }
 
-    private static IResult ToResult<T>(Result<T> result)
+    internal static IResult ToLoginResult(Result<VerifyOtpResponse> result)
+    {
+        if (result.IsFailure)
+        {
+            return ToResult(result);
+        }
+
+        if (result.Value.DevicePending)
+        {
+            return Results.Json(
+                new { success = true, devicePending = true, userId = result.Value.UserId },
+                statusCode: StatusCodes.Status202Accepted);
+        }
+
+        return result.Value.Tokens is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: IdentityProviderErrors.UserTokenIssueFailed.Code,
+                detail: IdentityProviderErrors.UserTokenIssueFailed.Description)
+            : Results.Ok(result.Value.Tokens);
+    }
+
+    internal static IResult ToResult<T>(Result<T> result)
     {
         if (result.IsSuccess)
         {
@@ -96,7 +101,7 @@ internal sealed class OtpEndpoints : IEndpoint
         {
             "Otp.IpRateLimited" or "Otp.MobileRateLimited" or "Otp.DailyLimited" or "Otp.DailyIpLimited" or "Otp.VerifyRateLimited"
                 => StatusCodes.Status429TooManyRequests,
-            "Otp.SmsUnavailable" => StatusCodes.Status503ServiceUnavailable,
+            "Otp.SmsUnavailable" or "Shahkar.Unavailable" => StatusCodes.Status503ServiceUnavailable,
             "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
             _ => 0
         };

@@ -235,20 +235,8 @@ internal sealed class CheckoutCartCommandHandler(
 
         CheckoutDiscountReservation reservation = ToCheckoutReservation(reserved);
 
-        Result<CheckoutResponse> persisted = await unitOfWork.ExecuteSerializableAsync(
-            ct => PersistAsync(
-                request,
-                fingerprint,
-                notes,
-                payment.Value,
-                delivery.Value,
-                context.Value,
-                order,
-                reservation,
-                ct),
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
-            cancellationToken);
+        Result<CheckoutResponse> persisted = await PersistWithActiveStoreAsync(
+            request, fingerprint, notes, payment.Value, delivery.Value, context.Value, order, reservation, cancellationToken);
 
         if (persisted.IsFailure)
         {
@@ -329,6 +317,14 @@ internal sealed class CheckoutCartCommandHandler(
             reserved.ExpiresAtUtc,
             reserved.Replayed,
             InProcessEngagementDiscountClient.MapQuote(reserved.Quote!));
+
+    private Task<Result<CheckoutResponse>> PersistWithActiveStoreAsync(
+        CheckoutCartCommand request, object fingerprint, string notes, Guid paymentMethodId, Guid deliveryMethodId,
+        CheckoutContext preview, Order order, CheckoutDiscountReservation reservation, CancellationToken cancellationToken)
+        => customers.WithActiveStoreAsync(order.CustomerId, order.StoreId.GetValueOrDefault(),
+            gateToken => unitOfWork.ExecuteSerializableAsync(
+                ct => PersistAsync(request, fingerprint, notes, paymentMethodId, deliveryMethodId, preview, order, reservation, ct),
+                CartErrors.ConcurrencyConflict, CartErrors.Conflict, gateToken), cancellationToken);
 
     private async Task<Result<CheckoutResponse>> PersistAsync(
         CheckoutCartCommand request,

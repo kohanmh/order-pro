@@ -22,6 +22,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.DeviceAccessIntervalHours).IsRequired();
         builder.Property(u => u.SecurityStamp).IsRequired();
         builder.Property(u => u.IdentityId).IsRequired(false).HasMaxLength(450);
+        builder.Property(u => u.RegistrationProof).HasMaxLength(64);
 
         builder.HasIndex(u => u.IdentityId).IsUnique().HasFilter("[IdentityId] IS NOT NULL").HasDatabaseName("IX_Users_IdentityId");
         builder.HasIndex(u => u.Mobile).IsUnique().HasDatabaseName("IX_Users_Mobile");

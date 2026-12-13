@@ -25,6 +25,7 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
         builder.Property(x => x.Description).HasColumnType("nvarchar(max)").IsRequired(false);
         builder.Property(x => x.DiscountPercent).HasColumnType("decimal(5,2)").IsRequired();
         builder.Property(x => x.IsActive).IsRequired();
+        builder.Property(x => x.RegistrationFingerprint).HasMaxLength(64);
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
 

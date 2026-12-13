@@ -28,6 +28,11 @@ public sealed class VendorBranch : AggregateRoot
     public string Phone { get; private set; } = null!;
     public string Address { get; private set; } = null!;
     public bool IsActive { get; private set; }
+    public string? CoverageDraft { get; private set; }
+    public string? PublishedCoverage { get; private set; }
+    public string? PublishedCoverageWkt { get; private set; }
+    public DateTime? CoveragePublishedAtUtc { get; private set; }
+    public Guid? CoveragePublishedBy { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public Vendor Vendor { get; private set; } = null!;
@@ -109,4 +114,15 @@ public sealed class VendorBranch : AggregateRoot
     }
 
     public void Archive() => IsActive = false;
+
+    public void SaveCoverageDraft(string vertices) => CoverageDraft = vertices;
+
+    public void PublishCoverage(string vertices, string wkt, Guid actor, DateTime now)
+    {
+        CoverageDraft = null;
+        PublishedCoverage = vertices;
+        PublishedCoverageWkt = wkt;
+        CoveragePublishedAtUtc = now;
+        CoveragePublishedBy = actor;
+    }
 }
