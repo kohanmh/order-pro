@@ -1,7 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListMemories;
 

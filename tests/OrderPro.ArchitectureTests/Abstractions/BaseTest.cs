@@ -29,6 +29,7 @@ public abstract class BaseTest
 
     protected const string FinanceNamespace = "OrderPro.Modules.Finance";
     protected const string FinanceIntegrationEventsNamespace = "OrderPro.Modules.Finance.IntegrationEvents";
+    protected const string FinancePublicApiNamespace = "OrderPro.Modules.Finance.PublicApi";
 
     protected const string FieldSalesNamespace = "OrderPro.Modules.FieldSales";
     protected const string FieldSalesIntegrationEventsNamespace = "OrderPro.Modules.FieldSales.IntegrationEvents";

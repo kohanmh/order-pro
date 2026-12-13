@@ -3,8 +3,9 @@ using MediatR;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
-using OrderPro.Modules.Assistant.Application.Abstractions.Finance;
 using OrderPro.Modules.Assistant.Application.Abstractions.Http;
+using OrderPro.Modules.Assistant.Application.Finance;
+using OrderPro.Modules.Finance.PublicApi;
 using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
 using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Safety;
@@ -12,16 +13,17 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Json;
+using OrderPro.Modules.Assistant.Application.Catalog;
+using OrderPro.Modules.Assistant.Application.Json;
+using OrderPro.Modules.Catalog.PublicApi;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Tools;
+namespace OrderPro.Modules.Assistant.Application.Tools;
 
 internal sealed class AssistantToolRegistry(
-    IAssistantCatalogClient catalog,
+    ICatalogApi catalog,
     IAssistantPricingClient pricing,
     IAssistantOrderingClient ordering,
-    IAssistantFinanceClient finance,
+    IFinanceApi finance,
     IAssistantHttpGateway http,
     IAssistantRepository store,
     IUnitOfWork unitOfWork,
@@ -37,7 +39,7 @@ internal sealed class AssistantToolRegistry(
         "get_recent_orders", "get_order_items", "get_order_status", "reorder_to_cart",
         "get_typical_basket", "get_neighbourhood_basket", "fill_cart_from_history",
         "fill_shelf_from_filters", "suggest_promoted_repeats", "get_wallet_and_credit",
-        "get_cart_discount_hints", "propose_customer_memory", "get_sales_policy_summary",
+        "get_cart_discount_hints", "get_cart_discount_suggestions", "propose_customer_memory", "get_sales_policy_summary",
         "detect_sales_opportunities", "list_personalized_offers", "generate_personalized_offers",
         "apply_personalized_offer", "reject_personalized_offer", "preview_checkout",
         "get_visit_plan", "complete_visit_mission", "check_availability", "suggest_substitutes",
@@ -65,15 +67,16 @@ internal sealed class AssistantToolRegistry(
         Schema("get_cart", "Read current cart lines and totals.", Param()),
         Schema("get_order_items", "Lines of one order with qty and unit price.", Param(("order_number", "string")), "order_number"),
         Schema("get_neighbourhood_basket", "Popular products from the same customer's other stores that are accessible to the current actor.", Param(("scope", "string")), "scope"),
-        Schema("get_typical_basket", "Typical basket report for a period. Does not mutate the cart.", Param(("period", "string")), "period"),
-        Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string")), "period"),
-        Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string")), "period"),
+        Schema("get_typical_basket", "Typical basket for this store. Optional periodDays (1-3660) limits lookback. Cancelled/rejected orders are excluded. Does not mutate the cart.", Param(("period", "string"), ("periodDays", "integer"))),
+        Schema("suggest_promoted_repeats", "Usual products that currently have a promotion.", Param(("period", "string"), ("periodDays", "integer"))),
+        Schema("fill_cart_from_history", "Fill the live cart from typical purchase history.", Param(("period", "string"), ("periodDays", "integer"))),
         Schema("reorder_to_cart", "Add lines of a past order to the cart.", Param(("order_number", "string")), "order_number"),
         Schema("add_to_cart", "Add a catalog product to the live cart. Use product_id from the shown list. quantity is the amount; unit is piece (عدد) or carton (کارتن). Omit unit for legacy base pieces. only_available=true adds only previously orderable items and skips others with reasons. After this, stop tools and report per item.", Param(("product_id", "string"), ("product_query", "string"), ("barcode", "string"), ("quantity", "number"), ("unit", "string"), ("only_available", "boolean")), "quantity"),
         Schema("remove_from_cart", "Remove a catalog product from the live cart. product_id from search_products or get_cart. After this, stop tools and report the result.", Param(("product_id", "string")), "product_id"),
         Schema("get_recent_orders", "Recent orders: number, status, amount.", Param()),
         Schema("get_wallet_and_credit", "Wallet balance and remaining credit.", Param()),
-        Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart.", Param()),
+        Schema("get_cart_discount_hints", "Near-miss discount opportunities for the current cart (Engagement hints).", Param()),
+        Schema("get_cart_discount_suggestions", "Validated next-tier and high-discount cart suggestions from Ordering (cap 10). Requires cart_id from get_cart.", Param(("cart_id", "string")), "cart_id"),
         Schema("propose_customer_memory", "Propose a durable customer preference memory.", Param(("category", "string"), ("value", "string")), "category", "value"),
         Schema("get_sales_policy_summary", "Active sales policy summary.", Param()),
         Schema("detect_sales_opportunities", "Detect and persist missing replenishment opportunities from this store's purchase history.", Param()),
@@ -137,10 +140,8 @@ internal sealed class AssistantToolRegistry(
                         return Result.Failure<AssistantToolResult>(AssistantErrors.Invalid);
                     }
 
-                    Result<IReadOnlyList<AssistantProductHit>> matches = await catalog.SearchAsync(
-                        scope.Bearer,
-                        scope.CustomerId,
-                        scope.StoreId,
+                    Result<IReadOnlyList<AssistantProductHit>> matches = await AssistantCatalogQueries.SearchAsync(
+                        catalog,
                         query,
                         2,
                         cancellationToken);
@@ -239,7 +240,7 @@ internal sealed class AssistantToolRegistry(
             "reorder_to_cart" => await Reorder(root, scope, cancellationToken),
             "get_typical_basket" => await Get(
                 "Assistant.Ordering",
-                $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+                TypicalBasketPath(scope, root),
                 scope.Bearer,
                 cancellationToken),
             "get_neighbourhood_basket" => await Get(
@@ -247,11 +248,16 @@ internal sealed class AssistantToolRegistry(
                 $"v1/orders/neighbourhood-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
                 scope.Bearer,
                 cancellationToken),
-            "fill_cart_from_history" => await FillFromHistory(scope, cancellationToken),
+            "fill_cart_from_history" => await FillFromHistory(root, scope, cancellationToken),
             "fill_shelf_from_filters" => await FillShelf(root, scope, cancellationToken),
-            "suggest_promoted_repeats" => await SuggestPromoted(scope, cancellationToken),
-            "get_wallet_and_credit" => await finance.GetWalletAndCreditAsync(scope.Bearer, scope.CustomerId, cancellationToken),
+            "suggest_promoted_repeats" => await SuggestPromoted(root, scope, cancellationToken),
+            "get_wallet_and_credit" => await AssistantFinanceQueries.GetWalletAndCreditAsync(
+                finance,
+                scope.CustomerId,
+                scope.UserId,
+                cancellationToken),
             "get_cart_discount_hints" => await DiscountHints(scope, cancellationToken),
+            "get_cart_discount_suggestions" => await CartDiscountSuggestions(root, scope, cancellationToken),
             "propose_customer_memory" => await ProposeMemory(root, scope, cancellationToken),
             "get_sales_policy_summary" => await Get("Assistant.SalesAi", "v1/sales-ai/policies", scope.Bearer, cancellationToken),
             "detect_sales_opportunities" => await DetectOpportunities(scope, cancellationToken),
@@ -312,6 +318,7 @@ internal sealed class AssistantToolRegistry(
             root,
             scope,
             (client, path, bearer) => Get(client, path, bearer, cancellationToken),
+            (brand, ct) => ResolveCatalogBrandAsync(brand, scope.Bearer, ct),
             _runtime.SuggestionSearchPages,
             _runtime.SuggestionSearchPageSize,
             _runtime.SuggestionPerGroupLimit,
@@ -505,11 +512,66 @@ internal sealed class AssistantToolRegistry(
             cancellationToken);
     }
 
-    private async Task<Result<string>> FillFromHistory(AssistantToolScope scope, CancellationToken cancellationToken)
+    private static string TypicalBasketPath(AssistantToolScope scope, JsonElement root)
+    {
+        string path =
+            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}";
+        int? periodDays = ReadOptionalPeriodDays(root);
+        if (periodDays is int days)
+        {
+            path += $"&periodDays={days}";
+        }
+
+        return path;
+    }
+
+    private static int? ReadOptionalPeriodDays(JsonElement root)
+    {
+        if (root.TryGetProperty("periodDays", out JsonElement daysNode)
+            && daysNode.TryGetInt32(out int days)
+            && days > 0)
+        {
+            return Math.Clamp(days, 1, 3660);
+        }
+
+        string period = ReadString(root, "period");
+        if (period.Length == 0)
+        {
+            return null;
+        }
+
+        // Accept "30d" / "90" style period hints from the model.
+        string digits = new([.. period.Where(char.IsDigit)]);
+        return int.TryParse(digits, out int parsed) && parsed > 0
+            ? Math.Clamp(parsed, 1, 3660)
+            : null;
+    }
+
+    private async Task<Result<string>> CartDiscountSuggestions(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
+    {
+        if (!TryReadGuid(root, out Guid cartId, "cart_id", "cartId") || cartId == Guid.Empty)
+        {
+            return Result.Failure<string>(AssistantErrors.Invalid);
+        }
+
+        return await Get(
+            "Assistant.Ordering",
+            $"v1/ordering/carts/{cartId:D}/discount-suggestions",
+            scope.Bearer,
+            cancellationToken);
+    }
+
+    private async Task<Result<string>> FillFromHistory(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
     {
         Result<string> basket = await Get(
             "Assistant.Ordering",
-            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            TypicalBasketPath(scope, root),
             scope.Bearer,
             cancellationToken);
         if (basket.IsFailure)
@@ -562,11 +624,14 @@ internal sealed class AssistantToolRegistry(
             : JsonSerializer.Serialize(new { success = true, result = added.Value }, AssistantJson.Web);
     }
 
-    private async Task<Result<string>> SuggestPromoted(AssistantToolScope scope, CancellationToken cancellationToken)
+    private async Task<Result<string>> SuggestPromoted(
+        JsonElement root,
+        AssistantToolScope scope,
+        CancellationToken cancellationToken)
     {
         Result<string> basket = await Get(
             "Assistant.Ordering",
-            $"v1/orders/typical-basket?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            TypicalBasketPath(scope, root),
             scope.Bearer,
             cancellationToken);
         Result<string> promotions = await Get("Assistant.Engagement", "v1/engagement/promotions", scope.Bearer, cancellationToken);

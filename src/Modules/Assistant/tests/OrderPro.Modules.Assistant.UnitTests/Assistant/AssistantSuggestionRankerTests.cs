@@ -65,4 +65,22 @@ public sealed class AssistantSuggestionRankerTests
 
         Assert.Equal(AssistantSuggestionRanker.ReasonRelevantAvailable, ranked[0].Reason);
     }
+
+    [Fact]
+    public void Forgotten_typical_item_not_in_cart_gets_forgotten_reason()
+    {
+        var forgotten = new HashSet<Guid> { Bought };
+        AssistantRankSignals signals = new(
+            new Dictionary<Guid, int> { [Bought] = 10 },
+            new Dictionary<Guid, int>(),
+            RelatedStoreSampleSufficient: false,
+            ForgottenProductIds: forgotten);
+
+        IReadOnlyList<(AssistantRankCandidate Candidate, string Reason)> ranked = AssistantSuggestionRanker.Rank(
+            [new AssistantRankCandidate(Bought, "روغن", "روغن فراموش‌شده", null, 0m, false, false)],
+            AssistantSuggestionIntent.General,
+            signals);
+
+        Assert.Equal(AssistantSuggestionRanker.ReasonForgotten, ranked[0].Reason);
+    }
 }

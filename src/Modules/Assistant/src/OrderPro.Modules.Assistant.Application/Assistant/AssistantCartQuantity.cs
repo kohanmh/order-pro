@@ -17,7 +17,10 @@ internal static class AssistantCartQuantity
             return true;
         }
 
-        if (value is "carton" or "cartons" or "کارتن" or "کارتن\u200Cها" or "کارتنها" or "ctn")
+        // باکس/بسته فقط وقتی به کارتن تبدیل می‌شوند که بسته‌بندی معتبر PiecesPerCarton داشته باشد
+        // (در ToBaseQuantity بررسی می‌شود).
+        if (value is "carton" or "cartons" or "کارتن" or "کارتن\u200Cها" or "کارتنها" or "ctn"
+            or "box" or "boxes" or "باکس" or "بسته" or "بسته\u200Cها")
         {
             unit = AssistantQuantityUnit.Carton;
             return true;
@@ -25,6 +28,17 @@ internal static class AssistantCartQuantity
 
         unit = AssistantQuantityUnit.Piece;
         return false;
+    }
+
+    /// <summary>
+    /// First purchasable quantity: ceil(minOrder / packSize) * packSize.
+    /// PackSize alone is never treated as minimum order.
+    /// </summary>
+    internal static int FirstValidOrderQuantity(int minOrderQuantity, int packSize)
+    {
+        int pack = Math.Max(1, packSize);
+        int minimum = Math.Max(1, minOrderQuantity);
+        return (minimum + pack - 1) / pack * pack;
     }
 
     /// <summary>
@@ -55,11 +69,11 @@ internal static class AssistantCartQuantity
             return count;
         }
 
-        if (piecesPerCarton < 1)
+        if (piecesPerCarton < 2)
         {
             return Result.Failure<int>(Error.Problem(
                 "Assistant.PackagingMissing",
-                "تعداد در کارتن برای این کالا مشخص نیست."));
+                "تبدیل کارتن/باکس فقط با تعداد در کارتن معتبر مجاز است."));
         }
 
         try
@@ -88,6 +102,31 @@ internal static class AssistantCartQuantity
             return Result.Failure(Error.Problem(
                 "Assistant.QuantityStepMismatch",
                 $"تعداد پایه {baseQuantity} با گام خرید {packSize} سازگار نیست."));
+        }
+
+        return Result.Success();
+    }
+
+    internal static Result EnsureOrderQuantityBounds(
+        int baseQuantity,
+        int minOrderQuantity,
+        int maxOrderQuantity,
+        int packSize)
+    {
+        int firstValid = FirstValidOrderQuantity(minOrderQuantity, packSize);
+        if (baseQuantity < firstValid)
+        {
+            return Result.Failure(Error.Problem(
+                "Assistant.BelowMinOrder",
+                $"حداقل تعداد قابل سفارش {firstValid} است."));
+        }
+
+        int max = maxOrderQuantity <= 0 ? int.MaxValue : maxOrderQuantity;
+        if (baseQuantity > max)
+        {
+            return Result.Failure(Error.Problem(
+                "Assistant.AboveMaxOrder",
+                $"حداکثر تعداد قابل سفارش {max} است."));
         }
 
         return Result.Success();

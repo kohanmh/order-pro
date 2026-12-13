@@ -16,7 +16,9 @@ using OrderPro.Modules.Finance.Application.Abstractions.Wallets;
 using OrderPro.Modules.Finance.Infrastructure.Database;
 using OrderPro.Modules.Finance.Infrastructure.Finance;
 using OrderPro.Modules.Finance.Infrastructure.Invoices;
+using OrderPro.Modules.Finance.Infrastructure.PublicApi;
 using OrderPro.Modules.Finance.Infrastructure.Wallets;
+using OrderPro.Modules.Finance.PublicApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -67,6 +69,7 @@ public static class FinanceModule
                 .AddInterceptors(sp.GetRequiredService<InsertOutboxMessagesInterceptor>()));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FinanceDbContext>());
+        services.AddScoped<IFinanceApi, FinanceApi>();
         services.AddScoped<ICreditAccountRepository, CreditAccountRepository>();
         services.AddScoped<ICreditReservationRepository, CreditReservationRepository>();
         services.AddScoped<ICreditLedgerRepository, CreditLedgerRepository>();

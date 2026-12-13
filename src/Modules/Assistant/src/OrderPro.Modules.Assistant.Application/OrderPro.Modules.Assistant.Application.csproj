@@ -2,6 +2,10 @@
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Assistant.Domain\OrderPro.Modules.Assistant.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\..\..\Customers\src\OrderPro.Modules.Customers.PublicApi\OrderPro.Modules.Customers.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Identity\src\OrderPro.Modules.Identity.PublicApi\OrderPro.Modules.Identity.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Catalog\src\OrderPro.Modules.Catalog.PublicApi\OrderPro.Modules.Catalog.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Finance\src\OrderPro.Modules.Finance.PublicApi\OrderPro.Modules.Finance.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Assistant.Infrastructure" />

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
-using OrderPro.Modules.Assistant.Infrastructure.Json;
+using OrderPro.Modules.Assistant.Application.Json;
 
 namespace OrderPro.Modules.Assistant.Infrastructure.Pricing;
 

@@ -28,7 +28,7 @@ internal static class ToolResultModelProjection
         "requiresCode", "nextAction", "generatedCount", "detectedCount", "skippedExistingCount", "totalCount",
         "page", "pageSize", "hasNextPage", "hasPreviousPage", "hasMore", "truncated", "eta", "estimatedAtUtc",
         "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion", "group", "groupKey", "suggestionReason",
-        "substituteKind", "intent"
+        "substituteKind", "intent", "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit"
     };
 
     private static readonly HashSet<string> CollectionFields = new(StringComparer.OrdinalIgnoreCase)
@@ -48,7 +48,8 @@ internal static class ToolResultModelProjection
         "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity",
         "replayed", "duplicated", "nextAction", "eta", "estimatedAtUtc", "validUntilUtc", "startsAtUtc", "endsAtUtc",
         "orderNumber", "orderId", "vendorName", "vendorBranchName", "progress", "remainingQuantity",
-        "group", "groupKey", "suggestionReason", "substituteKind", "brand"
+        "group", "groupKey", "suggestionReason", "substituteKind", "brand",
+        "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit"
     };
 
     internal static string Compact(

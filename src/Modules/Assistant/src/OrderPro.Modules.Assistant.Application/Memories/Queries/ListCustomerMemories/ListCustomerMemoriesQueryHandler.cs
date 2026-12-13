@@ -1,15 +1,11 @@
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Conversations.Queries.GetAssistantChat;
-using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
-using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListCustomerMemories;
 
 internal sealed class ListCustomerMemoriesQueryHandler(
     IAssistantRepository store,
-    ICustomerStoreAccess customers,
+    ICustomerApi customers,
     IDateTimeProvider clock)
     : IQueryHandler<ListCustomerMemoriesQuery, IReadOnlyList<AssistantChatMemory>>
 {
@@ -17,14 +13,13 @@ internal sealed class ListCustomerMemoriesQueryHandler(
         ListCustomerMemoriesQuery request,
         CancellationToken cancellationToken)
     {
-        Result access = await customers.EnsureAccessibleAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.Bearer,
-            cancellationToken);
-        if (access.IsFailure)
+        if (!await customers.IsStoreAccessibleAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken))
         {
-            return Result.Failure<IReadOnlyList<AssistantChatMemory>>(access.Error);
+            return Result.Failure<IReadOnlyList<AssistantChatMemory>>(AssistantErrors.Invalid);
         }
 
         IReadOnlyList<CustomerMemory> items = await store.ListCustomerMemoriesAsync(

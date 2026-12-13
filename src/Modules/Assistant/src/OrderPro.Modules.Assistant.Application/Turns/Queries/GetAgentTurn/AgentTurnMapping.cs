@@ -1,5 +1,3 @@
-using OrderPro.Modules.Assistant.Domain;
-
 namespace OrderPro.Modules.Assistant.Application.Turns.Queries.GetAgentTurn;
 
 internal static class AgentTurnMapping

@@ -7,7 +7,8 @@ using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
 using OrderPro.Modules.Assistant.Application.Abstractions.Tools;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
-using OrderPro.Modules.Assistant.Infrastructure.Tools;
+using OrderPro.Modules.Assistant.Application.Tools;
+using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Assistant;
 
@@ -530,27 +531,109 @@ public sealed class AssistantCartPurchaseFlowTests
         }
         """;
 
-    private sealed class FakeCatalog : IAssistantCatalogClient
+    private sealed class FakeCatalog : ICatalogApi
     {
-        public Task<Result<IReadOnlyList<AssistantProductHit>>> SearchAsync(
-            string bearer, Guid customerId, Guid storeId, string query, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Success<IReadOnlyList<AssistantProductHit>>([]));
+        private static readonly Dictionary<Guid, (string Name, int PiecesPerCarton)> Packaging = new()
+        {
+            [OilId] = ("روغن اویلا", 12),
+            [PowderId] = ("پودر بینگو", 4),
+            [MissingId] = ("پودر اکتیو", 4)
+        };
 
-        public Task<Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>>> GetPackagingAsync(
-            string bearer,
+        public Task<IReadOnlyList<Guid>> SearchProductIdsAsync(
+            string searchTerm,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<CatalogProductLookupItem>> LookupProductsAsync(
+            IReadOnlyCollection<Guid> productIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogProductLookupItem>>(
+                [
+                    .. productIds
+                        .Where(Packaging.ContainsKey)
+                        .Select(id => new CatalogProductLookupItem(
+                            id,
+                            Packaging[id].Name,
+                            id.ToString("N")[..8],
+                            1,
+                            999,
+                            1,
+                            1000m))
+                ]);
+
+        public Task<Result<IReadOnlyList<CatalogProductDiscountFacts>>> GetProductDiscountFactsManyAsync(
+            IReadOnlyList<Guid> productIds,
             Guid customerId,
             Guid storeId,
-            IReadOnlyList<Guid> productIds,
-            CancellationToken cancellationToken)
+            Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Success<IReadOnlyList<CatalogProductDiscountFacts>>(
+                [
+                    .. productIds
+                        .Where(Packaging.ContainsKey)
+                        .Select(id => new CatalogProductDiscountFacts(
+                            id,
+                            Packaging[id].Name,
+                            id.ToString("N")[..8],
+                            "عدد",
+                            1,
+                            999,
+                            1,
+                            Packaging[id].PiecesPerCarton,
+                            0m,
+                            [],
+                            null,
+                            null))
+                ]));
+
+        public Task<Result<CatalogProductDiscountFacts>> GetProductDiscountFactsAsync(
+            Guid productId,
+            Guid customerId,
+            Guid storeId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
-            var map = new Dictionary<Guid, AssistantProductPackaging>
+            if (!Packaging.TryGetValue(productId, out (string Name, int PiecesPerCarton) pack))
             {
-                [OilId] = new(OilId, "روغن اویلا", 12, 1),
-                [PowderId] = new(PowderId, "پودر بینگو", 4, 1),
-                [MissingId] = new(MissingId, "پودر اکتیو", 4, 1)
-            };
-            return Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(map));
+                return Task.FromResult(Result.Failure<CatalogProductDiscountFacts>(
+                    Error.NotFound("Catalog.Product", productId.ToString("D"))));
+            }
+
+            return Task.FromResult(Result.Success(new CatalogProductDiscountFacts(
+                productId,
+                pack.Name,
+                productId.ToString("N")[..8],
+                "عدد",
+                1,
+                999,
+                1,
+                pack.PiecesPerCarton,
+                0m,
+                [],
+                null,
+                null)));
         }
+
+        public Task<ImportCatalogProductsResponse> ImportProductsAsync(
+            ImportCatalogProductsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogBrandsResponse> ImportBrandsAsync(
+            ImportCatalogBrandsRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogCategoriesResponse> ImportCategoriesAsync(
+            ImportCatalogCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ImportCatalogProductCategoriesResponse> ImportProductCategoriesAsync(
+            ImportCatalogProductCategoriesRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakePricing(Func<Guid, Guid>? branchForProduct = null) : IAssistantPricingClient

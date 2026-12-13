@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace OrderPro.Modules.Assistant.Infrastructure.Json;
+namespace OrderPro.Modules.Assistant.Application.Json;
 
 internal static class AssistantJson
 {

@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Assistant.Application.Turns.Queries.GetTurnTools;
 
 public sealed record TurnToolCall(string Name, string Arguments, string Result);

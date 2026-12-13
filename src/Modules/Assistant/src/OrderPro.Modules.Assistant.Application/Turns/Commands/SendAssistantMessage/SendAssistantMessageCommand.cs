@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
 
 namespace OrderPro.Modules.Assistant.Application.Turns.Commands.SendAssistantMessage;

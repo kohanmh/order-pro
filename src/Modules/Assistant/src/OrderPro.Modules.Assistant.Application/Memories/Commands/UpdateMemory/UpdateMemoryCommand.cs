@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Assistant.Application.Memories.Commands.UpdateMemory;
 
 public sealed record UpdateMemoryCommand(

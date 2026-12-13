@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-
 namespace OrderPro.Modules.Assistant.Application.Turns.Commands.SendMobileTurn;
 
 public sealed record MobileTurnResponse(

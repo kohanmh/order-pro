@@ -1,18 +1,18 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
 using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Customers.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.OpenMobileConversation;
 
 internal sealed class OpenMobileConversationCommandHandler(
     IAssistantRepository store,
-    ICustomerStoreAccess customers,
+    ICustomerApi customers,
     IRuntimeSettingsClient runtimeSettings,
     AssistantRuntimeOptions runtimeOptions,
     IUnitOfWork unitOfWork,
@@ -28,14 +28,13 @@ internal sealed class OpenMobileConversationCommandHandler(
             return Result.Failure<MobileConversationResponse>(AssistantErrors.Disabled);
         }
 
-        Result access = await customers.EnsureAccessibleAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.Bearer,
-            cancellationToken);
-        if (access.IsFailure)
+        if (!await customers.IsStoreAccessibleAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken))
         {
-            return Result.Failure<MobileConversationResponse>(access.Error);
+            return Result.Failure<MobileConversationResponse>(AssistantErrors.Invalid);
         }
 
         DateTime now = clock.UtcNow;
