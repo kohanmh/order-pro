@@ -1,5 +1,3 @@
-
-
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 public sealed record CartDiscountSuggestionResponse(
@@ -24,7 +22,14 @@ public sealed record CartDiscountSuggestionResponse(
     string CartRowVersion,
     IReadOnlyList<CartDiscountSuggestionBenefitResponse> Benefits,
     IReadOnlyList<CartDiscountSuggestionActionResponse> Actions,
-    IReadOnlyList<CartDiscountSuggestionReasonResponse>? Reasons = null);
+    IReadOnlyList<CartDiscountSuggestionReasonResponse>? Reasons = null,
+    string SuggestionKind = CartDiscountSuggestionKinds.IndependentDiscount,
+    long AdditionalPurchaseGrossMinorUnits = 0,
+    long IncrementalSavingsGrossMinorUnits = 0,
+    long CartPayableDeltaGrossMinorUnits = 0,
+    long ExistingLinesIncrementalSavingsGrossMinorUnits = 0,
+    long NewItemsDiscountGrossMinorUnits = 0,
+    bool AmountsIncludeTax = false);
 
 public static class CartDiscountSuggestionReasonTypes
 {

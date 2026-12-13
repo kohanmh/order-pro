@@ -16,7 +16,7 @@ internal sealed class GetAdminMemories : IEndpoint
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            Result<PaginatedAssistantResult<ListedMemory>> result = await sender.Send(
+            Result<PaginatedResult<ListedMemory>> result = await sender.Send(
                 new ListMemoriesQuery(page ?? 1, pageSize ?? 50, customerId, storeId, status),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);

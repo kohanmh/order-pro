@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Assistant.Application.Assistant;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListMemories;
 
@@ -8,4 +7,4 @@ public sealed record ListMemoriesQuery(
     int PageSize,
     Guid? CustomerId,
     Guid? StoreId,
-    string? Status) : IQuery<PaginatedAssistantResult<ListedMemory>>;
+    string? Status) : IQuery<PaginatedResult<ListedMemory>>;

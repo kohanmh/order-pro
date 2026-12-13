@@ -10,6 +10,7 @@ internal sealed class GetTypicalBasket : IEndpoint
         app.MapGet("orders/typical-basket", async (
             Guid? customerId,
             Guid? storeId,
+            int? periodDays,
             ClaimsPrincipal claims,
             ISender sender,
             CancellationToken cancellationToken) =>
@@ -20,7 +21,7 @@ internal sealed class GetTypicalBasket : IEndpoint
             }
 
             Result<IReadOnlyList<TypicalBasketLineResponse>> result = await sender.Send(
-                new GetTypicalBasketQuery(userId, customerId, storeId),
+                new GetTypicalBasketQuery(userId, customerId, storeId, periodDays),
                 cancellationToken);
 
             return result.Match(Results.Ok, ApiResults.Problem);

@@ -514,8 +514,10 @@ public class ModuleTests : BaseTest
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
+            OrderingPublicApiNamespace,
             EngagementPublicApiNamespace,
-            InventoryPublicApiNamespace
+            InventoryPublicApiNamespace,
+            FinancePublicApiNamespace
         ];
 
         List<Assembly> assemblies =

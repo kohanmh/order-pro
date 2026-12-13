@@ -111,7 +111,8 @@ public sealed class StrictOrdersCoreMigrationTests
         Assert.Equal(MethodErrors.DefaultMustBeActive.Code, inactiveDefault.Error.Code);
         Assert.Equal("cash", created.Code);
         Assert.False(typeof(PaymentMethod).GetProperty(nameof(PaymentMethod.Code))!.SetMethod!.IsPublic);
-        Assert.Equal("method_code_is_immutable", MethodErrors.CodeImmutable.Description);
+        Assert.Equal("OrderMethods.CodeImmutable", MethodErrors.CodeImmutable.Code);
+        Assert.Equal("کد روش غیرقابل تغییر است.", MethodErrors.CodeImmutable.Description);
     }
 
     [Fact]

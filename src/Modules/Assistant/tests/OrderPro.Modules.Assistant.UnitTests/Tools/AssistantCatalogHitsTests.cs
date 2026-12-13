@@ -1,5 +1,5 @@
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
-using OrderPro.Modules.Assistant.Infrastructure.Catalog;
+using OrderPro.Modules.Assistant.Application.Catalog;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Tools;
 

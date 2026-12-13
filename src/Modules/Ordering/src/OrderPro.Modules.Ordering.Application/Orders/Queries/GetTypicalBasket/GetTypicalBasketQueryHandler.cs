@@ -16,6 +16,13 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
 
+        DateTime? sinceUtc = null;
+        if (request.PeriodDays is int days && days > 0)
+        {
+            int clamped = Math.Clamp(days, 1, 3660);
+            sinceUtc = DateTime.UtcNow.AddDays(-clamped);
+        }
+
         const string sql =
             """
             SELECT TOP (10000)
@@ -26,11 +33,22 @@ internal sealed class GetTypicalBasketQueryHandler(IDbConnectionFactory dbConnec
             INNER JOIN [ordering].OrderLines AS l ON l.OrderId = o.Id
             WHERE o.UserId = @ActorUserId
               AND (@CustomerId IS NULL OR o.CustomerId = @CustomerId)
-              AND (@StoreId IS NULL OR o.StoreId = @StoreId);
+              AND (@StoreId IS NULL OR o.StoreId = @StoreId)
+              AND (@SinceUtc IS NULL OR o.CreatedAtUtc >= @SinceUtc)
+              AND o.Status NOT IN (0, 8, 9); -- exclude Draft, Cancelled, Rejected
             """;
 
         List<HistoryRow> history = (await connection.QueryAsync<HistoryRow>(
-            new CommandDefinition(sql, new { request.ActorUserId, request.CustomerId, request.StoreId }, cancellationToken: cancellationToken))).AsList();
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    request.ActorUserId,
+                    request.CustomerId,
+                    request.StoreId,
+                    SinceUtc = sinceUtc
+                },
+                cancellationToken: cancellationToken))).AsList();
 
         Result<IReadOnlyList<TypicalBasketLine>> calculated = TypicalBasketCalculator.Calculate(
             history.Select(x => new HistoricalOrderLine(

@@ -35,6 +35,7 @@ internal sealed class GetNeighbourhoodBasketQueryHandler(IDbConnectionFactory db
             WHERE o.UserId = @ActorUserId
               AND o.CustomerId = @CustomerId
               AND o.StoreId <> @StoreId
+              AND o.Status NOT IN (0, 8, 9) -- exclude Draft, Cancelled, Rejected
             ORDER BY o.CreatedAtUtc DESC;
             """;
 

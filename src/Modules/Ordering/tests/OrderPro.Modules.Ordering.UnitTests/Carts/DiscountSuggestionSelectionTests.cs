@@ -77,4 +77,50 @@ public sealed class DiscountSuggestionSelectionTests
         Assert.Equal(2, capped.Count(item => item.Branch == branchA));
         Assert.Equal(1, capped.Count(item => item.Branch == branchB));
     }
+
+    [Fact]
+    public void Take_next_tier_then_independent_keeps_six_plus_four_under_ten()
+    {
+        // 6 distinct next-tier plans + 8 independent → take 10 => 6 next + 4 independent.
+        (string Kind, Guid? Plan, long Purchase, long Savings, int Units, Guid Key)[] ranked =
+        [
+            .. Enumerable.Range(0, 6).Select(i => (
+                CartDiscountSuggestionKinds.NextTier,
+                (Guid?)Guid.NewGuid(),
+                (long)(100 + i),
+                (long)(90 - i),
+                1,
+                Guid.NewGuid())),
+            .. Enumerable.Range(0, 8).Select(i => (
+                CartDiscountSuggestionKinds.IndependentDiscount,
+                (Guid?)null,
+                (long)(200 + i),
+                (long)(80 - i),
+                1,
+                Guid.NewGuid()))
+        ];
+
+        IReadOnlyList<(string Kind, Guid? Plan, long Purchase, long Savings, int Units, Guid Key)> capped =
+            DiscountSuggestionSelection.TakeNextTierThenIndependent(
+                ranked,
+                item => item.Kind,
+                item => item.Plan,
+                item => item.Purchase,
+                item => item.Savings,
+                item => item.Units,
+                item => item.Key,
+                maxTotal: 10,
+                out int rejected);
+
+        Assert.Equal(4, rejected);
+        Assert.Equal(10, capped.Count);
+        Assert.Equal(6, capped.Count(item => item.Kind == CartDiscountSuggestionKinds.NextTier));
+        Assert.Equal(4, capped.Count(item => item.Kind == CartDiscountSuggestionKinds.IndependentDiscount));
+        Assert.Equal(
+            CartDiscountSuggestionKinds.NextTier,
+            capped[0].Kind);
+        Assert.Equal(
+            CartDiscountSuggestionKinds.IndependentDiscount,
+            capped[6].Kind);
+    }
 }

@@ -11,19 +11,11 @@ internal sealed class GetAdminConversations : IEndpoint
             int? page,
             int? pageSize,
             string? status,
-            HttpRequest httpRequest,
             ISender sender,
             CancellationToken cancellationToken) =>
         {
-            if (!httpRequest.Headers.TryGetValue("Authorization", out Microsoft.Extensions.Primitives.StringValues header)
-                || !header.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.Unauthorized();
-            }
-
-            string bearer = header.ToString()["Bearer ".Length..].Trim();
-            Result<PaginatedAssistantResult<ListedConversation>> result = await sender.Send(
-                new ListConversationsQuery(page ?? 1, pageSize ?? 50, status, bearer),
+            Result<PaginatedResult<ListedConversation>> result = await sender.Send(
+                new ListConversationsQuery(page ?? 1, pageSize ?? 50, status),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
         })

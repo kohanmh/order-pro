@@ -1,5 +1,4 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Assistant.Application.Assistant;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Assistant.Application.Turns.Queries.ListTurns;
 
@@ -15,4 +14,4 @@ public sealed record ListTurnsQuery(
     int Page,
     int PageSize,
     Guid? ConversationId,
-    string? Status) : IQuery<PaginatedAssistantResult<ListedTurn>>;
+    string? Status) : IQuery<PaginatedResult<ListedTurn>>;

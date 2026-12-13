@@ -1,4 +1,4 @@
-﻿using OrderPro.BuildingBlocks.Presentation.Endpoints;
+using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Inventory.Application.Abstractions.Data;
 using OrderPro.Modules.Inventory.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Presentation.Versioning;
-using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Domain.Lots;
 using OrderPro.Modules.Inventory.Domain.RouteReturns;
 using OrderPro.Modules.Inventory.Domain.Stock;

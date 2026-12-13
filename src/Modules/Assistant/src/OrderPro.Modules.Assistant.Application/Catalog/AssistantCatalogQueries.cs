@@ -1,0 +1,135 @@
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
+using OrderPro.Modules.Catalog.PublicApi;
+
+namespace OrderPro.Modules.Assistant.Application.Catalog;
+
+/// <summary>
+/// Maps <see cref="ICatalogApi"/> into assistant catalog DTOs used by tools and pricing merge.
+/// </summary>
+internal static class AssistantCatalogQueries
+{
+    private const int PackagingBatchSize = 100;
+
+    internal static async Task<Result<IReadOnlyList<AssistantProductHit>>> SearchAsync(
+        ICatalogApi catalog,
+        string query,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        int take = Math.Clamp(limit, 1, 48);
+        IReadOnlyList<Guid> ids = await catalog.SearchProductIdsAsync(
+            query ?? string.Empty,
+            cancellationToken);
+        Guid[] selected = [.. ids.Where(id => id != Guid.Empty).Distinct().Take(take)];
+        if (selected.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<AssistantProductHit>>([]);
+        }
+
+        IReadOnlyList<CatalogProductLookupItem> lookups =
+            await catalog.LookupProductsAsync(selected, cancellationToken);
+        var byId = lookups.ToDictionary(item => item.Id);
+        var hits = new List<AssistantProductHit>(selected.Length);
+        foreach (Guid id in selected)
+        {
+            if (!byId.TryGetValue(id, out CatalogProductLookupItem? item) || !item.IsActive)
+            {
+                continue;
+            }
+
+            hits.Add(new AssistantProductHit(
+                item.Id,
+                item.Name,
+                Brand: null,
+                Price: item.BasePrice,
+                InStock: true,
+                IsActive: item.IsActive,
+                DiscountPercent: item.DiscountPercent == 0m ? null : item.DiscountPercent,
+                TaxPercent: item.TaxPercent));
+        }
+
+        return Result.Success<IReadOnlyList<AssistantProductHit>>(hits);
+    }
+
+    internal static async Task<Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>>> GetPackagingAsync(
+        ICatalogApi catalog,
+        Guid customerId,
+        Guid storeId,
+        Guid userId,
+        IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. productIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return Result.Success<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(
+                new Dictionary<Guid, AssistantProductPackaging>());
+        }
+
+        var map = new Dictionary<Guid, AssistantProductPackaging>();
+        Error? lastFailure = null;
+        for (int offset = 0; offset < ids.Length; offset += PackagingBatchSize)
+        {
+            Guid[] batch = ids[offset..Math.Min(offset + PackagingBatchSize, ids.Length)];
+            Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
+                await catalog.GetProductDiscountFactsManyAsync(
+                    batch,
+                    customerId,
+                    storeId,
+                    userId,
+                    cancellationToken);
+            if (facts.IsSuccess)
+            {
+                foreach (CatalogProductDiscountFacts item in facts.Value)
+                {
+                    map[item.ProductId] = ToPackaging(
+                        item.ProductId,
+                        item.ProductName,
+                        item.PiecesPerCarton,
+                        item.PackSize,
+                        item.MinOrderQuantity,
+                        item.MaxOrderQuantity);
+                }
+
+                continue;
+            }
+
+            lastFailure = facts.Error;
+            IReadOnlyList<CatalogProductLookupItem> lookups =
+                await catalog.LookupProductsAsync(batch, cancellationToken);
+            foreach (CatalogProductLookupItem item in lookups)
+            {
+                map[item.Id] = ToPackaging(
+                    item.Id,
+                    item.Name,
+                    item.PiecesPerCarton,
+                    item.PackSize,
+                    item.MinOrderQuantity,
+                    item.MaxOrderQuantity);
+            }
+        }
+
+        if (map.Count == 0 && lastFailure is not null)
+        {
+            return Result.Failure<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(lastFailure);
+        }
+
+        return Result.Success<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(map);
+    }
+
+    private static AssistantProductPackaging ToPackaging(
+        Guid productId,
+        string name,
+        int piecesPerCarton,
+        int packSize,
+        int minOrderQuantity,
+        int maxOrderQuantity) =>
+        new(
+            productId,
+            name,
+            piecesPerCarton <= 0 ? 1 : piecesPerCarton,
+            packSize <= 0 ? 1 : packSize,
+            minOrderQuantity <= 0 ? 1 : minOrderQuantity,
+            maxOrderQuantity <= 0 ? int.MaxValue : maxOrderQuantity);
+}

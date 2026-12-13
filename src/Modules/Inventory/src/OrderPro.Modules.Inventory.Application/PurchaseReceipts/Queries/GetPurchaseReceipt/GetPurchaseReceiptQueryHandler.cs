@@ -1,5 +1,4 @@
 using OrderPro.Modules.Catalog.PublicApi;
-using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Inventory.Application.PurchaseReceipts.Queries.GetPurchaseReceipt;

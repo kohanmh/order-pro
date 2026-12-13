@@ -1,5 +1,3 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Assistant.Application.Abstractions.Http;
 
 public interface IAssistantHttpGateway

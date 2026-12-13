@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using OrderPro.Modules.Inventory.Domain.Documents;
 using OrderPro.Modules.Inventory.Infrastructure.Database;
 
 namespace OrderPro.Modules.Inventory.Infrastructure.Inventory;

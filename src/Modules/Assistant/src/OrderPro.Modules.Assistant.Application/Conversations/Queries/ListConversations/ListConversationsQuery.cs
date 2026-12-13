@@ -1,5 +1,5 @@
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.Modules.Assistant.Application.Assistant;
+using OrderPro.BuildingBlocks.Application.Pagination;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Queries.ListConversations;
 
@@ -17,5 +17,4 @@ public sealed record ListedConversation(
 public sealed record ListConversationsQuery(
     int Page,
     int PageSize,
-    string? Status,
-    string Bearer) : IQuery<PaginatedAssistantResult<ListedConversation>>;
+    string? Status) : IQuery<PaginatedResult<ListedConversation>>;

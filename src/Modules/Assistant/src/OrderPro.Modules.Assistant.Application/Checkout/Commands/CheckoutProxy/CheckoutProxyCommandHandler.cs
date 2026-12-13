@@ -1,18 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
-using OrderPro.Modules.Assistant.Application.Abstractions.Ordering;
-using OrderPro.Modules.Assistant.Domain;
+using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
+using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Checkout.Commands.CheckoutProxy;
 
 internal sealed class CheckoutProxyCommandHandler(
-    IOrderCheckout checkout,
+    IOrderingCartApi ordering,
     IAssistantRepository store,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CheckoutProxyCommand, string>
@@ -27,7 +24,13 @@ internal sealed class CheckoutProxyCommandHandler(
 
         if (!request.Confirm)
         {
-            Result<string> preview = await checkout.PreviewAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
+            Result<string> preview = await AssistantOrderingQueries.PreviewCheckoutAsync(
+                ordering,
+                request.CartId,
+                request.UserId,
+                request.Bearer,
+                request.BodyJson,
+                cancellationToken);
             if (preview.IsFailure)
             {
                 return preview;
@@ -66,7 +69,13 @@ internal sealed class CheckoutProxyCommandHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await checkout.ConfirmAsync(request.CartId, request.Bearer, request.BodyJson, cancellationToken);
+        return await AssistantOrderingQueries.ConfirmCheckoutAsync(
+            ordering,
+            request.CartId,
+            request.UserId,
+            request.Bearer,
+            request.BodyJson,
+            cancellationToken);
     }
 
     private static string ComputeFingerprint(JsonElement body)

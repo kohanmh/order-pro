@@ -13,6 +13,7 @@ using OrderPro.Modules.Catalog.Domain.HomepageSections;
 using OrderPro.Modules.Catalog.Domain.HomepageSections.HomepageAudienceRestrictions;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Catalog.Domain.ProductStockAlerts;
+using OrderPro.Modules.Catalog.Domain.Search;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
@@ -219,11 +220,17 @@ internal sealed class GetProductsQueryHandler(
         GetProductsQuery request,
         CancellationToken cancellationToken)
     {
-        (int page, int pageSize, string term) = PagingNormalizer.Normalize(
+        (int page, int pageSize, string rawTerm) = PagingNormalizer.Normalize(
             request.Page,
             request.PageSize,
             request.SearchTerm,
             defaultPageSize: 25);
+
+        string term = ProductSearchSynonyms.Rewrite(rawTerm);
+        if (term.Length == 0)
+        {
+            term = rawTerm;
+        }
 
         string normalized = CatalogProductComposer.SearchName(term);
         if (normalized.Length == 1)

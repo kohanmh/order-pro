@@ -1,3 +1,4 @@
+using System.Globalization;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
@@ -87,13 +88,63 @@ internal sealed class IdentityApi(ISender sender, ILogger<IdentityApi> logger) :
         bool fallback,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(key))
+        string? raw = await ReadRuntimeSettingAsync(key, "GetBoolRuntimeSettingAsync", cancellationToken);
+        if (raw is null)
         {
             return fallback;
         }
 
+        if (raw.Equals("true", StringComparison.OrdinalIgnoreCase) || raw == "1")
+        {
+            return true;
+        }
+
+        if (raw.Equals("false", StringComparison.OrdinalIgnoreCase) || raw == "0")
+        {
+            return false;
+        }
+
+        return fallback;
+    }
+
+    public async Task<int> GetIntRuntimeSettingAsync(
+        string key,
+        int fallback,
+        CancellationToken cancellationToken = default)
+    {
+        string? raw = await ReadRuntimeSettingAsync(key, "GetIntRuntimeSettingAsync", cancellationToken);
+        if (raw is null)
+        {
+            return fallback;
+        }
+
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
+            ? number
+            : fallback;
+    }
+
+    public async Task<string> GetStringRuntimeSettingAsync(
+        string key,
+        string fallback,
+        CancellationToken cancellationToken = default)
+    {
+        string? raw = await ReadRuntimeSettingAsync(key, "GetStringRuntimeSettingAsync", cancellationToken);
+        return string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+    }
+
+    private async Task<string?> ReadRuntimeSettingAsync(
+        string key,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return null;
+        }
+
+        string trimmed = key.Trim();
         Result<IReadOnlyDictionary<string, string>> result = await sender.Send(
-            new GetRuntimeSettingValuesQuery([key.Trim()]),
+            new GetRuntimeSettingValuesQuery([trimmed]),
             cancellationToken);
 
         if (result.IsFailure)
@@ -101,19 +152,17 @@ internal sealed class IdentityApi(ISender sender, ILogger<IdentityApi> logger) :
             if (logger.IsEnabled(LogLevel.Error))
             {
                 logger.LogError(
-                    "IdentityApi GetBoolRuntimeSettingAsync failed: {ErrorCode} - {ErrorMessage}",
+                    "IdentityApi {Operation} failed: {ErrorCode} - {ErrorMessage}",
+                    operation,
                     result.Error.Code,
                     result.Error.Description);
             }
 
-            return fallback;
+            return null;
         }
 
-        if (!result.Value.TryGetValue(key.Trim(), out string? raw) || string.IsNullOrWhiteSpace(raw))
-        {
-            return fallback;
-        }
-
-        return raw.Equals("true", StringComparison.OrdinalIgnoreCase) || raw == "1";
+        return result.Value.TryGetValue(trimmed, out string? raw) && !string.IsNullOrWhiteSpace(raw)
+            ? raw
+            : null;
     }
 }

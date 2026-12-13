@@ -1,6 +1,7 @@
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Http;
 global using Microsoft.AspNetCore.Routing;
+global using OrderPro.BuildingBlocks.Application.Pagination;
 global using OrderPro.BuildingBlocks.Domain;
 global using OrderPro.BuildingBlocks.Presentation.Endpoints;
 global using OrderPro.Modules.Assistant.Application.Assistant;

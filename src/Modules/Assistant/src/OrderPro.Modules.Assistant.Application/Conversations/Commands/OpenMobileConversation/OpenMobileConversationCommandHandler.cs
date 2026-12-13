@@ -1,19 +1,19 @@
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Abstractions.Customers;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
-using OrderPro.Modules.Assistant.Application.Abstractions.Identity;
 using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Domain;
 using OrderPro.Modules.Assistant.Domain.Conversations;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Identity.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Conversations.Commands.OpenMobileConversation;
 
 internal sealed class OpenMobileConversationCommandHandler(
     IAssistantRepository store,
-    ICustomerStoreAccess customers,
-    IRuntimeSettingsClient runtimeSettings,
+    ICustomerApi customers,
+    IIdentityApi identity,
     AssistantRuntimeOptions runtimeOptions,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock)
@@ -23,19 +23,18 @@ internal sealed class OpenMobileConversationCommandHandler(
         OpenMobileConversationCommand request,
         CancellationToken cancellationToken)
     {
-        if (!await runtimeSettings.GetBoolAsync("ASSISTANT_ENABLED", true, cancellationToken))
+        if (!await identity.GetBoolRuntimeSettingAsync("ASSISTANT_ENABLED", true, cancellationToken))
         {
             return Result.Failure<MobileConversationResponse>(AssistantErrors.Disabled);
         }
 
-        Result access = await customers.EnsureAccessibleAsync(
-            request.CustomerId,
-            request.StoreId,
-            request.Bearer,
-            cancellationToken);
-        if (access.IsFailure)
+        if (!await customers.IsStoreAccessibleAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                cancellationToken))
         {
-            return Result.Failure<MobileConversationResponse>(access.Error);
+            return Result.Failure<MobileConversationResponse>(AssistantErrors.Invalid);
         }
 
         DateTime now = clock.UtcNow;
@@ -72,11 +71,14 @@ internal sealed class OpenMobileConversationCommandHandler(
 
         AgentTurn? pending = await store.GetProcessingTurnAsync(conversation.Id, cancellationToken);
         int llmTimeoutSeconds = Math.Clamp(
-            await runtimeSettings.GetIntAsync("LLM_TIMEOUT_SECONDS", runtimeOptions.TimeoutSeconds, cancellationToken),
+            await identity.GetIntRuntimeSettingAsync(
+                "LLM_TIMEOUT_SECONDS",
+                runtimeOptions.TimeoutSeconds,
+                cancellationToken),
             5,
             180);
         int turnDeadlineSeconds = Math.Clamp(
-            await runtimeSettings.GetIntAsync(
+            await identity.GetIntRuntimeSettingAsync(
                 "ASSISTANT_TURN_DEADLINE_SECONDS",
                 runtimeOptions.TurnDeadlineSeconds,
                 cancellationToken),

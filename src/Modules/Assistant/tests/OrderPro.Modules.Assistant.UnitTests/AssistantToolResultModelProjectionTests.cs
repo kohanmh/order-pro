@@ -48,4 +48,35 @@ public sealed class AssistantToolResultModelProjectionTests
         Assert.Contains("truncated", compact, StringComparison.Ordinal);
         Assert.DoesNotContain(new string('x', 500), compact, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Availability_projection_strips_raw_stock_quantities()
+    {
+        string raw = """
+        {
+          "success": true,
+          "items": [
+            {
+              "productId": "22222222-2222-2222-2222-222222222222",
+              "name": "روغن",
+              "available": 11127,
+              "availableQuantity": 11127,
+              "orderable": true,
+              "orderabilityStatus": "orderable_for_requested_quantity",
+              "baseQuantity": 12
+            }
+          ]
+        }
+        """;
+
+        string compact = ToolResultModelProjection.Compact(
+            "check_availability",
+            "{\"product_id\":\"22222222-2222-2222-2222-222222222222\",\"quantity\":1,\"unit\":\"carton\"}",
+            raw);
+
+        Assert.DoesNotContain("11127", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("availableQuantity", compact, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("orderabilityStatus", compact, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("orderable_for_requested_quantity", compact, StringComparison.Ordinal);
+    }
 }

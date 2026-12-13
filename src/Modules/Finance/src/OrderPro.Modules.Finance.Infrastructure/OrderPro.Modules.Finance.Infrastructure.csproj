@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Finance.Application\OrderPro.Modules.Finance.Application.csproj" />
     <ProjectReference Include="..\OrderPro.Modules.Finance.Presentation\OrderPro.Modules.Finance.Presentation.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Finance.PublicApi\OrderPro.Modules.Finance.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Infrastructure\OrderPro.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
 

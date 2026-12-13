@@ -1,15 +1,11 @@
-using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
-using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.Assistant.Application.Assistant;
-using OrderPro.Modules.Assistant.Domain;
 
 namespace OrderPro.Modules.Assistant.Application.Memories.Queries.ListMemories;
 
 internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
-    : IQueryHandler<ListMemoriesQuery, PaginatedAssistantResult<ListedMemory>>
+    : IQueryHandler<ListMemoriesQuery, PaginatedResult<ListedMemory>>
 {
-    public async Task<Result<PaginatedAssistantResult<ListedMemory>>> Handle(
+    public async Task<Result<PaginatedResult<ListedMemory>>> Handle(
         ListMemoriesQuery request,
         CancellationToken cancellationToken)
     {
@@ -22,7 +18,7 @@ internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
             request.StoreId,
             status,
             cancellationToken);
-        return new PaginatedAssistantResult<ListedMemory>(
+        return new PaginatedResult<ListedMemory>(
             items.Select(item => new ListedMemory(
                 item.Id,
                 item.UserId,
@@ -30,9 +26,9 @@ internal sealed class ListMemoriesQueryHandler(IAssistantRepository store)
                 item.StoreId,
                 item.Category.ToString(),
                 item.Content,
-                item.Status.ToString())).ToArray(),
-            total,
+                item.Status.ToString())).ToList(),
             page,
-            pageSize);
+            pageSize,
+            total);
     }
 }

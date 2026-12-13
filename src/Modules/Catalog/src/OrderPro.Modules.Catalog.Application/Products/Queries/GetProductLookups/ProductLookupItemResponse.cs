@@ -8,6 +8,8 @@ public sealed record ProductLookupItemResponse
     public int MinOrderQuantity { get; init; }
     public int MaxOrderQuantity { get; init; }
     public int PackSize { get; init; }
+
+    public int PiecesPerCarton { get; init; }
     public decimal BasePrice { get; init; }
     public decimal TaxPercent { get; init; }
     public Guid? VendorId { get; init; }

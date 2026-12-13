@@ -1,0 +1,9 @@
+namespace OrderPro.Modules.Inventory.Domain.Transfers;
+
+public interface IStockTransferRepository
+{
+    Task<StockTransfer?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<StockTransfer?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default);
+    void Insert(StockTransfer transfer);
+    void SetOriginalRowVersion(StockTransfer transfer, byte[] rowVersion);
+}

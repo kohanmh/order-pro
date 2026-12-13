@@ -1,5 +1,5 @@
-using OrderPro.Modules.Catalog.Domain.Search;
 using System.Data.Common;
+using OrderPro.Modules.Catalog.Domain.Search;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
@@ -16,13 +16,20 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
         SearchProductIdsQuery request,
         CancellationToken cancellationToken)
     {
-        (_, _, string term) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
-        if (term.Length == 0)
+        (_, _, string rawTerm) = PagingNormalizer.Normalize(1, 1, request.SearchTerm);
+        if (rawTerm.Length == 0)
         {
             return Array.Empty<Guid>();
         }
 
+        string term = ProductSearchSynonyms.Rewrite(rawTerm);
+        if (term.Length == 0)
+        {
+            term = rawTerm;
+        }
+
         string normalized = PersianSearchNormalizer.NormalizeCollapsed(term);
+        string rawNormalized = PersianSearchNormalizer.NormalizeCollapsed(rawTerm);
 
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql =
@@ -30,20 +37,32 @@ internal sealed class SearchProductIdsQueryHandler(IDbConnectionFactory dbConnec
             SELECT TOP (200) p.[Id]
             FROM [catalog].Products AS p
             WHERE
-                p.Name LIKE '%' + @Search + '%'
-                OR p.Slug LIKE '%' + @Search + '%'
-                OR p.Sku = @Search
-                OR LOWER(p.Sku) LIKE N'%' + LOWER(@Search) + N'%'
-                OR p.Barcode = @Search
-                OR p.SearchName LIKE '%' + @Search + '%'
-                OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
+                p.[IsActive] = 1
+                AND (
+                    p.Name LIKE '%' + @Search + '%'
+                    OR p.Slug LIKE '%' + @Search + '%'
+                    OR p.Sku = @Search
+                    OR p.Sku = @RawSearch
+                    OR LOWER(p.Sku) LIKE N'%' + LOWER(@Search) + N'%'
+                    OR p.Barcode = @Search
+                    OR p.Barcode = @RawSearch
+                    OR p.SearchName LIKE '%' + @Search + '%'
+                    OR (@Normalized <> '' AND p.SearchName LIKE '%' + @Normalized + '%')
+                    OR (@RawNormalized <> '' AND p.SearchName LIKE '%' + @RawNormalized + '%')
+                )
             ORDER BY p.Name ASC;
             """;
 
         List<Guid> ids = (await connection.QueryAsync<Guid>(
             new CommandDefinition(
                 sql,
-                new { Search = term, Normalized = normalized },
+                new
+                {
+                    Search = term,
+                    RawSearch = rawTerm,
+                    Normalized = normalized,
+                    RawNormalized = rawNormalized
+                },
                 cancellationToken: cancellationToken))).AsList();
 
         return ids;
