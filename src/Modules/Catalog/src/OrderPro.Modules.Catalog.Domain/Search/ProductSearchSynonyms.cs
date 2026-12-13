@@ -1,10 +1,5 @@
 namespace OrderPro.Modules.Catalog.Domain.Search;
 
-/// <summary>
-/// Manageable colloquial → catalog search rewrites (collapsed Persian tokens).
-/// Keys and values use <see cref="PersianSearchNormalizer.NormalizeCollapsed"/> form (no spaces).
-/// Extend this catalog (or replace with a DB-backed store later) without changing callers.
-/// </summary>
 public static class ProductSearchSynonyms
 {
     // Longest keys first when applying.

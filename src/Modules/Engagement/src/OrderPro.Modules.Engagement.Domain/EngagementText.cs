@@ -1,4 +1,3 @@
-
 namespace OrderPro.Modules.Engagement.Domain;
 
 internal static class EngagementText

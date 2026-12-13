@@ -1,78 +1,73 @@
-using OrderPro.Modules.Customers.Domain.Customers;
-using OrderPro.Modules.Customers.Domain.Provinces.Cities;
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.Stores;
 
 public static class StoreErrors
 {
     public static Error NotFound(Guid storeId) =>
-        Error.NotFound("Stores.NotFound", $"The store with the identifier {storeId} was not found");
+        Error.NotFound("Stores.NotFound", $"فروشگاه با شناسه {storeId} یافت نشد.");
 
     public static readonly Error CustomerNotFound =
-        Error.NotFound("Stores.CustomerNotFound", "Customer was not found");
+        Error.NotFound("Stores.CustomerNotFound", "مشتری یافت نشد.");
 
     public static readonly Error CityNotFound =
-        Error.NotFound("Stores.CityNotFound", "City was not found");
+        Error.NotFound("Stores.CityNotFound", "شهر یافت نشد.");
 
     public static readonly Error InvalidCategories =
-        Error.Problem("Stores.InvalidCategories", "یک یا چند گروه فروشگاه معتبر نیستند");
+        Error.Problem("Stores.InvalidCategories", "یک یا چند گروه فروشگاه معتبر نیستند.");
 
     public static readonly Error CategoryNotAssigned =
-        Error.NotFound("Stores.CategoryNotAssigned", "This category is not assigned to the store");
+        Error.NotFound("Stores.CategoryNotAssigned", "این دسته بندی به فروشگاه تخصیص داده نشده است.");
 
     public static readonly Error InvalidDiscountPercent =
-        Error.Problem("Stores.InvalidDiscountPercent", "Discount percent must be between 0 and 100");
+        Error.Problem("Stores.InvalidDiscountPercent", "درصد تخفیف باید بین 0 تا 100 باشد.");
 
     public static readonly Error InvalidLatitude =
-        Error.Problem("Stores.InvalidLatitude", "Latitude must be between -90 and 90");
+        Error.Problem("Stores.InvalidLatitude", "عرض جغرافیایی باید بین -۹۰ تا ۹۰ باشد.");
 
     public static readonly Error InvalidLongitude =
-        Error.Problem("Stores.InvalidLongitude", "Longitude must be between -180 and 180");
+        Error.Problem("Stores.InvalidLongitude", "طول جغرافیایی باید بین -۱۸۰ تا ۱۸۰ باشد.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Stores.ConcurrencyConflict", "Store changed since it was loaded");
+        Error.Conflict("Stores.ConcurrencyConflict", "فروشگاه از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error InvalidRowVersion =
-        Error.Problem("Stores.InvalidRowVersion", "Invalid row version");
+        Error.Problem("Stores.InvalidRowVersion", "نسخه داده ارسال شده نامعتبر است.");
 
     public static readonly Error CodeAlreadyExists =
-        Error.Conflict("Stores.CodeAlreadyExists", "Store code already exists for this customer");
+        Error.Conflict("Stores.CodeAlreadyExists", "کد فروشگاه از قبل برای این مشتری وجود دارد.");
 
     public static readonly Error VendorBranchMismatch =
-        Error.Problem("Stores.VendorBranchMismatch", "Vendor branch must belong to the selected vendor");
+        Error.Problem("Stores.VendorBranchMismatch", "شعبه تامین کننده باید متعلق به تامین کننده انتخاب شده باشد.");
 
     public static readonly Error VendorIdentifiersRequired =
-        Error.Problem("Stores.VendorIdentifiersRequired", "Store, vendor and branch identifiers are required");
+        Error.Problem("Stores.VendorIdentifiersRequired", "شناسه های فروشگاه، تامین کننده و شعبه الزامی هستند.");
 
     public static readonly Error VendorBranchMappingNotFound =
-        Error.NotFound("Stores.VendorBranchMappingNotFound", "Vendor branch mapping was not found for this store");
+        Error.NotFound("Stores.VendorBranchMappingNotFound", "نگاشت شعبه تامین کننده برای این فروشگاه یافت نشد.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("Stores.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("Stores.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 
     public static readonly Error VendorBranchEmptySelection =
-        Error.Problem("Stores.VendorBranchEmptySelection", "Select at least one store vendor branch");
+        Error.Problem("Stores.VendorBranchEmptySelection", "حداقل یک شعبه تامین کننده برای فروشگاه انتخاب کنید.");
 
     public static readonly Error VendorBranchAlreadyExists =
-        Error.Conflict("Stores.VendorBranchAlreadyExists", "Store vendor branch mapping already exists");
+        Error.Conflict("Stores.VendorBranchAlreadyExists", "نگاشت شعبه تامین کننده فروشگاه از قبل وجود دارد.");
 
     public static readonly Error VendorBranchDuplicate =
-        Error.Problem("Stores.VendorBranchDuplicate", "این شعبه قبلاً برای این فروشگاه ثبت شده است.");
+        Error.Problem("Stores.VendorBranchDuplicate", "این شعبه قبلا برای این فروشگاه ثبت شده است.");
 
     public static readonly Error VendorAlreadyHasBranch =
         Error.Problem("Stores.VendorAlreadyHasBranch", "از هر شرکت پخش فقط یک شعبه برای فروشگاه قابل ثبت است.");
 
     public static readonly Error EmptySelection =
-        Error.Problem("Stores.EmptySelection", "Select at least one store");
+        Error.Problem("Stores.EmptySelection", "حداقل یک فروشگاه انتخاب کنید.");
 
     public static readonly Error CodeRequired =
-        Error.Problem("Stores.CodeRequired", "Store code is required");
+        Error.Problem("Stores.CodeRequired", "کد فروشگاه الزامی است.");
 
     public static readonly Error VendorBranchAccessRequestDuplicate =
-      Error.Problem("Stores.VendorBranchAccessRequestDuplicate", "قبلا برای این فروشگاه درخواست فعالسازی ثبت شده است .");
+        Error.Problem("Stores.VendorBranchAccessRequestDuplicate", "قبلا برای این فروشگاه درخواست فعالسازی ثبت شده است.");
 
     public static readonly Error VendorNotFound =
-       Error.NotFound("Pricing.VendorNotFound", "این شرکت پخش یافت نشد");
-
+        Error.NotFound("Pricing.VendorNotFound", "این شرکت پخش یافت نشد.");
 }

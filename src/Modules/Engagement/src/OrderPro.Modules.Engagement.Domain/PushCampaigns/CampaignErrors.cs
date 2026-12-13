@@ -1,104 +1,103 @@
-
 namespace OrderPro.Modules.Engagement.Domain.PushCampaigns;
 
 public static class CampaignErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("Campaigns.IdentifiersRequired", "Campaign, tenant and actor identifiers are required");
+        Error.Problem("Campaigns.IdentifiersRequired", "شناسه های کمپین، مستأجر و کاربر الزامی هستند.");
 
     public static readonly Error InvalidTitle =
-        Error.Problem("Campaigns.InvalidTitle", "Campaign title is required and must not exceed 120 characters");
+        Error.Problem("Campaigns.InvalidTitle", "عنوان کمپین الزامی است و نباید بیش از ۱۲۰ کاراکتر باشد.");
 
     public static readonly Error InvalidBody =
-        Error.Problem("Campaigns.InvalidBody", "Campaign body is required and must not exceed 1000 characters");
+        Error.Problem("Campaigns.InvalidBody", "متن کمپین الزامی است و نباید بیش از 1000 کاراکتر باشد.");
 
     public static readonly Error InvalidTargetPath =
-        Error.Problem("Campaigns.InvalidTargetPath", "Only an internal application path is allowed");
+        Error.Problem("Campaigns.InvalidTargetPath", "تنها مسیرهای داخلی برنامه مجاز هستند.");
 
     public static readonly Error MediaReferenceTooLong =
-        Error.Problem("Campaigns.MediaReferenceTooLong", "Media object reference is too long");
+        Error.Problem("Campaigns.MediaReferenceTooLong", "مرجع فایل رسانه (Media) بسیار طولانی است.");
 
     public static readonly Error PayloadTooLarge =
-        Error.Problem("Campaigns.PayloadTooLarge", "Push payload exceeds the UTF-8 byte limit");
+        Error.Problem("Campaigns.PayloadTooLarge", "حجم داده ارسالی (Payload) از حد مجاز بایت UTF-8 بیشتر است.");
 
     public static readonly Error InvalidAudience =
-        Error.Problem("Campaigns.InvalidAudience", "Campaign audience selection is invalid");
+        Error.Problem("Campaigns.InvalidAudience", "انتخاب مخاطب کمپین نامعتبر است.");
 
     public static readonly Error AudienceLocked =
-        Error.Problem("Campaigns.AudienceLocked", "Audience cannot change after queueing");
+        Error.Problem("Campaigns.AudienceLocked", "پس از قرار گرفتن در صف، مخاطبین قابل تغییر نیستند.");
 
     public static readonly Error InvalidAudienceSpecification =
-        Error.Problem("Campaigns.InvalidAudienceSpecification", "Audience specification is invalid");
+        Error.Problem("Campaigns.InvalidAudienceSpecification", "مشخصات مخاطبین نامعتبر است.");
 
     public static readonly Error OnlyDraftCanEdit =
-        Error.Problem("Campaigns.OnlyDraftCanEdit", "Only a draft campaign can be edited");
+        Error.Problem("Campaigns.OnlyDraftCanEdit", "تنها کمپین های پیش نویس (Draft) قابل ویرایش هستند.");
 
     public static readonly Error OnlyDraftCanDelete =
-        Error.Problem("Campaigns.OnlyDraftCanDelete", "Only a draft campaign can be deleted");
+        Error.Problem("Campaigns.OnlyDraftCanDelete", "تنها کمپین های پیش نویس (Draft) قابل حذف هستند.");
 
     public static readonly Error OnlyDraftCanQueue =
-        Error.Problem("Campaigns.OnlyDraftCanQueue", "Only a draft campaign can be queued");
+        Error.Problem("Campaigns.OnlyDraftCanQueue", "تنها کمپین های پیش نویس (Draft) قابل قرارگیری در صف هستند.");
 
     public static readonly Error NotQueued =
-        Error.Problem("Campaigns.NotQueued", "Campaign is not queued for delivery");
+        Error.Problem("Campaigns.NotQueued", "کمپین در صف ارسال قرار ندارد.");
 
     public static readonly Error InvalidSubscriptionCount =
-        Error.Problem("Campaigns.InvalidSubscriptionCount", "Subscription count is invalid");
+        Error.Problem("Campaigns.InvalidSubscriptionCount", "تعداد اشتراک نامعتبر است.");
 
     public static readonly Error NotSending =
-        Error.Problem("Campaigns.NotSending", "Campaign is not sending");
+        Error.Problem("Campaigns.NotSending", "کمپین در حال ارسال نیست.");
 
     public static readonly Error InvalidCompletionCounts =
-        Error.Problem("Campaigns.InvalidCompletionCounts", "Campaign completion counts are invalid");
+        Error.Problem("Campaigns.InvalidCompletionCounts", "تعدادهای تکمیل شده کمپین نامعتبر هستند.");
 
     public static readonly Error InvalidReceipt =
-        Error.Problem("Campaigns.InvalidReceipt", "Campaign receipt is invalid");
+        Error.Problem("Campaigns.InvalidReceipt", "رسید کمپین نامعتبر است.");
 
     public static readonly Error RecipientIdentityRequired =
-        Error.Problem("Campaigns.RecipientIdentityRequired", "Recipient identity is required");
+        Error.Problem("Campaigns.RecipientIdentityRequired", "شناسه گیرنده الزامی است.");
 
     public static readonly Error LeaseRequired =
-        Error.Problem("Campaigns.LeaseRequired", "A lease owner and duration are required");
+        Error.Problem("Campaigns.LeaseRequired", "مالک و مدت زمان اجاره (Lease) الزامی است.");
 
     public static readonly Error NotClaimable =
-        Error.Problem("Campaigns.NotClaimable", "Recipient is not claimable");
+        Error.Problem("Campaigns.NotClaimable", "گیرنده قابل تخصیص (Claim) نیست.");
 
     public static readonly Error LeaseNotOwned =
-        Error.Problem("Campaigns.LeaseNotOwned", "Delivery lease is not owned by the worker");
+        Error.Problem("Campaigns.LeaseNotOwned", "اجاره ارسال متعلق به این پردازشگر (Worker) نیست.");
 
     public static readonly Error MediaTypeRequired =
-        Error.Problem("Campaigns.MediaTypeRequired", "A media type is required for the selected file");
+        Error.Problem("Campaigns.MediaTypeRequired", "نوع رسانه برای فایل انتخاب شده الزامی است.");
 
     public static readonly Error MediaFileRequired =
-        Error.Problem("Campaigns.MediaFileRequired", "A campaign media file is required");
+        Error.Problem("Campaigns.MediaFileRequired", "فایل رسانه کمپین الزامی است.");
 
     public static readonly Error InvalidImage =
-        Error.Problem("Campaigns.InvalidImage", "Campaign image must be a valid matching JPG, PNG or WebP file up to 8 MB");
+        Error.Problem("Campaigns.InvalidImage", "تصویر کمپین باید یک فایل JPG، PNG یا WebP معتبر تا حجم ۸ مگابایت باشد.");
 
     public static readonly Error InvalidAnimation =
-        Error.Problem("Campaigns.InvalidAnimation", "Campaign animation must be an animated GIF or WebP file up to 15 MB");
+        Error.Problem("Campaigns.InvalidAnimation", "انیمیشن کمپین باید یک فایل GIF یا WebP متحرک تا حجم 15 مگابایت باشد.");
 
     public static readonly Error InvalidVideo =
-        Error.Problem("Campaigns.InvalidVideo", "Campaign video must be a valid matching MP4 or WebM file up to 50 MB");
+        Error.Problem("Campaigns.InvalidVideo", "ویدیو کمپین باید یک فایل MP4 یا WebM معتبر تا حجم 50 مگابایت باشد.");
 
     public static readonly Error InvalidPoster =
-        Error.Problem("Campaigns.InvalidPoster", "Video poster must be a valid JPG, PNG or WebP file up to 8 MB");
+        Error.Problem("Campaigns.InvalidPoster", "تصویر کاور ویدیو (Poster) باید یک فایل JPG، PNG یا WebP معتبر تا حجم ۸ مگابایت باشد.");
 
     public static Error NotFound(Guid campaignId) =>
-        Error.NotFound("Campaigns.NotFound", $"The campaign with the identifier {campaignId} was not found");
+        Error.NotFound("Campaigns.NotFound", $"کمپین با شناسه {campaignId} یافت نشد.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Campaigns.ConcurrencyConflict", "Campaign changed since it was loaded");
+        Error.Conflict("Campaigns.ConcurrencyConflict", "کمپین از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error CategoryValidationFailed =
-        Error.Problem("Campaigns.CategoryValidationFailed", "A selected campaign category is inactive or does not exist");
+        Error.Problem("Campaigns.CategoryValidationFailed", "دسته بندی انتخاب شده برای کمپین غیرفعال است یا وجود ندارد.");
 
     public static readonly Error SegmentRequired =
-        Error.Problem("Campaigns.SegmentRequired", "A segment audience requires a valid segment identifier");
+        Error.Problem("Campaigns.SegmentRequired", "مخاطبان بخش بندی شده (Segment) نیازمند یک شناسه بخش (Segment) معتبر هستند.");
 
     public static readonly Error OperationConflict =
-        Error.Conflict("Campaigns.OperationConflict", "Campaign mutation conflicted with another request");
+        Error.Conflict("Campaigns.OperationConflict", "تغییرات کمپین با درخواست دیگری تداخل پیدا کرد.");
 
     public static Error NotificationNotFound(Guid campaignId) =>
-        Error.NotFound("Campaigns.NotificationNotFound", $"The notification with the identifier {campaignId} was not found");
+        Error.NotFound("Campaigns.NotificationNotFound", $"اعلان با شناسه {campaignId} یافت نشد.");
 }

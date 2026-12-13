@@ -1,39 +1,25 @@
-using OrderPro.BuildingBlocks.Domain;
-
 namespace OrderPro.Modules.Customers.Domain.StoreCategories;
 
 public static class StoreCategoryErrors
 {
     public static Error NotFound(Guid categoryId) =>
-            Error.NotFound(
-                "StoreCategories.NotFound",
-                $"The store category with the identifier {categoryId} was not found");
+            Error.NotFound("StoreCategories.NotFound", $"دسته بندی فروشگاه با شناسه {categoryId} یافت نشد.");
 
     public static Error NameIsRequired =>
-        Error.Problem(
-            "StoreCategories.NameIsRequired",
-            "Category name is required");
+        Error.Problem("StoreCategories.NameIsRequired", "نام دسته بندی الزامی است.");
 
     public static Error NameAlreadyExists(string name) =>
-        Error.Conflict(
-            "StoreCategories.NameAlreadyExists",
-            $"The category name '{name}' is already in use");
+        Error.Conflict("StoreCategories.NameAlreadyExists", $"نام دسته بندی '{name}' قبلا استفاده شده است.");
 
     public static Error InvalidDiscountPercent =>
-        Error.Problem(
-            "StoreCategories.InvalidDiscountPercent",
-            "Discount percent must be between 0 and 100");
+        Error.Problem("StoreCategories.InvalidDiscountPercent", "درصد تخفیف باید بین 0 و 100 باشد.");
 
     public static Error InvalidSortOrder =>
-        Error.Problem(
-            "StoreCategories.InvalidSortOrder",
-            "Sort order must be zero or positive");
+        Error.Problem("StoreCategories.InvalidSortOrder", "ترتیب نمایش باید صفر یا عددی مثبت باشد.");
 
     public static Error DefaultCategoryAlreadyExists =>
-        Error.Conflict(
-            "StoreCategories.DefaultCategoryAlreadyExists",
-            "A default category already exists. Please remove the existing default first");
+        Error.Conflict("StoreCategories.DefaultCategoryAlreadyExists", "یک دسته بندی پیش فرض از قبل وجود دارد. لطفا ابتدا دسته بندی پیش فرض فعلی را حذف کنید.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("StoreCategories.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("StoreCategories.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 }

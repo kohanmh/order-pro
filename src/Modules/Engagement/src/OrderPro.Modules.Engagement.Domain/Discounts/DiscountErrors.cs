@@ -1,120 +1,103 @@
-
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
 
 public static class DiscountErrors
 {
     public static Error NotFound(Guid discountId) =>
-        Error.NotFound("Discounts.NotFound", $"The discount with the identifier {discountId} was not found");
+        Error.NotFound("Discounts.NotFound", $"تخفیف با شناسه {discountId} یافت نشد.");
 
     public static readonly Error InvalidScheme =
-        Error.Problem("Discounts.InvalidScheme", "Discount scheme is invalid");
+        Error.Problem("Discounts.InvalidScheme", "طرح تخفیف نامعتبر است.");
 
     public static readonly Error InvalidText =
-        Error.Problem("Discounts.InvalidText", "Required text is invalid");
+        Error.Problem("Discounts.InvalidText", "متن الزامی نامعتبر است.");
 
     public static readonly Error InvalidQuantityCapacity =
-        Error.Problem("Discounts.InvalidQuantityCapacity", "Discount quantity capacity is invalid");
+        Error.Problem("Discounts.InvalidQuantityCapacity", "ظرفیت تعدادی تخفیف نامعتبر است.");
 
     public static readonly Error CapacityExhausted =
-        Error.Problem("Discounts.CapacityExhausted", "discount_capacity_exhausted");
+        Error.Problem("Discounts.CapacityExhausted", "ظرفیت تخفیف به پایان رسیده است.");
 
     public static readonly Error ReservationInvalid =
-        Error.Problem("Discounts.ReservationInvalid", "discount_reservation_invalid");
+        Error.Problem("Discounts.ReservationInvalid", "رزرو تخفیف نامعتبر است.");
 
     public static readonly Error InvalidPaymentMethod =
-        Error.Problem("Discounts.InvalidPaymentMethod", "Payment method is valid only and required for payment discounts");
+        Error.Problem("Discounts.InvalidPaymentMethod", "روش پرداخت فقط برای تخفیف های پرداخت معتبر و الزامی است.");
 
     public static readonly Error QuantityCapacityProductOnly =
-        Error.Problem("Discounts.QuantityCapacityProductOnly", "Discount quantity capacity is valid only for product discounts");
+        Error.Problem("Discounts.QuantityCapacityProductOnly", "ظرفیت تعدادی تخفیف فقط برای تخفیف های محصول معتبر است.");
 
     public static readonly Error InvalidTier =
-        Error.Problem("Discounts.InvalidTier", "قالب یا بازه تعداد پله تخفیف نامعتبر است");
+        Error.Problem("Discounts.InvalidTier", "قالب یا بازه تعداد پله تخفیف نامعتبر است.");
 
     public static readonly Error InvalidUsageSource =
-        Error.Problem("Discounts.InvalidUsageSource", "Exactly one discount source is required");
+        Error.Problem("Discounts.InvalidUsageSource", "دقیقا یک منبع تخفیف الزامی است.");
 
     public static readonly Error InvalidUsageAmount =
-        Error.Problem("Discounts.InvalidUsageAmount", "Discount usage amount is invalid");
+        Error.Problem("Discounts.InvalidUsageAmount", "مبلغ استفاده از تخفیف نامعتبر است.");
 
     public static readonly Error InvalidLines =
-        Error.Problem("Discounts.InvalidLines", "Discount lines are invalid");
+        Error.Problem("Discounts.InvalidLines", "ردیف های تخفیف نامعتبر هستند.");
 
     public static readonly Error InvalidPreview =
-        Error.Problem("Discounts.InvalidPreview", "Product preview input is invalid");
+        Error.Problem("Discounts.InvalidPreview", "ورودی پیش نمایش محصول نامعتبر است.");
 
     public static readonly Error StoreScopeRequired =
-        Error.Problem("Discounts.StoreScopeRequired", "Customer and store scope are required");
+        Error.Problem("Discounts.StoreScopeRequired", "محدوده مشتری و فروشگاه الزامی است.");
 
     public static readonly Error StoreNotAllowed =
-        Error.Forbidden("Discounts.StoreNotAllowed", "Store is not accessible for this customer");
+        Error.Forbidden("Discounts.StoreNotAllowed", "فروشگاه برای این مشتری قابل دسترسی نیست.");
 
     public static readonly Error CustomerNotFound =
-        Error.NotFound("Discounts.CustomerNotFound", "Customer was not found");
+        Error.NotFound("Discounts.CustomerNotFound", "مشتری یافت نشد.");
 
     public static readonly Error AudienceUnavailable =
-        Error.Problem("Discounts.AudienceUnavailable", "Discount audience could not be resolved");
+        Error.Problem("Discounts.AudienceUnavailable", "مخاطب تخفیف قابل تعیین نبود.");
 
     public static readonly Error CodeAlreadyExists =
-        Error.Conflict("Discounts.CodeAlreadyExists", "Discount code already exists");
+        Error.Conflict("Discounts.CodeAlreadyExists", "کد تخفیف از قبل وجود دارد.");
 
     public static readonly Error StorageSchemaOutOfDate =
-        Error.Failure("Discounts.StorageSchemaOutOfDate", "The discount database schema is out of date");
+        Error.Failure("Discounts.StorageSchemaOutOfDate", "ساختار (Schema) دیتابیس تخفیف به روز نیست.");
 
     public static readonly Error ConcurrencyConflict =
-        Error.Conflict("Discounts.ConcurrencyConflict", "Discount changed since it was loaded");
+        Error.Conflict("Discounts.ConcurrencyConflict", "تخفیف از زمان بارگذاری تغییر کرده است. لطفا صفحه را به روزرسانی کنید.");
 
     public static readonly Error InvalidRowVersion =
-        Error.Problem("Discounts.InvalidRowVersion", "Invalid row version");
+        Error.Problem("Discounts.InvalidRowVersion", "نسخه داده ارسال شده نامعتبر است.");
 
     public static readonly Error InvalidQuoteSize =
-        Error.Problem("Discounts.InvalidQuoteSize", "Discount quote size is invalid");
+        Error.Problem("Discounts.InvalidQuoteSize", "اندازه استعلام قیمت تخفیف نامعتبر است.");
 
     public static readonly Error InvalidTargeting =
-        Error.Problem("Discounts.InvalidTargeting", "Discount target identifier is invalid");
+        Error.Problem("Discounts.InvalidTargeting", "شناسه هدف تخفیف نامعتبر است.");
 
     public static Error ProductNotFound(Guid productId) =>
-        Error.Problem(
-            "Discounts.ProductNotFound",
-            $"کالای انتخاب شده در کاتالوگ یافت نشد ({productId}).");
+        Error.Problem("Discounts.ProductNotFound", $"کالای انتخاب شده در کاتالوگ یافت نشد ({productId}).");
 
     public static Error ProductVendorUnknown(Guid productId, string productName) =>
-        Error.Problem(
-            "Discounts.ProductVendorUnknown",
-            string.IsNullOrWhiteSpace(productName)
-                ? $"مالکیت شرکت پخش برای کالا ({productId}) در کاتالوگ مشخص نیست."
-                : $"مالکیت شرکت پخش برای کالای «{productName}» در کاتالوگ مشخص نیست.");
+        Error.Problem("Discounts.ProductVendorUnknown", string.IsNullOrWhiteSpace(productName) ? $"مالکیت شرکت پخش برای کالا ({productId}) در کاتالوگ مشخص نیست." : $"مالکیت شرکت پخش برای کالای «{productName}» در کاتالوگ مشخص نیست.");
 
     public static Error ProductVendorMismatch(Guid productId, string productName) =>
-        Error.Problem(
-            "Discounts.ProductVendorMismatch",
-            string.IsNullOrWhiteSpace(productName)
-                ? $"کالا ({productId}) با شرکت پخش هدف طرح سازگار نیست."
-                : $"کالای «{productName}» با شرکت پخش هدف طرح سازگار نیست.");
+        Error.Problem("Discounts.ProductVendorMismatch", string.IsNullOrWhiteSpace(productName) ? $"کالا ({productId}) با شرکت پخش هدف طرح سازگار نیست." : $"کالای «{productName}» با شرکت پخش هدف طرح سازگار نیست.");
 
     public static Error ComboProductsMustShareVendor(Guid productId, string productName) =>
-        Error.Problem(
-            "Discounts.ComboProductsMustShareVendor",
-            string.IsNullOrWhiteSpace(productName)
-                ? $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالا ({productId}) با بقیه سازگار نیست."
-                : $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالای «{productName}» با بقیه سازگار نیست.");
+        Error.Problem("Discounts.ComboProductsMustShareVendor", string.IsNullOrWhiteSpace(productName) ? $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالا ({productId}) با بقیه سازگار نیست." : $"در طرح ترکیبی همه کالاها باید متعلق به یک شرکت پخش باشند. کالای «{productName}» با بقیه سازگار نیست.");
 
     public static readonly Error InvalidAllocation =
-        Error.Problem("Discounts.InvalidAllocation", "Discount allocation is invalid");
+    Error.Problem("Discounts.InvalidAllocation", "تخصیص تخفیف نامعتبر است.");
 
     public static Error UsageNotFound(Guid usageId) =>
-        Error.NotFound("Discounts.UsageNotFound", $"The discount usage with the identifier {usageId} was not found");
+        Error.NotFound("Discounts.UsageNotFound", $"استفاده از تخفیف با شناسه {usageId} یافت نشد.");
 
     public static readonly Error AllocationConflict =
-        Error.Conflict("Discounts.AllocationConflict", "Discount allocation conflicted with an existing ledger");
+        Error.Conflict("Discounts.AllocationConflict", "تخصیص تخفیف با یک دفتر کل موجود تداخل دارد.");
 
     public static readonly Error AllocationDoesNotReconcile =
-        Error.Problem("Discounts.AllocationDoesNotReconcile", "Discount allocation does not reconcile");
+        Error.Problem("Discounts.AllocationDoesNotReconcile", "تخصیص تخفیف با سایر اطلاعات مطابقت ندارد.");
 
     public static readonly Error UsageSourceMissing =
-        Error.Problem("Discounts.UsageSourceMissing", "Discount usage source is missing");
+        Error.Problem("Discounts.UsageSourceMissing", "منبع استفاده از تخفیف یافت نشد.");
 
     public static readonly Error OrderItemOrderMismatch =
-        Error.Problem(
-            "Discounts.OrderItemOrderMismatch",
-            "One or more order items do not belong to the discount usage order");
+        Error.Problem("Discounts.OrderItemOrderMismatch", "یک یا چند قلم سفارش به سفارش مربوط به استفاده از تخفیف تعلق ندارند.");
 }

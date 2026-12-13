@@ -1,31 +1,27 @@
 using OrderPro.BuildingBlocks.Domain;
-using OrderPro.Modules.MarketingIntel.Domain;
 
 namespace OrderPro.Modules.MarketingIntel.Domain;
 
 public static class MarketingIntelErrors
 {
     public static readonly Error Invalid =
-        Error.Problem("MarketingIntel.Invalid", "The marketing intelligence request is invalid");
+        Error.Problem("MarketingIntel.Invalid", "درخواست هوش بازاریابی نامعتبر است.");
 
     public static readonly Error NotFound =
-        Error.NotFound("MarketingIntel.NotFound", "The marketing intelligence record was not found");
+        Error.NotFound("MarketingIntel.NotFound", "رکورد هوش بازاریابی یافت نشد.");
 
     public static readonly Error InvalidTransition =
-        Error.Problem("MarketingIntel.InvalidTransition", "The campaign cannot move to that status");
+        Error.Problem("MarketingIntel.InvalidTransition", "کمپین نمی تواند به این وضعیت منتقل شود.");
 
     public static readonly Error ChannelBlocked =
-        Error.Problem("MarketingIntel.ChannelBlocked", "The channel is stopped by the kill switch");
+        Error.Problem("MarketingIntel.ChannelBlocked", "کانال توسط کلید توقف (Kill Switch) متوقف شده است.");
 
     public static readonly Error Conflict =
-        Error.Conflict("MarketingIntel.Conflict", "The marketing intelligence record already exists");
+        Error.Conflict("MarketingIntel.Conflict", "رکورد هوش بازاریابی از قبل وجود دارد.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("MarketingIntel.InvalidCursor", "The marketing intelligence cursor is invalid");
+        Error.Problem("MarketingIntel.InvalidCursor", "نشانگر (Cursor) هوش بازاریابی نامعتبر است.");
 
     public static readonly Error TransactionalLocked =
-        Error.Problem(
-            "MarketingIntel.TransactionalLocked",
-            "Transactional consent cannot be changed");
-
+        Error.Problem("MarketingIntel.TransactionalLocked", "رضایت تراکنشی قابل تغییر نیست.");
 }
