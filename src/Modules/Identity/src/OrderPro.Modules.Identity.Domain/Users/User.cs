@@ -5,6 +5,8 @@ namespace OrderPro.Modules.Identity.Domain.Users;
 
 public sealed class User : AggregateRoot
 {
+    public const string RegistrationUsernamePrefix = "customer-";
+
     private User() { }
 
     private User(
@@ -44,6 +46,8 @@ public sealed class User : AggregateRoot
     public bool MobileVerified { get; private set; }
     public UserStatus Status { get; private set; }
     public string? IdentityId { get; private set; }
+    public string? RegistrationProof { get; private set; }
+    public DateTime? RegistrationProofExpiresAtUtc { get; private set; }
     public int MaxActiveDevices { get; private set; }
     public int DeviceAccessIntervalHours { get; private set; }
     public Guid SecurityStamp { get; private set; }
@@ -83,6 +87,56 @@ public sealed class User : AggregateRoot
         MaxActiveDevices = DeviceTrustPolicy.NormalizeLimit(maxActiveDevices);
         DeviceAccessIntervalHours = DeviceTrustPolicy.NormalizeIntervalHours(deviceAccessIntervalHours);
         UpdatedAt = now;
+    }
+
+    public static User CreatePendingCustomer(
+        Guid identityId, string firstName, string lastName, string email, string mobile,
+        string passwordHash, string registrationProof, DateTime expiresAtUtc, DateTime now, string? registrationUsername = null) =>
+        new(identityId, firstName, lastName, email, mobile, identityId.ToString(), now, passwordHash)
+        {
+            Status = UserStatus.PendingCustomerMobileVerification,
+            Username = registrationUsername ?? mobile,
+            RegistrationProof = registrationProof,
+            RegistrationProofExpiresAtUtc = expiresAtUtc
+        };
+
+    public Result ConfirmCustomerMobile(string mobile, string nationalCode, string proof, Role customerRole, DateTime now)
+    {
+        if (!CanConfirmCustomerMobile(now) || Mobile != mobile
+            || !string.Equals(RegistrationProof, proof, StringComparison.Ordinal)
+            || !customerRole.IsActive || customerRole.Application != ApplicationType.Customer)
+        {
+            return Result.Failure(UserErrors.AccountNotActive);
+        }
+
+        Result role = AddRole(customerRole);
+        if (role.IsFailure)
+        {
+            return role;
+        }
+
+        MobileVerified = true;
+        RegistrationProof = null;
+        RegistrationProofExpiresAtUtc = null;
+        Status = UserStatus.Active;
+        UpdatedAt = now;
+        Raise(new CustomerMobileConfirmedDomainEvent(Id, FirstName, LastName, Mobile, nationalCode));
+        return Result.Success();
+    }
+
+    public bool CanConfirmCustomerMobile(DateTime now) =>
+        Status == UserStatus.PendingCustomerMobileVerification
+        && RegistrationProof is not null
+        && RegistrationProofExpiresAtUtc is DateTime expiry
+        && expiry > now;
+
+    public void RenewCustomerRegistration(DateTime expiry, DateTime now)
+    {
+        if (Status == UserStatus.PendingCustomerMobileVerification)
+        {
+            RegistrationProofExpiresAtUtc = expiry;
+            UpdatedAt = now;
+        }
     }
 
     public void RotateSecurityStamp(DateTime now)
@@ -157,6 +211,12 @@ public sealed class User : AggregateRoot
 
     public Result SetStatus(UserStatus status, DateTime now)
     {
+        if (Status == UserStatus.PendingCustomerMobileVerification
+            || status == UserStatus.PendingCustomerMobileVerification)
+        {
+            return Result.Failure(UserErrors.AccountNotActive);
+        }
+
         if (Status == status)
         {
             return Result.Success();

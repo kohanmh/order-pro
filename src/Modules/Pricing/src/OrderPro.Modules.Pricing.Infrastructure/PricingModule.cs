@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Application.Data;
+using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Pricing.Domain.PricingMutationReceipts;
 using OrderPro.Modules.Pricing.Domain.VendorBranches;
 using OrderPro.Modules.Pricing.Domain.VendorPriceHistories;
@@ -49,6 +51,9 @@ public static class PricingModule
     {
         string databaseConnectionString = configuration.GetConnectionString("WriteDatabase")!;
 
+        services.AddKeyedScoped<IDbConnectionFactory>("pricing-write",
+            (_, _) => new DbConnectionFactory(databaseConnectionString));
+
         services.AddDbContext<PricingDbContext>((sp, options) =>
             options
                 .UseSqlServer(
@@ -60,6 +65,9 @@ public static class PricingModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<PricingDbContext>());
         services.AddScoped<IVendorRepository, VendorRepository>();
         services.AddScoped<IVendorBranchRepository, VendorBranchRepository>();
+        services.AddScoped<
+            OrderPro.Modules.Pricing.Application.VendorBranches.Commands.SaveBranchCoverage.IBranchCoverageWriter,
+            BranchCoverageWriter>();
         services.AddScoped<IVendorProductRepository, VendorProductRepository>();
         services.AddScoped<IVendorPriceRepository, VendorPriceRepository>();
         services.AddScoped<IVendorPriceHistoryRepository, VendorPriceHistoryRepository>();

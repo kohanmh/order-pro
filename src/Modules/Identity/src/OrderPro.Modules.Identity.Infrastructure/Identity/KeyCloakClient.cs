@@ -12,18 +12,31 @@ internal sealed class KeyCloakClient(HttpClient httpClient)
     };
     internal async Task<string> RegisterUserAsync(UserRepresentation user, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            HttpResponseMessage httpResponseMessage = await httpClient.PostAsJsonAsync("users", user, cancellationToken);
+        using HttpResponseMessage response = await httpClient.PostAsJsonAsync("users", user, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return ExtractIdentityIdFromLocationHeader(response);
+    }
 
-            httpResponseMessage.EnsureSuccessStatusCode();
+    internal async Task<string?> FindDisabledRegistrationAsync(
+        string username, string email, CancellationToken cancellationToken)
+    {
+        string path = $"users?username={Uri.EscapeDataString(username)}&exact=true&max=2";
+        KeycloakRegistration[]? users = await httpClient.GetFromJsonAsync<KeycloakRegistration[]>(
+            path, cancellationToken);
+        return users is [{ Enabled: false } user]
+            && string.Equals(user.Username, username, StringComparison.Ordinal)
+            && string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)
+            ? user.Id
+            : null;
+    }
 
-            return ExtractIdentityIdFromLocationHeader(httpResponseMessage);
-        }
-        catch (Exception e)
-        {
-            throw new Exception(e.Message);
-        }
+    private sealed record KeycloakRegistration(string? Id, string? Username, string? Email, bool? Enabled);
+
+    internal async Task EnableUserAsync(Guid id, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient.PutAsJsonAsync(
+            $"users/{id:D}", new { enabled = true }, cancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 
     internal async Task<KeycloakTokenResponse> LoginUserAsync(

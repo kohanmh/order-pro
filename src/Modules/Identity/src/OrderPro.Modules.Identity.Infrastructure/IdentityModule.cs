@@ -87,6 +87,13 @@ public static class IdentityModule
             });
 
         services.AddTransient<IIdentityProviderService, IdentityProviderService>();
+        services.AddMemoryCache();
+        services.AddHttpClient<IShahkarVerifier, GiveApiGatewayClient>((_, client) =>
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(
+                    configuration.GetValue<int?>("GIVEAPI_TIMEOUT_SECONDS")
+                        ?? configuration.GetValue("Shahkar:TimeoutSeconds", 15), 1, 120)))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
         services.AddTransient<KeyCloakAuthDelegatingHandler>();
 
         services.Configure<EncryptionOptions>(

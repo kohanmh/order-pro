@@ -1,10 +1,12 @@
 using MediatR;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessFinancialScope;
+using OrderPro.Modules.Customers.Application.Customers.Queries.CanAccessStoreOrderHistory;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetAccessibleStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomerCategories;
@@ -20,12 +22,25 @@ using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToSt
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
 using OrderPro.Modules.Customers.Application.VendorBranchAccessRequests.Queries.GetLatestVendorBranchAccessRequestStatus;
 using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Customers.Infrastructure.Stores;
 using DomainAccessRequestStatus = OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests.VendorBranchAccessRequestStatus;
 
 namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
-internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger) : ICustomerApi
+internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IConfiguration configuration) : ICustomerApi
 {
+    public async Task<bool> CanAccessStoreOrderHistoryAsync(
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default)
+    {
+        Result<bool> result = await sender.Send(new CanAccessStoreOrderHistoryQuery(userId, customerId, storeId), cancellationToken);
+        return result.IsSuccess && result.Value;
+    }
+
+    public Task<Result<T>> WithActiveStoreAsync<T>(
+        Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action, CancellationToken cancellationToken = default) =>
+        CheckoutStoreLease.ExecuteAsync(configuration.GetConnectionString("WriteDatabase")!,
+            customerId, storeId, action, cancellationToken);
+
     public async Task<bool> IsVendorAssignedToStoreAsync(
         Guid storeId,
         Guid vendorId,

@@ -22,16 +22,19 @@ public sealed class OtpCode
     public string Mobile { get; private set; } = string.Empty;
     public string CodeHash { get; private set; } = string.Empty;
     public bool IsUsed { get; private set; }
+    public OtpPurpose Purpose { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime ExpiresAtUtc { get; private set; }
 
-    public static OtpCode Issue(string mobile, string codeHash, DateTime createdAtUtc, DateTime expiresAtUtc) =>
+    public static OtpCode Issue(string mobile, string codeHash, DateTime createdAtUtc, DateTime expiresAtUtc,
+        OtpPurpose purpose = OtpPurpose.Login) =>
         new()
         {
             Id = Guid.NewGuid(),
             Mobile = mobile,
             CodeHash = codeHash,
             IsUsed = false,
+            Purpose = purpose,
             CreatedAtUtc = createdAtUtc,
             ExpiresAtUtc = expiresAtUtc
         };

@@ -7,7 +7,6 @@ internal static class RolePermissionSeedData
 {
     private const int SuperUserRoleId = 1;
     private const int AdminRoleId = 2;
-    private const int CustomerRoleId = 3;
     private const int VisitorRoleId = 4;
     private const int DriverRoleId = 5;
 
@@ -23,7 +22,7 @@ internal static class RolePermissionSeedData
             int? appRoleId = application switch
             {
                 ApplicationType.Admin => AdminRoleId,
-                ApplicationType.Customer => CustomerRoleId,
+                ApplicationType.Customer => RoleIds.Customer,
                 ApplicationType.Visitor => VisitorRoleId,
                 ApplicationType.Driver => DriverRoleId,
                 _ => null

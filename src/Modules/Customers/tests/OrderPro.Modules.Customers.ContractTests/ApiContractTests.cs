@@ -6,6 +6,7 @@ using OrderPro.Modules.Customers.Application.Customers.Commands.SetCustomerCredi
 using OrderPro.Modules.Customers.Application.Customers.Commands.UpdateCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetDiscountAudience;
+using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranches;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetServiceCapabilities;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
@@ -19,6 +20,24 @@ namespace OrderPro.Modules.Customers.ContractTests;
 public sealed class ApiContractTests
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public void MyStoresProjectionIncludesInactiveStatusAndOmitsOwnerIdentity()
+    {
+        var store = new MyStoreResponse(Guid.NewGuid(), "Store", "Street", "1234567890", false, 35.5m, 51.5m)
+        {
+            CurrentBranches = [new MyStoreBranch(Guid.NewGuid(), "Branch", "Vendor", true)]
+        };
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(store, SerializerOptions));
+        JsonElement row = document.RootElement;
+
+        Assert.False(row.GetProperty("isActive").GetBoolean());
+        Assert.Equal("1234567890", row.GetProperty("postalCode").GetString());
+        Assert.Equal(35.5m, row.GetProperty("latitude").GetDecimal());
+        Assert.Equal("Branch", row.GetProperty("currentBranches")[0].GetProperty("name").GetString());
+        Assert.False(row.TryGetProperty("customerId", out _));
+        Assert.False(row.TryGetProperty("userId", out _));
+    }
 
     [Fact]
     public void CapabilityPayloadUsesCamelCaseContract()

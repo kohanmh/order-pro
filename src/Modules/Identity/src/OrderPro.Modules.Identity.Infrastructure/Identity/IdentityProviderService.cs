@@ -26,12 +26,12 @@ internal sealed class IdentityProviderService(
     {
         var userRepresentation = new UserRepresentation(
             Id: user.UserId.ToString(),
-            Username: user.Mobile,
+            Username: user.RegistrationUsername ?? user.Mobile,
             user.Email,
             user.FirstName,
             user.LastName,
-            true,
-            true,
+            user.EmailVerified,
+            user.Enabled,
             [new CredentialRepresentation(PasswordCredentialType, user.Password, false)]);
 
         try
@@ -42,9 +42,58 @@ internal sealed class IdentityProviderService(
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
         {
+            if (!user.Enabled && user.RegistrationUsername is string registrationUsername)
+            {
+                return await RecoverCustomerRegistrationAsync(registrationUsername, user.Email, cancellationToken);
+            }
+
             logger.LogError(exception, "User registration failed");
 
             return Result.Failure<string>(IdentityProviderErrors.EmailIsNotUnique);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<string>(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
+    private async Task<Result<string>> RecoverCustomerRegistrationAsync(
+        string username, string email, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string? identityId = await keyCloakClient.FindDisabledRegistrationAsync(username, email, cancellationToken);
+            return identityId is not null
+                ? Result.Success(identityId)
+                : Result.Failure<string>(IdentityProviderErrors.EmailIsNotUnique);
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<string>(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+        catch (JsonException)
+        {
+            return Result.Failure<string>(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+    }
+
+    public async Task<Result> EnableRegisteredCustomerAsync(Guid identityId, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            await keyCloakClient.EnableUserAsync(identityId, timeout.Token);
+            return Result.Success();
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure(IdentityProviderErrors.IdentityProviderUnavailable);
         }
     }
 

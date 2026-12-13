@@ -29,7 +29,7 @@ public sealed class InsertOutboxMessagesInterceptor : SaveChangesInterceptor
             .Select(entry => entry.Entity)
             .SelectMany(entity =>
             {
-                IReadOnlyCollection<IDomainEvent> domainEvents = entity.DomainEvents();
+                IDomainEvent[] domainEvents = [.. entity.DomainEvents()];
 
                 entity.ClearDomainEvents();
 

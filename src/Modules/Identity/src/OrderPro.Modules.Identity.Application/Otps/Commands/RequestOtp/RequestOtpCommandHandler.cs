@@ -28,7 +28,10 @@ internal sealed class RequestOtpCommandHandler(
         {
             return Result.Failure<RequestOtpResponse>(UserErrors.NotFoundByMobile);
         }
-        if (user.Status != UserStatus.Active)
+        bool registration = request.Purpose == OtpPurpose.CustomerRegistration;
+        if (registration
+            ? !user.CanConfirmCustomerMobile(clock.UtcNow)
+            : user.Status != UserStatus.Active)
         {
             return Result.Failure<RequestOtpResponse>(UserErrors.AccountNotActive);
         }
@@ -60,7 +63,6 @@ internal sealed class RequestOtpCommandHandler(
             return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
         }
 
-        await otps.InvalidateOpenAsync(mobile.Value, cancellationToken);
         RequestOtpResponse accepted = new(
             "کد تأیید ارسال شد",
             settings.ExpireSeconds,
@@ -71,11 +73,35 @@ internal sealed class RequestOtpCommandHandler(
             mobile.Value,
             OtpCodeHasher.Hash(settings.Pepper, code),
             now,
-            now.AddSeconds(Math.Max(1, settings.ExpireSeconds)));
-        otps.Insert(issued);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+            now.AddSeconds(Math.Max(1, settings.ExpireSeconds)),
+            request.Purpose);
+        if (registration)
+        {
+            Result saved = await unitOfWork.ExecuteRegistrationAsync(async ct =>
+            {
+                OtpCode? inFlight = await otps.GetCurrentRegistrationAsync(mobile.Value, now, ct);
+                if (inFlight is not null && inFlight.CreatedAtUtc >= windowStart)
+                {
+                    return Result.Failure(OtpErrors.MobileRateLimited);
+                }
 
-        string[] smsRecipients = IsDevelopmentOrStage(settings.EnvironmentName)
+                await otps.InvalidateRegistrationAsync(mobile.Value, ct);
+                otps.Insert(issued);
+                return Result.Success();
+            }, cancellationToken);
+            if (saved.IsFailure)
+            {
+                return Result.Failure<RequestOtpResponse>(saved.Error);
+            }
+        }
+        else
+        {
+            await otps.InvalidateOpenAsync(mobile.Value, cancellationToken);
+            otps.Insert(issued);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        string[] smsRecipients = !registration && IsDevelopmentOrStage(settings.EnvironmentName)
             ? settings.SmsRecipientMobiles
             .Where(recipient => !string.IsNullOrWhiteSpace(recipient))
             .Select(recipient => recipient.Trim())

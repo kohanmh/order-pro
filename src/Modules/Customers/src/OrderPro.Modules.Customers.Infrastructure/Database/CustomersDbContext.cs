@@ -63,6 +63,34 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
 
     public void ClearChanges() => ChangeTracker.Clear();
 
+    public async Task<Result> ExecuteRegistrationAsync(
+        Func<CancellationToken, Task<Result>> action, Error conflict, CancellationToken cancellationToken)
+    {
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+            await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+
+        try
+        {
+            Result result = await action(cancellationToken);
+            if (result.IsFailure)
+            {
+                return result;
+            }
+
+            Result saved = await SaveAsync(conflict, conflict, cancellationToken);
+            if (saved.IsSuccess)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return saved;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return Result.Failure(conflict);
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schemas.Customers);

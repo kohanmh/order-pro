@@ -480,6 +480,9 @@ $RECYCLE.BIN/
 **/bin/
 **/obj/
 
+# Local GiveAPI credentials
+/src/API/OrderPro.Api/appsettings.GiveApi.Local.json
+
 # Local codegen scratch files — never commit
 _gen_catalog_apis.py
 **/_gen_catalog_apis.py

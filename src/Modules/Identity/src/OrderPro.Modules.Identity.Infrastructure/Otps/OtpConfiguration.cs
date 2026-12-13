@@ -12,6 +12,7 @@ internal sealed class OtpCodeConfiguration : IEntityTypeConfiguration<OtpCode>
         builder.HasKey(code => code.Id);
         builder.Property(code => code.Mobile).HasMaxLength(20).IsRequired();
         builder.Property(code => code.CodeHash).HasMaxLength(64).IsRequired();
+        builder.Property(code => code.Purpose).HasDefaultValue(OtpPurpose.Login);
         builder.HasIndex(code => new { code.Mobile, code.IsUsed }).HasDatabaseName("IX_OtpCodes_Mobile_Used");
     }
 }

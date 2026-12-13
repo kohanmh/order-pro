@@ -31,6 +31,7 @@ public interface ICustomerRepository
 
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> IsCodeTakenAsync(string code, Guid? excludeId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Customer>> FindForRegistrationAsync(string nationalCode, CancellationToken cancellationToken);
     Task<CustomerCreditLedger?> GetLedgerByIdempotencyKeyAsync(string key, CancellationToken cancellationToken = default);
     void SetOriginalRowVersion(Customer customer, byte[] rowVersion);
     Task<bool> HasCategoryMembershipAsync(Guid customerId, Guid categoryId, CancellationToken cancellationToken = default);

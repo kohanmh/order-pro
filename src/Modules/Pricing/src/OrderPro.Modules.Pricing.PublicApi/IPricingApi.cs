@@ -19,6 +19,10 @@ public sealed record VendorLookup(Guid Id, string Code, string Name, bool IsActi
 
 public interface IPricingApi
 {
+    Task<Result<IReadOnlyList<PricingCoverageMatch>>> MatchCoverageAsync(
+        decimal longitude, decimal latitude, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IReadOnlyList<PricingCoverageMatch>>(
+            Error.Problem("Coverage.Unavailable", "پوشش شعب در دسترس نیست.")));
     Task<IReadOnlyList<Guid>> GetActiveVendorIdsAsync(
         IReadOnlyCollection<Guid> vendorIds,
         CancellationToken cancellationToken = default) =>

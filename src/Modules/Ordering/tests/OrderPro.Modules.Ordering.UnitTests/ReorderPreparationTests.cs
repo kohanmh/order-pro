@@ -36,7 +36,7 @@ public sealed class ReorderPreparationTests
         var facts = new FakeCatalog(work);
         var inventory = new FakeInventory(work);
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), pricing, facts, inventory, work, new FixedClock());
+            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), pricing, facts, inventory, work, new FixedClock());
         ReorderOrderCommand command = new(UserId, "token", order.Id, StoreId, "reorder-key");
 
         Result<ReorderResultResponse> first = await handler.Handle(command, CancellationToken.None);
@@ -65,7 +65,7 @@ public sealed class ReorderPreparationTests
             Assert.True(item.ReplaceQuote(3, PriceId, 1000, "IRR", At, At, null).IsSuccess);
         });
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new FakePricing(work), new FakeCatalog(work), new FakeInventory(work), work,
+            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work), new FakeInventory(work), work,
             new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(
@@ -83,7 +83,7 @@ public sealed class ReorderPreparationTests
         (Order order, Cart cart) = CreateScenario();
         var work = new FakeUnitOfWork();
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new FakePricing(work, Guid.NewGuid()), new FakeCatalog(work),
+            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work, Guid.NewGuid()), new FakeCatalog(work),
             new FakeInventory(work), work, new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(
@@ -102,7 +102,7 @@ public sealed class ReorderPreparationTests
         (Order order, Cart cart) = CreateScenario();
         var work = new FakeUnitOfWork();
         var handler = new ReorderOrderCommandHandler(new FakeOrders(order), new FakeCarts(cart),
-            new FakeOperations(), new FakePricing(work), new FakeCatalog(work),
+            new FakeOperations(), new Carts.CheckoutUncertainResponseTests.MemoryCustomers(), new FakePricing(work), new FakeCatalog(work),
             new FakeInventory(work, 1m), work, new FixedClock());
 
         Result<ReorderResultResponse> result = await handler.Handle(

@@ -10,6 +10,7 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts;
 using OrderPro.Modules.Ordering.Application.Carts.Commands.AddProductsToCart;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Inventory.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -19,6 +20,7 @@ internal sealed class ReorderOrderCommandHandler(
     IOrderRepository orders,
     ICartRepository carts,
     IRoutingOperationRepository operations,
+    ICustomerApi customers,
     IPricingApi pricing,
     ICatalogApi catalog,
     IInventoryApi inventory,
@@ -73,10 +75,14 @@ internal sealed class ReorderOrderCommandHandler(
             return Result.Failure<ReorderResultResponse>(prepared.Error);
         }
 
-        return await unitOfWork.ExecuteSerializableAsync(
-            ct => ExecuteAsync(request, fingerprint, order.CustomerId, prepared.Value, ct),
-            CartErrors.ConcurrencyConflict,
-            CartErrors.Conflict,
+        return await customers.WithActiveStoreAsync(
+            order.CustomerId,
+            request.StoreId,
+            gateToken => unitOfWork.ExecuteSerializableAsync(
+                ct => ExecuteAsync(request, fingerprint, order.CustomerId, prepared.Value, ct),
+                CartErrors.ConcurrencyConflict,
+                CartErrors.Conflict,
+                gateToken),
             cancellationToken);
     }
 

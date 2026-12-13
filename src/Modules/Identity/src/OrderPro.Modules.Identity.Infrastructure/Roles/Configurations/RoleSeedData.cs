@@ -10,7 +10,7 @@ internal static class RoleSeedData
     [
         Create(1, "کاربر ارشد", ApplicationType.All),
         Create(2, "ادمین", ApplicationType.Admin),
-        Create(3, "مشتری", ApplicationType.Customer),
+        Create(RoleIds.Customer, "مشتری", ApplicationType.Customer),
         Create(4, "فروشنده", ApplicationType.Visitor),
         Create(5, "راننده", ApplicationType.Driver)
     ];

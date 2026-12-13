@@ -4,6 +4,15 @@ namespace OrderPro.Modules.Customers.PublicApi;
 
 public interface ICustomerApi
 {
+    Task<bool> CanAccessStoreOrderHistoryAsync(
+        Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+
+    Task<Result<T>> WithActiveStoreAsync<T>(
+        Guid customerId, Guid storeId, Func<CancellationToken, Task<Result<T>>> action, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<T>(
+            Error.Conflict("Stores.CheckoutUnavailable", "Store status is unavailable.")));
+
     Task<ImportCustomersResponse> ImportCustomersAsync(
         ImportCustomersRequest request,
         CancellationToken cancellationToken = default);

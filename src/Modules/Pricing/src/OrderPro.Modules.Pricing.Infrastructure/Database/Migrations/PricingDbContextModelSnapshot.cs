@@ -125,6 +125,15 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("CoverageDraft")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CoveragePublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CoveragePublishedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -137,6 +146,12 @@ namespace OrderPro.Modules.Pricing.Infrastructure.Database.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PublishedCoverage")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PublishedCoverageWkt")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()

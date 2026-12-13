@@ -7,7 +7,7 @@ public static class IranianMobile
 {
     public static Result<string> Normalize(string? value)
     {
-        string text = Translate(value ?? string.Empty).Trim();
+        string text = TranslateDigits(value ?? string.Empty).Trim();
         text = text.Replace(" ", string.Empty, StringComparison.Ordinal)
             .Replace("-", string.Empty, StringComparison.Ordinal)
             .Replace("(", string.Empty, StringComparison.Ordinal)
@@ -47,7 +47,7 @@ public static class IranianMobile
         return true;
     }
 
-    private static string Translate(string value)
+    public static string TranslateDigits(string value)
     {
         var builder = new StringBuilder(value.Length);
         foreach (char character in value)

@@ -8,6 +8,14 @@ namespace OrderPro.Modules.Customers.Infrastructure.Customers;
 
 internal sealed class CustomerRepository(CustomersDbContext context) : ICustomerRepository
 {
+    public async Task<IReadOnlyList<Customer>> FindForRegistrationAsync(string nationalCode, CancellationToken cancellationToken) =>
+        await context.Customers
+            .Where(customer => customer.NationalCode == nationalCode)
+            .Include(customer => customer.Memberships)
+            .OrderBy(customer => customer.Id)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
     public void Delete(Customer customer) => context.Customers.Remove(customer);
 
     public async Task<Customer?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>

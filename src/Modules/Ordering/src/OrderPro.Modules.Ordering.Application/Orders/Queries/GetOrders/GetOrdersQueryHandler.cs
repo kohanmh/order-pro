@@ -31,13 +31,8 @@ internal sealed class GetOrdersQueryHandler(
             return Result.Failure<GetOrdersPageResponse>(OrderErrors.StoreRequired);
         }
 
-        CustomerDiscountAudienceLookup audience = await customers.GetDiscountAudienceAsync(
-            request.ActorUserId,
-            request.CustomerId.Value,
-            request.StoreId.Value,
-            delegated: false,
-            cancellationToken);
-        if (!audience.Succeeded || audience.Audience is null)
+        if (!await customers.CanAccessStoreOrderHistoryAsync(
+                request.ActorUserId, request.CustomerId.Value, request.StoreId.Value, cancellationToken))
         {
             return Result.Failure<GetOrdersPageResponse>(OrderingErrors.CustomerFactsFailed);
         }
