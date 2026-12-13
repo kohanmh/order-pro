@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.Categories;
 namespace OrderPro.Modules.Catalog.Domain.TaxRates;
 
 public sealed record TaxRateCandidate(

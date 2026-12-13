@@ -1,10 +1,5 @@
 namespace OrderPro.Modules.Catalog.Domain.Products;
 
-/// <summary>
-/// File-level checks for a product import, aligned with the Python
-/// <c>ProductResource</c> columns: the whole file is rejected when a required
-/// column is missing, a SKU repeats, or a price is negative.
-/// </summary>
 public static class ProductImportSheet
 {
     public static readonly string[] RequiredColumns =

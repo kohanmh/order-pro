@@ -1,4 +1,3 @@
-using OrderPro.Modules.Catalog.Domain.Products;
 namespace OrderPro.Modules.Catalog.Domain.TaxRates;
 
 public interface ITaxRateRepository

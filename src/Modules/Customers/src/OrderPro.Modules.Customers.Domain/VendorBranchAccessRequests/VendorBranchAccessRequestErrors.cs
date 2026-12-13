@@ -9,7 +9,7 @@ public static class VendorBranchAccessRequestErrors
         Error.NotFound("VendorBranchAccessRequests.NotFound", $"درخواست دسترسی با شناسه {requestId} یافت نشد.");
 
     public static readonly Error IdentifiersRequired =
-        Error.Problem("VendorBranchAccessRequests.IdentifiersRequired", "شناسه\u200Cهای کاربر، مشتری، فروشگاه و شرکت پخش الزامی هستند.");
+        Error.Problem("VendorBranchAccessRequests.IdentifiersRequired", "شناسه های کاربر، مشتری، فروشگاه و شرکت پخش الزامی هستند.");
 
     public static readonly Error InvalidStatus =
         Error.Problem("VendorBranchAccessRequests.InvalidStatus", "وضعیت درخواست نامعتبر است.");
@@ -27,7 +27,7 @@ public static class VendorBranchAccessRequestErrors
         Error.Problem("VendorBranchAccessRequests.InvalidRowVersion", "نسخه داده ارسال شده نامعتبر است.");
 
     public static readonly Error ReviewNoteTooLong =
-        Error.Problem("VendorBranchAccessRequests.ReviewNoteTooLong", "متن یادداشت بررسی نمی تواند بیش از ۵۰۰ کاراکتر باشد.");
+        Error.Problem("VendorBranchAccessRequests.ReviewNoteTooLong", "متن یادداشت بررسی نمی تواند بیش از 500 کاراکتر باشد.");
 
     public static readonly Error CannotCancel =
         Error.Problem("VendorBranchAccessRequests.CannotCancel", "امکان لغو این درخواست وجود ندارد.");

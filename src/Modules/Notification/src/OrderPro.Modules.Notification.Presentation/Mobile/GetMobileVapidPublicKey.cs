@@ -1,4 +1,3 @@
-using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Notification.Application.Abstractions.Channels;
 
 namespace OrderPro.Modules.Notification.Presentation.Mobile;

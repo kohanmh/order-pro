@@ -1,6 +1,6 @@
-
 using OrderPro.Modules.Catalog.Domain.Categories;
 using OrderPro.Modules.Catalog.Domain.Products;
+
 namespace OrderPro.Modules.Catalog.Domain.TaxRates;
 
 public sealed class TaxRate : AggregateRoot
