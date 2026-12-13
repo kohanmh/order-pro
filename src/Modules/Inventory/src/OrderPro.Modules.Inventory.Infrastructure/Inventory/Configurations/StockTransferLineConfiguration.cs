@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderPro.Modules.Inventory.Domain.Documents;
 
 namespace OrderPro.Modules.Inventory.Infrastructure.Inventory.Configurations;
 

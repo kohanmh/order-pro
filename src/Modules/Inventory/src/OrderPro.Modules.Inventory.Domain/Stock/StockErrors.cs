@@ -3,91 +3,89 @@ namespace OrderPro.Modules.Inventory.Domain.Stock;
 public static class StockErrors
 {
     public static readonly Error IdentifiersRequired =
-        Error.Problem("Stocks.IdentifiersRequired", "Product and warehouse identifiers are required");
+        Error.Problem("Stocks.IdentifiersRequired", "شناسه های محصول و انبار الزامی هستند.");
 
     public static readonly Error AlreadyExists =
-        Error.Problem(
-            "Stocks.AlreadyExists",
-            "این محصول قبلاً در این انبار ثبت شده است.");
+        Error.Problem("Stocks.AlreadyExists", "این محصول قبلاً در این انبار ثبت شده است.");
 
     public static readonly Error InvalidQuantity =
-        Error.Problem("Stocks.InvalidQuantity", "Quantity is invalid");
+        Error.Problem("Stocks.InvalidQuantity", "تعداد نامعتبر است.");
 
     public static readonly Error QuarantineExceedsOnHand =
-        Error.Problem("Stocks.QuarantineExceedsOnHand", "Quarantine cannot exceed on-hand stock");
+        Error.Problem("Stocks.QuarantineExceedsOnHand", "موجودی قرنطینه نمی تواند از موجودی فیزیکی بیشتر باشد.");
 
     public static readonly Error InsufficientAvailable =
-        Error.Problem("Stocks.InsufficientAvailable", "insufficient_available_stock");
+        Error.Problem("Stocks.InsufficientAvailable", "موجودی قابل استفاده کافی نیست.");
 
     public static readonly Error ReleaseExceedsReserved =
-        Error.Problem("Stocks.ReleaseExceedsReserved", "release_exceeds_reserved");
+        Error.Problem("Stocks.ReleaseExceedsReserved", "مقدار آزادسازی از مقدار رزرو شده بیشتر است.");
 
     public static readonly Error CommitExceedsReserved =
-        Error.Problem("Stocks.CommitExceedsReserved", "commit_exceeds_reserved");
+        Error.Problem("Stocks.CommitExceedsReserved", "مقدار تایید نهایی از مقدار رزرو شده بیشتر است.");
 
     public static readonly Error AllocationBroken =
-        Error.Problem("Stocks.AllocationBroken", "stock_change_breaks_allocation");
+        Error.Problem("Stocks.AllocationBroken", "تغییر موجودی باعث اختلال در تخصیص می شود.");
 
     public static readonly Error InvalidRouteReturn =
-        Error.Problem("Stocks.InvalidRouteReturn", "Route return quantities are invalid");
+        Error.Problem("Stocks.InvalidRouteReturn", "تعداد های مرجوعی مسیر نامعتبر هستند.");
 
     public static readonly Error ActiveReservations =
-        Error.Problem("Stocks.ActiveReservations", "stock_has_active_reservations");
+        Error.Problem("Stocks.ActiveReservations", "این موجودی دارای رزروهای فعال است.");
 
     public static readonly Error InvalidIdempotencyKey =
-        Error.Problem("Stocks.InvalidIdempotencyKey", "Idempotency key is required and limited to 180 characters");
+        Error.Problem("Stocks.InvalidIdempotencyKey", "کلید یکتای درخواست الزامی است و حداکثر ۱۸۰ کاراکتر می باشد.");
 
     public static readonly Error ReservationExpiryInvalid =
-        Error.Problem("StockReservations.ExpiryInvalid", "Reservation expiry must be in the future");
+        Error.Problem("StockReservations.ExpiryInvalid", "زمان انقضای رزرو باید در آینده باشد.");
 
     public static readonly Error ReservationNotActive =
-        Error.Problem("StockReservations.NotActive", "reservation_not_active");
+        Error.Problem("StockReservations.NotActive", "رزرو فعال نیست.");
 
     public static readonly Error ReservationNotCommitted =
-        Error.Problem("StockReservations.NotCommitted", "reservation_not_committed");
+        Error.Problem("StockReservations.NotCommitted", "رزرو تایید نهایی نشده است.");
 
     public static readonly Error LotAllocationNotActive =
-        Error.Problem("StockReservationLotAllocations.NotActive", "lot_allocation_not_active");
+        Error.Problem("StockReservationLotAllocations.NotActive", "تخصیص لات فعال نیست.");
 
     public static readonly Error LotAllocationNotCommitted =
-        Error.Problem("StockReservationLotAllocations.NotCommitted", "lot_allocation_not_committed");
+        Error.Problem("StockReservationLotAllocations.NotCommitted", "تخصیص لات تایید نهایی نشده است.");
 
     public static Error NotFound(Guid stockId) =>
-        Error.NotFound("Stocks.NotFound", $"The stock with the identifier {stockId} was not found");
+        Error.NotFound("Stocks.NotFound", $"موجودی با شناسه {stockId} یافت نشد.");
 
     public static readonly Error StockNotFound =
-        Error.NotFound("Stocks.NotFound", "Stock was not found.");
+        Error.NotFound("Stocks.NotFound", "موجودی یافت نشد.");
 
     public static readonly Error InvalidCursor =
-        Error.Problem("Stocks.InvalidCursor", "Cursor value is invalid.");
+        Error.Problem("Stocks.InvalidCursor", "مقدار نشانگر (Cursor) نامعتبر است.");
 
     public static readonly Error StoreRequired =
-        Error.Problem("Stocks.StoreRequired", "Store identifier is required");
+        Error.Problem("Stocks.StoreRequired", "شناسه فروشگاه الزامی است.");
 
     public static readonly Error StoreNotFound =
-        Error.NotFound("Stocks.StoreNotFound", "Store was not found.");
+        Error.NotFound("Stocks.StoreNotFound", "فروشگاه یافت نشد.");
 
     public static Error ReservationNotFound(Guid reservationId) =>
-        Error.NotFound("StockReservations.NotFound", $"The reservation with the identifier {reservationId} was not found");
+        Error.NotFound("StockReservations.NotFound", $"رزرو با شناسه {reservationId} یافت نشد.");
 
     public static readonly Error ReservationLotAllocationIncomplete =
-        Error.Problem("StockReservations.LotAllocationIncomplete", "reservation_lot_allocation_incomplete");
+        Error.Problem("StockReservations.LotAllocationIncomplete", "تخصیص لات رزرو کامل نیست.");
 
     public static readonly Error InvalidTransfer =
-        Error.Problem("Stocks.InvalidTransfer", "Transfer input is invalid.");
+        Error.Problem("Stocks.InvalidTransfer", "اطلاعات انتقال نامعتبر است.");
 
     public static readonly Error InvalidOperation =
-        Error.Problem("Stocks.InvalidOperation", "Stock operation input is invalid.");
+        Error.Problem("Stocks.InvalidOperation", "اطلاعات عملیات موجودی نامعتبر است.");
 
     public static readonly Error OrderItemNotFound =
-        Error.NotFound("StockReservations.OrderItemNotFound", "Order item snapshot was not found.");
+        Error.NotFound("StockReservations.OrderItemNotFound", "اطلاعات ثبت شده ردیف سفارش یافت نشد.");
 
     public static readonly Error OrderItemProductMismatch =
-        Error.Problem("StockReservations.OrderItemProductMismatch", "reservation_product_does_not_match_order_item");
+        Error.Problem("StockReservations.OrderItemProductMismatch", "محصول رزرو شده با ردیف سفارش مطابقت ندارد.");
 
     public static readonly Error OrderItemQuantityExceeded =
-        Error.Problem("StockReservations.OrderItemQuantityExceeded", "reservation_exceeds_order_item_remaining");
+        Error.Problem("StockReservations.OrderItemQuantityExceeded", "مقدار رزرو از مقدار باقی مانده ردیف سفارش بیشتر است.");
 
     public static readonly Error OrderingUnavailable =
-        Error.Failure("Inventory.OrderingUnavailable", "Ordering snapshot could not be loaded.");
+        Error.Failure("Inventory.OrderingUnavailable", "اطلاعات ثبت شده سفارش بارگذاری نشد.");
 }

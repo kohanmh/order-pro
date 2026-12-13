@@ -1,4 +1,4 @@
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.Operations;
 
 public interface IInventoryOperationRepository
 {

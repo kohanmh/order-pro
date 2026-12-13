@@ -1,6 +1,6 @@
 using OrderPro.Modules.Inventory.Domain.Lots;
 
-namespace OrderPro.Modules.Inventory.Domain.Documents;
+namespace OrderPro.Modules.Inventory.Domain.Transfers;
 
 public sealed class StockTransferLine : Entity
 {
