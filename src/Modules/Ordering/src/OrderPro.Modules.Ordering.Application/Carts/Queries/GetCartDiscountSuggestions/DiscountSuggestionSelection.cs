@@ -60,7 +60,8 @@ internal static class DiscountSuggestionSelection
 
     /// <summary>
     /// Next-tier first, then independent; total unique capped at <paramref name="maxTotal"/>.
-    /// Within next-tier, best option per plan (ReasonDiscountId / carton id) is kept first.
+    /// Best option per plan is preferred first. Non-equivalent alternatives for the same plan
+    /// are kept when capacity remains. Fully equivalent rows (same purchase/savings/units) merge.
     /// </summary>
     public static IReadOnlyList<T> TakeNextTierThenIndependent<T>(
         IEnumerable<T> ranked,
@@ -73,22 +74,71 @@ internal static class DiscountSuggestionSelection
         int maxTotal,
         out int rejectedByCap)
     {
-        T[] nextTier =
+        T[] nextTierSorted =
         [
             .. ranked
                 .Where(item => suggestionKind(item) == CartDiscountSuggestionKinds.NextTier)
-                .GroupBy(item => planId(item) ?? stableKey(item))
-                .Select(group => group
-                    .OrderBy(item => additionalPurchaseGross(item))
-                    .ThenByDescending(item => incrementalSavingsGross(item))
-                    .ThenBy(item => addedUnits(item))
-                    .ThenBy(item => stableKey(item))
-                    .First())
                 .OrderBy(item => additionalPurchaseGross(item))
                 .ThenByDescending(item => incrementalSavingsGross(item))
                 .ThenBy(item => addedUnits(item))
                 .ThenBy(item => stableKey(item))
         ];
+
+        var planBest = new List<T>();
+        var alternatives = new List<T>();
+        var seenPlanBest = new HashSet<Guid>();
+        var seenEquivalence = new HashSet<(Guid Plan, long Purchase, long Savings, int Units)>();
+        var selectedKeys = new HashSet<Guid>();
+
+        foreach (T item in nextTierSorted)
+        {
+            Guid plan = planId(item) ?? stableKey(item);
+            if (!seenPlanBest.Add(plan))
+            {
+                continue;
+            }
+
+            (Guid Plan, long Purchase, long Savings, int Units) equivalence = (
+                plan,
+                additionalPurchaseGross(item),
+                incrementalSavingsGross(item),
+                addedUnits(item));
+            seenEquivalence.Add(equivalence);
+            selectedKeys.Add(stableKey(item));
+            planBest.Add(item);
+        }
+
+        foreach (T item in nextTierSorted)
+        {
+            Guid key = stableKey(item);
+            if (!selectedKeys.Add(key))
+            {
+                continue;
+            }
+
+            Guid plan = planId(item) ?? key;
+            (Guid Plan, long Purchase, long Savings, int Units) equivalence = (
+                plan,
+                additionalPurchaseGross(item),
+                incrementalSavingsGross(item),
+                addedUnits(item));
+            if (!seenEquivalence.Add(equivalence))
+            {
+                selectedKeys.Remove(key);
+                continue;
+            }
+
+            if (seenPlanBest.Contains(plan))
+            {
+                alternatives.Add(item);
+            }
+            else
+            {
+                selectedKeys.Remove(key);
+            }
+        }
+
+        T[] nextTierOrdered = [.. planBest, .. alternatives];
 
         T[] independent =
         [
@@ -100,7 +150,7 @@ internal static class DiscountSuggestionSelection
                 .ThenBy(item => stableKey(item))
         ];
 
-        T[] ordered = [.. nextTier, .. independent];
+        T[] ordered = [.. nextTierOrdered, .. independent];
         if (ordered.Length <= maxTotal)
         {
             rejectedByCap = 0;

@@ -6,4 +6,6 @@ public sealed record AssistantProductPackaging(
     int PiecesPerCarton,
     int PackSize,
     int MinOrderQuantity = 1,
-    int MaxOrderQuantity = int.MaxValue);
+    int MaxOrderQuantity = int.MaxValue,
+    int PiecesPerBox = 0,
+    int PiecesPerPackage = 0);

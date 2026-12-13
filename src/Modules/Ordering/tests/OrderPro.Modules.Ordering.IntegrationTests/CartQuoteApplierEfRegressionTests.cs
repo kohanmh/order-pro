@@ -164,7 +164,10 @@ public sealed class CartQuoteApplierEfRegressionTests
             Assert.Equal(submitted.Value.OrderId, replay.Value.OrderId);
             Assert.Equal(1, engagement.ReserveCalls);
 
-            var orderReader = new GetOrderQueryHandler(new DbConnectionFactory(db.ConnectionString), new GiftIdentity());
+            var orderReader = new GetOrderQueryHandler(
+                new DbConnectionFactory(db.ConnectionString),
+                new GiftIdentity(),
+                customer);
             Result<OrderResponse> read = await orderReader.Handle(
                 new GetOrderQuery(UserId, UserId, submitted.Value.OrderId, CustomerId, StoreId, true, "token"), ct);
             Assert.True(read.IsSuccess, read.Error.ToString());
