@@ -32,7 +32,8 @@ internal static class AssistantCatalogHits
                 IsActive: ResolveActive(item),
                 Barcode: ResolveBarcode(item),
                 DiscountPercent: ReadDecimal(item, "discountPercent"),
-                TaxPercent: ReadDecimal(item, "taxPercent")));
+                TaxPercent: ReadDecimal(item, "taxPercent"),
+                PiecesPerCarton: ReadInt(item, "piecesPerCarton")));
         }
 
         return hits;
@@ -148,5 +149,10 @@ internal static class AssistantCatalogHits
     private static decimal? ReadDecimal(JsonElement item, string name) =>
         item.TryGetProperty(name, out JsonElement value) && value.TryGetDecimal(out decimal amount)
             ? amount
+            : null;
+
+    private static int? ReadInt(JsonElement item, string name) =>
+        item.TryGetProperty(name, out JsonElement value) && value.TryGetInt32(out int number)
+            ? number
             : null;
 }

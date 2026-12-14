@@ -1,6 +1,7 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
 using OrderPro.Modules.Assistant.Application.Abstractions.Pricing;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Pricing;
@@ -180,6 +181,8 @@ internal static class AssistantPricingQueries
         string skipReason) =>
         [.. products.Select(product => product with { SkipReason = skipReason })];
 
+    private const int OfferBatchSize = 100;
+
     private static async Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveAsync(
         IPricingApi pricing,
         string accessToken,
@@ -187,15 +190,49 @@ internal static class AssistantPricingQueries
         Guid storeId,
         Guid userId,
         IReadOnlyList<PricingProductOfferLine> lines,
-        CancellationToken cancellationToken) =>
-        await pricing.ResolveProductOffersAsync(
-            customerId,
-            storeId,
-            lines,
-            accessToken,
-            userId,
-            isVisitorSession: false,
-            cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        var resolved = new List<PricingResolvedProductOffer>(lines.Count);
+        var missing = new List<PricingProductOfferLine>();
+        foreach (PricingProductOfferLine line in lines)
+        {
+            if (cache is not null
+                && cache.TryGetOffer(customerId, storeId, line.ProductId, line.Quantity, out PricingResolvedProductOffer? cached)
+                && cached is not null)
+            {
+                resolved.Add(cached);
+                continue;
+            }
+
+            missing.Add(line);
+        }
+
+        foreach (PricingProductOfferLine[] batch in missing.Chunk(OfferBatchSize))
+        {
+            cache?.IncrementPricingCalls();
+            Result<IReadOnlyList<PricingResolvedProductOffer>> posted = await pricing.ResolveProductOffersAsync(
+                customerId,
+                storeId,
+                batch,
+                accessToken,
+                userId,
+                isVisitorSession: false,
+                cancellationToken);
+            if (posted.IsFailure)
+            {
+                return posted;
+            }
+
+            foreach (PricingResolvedProductOffer offer in posted.Value)
+            {
+                cache?.RememberOffer(customerId, storeId, offer);
+                resolved.Add(offer);
+            }
+        }
+
+        return resolved;
+    }
 
     private static string SkipReason(Error error) =>
         string.IsNullOrWhiteSpace(error.Code) ? "pricing_unavailable" : error.Code;

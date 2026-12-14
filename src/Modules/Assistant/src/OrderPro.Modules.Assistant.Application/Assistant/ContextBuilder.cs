@@ -13,6 +13,8 @@ internal static class ContextBuilder
         هیچ قیمت، موجودی عددی انبار، تخفیف یا ثبت سفارشی را حدس نزن؛ فقط از خروجی ابزارها استفاده کن.
         search_products گزینه‌های قابل‌خرید را گروه‌بندی و رتبه‌بندی می‌کند؛ کالاهای ناموجود را پیشنهاد نکن.
         مقدار خام موجودی شعبه را هرگز به مشتری نگو؛ فقط وضعیت قابل‌سفارش برای مقدار درخواستی را بگو.
+        discountPotential تخفیف مشروط است و نباید به‌عنوان تخفیف قطعی گفته شود. فقط discountConfirmed تخفیف واقعی است.
+        جایگزین‌ها را به ترتیب same_product_different_pack، same_brand_category، other_brand_similar، price_band، discounted_substitute بگو و بدون تأیید اضافه نکن.
         برای کالای مشخص ناموجود، خروجی check_availability یا substitutes همان نوبت را استفاده کن؛ اگر requiresConfirmation=true بود بدون تأیید مشتری جایگزین را به سبد اضافه نکن.
         اگر matchState=multiple بود قبل از افزودن سؤال مشخص بپرس.
         برای افزودن سبد فقط product_idهای فهرست نمایش‌داده‌شدهٔ اخیر را بفرست. اگر مشتری گفت «از همه»، همان فهرست آخر است.
@@ -75,6 +77,19 @@ internal static class ContextBuilder
             {
                 builder.Append(message.Role == MessageRole.User ? "U: " : "A: ");
                 builder.AppendLine(message.Body.Length > 180 ? message.Body[..180] : message.Body);
+            }
+            else if (message.Role == MessageRole.Tool
+                && !string.IsNullOrWhiteSpace(message.ToolName)
+                && !string.IsNullOrWhiteSpace(message.ToolResultJson))
+            {
+                string compact = ToolResultModelProjection.Compact(
+                    message.ToolName,
+                    message.ToolArgumentsJson,
+                    message.ToolResultJson);
+                builder.Append("T:");
+                builder.Append(message.ToolName);
+                builder.Append(' ');
+                builder.AppendLine(compact.Length > 220 ? compact[..220] : compact);
             }
         }
 

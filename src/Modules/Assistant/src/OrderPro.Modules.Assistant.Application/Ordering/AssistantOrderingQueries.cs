@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Assistant.Application.Json;
 using OrderPro.Modules.Ordering.PublicApi;
 
@@ -14,13 +15,22 @@ internal static class AssistantOrderingQueries
         Guid storeId,
         CancellationToken cancellationToken)
     {
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        if (cache is not null && cache.TryGetCart(userId, customerId, storeId, out Result<string> cached))
+        {
+            return cached;
+        }
+
+        cache?.IncrementCartCalls();
         Result<string> listed = await ordering.ListCartsAsync(userId, storeId, bearer, cancellationToken);
         if (listed.IsFailure)
         {
             return listed;
         }
 
-        return NormalizeCartJson(listed.Value, customerId);
+        Result<string> normalized = NormalizeCartJson(listed.Value, customerId);
+        cache?.RememberCart(userId, customerId, storeId, normalized);
+        return normalized;
     }
 
     internal static async Task<Result<string>> AddProductsAsync(
@@ -50,6 +60,7 @@ internal static class AssistantOrderingQueries
             pricingUserId: userId,
             isVisitorSession: false,
             cancellationToken);
+        AssistantRequestCache.Current?.InvalidateMutableReads();
         if (posted.IsFailure)
         {
             return AssistantCartReply.FromTransportFailure(posted.Error.Description);

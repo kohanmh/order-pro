@@ -23,7 +23,8 @@ internal sealed class AssistantTurnRunner(
     IClaimGuard claimGuard,
     IAssistantAnalytics analytics,
     IAssistantOutbound outbound,
-    AssistantRuntimeOptions runtimeOptions) : IAssistantTurnRunner
+    AssistantRuntimeOptions runtimeOptions,
+    IAssistantTurnMetrics? turnMetrics = null) : IAssistantTurnRunner
 {
     private static readonly HashSet<string> CartTools = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -218,6 +219,8 @@ internal sealed class AssistantTurnRunner(
                 runtime.TurnDeadlineSeconds,
                 cancellationToken));
 
+        using IDisposable requestCache = AssistantRequestCache.Enter();
+        DateTime turnStarted = clock.UtcNow;
         try
         {
             if (request.CartLines is { Count: > 0 and <= 500 }
@@ -288,6 +291,10 @@ internal sealed class AssistantTurnRunner(
                 history.TakeLast(runtime.MaxHistoryMessages).ToArray(),
                 request.Message,
                 runtime.MaxHistoryMessages).ToList();
+            int rawPromptChars = history.Sum(item => item.Body.Length + (item.ToolResultJson?.Length ?? 0))
+                + request.Message.Length;
+            int compactPromptChars = messages.Sum(item => item.Content.Length);
+            AssistantRequestCache.Current?.NotePrompt(rawPromptChars, compactPromptChars);
 
             var evidence = new ClaimEvidence(false, false, false, false, false);
             int toolCalls = 0;
@@ -331,6 +338,7 @@ internal sealed class AssistantTurnRunner(
                     callTimeout,
                     cancellationToken);
                 llmRounds.Add(llm.LastTrace);
+                AssistantRequestCache.Current?.NoteLlmRound();
                 if (completion.IsFailure)
                 {
                     LlmCallTrace trace = llm.LastTrace;
@@ -380,18 +388,21 @@ internal sealed class AssistantTurnRunner(
                         break;
                     }
 
+                    AssistantRequestCache.Current?.NoteTools(model.ToolCalls.Count);
                     Result<AssistantToolResult> batch = await tools.ExecuteAddProductsBatchAsync(
                         [.. model.ToolCalls.Select(call => call.ArgumentsJson)],
                         CreateToolScope(request, turn.Id, historyForShown),
                         cancellationToken);
                     string batchJson = batch.IsSuccess
-                        ? batch.Value.ResultJson
-                        : JsonSerializer.Serialize(new
-                        {
-                            success = false,
-                            error = batch.Error.Code,
-                            detail = batch.Error.Description
-                        });
+                        ? AssistantStockPrivacy.Redact("add_to_cart", batch.Value.ResultJson)
+                        : AssistantStockPrivacy.Redact(
+                            "add_to_cart",
+                            JsonSerializer.Serialize(new
+                            {
+                                success = false,
+                                error = batch.Error.Code,
+                                detail = AssistantStockPrivacy.RedactText(batch.Error.Description)
+                            }));
 
                     foreach (LlmToolCall call in model.ToolCalls)
                     {
@@ -498,14 +509,17 @@ internal sealed class AssistantTurnRunner(
                         CreateToolScope(request, turn.Id, historyForShown),
                         cancellationToken);
 
+                    AssistantRequestCache.Current?.NoteTools(1);
                     string resultJson = executed.IsSuccess
-                        ? executed.Value.ResultJson
-                        : JsonSerializer.Serialize(new
-                        {
-                            success = false,
-                            error = executed.Error.Code,
-                            detail = executed.Error.Description
-                        });
+                        ? AssistantStockPrivacy.Redact(call.Name, executed.Value.ResultJson)
+                        : AssistantStockPrivacy.Redact(
+                            call.Name,
+                            JsonSerializer.Serialize(new
+                            {
+                                success = false,
+                                error = executed.Error.Code,
+                                detail = AssistantStockPrivacy.RedactText(executed.Error.Description)
+                            }));
 
                     Result<ConversationMessage> toolMessage = ConversationMessage.WriteTool(
                         conversation.Id,
@@ -605,6 +619,7 @@ internal sealed class AssistantTurnRunner(
                             : TimeSpan.FromSeconds(llmTimeoutSeconds),
                         cancellationToken);
                     llmRounds.Add(llm.LastTrace);
+                    AssistantRequestCache.Current?.NoteLlmRound();
                     if (closing.IsSuccess)
                     {
                         reply = closing.Value.Content ?? string.Empty;
@@ -705,6 +720,39 @@ internal sealed class AssistantTurnRunner(
             await unitOfWork.SaveChangesAsync(CancellationToken.None);
             throw;
         }
+        finally
+        {
+            _ = requestCache;
+            RecordTurnMetrics(turn.Id, turnStarted);
+        }
+    }
+
+    private void RecordTurnMetrics(Guid correlationId, DateTime started)
+    {
+        if (turnMetrics is null)
+        {
+            return;
+        }
+
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        long duration = (long)Math.Max(0, (clock.UtcNow - started).TotalMilliseconds);
+        int rawChars = cache?.RawPromptChars ?? 0;
+        int compactChars = cache?.CompactPromptChars ?? 0;
+        turnMetrics.Record(new AssistantTurnMetric(
+            correlationId,
+            duration,
+            cache?.ToolCount ?? 0,
+            cache?.LlmRounds ?? 0,
+            cache?.CartCalls ?? 0,
+            cache?.CartHits ?? 0,
+            cache?.PricingCalls ?? 0,
+            cache?.PricingHits ?? 0,
+            cache?.PackagingCalls ?? 0,
+            cache?.PackagingHits ?? 0,
+            cache?.AvailabilityCalls ?? 0,
+            cache?.AvailabilityHits ?? 0,
+            Math.Max(0, rawChars / 4),
+            Math.Max(0, compactChars / 4)));
     }
 
     private static AssistantToolScope CreateToolScope(
@@ -901,11 +949,13 @@ internal sealed class AssistantTurnRunner(
         Guid leaseToken,
         CancellationToken cancellationToken)
     {
+        AssistantRequestCache.Current?.NoteTools(request.CartLines!.Count);
         IReadOnlyList<string> arguments = request.CartLines!
             .Select(line => JsonSerializer.Serialize(new
             {
                 product_id = line.ProductId,
-                quantity = line.Quantity
+                quantity = line.Quantity,
+                unit = line.Unit
             }))
             .ToArray();
         IReadOnlyList<ConversationMessage> history = await store.ListMessagesForConversationAsync(
@@ -1067,7 +1117,8 @@ internal sealed class AssistantTurnRunner(
             string[] lines = [.. added, .. skipped];
             if (lines.Length > 0)
             {
-                return string.Join(" ", lines);
+                string summary = AssistantCartAddSummary.Format(added.Count, skipped.Count);
+                return summary + " " + string.Join(" ", lines);
             }
 
             if (document.RootElement.TryGetProperty("message", out JsonElement message)

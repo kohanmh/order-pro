@@ -21,4 +21,7 @@ public sealed class AssistantRuntimeOptions
 
     /// <summary>Minimum distinct related-store order occasions before claiming related-store popularity.</summary>
     public int RelatedStoreMinSample { get; init; } = 3;
+
+    public AssistantSuggestionRankWeights SuggestionRankWeights { get; init; } =
+        AssistantSuggestionRankWeights.Default;
 }

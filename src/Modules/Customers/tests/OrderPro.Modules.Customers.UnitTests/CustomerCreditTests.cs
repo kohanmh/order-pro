@@ -41,8 +41,9 @@ public sealed class CustomerCreditTests
             CreditChangeType.Consume, 100.01m, null, null, null, "consume", DateTime.UtcNow);
 
         Assert.True(error.IsFailure);
-        Assert.Contains("Insufficient", error.Error.Description, StringComparison.Ordinal);
+        Assert.Equal(CustomerErrors.InsufficientCredit.Code, error.Error.Code);
         Assert.Equal(0m, customer.CurrentCredit);
+        Assert.Equal(100m, customer.CreditLimit);
     }
 
     [Fact]

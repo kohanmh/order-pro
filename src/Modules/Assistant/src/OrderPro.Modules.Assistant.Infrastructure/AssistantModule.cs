@@ -54,7 +54,16 @@ public static class AssistantModule
                 SuggestionSearchPages = llm.SuggestionSearchPages > 0 ? llm.SuggestionSearchPages : 3,
                 SuggestionSearchPageSize = llm.SuggestionSearchPageSize > 0 ? llm.SuggestionSearchPageSize : 24,
                 SuggestionPerGroupLimit = llm.SuggestionPerGroupLimit > 0 ? llm.SuggestionPerGroupLimit : 4,
-                RelatedStoreMinSample = llm.RelatedStoreMinSample > 0 ? llm.RelatedStoreMinSample : 3
+                RelatedStoreMinSample = llm.RelatedStoreMinSample > 0 ? llm.RelatedStoreMinSample : 3,
+                SuggestionRankWeights = new AssistantSuggestionRankWeights
+                {
+                    Relevance = llm.RankWeightRelevance > 0 ? llm.RankWeightRelevance : 0.30,
+                    StoreHistory = llm.RankWeightStoreHistory > 0 ? llm.RankWeightStoreHistory : 0.25,
+                    Neighbourhood = llm.RankWeightNeighbourhood > 0 ? llm.RankWeightNeighbourhood : 0.15,
+                    RealDiscount = llm.RankWeightRealDiscount > 0 ? llm.RankWeightRealDiscount : 0.15,
+                    RepurchaseLikelihood = llm.RankWeightRepurchase > 0 ? llm.RankWeightRepurchase : 0.10,
+                    GlobalPopularity = llm.RankWeightGlobalPopularity > 0 ? llm.RankWeightGlobalPopularity : 0.05
+                }
             };
         });
 
@@ -64,6 +73,7 @@ public static class AssistantModule
         services.AddScoped<IAssistantHttpGateway, HttpAssistantGateway>();
         services.AddScoped<IAssistantTurnRunner, AssistantTurnRunner>();
         services.AddScoped<IAssistantAnalytics, HttpAssistantAnalytics>();
+        services.AddScoped<IAssistantTurnMetrics, LoggingAssistantTurnMetrics>();
         services.AddScoped<IAssistantOutbound, HttpAssistantOutbound>();
         services.AddHttpContextAccessor();
         services.AddTransient<AuthTokenHandler>();

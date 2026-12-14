@@ -139,6 +139,14 @@ public static class OrderingModule
 
         services.Configure<InboxOptions>(configuration.GetSection("Ordering:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();
+        services.AddSingleton(_ =>
+        {
+            var options = new OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodBasket.NeighbourhoodBasketOptions();
+            configuration
+                .GetSection(OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodBasket.NeighbourhoodBasketOptions.SectionName)
+                .Bind(options);
+            return options;
+        });
     }
 
     private static void AddHttpClients(IServiceCollection services, IConfiguration configuration)

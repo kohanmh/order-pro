@@ -1,3 +1,4 @@
+using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Customers.Domain.StoreCategories;
 using OrderPro.Modules.Customers.Domain.Stores;
 using System.Data.Common;
@@ -37,6 +38,7 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
                 s.IsActive,
                 s.CreatedAt,
                 s.RowVersion,
+                s.InitialCoverage
                 city.Id AS CityId,
                 city.Name AS CityName
             FROM [customers].Stores AS s
@@ -106,7 +108,8 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
             Resolve(restrictions, store.Id, categoryIds, StoreMethodKind.Delivery),
             store.IsActive,
             store.CreatedAt,
-            Convert.ToBase64String(store.RowVersion));
+            Convert.ToBase64String(store.RowVersion),
+            StoreCoverage.Read(store.InitialCoverage));
     }
 
     private static Guid[] Resolve(
@@ -180,7 +183,8 @@ internal sealed class GetStoreQueryHandler(IDbConnectionFactory dbConnectionFact
         DateTime CreatedAt,
         byte[] RowVersion,
         int? CityId,
-        string? CityName);
+        string? CityName,
+        string? InitialCoverage);
 
     private sealed record RestrictionRow(
         StoreMethodScope Scope,

@@ -63,7 +63,9 @@ public sealed class AssistantToolResultModelProjectionTests
               "availableQuantity": 11127,
               "orderable": true,
               "orderabilityStatus": "orderable_for_requested_quantity",
-              "baseQuantity": 12
+              "baseQuantity": 12,
+              "requiredQuantity": 12,
+              "existingCartQuantity": 3
             }
           ]
         }
@@ -76,7 +78,51 @@ public sealed class AssistantToolResultModelProjectionTests
 
         Assert.DoesNotContain("11127", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("availableQuantity", compact, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("inStock", compact, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("orderabilityStatus", compact, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("orderable_for_requested_quantity", compact, StringComparison.Ordinal);
+        // Customer cart qty / carton size / requested qty are allowed; branch stock counts are not.
+        Assert.Contains("\"baseQuantity\":12", compact, StringComparison.Ordinal);
+        Assert.Contains("\"requiredQuantity\":12", compact, StringComparison.Ordinal);
+        Assert.Contains("\"existingCartQuantity\":3", compact, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Volume_gift_projection_keeps_options_and_drops_stock_counts()
+    {
+        string raw = """
+        {
+          "requiresVendorBranch": false,
+          "volumeGifts": [
+            {
+              "discountId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+              "name": "طرح حجمی",
+              "status": "RequireWaiver",
+              "tierMinimum": 10,
+              "basis": "Carton",
+              "availableQuantity": 80,
+              "options": [
+                {
+                  "optionId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                  "availability": "Unavailable",
+                  "onHand": 3,
+                  "items": [
+                    { "productId": "cccccccc-cccc-cccc-cccc-cccccccccccc", "name": "روغن", "quantity": 2, "unit": "عدد" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        string compact = ToolResultModelProjection.Compact("preview_checkout", "{}", raw);
+
+        Assert.Contains("RequireWaiver", compact, StringComparison.Ordinal);
+        Assert.Contains("Unavailable", compact, StringComparison.Ordinal);
+        Assert.Contains("\"quantity\":2", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("availableQuantity", compact, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("onHand", compact, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("80", compact, StringComparison.Ordinal);
     }
 }

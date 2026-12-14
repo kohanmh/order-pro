@@ -22,4 +22,5 @@ public sealed record AssistantProductHit(
     decimal? FinalAmount = null,
     int? PricedQuantity = null,
     bool DiscountConfirmed = false,
-    bool DiscountPotential = false);
+    bool DiscountPotential = false,
+    int? PiecesPerCarton = null);
