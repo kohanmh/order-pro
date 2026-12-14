@@ -142,7 +142,7 @@ public sealed class CheckoutProxyCommandHandlerTests
     }
 
     [Fact]
-    public async Task Confirm_rejects_a_second_consume_of_the_same_preview()
+    public async Task Confirm_replays_ordering_when_preview_was_already_consumed()
     {
         CheckoutHarness harness = new();
         string token = await harness.IssuePreviewAsync();
@@ -156,10 +156,31 @@ public sealed class CheckoutProxyCommandHandlerTests
 
         Result<string> second = await harness.Handler.Handle(harness.Confirm(body), CancellationToken.None);
 
-        Assert.Equal(AssistantErrors.PreviewInvalid, second.Error);
-        Assert.Equal(1, harness.Ordering.ConfirmCalls);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(first.Value, second.Value);
+        Assert.Equal(2, harness.Ordering.ConfirmCalls);
         Assert.Equal(saves, harness.Work.Saves);
         Assert.Equal(harness.Now, stored.ConsumedAtUtc);
+        using var sent = JsonDocument.Parse(harness.Ordering.LastConfirmBody!);
+        Assert.Equal("client-key-1", sent.RootElement.GetProperty("idempotencyKey").GetString());
+    }
+
+    [Fact]
+    public async Task Confirm_rejects_consumed_preview_when_fingerprint_differs()
+    {
+        CheckoutHarness harness = new();
+        string token = await harness.IssuePreviewAsync();
+        string body = Body(PaymentId, DeliveryId, token, "client-key-1");
+
+        Assert.True((await harness.Handler.Handle(harness.Confirm(body), CancellationToken.None)).IsSuccess);
+        int confirmCalls = harness.Ordering.ConfirmCalls;
+
+        Result<string> mismatched = await harness.Handler.Handle(
+            harness.Confirm(Body(PaymentId, OtherDeliveryId, token, "client-key-1")),
+            CancellationToken.None);
+
+        Assert.Equal(AssistantErrors.PreviewInvalid, mismatched.Error);
+        Assert.Equal(confirmCalls, harness.Ordering.ConfirmCalls);
     }
 
     private static string Body(

@@ -144,5 +144,28 @@ public sealed class AssistantDomainTests
         Assert.True(preview.ValidateForConfirm(preview.Token, "fp-1", now).IsFailure);
         Assert.True(preview.Consume(preview.Token, "fp-1", now).IsFailure);
         Assert.Equal(now, preview.ConsumedAtUtc);
+        Assert.True(preview.AllowsOrderingReplay(preview.Token, "fp-1"));
+        Assert.False(preview.AllowsOrderingReplay(preview.Token, "fp-2"));
+        Assert.False(preview.AllowsOrderingReplay("other-token", "fp-1"));
+    }
+
+    [Fact]
+    public void Checkout_preview_allows_ordering_replay_only_when_consumed_and_fingerprint_matches()
+    {
+        var now = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);
+        var preview = CheckoutPreview.Issue(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "fp-1",
+            "{}",
+            now,
+            TimeSpan.FromMinutes(5));
+        Assert.False(preview.IsConsumed);
+        Assert.False(preview.AllowsOrderingReplay(preview.Token, "fp-1"));
+        Assert.True(preview.Consume(preview.Token, "fp-1", now).IsSuccess);
+        Assert.True(preview.IsConsumed);
+        Assert.True(preview.AllowsOrderingReplay(preview.Token, "fp-1"));
+        Assert.True(preview.AllowsOrderingReplay(preview.Token, "fp-1"));
+        Assert.False(preview.AllowsOrderingReplay(preview.Token, "fp-other"));
     }
 }
