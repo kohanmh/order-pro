@@ -5,10 +5,13 @@ using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.FieldSales.Domain.SalesRoutes;
+using OrderPro.Modules.Ordering.PublicApi;
 
 namespace OrderPro.Modules.FieldSales.Application.Visits.Queries.GetVisitActivities;
 
-internal sealed class GetVisitActivitiesQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetVisitActivitiesQueryHandler(
+    IDbConnectionFactory dbConnectionFactory,
+    IOrderingApi ordering)
     : IQueryHandler<GetVisitActivitiesQuery, IReadOnlyList<VisitActivityResponse>>
 {
     public async Task<Result<IReadOnlyList<VisitActivityResponse>>> Handle(
@@ -47,24 +50,15 @@ internal sealed class GetVisitActivitiesQueryHandler(IDbConnectionFactory dbConn
                 new { request.VisitId, ActorUserId = actorUserId.Value },
                 cancellationToken: cancellationToken))).AsList();
 
-        const string ordersSql =
-            """
-            SELECT o.Id, o.CreatedAtUtc AS OccurredAtUtc, o.TotalMinorUnits, o.Currency
-            FROM [ordering].Orders AS o
-            WHERE o.VisitId = @VisitId
-              AND o.CreatedByUserId = @ActorUserId;
-            """;
-
-        IEnumerable<OrderActivityRow> orders = await connection.QueryAsync<OrderActivityRow>(
-            new CommandDefinition(
-                ordersSql,
-                new { request.VisitId, ActorUserId = actorUserId.Value },
-                cancellationToken: cancellationToken));
+        IReadOnlyList<OrderingVisitOrderSummary> orders = await ordering.GetVisitOrderSummariesAsync(
+            request.VisitId,
+            actorUserId.Value,
+            cancellationToken);
 
         activities.AddRange(orders.Select(order => new VisitActivityResponse(
             order.Id,
             "order_submitted",
-            order.OccurredAtUtc,
+            order.CreatedAtUtc,
             JsonSerializer.Serialize(new { order.TotalMinorUnits, order.Currency }))));
 
         return activities
@@ -72,11 +66,4 @@ internal sealed class GetVisitActivitiesQueryHandler(IDbConnectionFactory dbConn
             .ThenByDescending(activity => activity.Id)
             .ToList();
     }
-
-    private sealed record OrderActivityRow(
-        Guid Id,
-        DateTime OccurredAtUtc,
-        long TotalMinorUnits,
-        string Currency);
 }
-

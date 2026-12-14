@@ -10,5 +10,8 @@ public sealed record GetAmazingProductCandidatesQuery(
     Guid? StoreId = null,
     int Page = 1,
     int PageSize = 10,
-    Guid? VendorBranchId = null) : IQuery<AmazingProductCandidatesResponse>;
-
+    Guid? VendorBranchId = null,
+    IReadOnlyList<Guid>? BrandIds = null,
+    IReadOnlyList<Guid>? VendorIds = null,
+    IReadOnlyList<Guid>? CategoryIds = null,
+    string? Sort = null) : IQuery<AmazingProductCandidatesResponse>;

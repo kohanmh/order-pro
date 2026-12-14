@@ -7,4 +7,6 @@ public sealed record GetRelatedProductIdsQuery(
     Guid CustomerId,
     Guid StoreId,
     Guid UserId,
-    int Limit = 10) : IQuery<IReadOnlyList<Guid>>;
+    int Limit = 10,
+    Guid? VisitorVendorBranchId = null,
+    IReadOnlySet<Guid>? VisitorProductIds = null) : IQuery<IReadOnlyList<Guid>>;

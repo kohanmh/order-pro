@@ -670,9 +670,9 @@ internal sealed class GetProductsQueryHandler(
                 FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
             })],
             cancellationToken);
-        var stockGroups = rankedStock.ToDictionary(card => card.Id, card => card.InStock == true
-            ? StorefrontOrdering.InStockGroup
-            : StorefrontOrdering.OutOfStockGroup);
+        var stockGroups = rankedStock.ToDictionary(
+            card => card.Id,
+            card => StorefrontOrdering.StockGroup(card.InStock));
         long stockMs = orderTimer.ElapsedMilliseconds - lightMs - scopeMs;
         Guid[] orderedIds = StorefrontOrdering.Order(
             orderRows, stockGroups, sortByPrice, sortPriceDescending);

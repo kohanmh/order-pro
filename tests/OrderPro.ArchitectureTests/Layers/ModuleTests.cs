@@ -336,6 +336,7 @@ public class ModuleTests : BaseTest
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,
+            OrderingPublicApiNamespace,
             EngagementPublicApiNamespace,
             InventoryPublicApiNamespace
         ];
