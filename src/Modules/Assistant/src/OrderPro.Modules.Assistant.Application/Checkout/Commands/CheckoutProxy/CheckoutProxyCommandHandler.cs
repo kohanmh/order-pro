@@ -70,13 +70,27 @@ internal sealed class CheckoutProxyCommandHandler(
             return Result.Failure<string>(AssistantErrors.PreviewInvalid);
         }
 
+        string confirmBody = EnsureIdempotencyKey(request.BodyJson, token);
+
+        // Lost HTTP response after Ordering success: token is already consumed.
+        // Replay only through Ordering idempotency — never mint a second order.
+        if (stored.AllowsOrderingReplay(token, cartFingerprint))
+        {
+            return await AssistantOrderingQueries.ConfirmCheckoutAsync(
+                ordering,
+                request.CartId,
+                request.UserId,
+                request.Bearer,
+                confirmBody,
+                cancellationToken);
+        }
+
         Result valid = stored.ValidateForConfirm(token, cartFingerprint, now);
         if (valid.IsFailure)
         {
             return Result.Failure<string>(valid.Error);
         }
 
-        string confirmBody = EnsureIdempotencyKey(request.BodyJson, token);
         Result<string> confirmed = await AssistantOrderingQueries.ConfirmCheckoutAsync(
             ordering,
             request.CartId,

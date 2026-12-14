@@ -55,12 +55,24 @@ public sealed class CheckoutPreview : Entity
             ttl);
     }
 
+    public bool IsConsumed => ConsumedAtUtc is not null;
+
+    public bool MatchesTokenAndFingerprint(string token, string cartFingerprint) =>
+        string.Equals(Token, token, StringComparison.Ordinal)
+        && string.Equals(CartFingerprint, cartFingerprint, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Consumed preview with matching fingerprint may only replay through Ordering
+    /// idempotency — never as authority to place a second order.
+    /// </summary>
+    public bool AllowsOrderingReplay(string token, string cartFingerprint) =>
+        IsConsumed && MatchesTokenAndFingerprint(token, cartFingerprint);
+
     public Result ValidateForConfirm(string token, string cartFingerprint, DateTime now)
     {
         if (ConsumedAtUtc is not null
             || now > ExpiresAtUtc
-            || !string.Equals(Token, token, StringComparison.Ordinal)
-            || !string.Equals(CartFingerprint, cartFingerprint, StringComparison.Ordinal))
+            || !MatchesTokenAndFingerprint(token, cartFingerprint))
         {
             return Result.Failure(AssistantErrors.PreviewInvalid);
         }
