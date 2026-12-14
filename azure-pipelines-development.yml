@@ -135,10 +135,6 @@ stages:
                   "$FULL_DEPLOY_PATH/compose.yaml"
        
                cd "$FULL_DEPLOY_PATH"
-
-               for name in NESHAN_MAP_API_KEY NESHAN_REVERSE_API_KEY NESHAN_REVERSE_URL; do
-                 if [[ "${!name}" == "\$($name)" ]]; then unset "$name"; fi
-               done
        
                echo "Current deploy files:"
                ls -la
@@ -156,7 +152,3 @@ stages:
                docker image prune -f
        
              displayName: 'Deploy with Docker Compose'
-             env:
-               NESHAN_MAP_API_KEY: $(NESHAN_MAP_API_KEY)
-               NESHAN_REVERSE_API_KEY: $(NESHAN_REVERSE_API_KEY)
-               NESHAN_REVERSE_URL: $(NESHAN_REVERSE_URL)
