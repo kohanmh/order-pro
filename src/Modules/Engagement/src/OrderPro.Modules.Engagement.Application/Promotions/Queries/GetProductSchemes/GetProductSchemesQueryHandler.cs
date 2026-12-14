@@ -35,7 +35,7 @@ internal sealed class GetProductSchemesQueryHandler(
             []);
         PromotionDiscoveryResponse[] items = DiscountDiscoveryPolicy
             .ProductSchemes(candidates, request.ProductId, (request.CategoryIds ?? []).ToHashSet(), now)
-            .Where(x => DiscountEngine.AudienceMatches(x, audience))
+            .Where(x => DiscountAudiencePolicy.Matches(x, audience))
             .Select(x =>
             {
                 HashSet<Guid> focusCategories = [.. request.CategoryIds ?? []];

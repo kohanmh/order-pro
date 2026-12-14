@@ -4,7 +4,6 @@ using OrderPro.Modules.Ordering.Application.Abstractions.Catalog;
 using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
 using OrderPro.Modules.Ordering.Application.Abstractions.Pricing;
 using OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
-using static OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions.GetCartDiscountSuggestionsQueryHandler;
 
 namespace OrderPro.Modules.Ordering.UnitTests.Carts;
 
@@ -70,7 +69,7 @@ public sealed class CartonShareSuggestionMathTests
         Candidate invalidPack = Line(product, vendor, branch, 20, 0);
         DiscountCartonVolumeCandidate scheme = Scheme([product], 1m, 1m);
 
-        CandidateTargetPlan[] plans = GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan[] plans = SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [scheme], [invalidPack, first, second, unrelatedBranch], null, null);
 
         Assert.Equal(8, Assert.Single(plans, plan => plan.Candidate.ItemId == first.ItemId).TargetQuantity);
@@ -89,10 +88,10 @@ public sealed class CartonShareSuggestionMathTests
         Guid[] products = [existing.Offer.ProductId, target.Offer.ProductId];
         var allowed = new HashSet<Guid> { target.Offer.ProductId };
 
-        Assert.Empty(GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        Assert.Empty(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [Scheme(products, 0.75m, 0.80m)], [existing, target], branch, allowed));
 
-        CandidateTargetPlan plan = Assert.Single(GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [Scheme(products, 0.75m, null)], [existing, target], branch, allowed));
         Assert.Equal(target.ItemId, plan.Candidate.ItemId);
         Assert.Equal(8, plan.TargetQuantity);
@@ -111,12 +110,12 @@ public sealed class CartonShareSuggestionMathTests
         var allowed = new HashSet<Guid> { target.Offer.ProductId };
 
         Candidate higherMinimum = target with { Quantity = 12 };
-        CandidateTargetPlan plan = Assert.Single(GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [scheme], [existing, higherMinimum], branch, allowed));
         Assert.Equal(12, plan.TargetQuantity);
 
         Candidate capped = target with { Facts = target.Facts with { MaxOrderQuantity = 6 } };
-        Assert.Empty(GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        Assert.Empty(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [scheme], [existing, capped], branch, allowed));
     }
 
@@ -136,7 +135,7 @@ public sealed class CartonShareSuggestionMathTests
                 new DiscountCartonVolumeTier(1.50m, null, 0m, 6m)
             ]);
 
-        CandidateTargetPlan[] plans = GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan[] plans = SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
             [scheme], [existing, target], branch, new HashSet<Guid> { target.Offer.ProductId });
 
         Assert.Equal(2, plans.Count(plan => plan.Candidate.ItemId == target.ItemId));
@@ -162,7 +161,7 @@ public sealed class CartonShareSuggestionMathTests
 
         for (int order = 0; order < 2; order++)
         {
-            CandidateTargetPlan plan = Assert.Single(GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+            CandidateTargetPlan plan = Assert.Single(SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
                 [scheme], candidates, branch, allowed));
             Assert.Equal(displayedShare, plan.CurrentCartonShare);
             Assert.Equal(expectedPieces, plan.TargetQuantity);

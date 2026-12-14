@@ -33,189 +33,6 @@ internal sealed class GetProductsQueryHandler(
     ILogger<GetProductsQueryHandler> logger)
     : IQueryHandler<GetProductsQuery, PaginatedResult<GetProductsItemResponse>>
 {
-    private const string BaseSqlWithoutCategory =
-        $"""
-        FROM [catalog].Products AS p
-        WHERE p.IsActive = 1
-            AND p.VendorID <> '00000000-0000-0000-0000-000000000000'
-            AND {CatalogStorefrontScope.HasActiveCategorySql}
-            AND (
-                @HasSearch = 0
-                OR p.Sku LIKE @SkuPrefix + '%'
-                OR p.Barcode LIKE @BarcodePrefix + '%'
-                OR p.SearchName LIKE @Normalized + '%'
-                OR (@UseContains = 1 AND p.SearchName LIKE '%' + @Normalized + '%')
-                OR EXISTS (
-                    SELECT 1
-                    FROM [catalog].Brands AS b
-                    WHERE b.Id = p.BrandId
-                        AND b.IsActive = 1
-                        AND (
-                            b.Name LIKE @RawTerm + '%'
-                            OR b.SearchName LIKE @Normalized + '%'
-                        )
-                )
-                OR EXISTS (
-                    SELECT 1
-                    FROM [catalog].ProductCategories AS pc
-                    INNER JOIN [catalog].Categories AS c ON c.Id = pc.CategoryId
-                    WHERE pc.ProductId = p.Id
-                        AND c.IsActive = 1
-                        AND (
-                            c.Name LIKE @RawTerm + '%'
-                            OR c.SearchName LIKE @Normalized + '%'
-                        )
-                )
-            )
-            AND (
-                @HasBrandIds = 0
-                OR EXISTS (
-                    SELECT 1
-                    FROM [catalog].Brands AS b
-                    WHERE b.Id = p.BrandId AND b.IsActive = 1
-                        AND b.Id IN (
-                            SELECT selected.Id FROM OPENJSON(@BrandIds) WITH (Id uniqueidentifier '$') AS selected
-                        )
-                )
-            )
-            AND (
-                @HasVendorIds = 0
-                OR p.VendorID IN (
-                    SELECT selected.Id FROM OPENJSON(@VendorIds) WITH (Id uniqueidentifier '$') AS selected
-                )
-            )
-            AND (
-                @HasVisitorProducts = 0
-                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@VisitorProductIds))
-            )
-            AND (
-                @HasSection = 0
-                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@SectionProductIds))
-            )
-            AND (
-                @HasDiscountedSection = 0
-                OR p.Id IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@DiscountedProductIds))
-            )
-            AND (
-                @ApplyAudience = 0
-                OR (
-                    (
-                        NOT EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductAudienceRestrictions AS par
-                            WHERE par.ProductId = p.Id AND par.Kind = N'CustomerCategory'
-                        )
-                        OR EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductAudienceRestrictions AS par
-                            WHERE par.ProductId = p.Id
-                                AND par.Kind = N'CustomerCategory'
-                                AND par.AudienceId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CustomerCategoryIds))
-                        )
-                    )
-                    AND (
-                        NOT EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductAudienceRestrictions AS par
-                            WHERE par.ProductId = p.Id AND par.Kind = N'StoreCategory'
-                        )
-                        OR EXISTS (
-                            SELECT 1
-                            FROM [catalog].ProductAudienceRestrictions AS par
-                            WHERE par.ProductId = p.Id
-                                AND par.Kind = N'StoreCategory'
-                                AND par.AudienceId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@StoreCategoryIds))
-                        )
-                    )
-                )
-            )
-        """;
-
-    private const string CategoryFilterSql =
-        """
-            AND (
-                @HasCategory = 0
-                OR EXISTS (
-                    SELECT 1
-                    FROM [catalog].ProductCategories AS pc
-                    WHERE pc.ProductId = p.Id
-                        AND pc.CategoryId IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@CategoryIds))
-                )
-            )
-        """;
-
-    private const string BaseSql = BaseSqlWithoutCategory + CategoryFilterSql;
-
-    private const string VerifiedIdsBaseSql =
-        """
-        FROM [catalog].Products AS p
-        WHERE p.IsActive = 1
-            AND p.VendorID <> '00000000-0000-0000-0000-000000000000'
-            AND p.Id IN (
-                SELECT allowed.Id
-                FROM OPENJSON(@StoreBranchProductIds)
-                    WITH (Id uniqueidentifier '$') AS allowed
-            )
-        """;
-
-    private const string StoreBranchProductsSql =
-        """
-            AND p.Id IN (
-                SELECT allowed.Id
-                FROM OPENJSON(@StoreBranchProductIds)
-                    WITH (Id uniqueidentifier '$') AS allowed
-            )
-        """;
-
-    private const string ScopedBaseSql = BaseSql + StoreBranchProductsSql;
-
-    private const string ProductColumns =
-        $"""
-        p.[Id] AS {nameof(GetProductsRow.Id)},
-        p.[Name] AS {nameof(GetProductsRow.Name)},
-        p.[BrandId] AS {nameof(GetProductsRow.BrandId)},
-        p.[TaxRateId] AS {nameof(GetProductsRow.TaxRateId)},
-        p.[Unit] AS {nameof(GetProductsRow.Unit)},
-        p.[MinOrderQuantity] AS {nameof(GetProductsRow.MinOrderQuantity)},
-        p.[MaxOrderQuantity] AS {nameof(GetProductsRow.MaxOrderQuantity)},
-        p.[PackSize] AS {nameof(GetProductsRow.PackSize)},
-        p.[PiecesPerCarton] AS {nameof(GetProductsRow.PiecesPerCarton)},
-        p.[BasePrice] AS {nameof(GetProductsRow.BasePrice)},
-        p.[IsActive] AS {nameof(GetProductsRow.IsActive)},
-        p.[IsFeatured] AS {nameof(GetProductsRow.IsFeatured)},
-        p.[SortOrder] AS {nameof(GetProductsRow.SortOrder)},
-        p.[UpdatedAtUtc] AS {nameof(GetProductsRow.UpdatedAtUtc)},
-        p.[VendorID] AS {nameof(GetProductsRow.VendorId)}
-        """;
-
-    private const string ScopedLightSql =
-        "SELECT p.[Id] AS " + nameof(StorefrontOrderRow.Id)
-        + ", p.[Name] AS " + nameof(StorefrontOrderRow.Name)
-        + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
-        + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
-        + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
-        + ", p.[MaxOrderQuantity] AS " + nameof(StorefrontOrderRow.MaxOrderQuantity)
-        + " " + ScopedBaseSql + ";";
-
-    private const string VerifiedLightSql =
-        "SELECT p.[Id] AS " + nameof(StorefrontOrderRow.Id)
-        + ", p.[Name] AS " + nameof(StorefrontOrderRow.Name)
-        + ", p.[BasePrice] AS " + nameof(StorefrontOrderRow.BasePrice)
-        + ", p.[MinOrderQuantity] AS " + nameof(StorefrontOrderRow.MinOrderQuantity)
-        + ", p.[PackSize] AS " + nameof(StorefrontOrderRow.PackSize)
-        + ", p.[MaxOrderQuantity] AS " + nameof(StorefrontOrderRow.MaxOrderQuantity)
-        + " " + VerifiedIdsBaseSql + ";";
-
-    private const string ScopedDataSql =
-        "SELECT " + ProductColumns + " " + ScopedBaseSql
-        + " ORDER BY p.[Name] ASC, p.[Id] ASC"
-        + " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
-
-    private const string VerifiedDataSql =
-        "SELECT " + ProductColumns + " " + VerifiedIdsBaseSql
-        + " ORDER BY p.[Name] ASC, p.[Id] ASC"
-        + " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
-
     public async Task<Result<PaginatedResult<GetProductsItemResponse>>> Handle(
         GetProductsQuery request,
         CancellationToken cancellationToken)
@@ -445,8 +262,8 @@ internal sealed class GetProductsQueryHandler(
                 || request.SectionId is not null)
             {
                 string candidateSql = categoryIds is not null
-                    ? "SELECT p.Id " + BaseSqlWithoutCategory + " AND p.Id IN (SELECT pc.ProductId FROM [catalog].ProductCategories AS pc INNER JOIN OPENJSON(@CategoryIds) WITH (Id uniqueidentifier '$') AS allowed ON allowed.Id = pc.CategoryId);"
-                    : "SELECT p.Id " + BaseSql + ";";
+                    ? "SELECT p.Id " + ProductCatalogSql.BaseSqlWithoutCategory + " AND p.Id IN (SELECT pc.ProductId FROM [catalog].ProductCategories AS pc INNER JOIN OPENJSON(@CategoryIds) WITH (Id uniqueidentifier '$') AS allowed ON allowed.Id = pc.CategoryId);"
+                    : "SELECT p.Id " + ProductCatalogSql.BaseSql + ";";
                 candidateProductIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
                     candidateSql, parameters, cancellationToken: cancellationToken))).ToArray();
                 verifiedCatalogFilterIds = true;
@@ -512,7 +329,7 @@ internal sealed class GetProductsQueryHandler(
         if (filterByTimedDiscount && eligibleProductIds is null)
         {
             Guid[] sectionCandidates = (await connection.QueryAsync<Guid>(new CommandDefinition(
-                "SELECT p.Id " + BaseSql + ";",
+                "SELECT p.Id " + ProductCatalogSql.BaseSql + ";",
                 parameters,
                 cancellationToken: cancellationToken))).ToArray();
             Guid[] discountedProductIds = await DiscountedProductIdsAsync(
@@ -553,7 +370,7 @@ internal sealed class GetProductsQueryHandler(
         }
 
         var countTimer = Stopwatch.StartNew();
-        const string countSql = "SELECT COUNT(*) " + BaseSql + ";";
+        const string countSql = "SELECT COUNT(*) " + ProductCatalogSql.BaseSql + ";";
         int totalCount = candidateTotalCount ?? await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
         long countElapsedMs = countTimer.ElapsedMilliseconds;
@@ -561,8 +378,8 @@ internal sealed class GetProductsQueryHandler(
         string dataSql =
             $"""
             SELECT
-                {ProductColumns}
-            {BaseSql}
+                {ProductCatalogSql.ProductColumns}
+            {ProductCatalogSql.BaseSql}
             ORDER BY
                 CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 1 THEN p.BasePrice END DESC,
                 CASE WHEN @SortByPrice = 1 AND @SortPriceDescending = 0 THEN p.BasePrice END ASC,
@@ -644,7 +461,7 @@ internal sealed class GetProductsQueryHandler(
         // Once candidateSql has applied the complete Catalog filter set, the
         // server-owned intersection is the filter for both reads. This avoids
         // evaluating ProductCategories again in lightSql and dataSql.
-        string lightSql = verifiedCatalogFilterIds ? VerifiedLightSql : ScopedLightSql;
+        string lightSql = verifiedCatalogFilterIds ? ProductCatalogSql.VerifiedLightSql : ProductCatalogSql.ScopedLightSql;
         List<StorefrontOrderRow> orderRows = (await connection.QueryAsync<StorefrontOrderRow>(
             new CommandDefinition(lightSql, parameters, cancellationToken: cancellationToken))).AsList();
         long lightMs = orderTimer.ElapsedMilliseconds;
@@ -687,7 +504,7 @@ internal sealed class GetProductsQueryHandler(
         HashSet<Guid> pageIdSet = pageIds.ToHashSet();
         parameters.Add("StoreBranchProductIds", ToJsonIds(pageIds));
         parameters.Add("Offset", 0);
-        string dataSql = verifiedCatalogFilterIds ? VerifiedDataSql : ScopedDataSql;
+        string dataSql = verifiedCatalogFilterIds ? ProductCatalogSql.VerifiedDataSql : ProductCatalogSql.ScopedDataSql;
         var detailTimer = Stopwatch.StartNew();
         List<GetProductsRow> rows = (await connection.QueryAsync<GetProductsRow>(
             new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
@@ -881,14 +698,3 @@ internal sealed class GetProductsQueryHandler(
 
     private sealed record RestrictionRow(Guid SectionId, string Kind, Guid AudienceId);
 }
-
-internal static class CatalogCandidateIntersection
-{
-    internal static Guid[] Apply(IReadOnlyCollection<Guid> catalogCandidates,
-        IEnumerable<Guid> branchEligibleProducts)
-    {
-        HashSet<Guid> candidateIds = [.. catalogCandidates];
-        return [.. branchEligibleProducts.Where(candidateIds.Contains).Distinct()];
-    }
-}
-

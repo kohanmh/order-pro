@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>گزارش ریفکتور بک‌اند OrderPro — ۱۴ دسامبر ۲۰۲۶</title>
+  <style>
+    body { font-family: Tahoma, "Segoe UI", sans-serif; line-height: 1.7; margin: 2rem auto; max-width: 980px; color: #1a1a1a; }
+    h1, h2 { line-height: 1.4; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #ccc; padding: 0.45rem 0.6rem; text-align: right; vertical-align: top; }
+    th { background: #f4f4f4; }
+    code { font-family: Consolas, monospace; direction: ltr; unicode-bidi: embed; }
+    .note { background: #fff8e8; border: 1px solid #e6d3a1; padding: 0.8rem 1rem; }
+  </style>
+</head>
+<body>
+  <h1>گزارش ریفکتور ساختاری بک‌اند OrderPro</h1>
+  <p>تاریخ: ۱۴ دسامبر ۲۰۲۶. شاخه: <code>develop</code>. شروع کار از HEAD تمیز <code>5c78c464</code> (Merged PR 6586). هیچ Commit، Push یا Deploy انجام نشده است.</p>
+  <p class="note">این گزارش فقط تغییراتی را تأیید می‌کند که در کد اعمال شده‌اند. ساخت و تست به‌خاطر قطع بودن Nexus (<code>NU1301</code> / <code>NU1801</code> روی <code>https://nexus.pakhshmart.com/repository/nuget-group/index.json</code>) اجرا نشد. هیچ بهبود عملکردی اندازه‌گیری نشده و تأیید نمی‌شود.</p>
+
+  <h2>۱. وضعیت اولیه</h2>
+  <ul>
+    <li>Working tree در شروع خالی بود. تغییرات محلی دیگری وجود نداشت.</li>
+    <li>معماری Modular Monolith، ASP.NET Core، C# و SQL Server طبق <code>.cursor/rules</code> حفظ شد.</li>
+    <li>Graphify روی این ماشین نصب نیست. Knowledge Graph به‌روز نشد.</li>
+    <li>آخرین نتیجه تست شناخته‌شده، قبل از این کار و طبق صورت‌مسئله: کل ۱۸۱۶، موفق ۱۷۸۱، شکست ۲، اجرا نشده ۳۳. این اعداد نتیجه این ریفکتور نیستند.</li>
+    <li>دو شکست شناخته‌شده قبلی (<code>CustomerCreditTests.CreditCannotExceedLimit</code> و <code>StrictCustomerCreditMigrationTests.ModelValidationExplainsInvalidCredit</code>) در کد فعلی تست‌ها از قبل Error Code و متن فارسی <code>اعتبار مشتری کافی نیست.</code> را انتظار دارند. چون تست اجرا نشد، وضعیت فعلی آن‌ها تأیید نشد.</li>
+  </ul>
+
+  <h2>۲. مشکلات شناسایی‌شده</h2>
+  <ul>
+    <li><code>GetCartDiscountSuggestionsQueryHandler</code> حدود ۲۴۹۹ خط غیرخالی داشت و نوع‌ها، محاسبه هدف کارتنی/ترکیبی و سیاست‌های رتبه در همان فایل بودند.</li>
+    <li><code>DiscountEngine</code> حدود ۹۷۳ خط، <code>DiscountPresentation</code> حدود ۹۴۰ خط و <code>DiscountPolicies</code> چند سیاست نامرتبط را در یک فایل نگه می‌داشت.</li>
+    <li>احراز مخاطب، محدوده کالا و محدوده شعبه داخل موتور تخفیف نوشته شده بود، در حالی که نمایش و کشف طرح همان قواعد را از متدهای عمومی موتور می‌خواندند.</li>
+    <li><code>GetProductsQueryHandler</code> حدود ۸۲۳ خط غیرخالی داشت و متن SQL فهرست کالا داخل هندلر بود. تست بازتابی فیلدهای خصوصی <code>BaseSql</code> و <code>ScopedBaseSql</code> را می‌خواند.</li>
+    <li>مسیر عرضه فروشگاه در کاتالوگ از قبل در <code>StoreBranchProductResolver</code> متمرکز است. ماژول Ordering اجازه ارجاع به Application کاتالوگ را ندارد.</li>
+    <li>فایل‌های دستیار (<code>AssistantToolRegistry</code>، <code>AssistantCartPurchase</code>، <code>AssistantTurnRunner</code>) هنوز بزرگ‌اند. به‌خاطر ادغام تازه checkout و نبود کامپایلر، دست نخورده ماندند.</li>
+  </ul>
+
+  <h2>۳. تغییرات انجام‌شده</h2>
+  <h3>پیشنهاد تخفیف سبد</h3>
+  <p>هندلر همچنان ترتیب مراحل، لغو و نتیجه را هماهنگ می‌کند. محاسبه هدف کارتنی و ترکیبی به <code>SuggestionTargetCalculator</code> منتقل شد. نوع‌های زمینه، کاندیدا، صرفه‌جویی و سیاست‌های تکراری هر کدام در فایل جدا هستند. منطق جابه‌جا شده بازنویسی نشده است. تست‌های واحد موجود به نوع‌های جدید اشاره می‌کنند.</p>
+  <h3>موتور تخفیف</h3>
+  <p>سیاست‌های موجود بدون کلاس موازی به پوشه‌های Eligibility، Calculations، Conditions و Presentation منتقل شدند. قواعد تازه فقط استخراج همان شرط‌های قبلی هستند:</p>
+  <ul>
+    <li><code>DiscountAudiencePolicy.Matches</code></li>
+    <li><code>DiscountProductScopePolicy.Matches</code></li>
+    <li><code>DiscountBranchScopePolicy.ForCandidate</code></li>
+    <li><code>PaymentCondition.Excludes</code></li>
+  </ul>
+  <p>نام‌های عمومی قبلی <code>DiscountEngine.AudienceMatches</code> و <code>DiscountEngine.MatchesProductOrVolumeTarget</code> به‌صورت ارسال به سیاست جدید باقی ماندند تا قرارداد داخل راه‌حل نشکند. فضای نام عوض نشده است.</p>
+  <h3>کاتالوگ</h3>
+  <p>متن SQL فهرست به <code>ProductCatalogSql</code> منتقل شد. خود SQL تغییر نکرد. فیلتر <code>@HasStoreBranchProducts</code> برنگشته است. <code>CatalogCandidateIntersection</code> به فایل خودش رفت. تست بازتابی همان ثابت‌ها را از کلاس جدید می‌خواند.</p>
+
+  <h2>۴. فایل‌های ایجادشده</h2>
+  <p>پیشنهاد سبد: <code>SuggestionTargetCalculator</code>، <code>SuggestionBuildContext</code>، <code>ScopedCandidatesPrepared</code>، <code>PricedCandidatesBuilt</code>، <code>EvaluateAndQuotePlan</code>، <code>CartScope</code>، <code>CurrentCartItem</code>، <code>Candidate</code>، <code>CandidateTargetPlan</code>، <code>ComboTargetPlan</code>، <code>CandidateTarget</code>، <code>ComboCandidateTarget</code>، <code>CandidateSaving</code>، <code>CandidateBenefit</code>، <code>SuggestionRequestLookup</code>، <code>DiscountSuggestionQuoteDeduplication</code>، <code>DiscountSuggestionTargetPolicy</code>، <code>DiscountSuggestionTargetIdentity</code>، <code>DiscountSuggestionDeduplicationPolicy</code>.</p>
+  <p>تخفیف: رکوردهای ورودی موتور، <code>DiscountAmountAllocator</code>، <code>VolumeQuantityPolicy</code>، سیاست‌های پنجره و کوپن و پیکربندی، و نوع‌های Presentation شامل <code>DiscountProgressPolicy</code> و <code>LadderProgressPolicy</code> و <code>ProductPricePreviewPolicy</code>.</p>
+  <p>کاتالوگ: <code>ProductCatalogSql.cs</code> و <code>CatalogCandidateIntersection.cs</code>.</p>
+
+  <h2>۵. فایل‌های حذف‌شده</h2>
+  <ul>
+    <li><code>DiscountPolicies.cs</code> — نوع‌ها منتقل شدند، حذف منطقی نبود.</li>
+    <li><code>DiscountPresentation.cs</code> — نوع‌ها منتقل شدند.</li>
+  </ul>
+
+  <h2>۶. کد تکراری حذف‌شده</h2>
+  <p>فیلتر شعبه کاندیدای تخفیف که دو بار در <code>EvaluateGroup</code> نوشته شده بود به <code>DiscountBranchScopePolicy.ForCandidate</code> منتقل شد. محاسبه جدیدی حذف نشده است.</p>
+
+  <h2>۷. خطوط کلاس‌های اصلی</h2>
+  <p>اعداد، خط غیرخالی هستند.</p>
+  <table>
+    <thead><tr><th>فایل</th><th>قبل</th><th>بعد</th></tr></thead>
+    <tbody>
+      <tr><td>GetCartDiscountSuggestionsQueryHandler</td><td>۲۴۹۹</td><td>۱۶۴۶</td></tr>
+      <tr><td>SuggestionTargetCalculator</td><td>—</td><td>۲۹۸</td></tr>
+      <tr><td>CandidateSaving</td><td>داخل هندلر</td><td>۳۷۶</td></tr>
+      <tr><td>DiscountEngine</td><td>۹۷۳</td><td>۷۲۳ به‌علاوه ارسال‌کننده‌های سازگاری</td></tr>
+      <tr><td>DiscountPolicies</td><td>۲۶۸</td><td>حذف فایل؛ نوع‌ها جدا شدند</td></tr>
+      <tr><td>DiscountPresentation</td><td>۹۴۰</td><td>حذف فایل؛ نوع‌ها جدا شدند</td></tr>
+      <tr><td>GetProductsQueryHandler</td><td>۸۲۳</td><td>۶۴۲</td></tr>
+      <tr><td>ProductCatalogSql</td><td>داخل هندلر</td><td>۱۷۷</td></tr>
+    </tbody>
+  </table>
+  <p>هندلر پیشنهاد هنوز خیلی بزرگ‌تر از راهنمای ۵۰ تا ۲۰۰ خط است. بخش باقی‌مانده، دریافت قیمت، موجودی و نقل‌قول است و عمداً تا سبز شدن کامپایلر جابه‌جا نشد.</p>
+
+  <h2>۸. وابستگی‌ها</h2>
+  <p>ارجاع پروژه جدید اضافه نشد. وابستگی حلقوی جدید ساخته نشد. Graphify برای اندازه‌گیری coupling در دسترس نبود.</p>
+
+  <h2>۹. قرارداد API</h2>
+  <p>مسیر HTTP، متد، نام فیلد عمومی پاسخ و سورس Frontend تغییر نکرده است. فضای نام نوع‌های دامنه تخفیف ثابت است.</p>
+
+  <h2>۱۰. SQL</h2>
+  <p>متن پرس‌وجوی فهرست کالا جابه‌جا شد و تغییر معنایی داده نشد. ایندکس یا migration جدید ساخته نشد. فیلتر OPENJSON عرضه فروشگاه همان شکل قبلی است.</p>
+
+  <h2>۱۱. عملکرد</h2>
+  <p>قبل و بعد اندازه‌گیری نشد. ادعای کاهش Query یا زمان وجود ندارد.</p>
+
+  <h2>۱۲ و ۱۳. تست</h2>
+  <p>تست جدیدی اضافه نشد. تست‌های موجود پیشنهاد کارتنی و بازتاب SQL به‌روز شدند تا به مالک جدید همان منطق اشاره کنند؛ ادعاهایشان عوض نشده است.</p>
+  <p><code>dotnet build</code> و <code>dotnet test</code> اجرا نشدند. Nexus با خطای SSL بسته است و <code>TreatWarningsAsErrors</code> هشدار <code>NU1801</code> را خطا می‌کند. تنظیم <code>NuGetAudit=false</code> وارد پروژه نشده است. تست‌های SQL روی دیتابیس آزمایشی هم اجرا نشدند.</p>
+  <p>تست اجرا نشده: کل سوئیت، به‌دلیل عدم دسترسی به منبع NuGet. ۳۳ تست اجرا نشده گزارش قبلی هم دوباره بررسی نشد.</p>
+
+  <h2>۱۴. مشکلات باقی‌مانده</h2>
+  <ul>
+    <li>هندلر پیشنهاد هنوز قیمت، موجودی، نقل‌قول و رتبه‌بندی را در خود دارد.</li>
+    <li>کلاس‌های شرط تعداد، مبلغ، جایزه و گرد کردن به‌صورت نوع جدا ساخته نشدند تا با <code>VolumeQuantityPolicy</code> و <code>DiscountAmountAllocator</code> موازی نشوند.</li>
+    <li>سبد، Checkout، دستیار، Identity و بقیه ماژول‌ها در این نوبت بازنویسی نشدند.</li>
+    <li>دو شکست شناخته‌شده اعتبار مشتری دوباره اجرا نشدند.</li>
+    <li>تا وقتی Ordering، Engagement و Catalog روی این تغییرات بیلد و تست نشوند، آماده Stage نیست.</li>
+  </ul>
+
+  <h2>۱۵. Frontend</h2>
+  <p>تغییری لازم نیست.</p>
+
+  <h2>۱۶. Graphify</h2>
+  <p>ابزار نصب نیست. مقایسه‌ای تولید نشد.</p>
+
+  <h2>۱۷. آمادگی Stage</h2>
+  <p>آماده نیست. ابتدا باید Solution با کش NuGet بیلد شود و تست‌های پیشنهاد سبد، موتور تخفیف و SQL کاتالوگ سبز شوند.</p>
+
+  <h2>۱۸. Git</h2>
+  <p><code>git diff --check</code> خروجی خطا نداشت. Commit انجام نشده است.</p>
+
+  <h2>جمع‌بندی</h2>
+  <table>
+    <thead>
+      <tr><th>بخش</th><th>وضعیت قبل</th><th>وضعیت بعد</th><th>تست</th><th>ریسک باقی‌مانده</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Cart Suggestions</td><td>هندلر ۲۴۹۹ خط غیرخالی</td><td>محاسبه هدف جدا شد؛ هندلر ۱۶۴۶ خط</td><td>اجرا نشد</td><td>قیمت و موجودی هنوز داخل هندلر است</td></tr>
+      <tr><td>Discount Engine</td><td>سه فایل بزرگ</td><td>سیاست‌ها و نمایش جدا شدند؛ رفتار محاسبه جابه‌جا شد</td><td>اجرا نشد</td><td>موتور هنوز حدود ۷۲۳ خط غیرخالی است</td></tr>
+      <tr><td>Catalog</td><td>SQL داخل هندلر</td><td>SQL بدون تغییر متن جدا شد</td><td>اجرا نشد</td><td>باید تست بازتابی SQL دوباره سبز شود</td></tr>
+      <tr><td>Pricing</td><td>بدون تغییر این نوبت</td><td>بدون تغییر</td><td>اجرا نشد</td><td>یکپارچه‌سازی بیشتر انجام نشد</td></tr>
+      <tr><td>Inventory</td><td>بدون تغییر این نوبت</td><td>بدون تغییر</td><td>اجرا نشد</td><td>استعلام گروهی پیشنهاد هنوز داخل هندلر است</td></tr>
+      <tr><td>Cart</td><td>بدون تغییر این نوبت</td><td>بدون تغییر</td><td>اجرا نشد</td><td>منطق مشترک سبد استخراج نشد</td></tr>
+      <tr><td>Checkout</td><td>ادغام تازه PR 6586</td><td>بدون تغییر</td><td>اجرا نشد</td><td>دست نخورد تا رفتار تازه حفظ شود</td></tr>
+      <tr><td>Assistant</td><td>سه فایل بزرگ</td><td>بدون تغییر</td><td>اجرا نشد</td><td>تفکیک Registry انجام نشد</td></tr>
+      <tr><td>Customers</td><td>دو شکست شناخته‌شده قبلی</td><td>بدون تغییر کد</td><td>اجرا نشد</td><td>وضعیت دو تست اعتبار تأیید نشد</td></tr>
+      <tr><td>Architecture</td><td>تست لایه موجود</td><td>ارجاع جدید اضافه نشد</td><td>اجرا نشد</td><td>تست معماری دوباره اجرا نشد</td></tr>
+      <tr><td>Performance</td><td>اندازه‌گیری نشد</td><td>اندازه‌گیری نشد</td><td>ندارد</td><td>هیچ بهبودی تأیید نمی‌شود</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

@@ -68,7 +68,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
         List<DiscountCandidate> audienceMatched =
         [
             .. candidates.Where(candidate =>
-                DiscountEngine.AudienceMatches(candidate, discountAudience)
+                DiscountAudiencePolicy.Matches(candidate, discountAudience)
                 && candidate.Scheme.HasReservableCapacity(0))
         ];
 
