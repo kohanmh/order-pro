@@ -88,7 +88,7 @@ internal static class AssistantConfirmedPricing
         var previewInputs = new List<EngagementPricePreviewItem>();
         foreach (AssistantProductHit hit in pricedHits)
         {
-            if (string.IsNullOrWhiteSpace(hit.SkipReason) is false || hit.Price is null)
+            if (!string.IsNullOrWhiteSpace(hit.SkipReason) || hit.Price is null)
             {
                 continue;
             }
@@ -159,7 +159,7 @@ internal static class AssistantConfirmedPricing
 
                 // Catalog percent is potential only until Engagement confirms HasDiscount.
                 bool potential = hit.DiscountPercent is > 0;
-                if (hit.Price is null || string.IsNullOrWhiteSpace(hit.SkipReason) is false)
+                if (hit.Price is null || !string.IsNullOrWhiteSpace(hit.SkipReason))
                 {
                     return hit with
                     {

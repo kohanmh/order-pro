@@ -772,7 +772,7 @@ internal sealed class AssistantTurnRunner(
                 continue;
             }
 
-            IReadOnlyList<AssistantProductPresentation> items = ReadPresentations(message.ToolResultJson);
+            List<AssistantProductPresentation> items = ReadPresentations(message.ToolResultJson);
             if (items.Count > 0)
             {
                 return items;
@@ -782,7 +782,7 @@ internal sealed class AssistantTurnRunner(
         return [];
     }
 
-    private static IReadOnlyList<AssistantProductPresentation> ReadPresentations(string json)
+    private static List<AssistantProductPresentation> ReadPresentations(string json)
     {
         try
         {

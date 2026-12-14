@@ -95,10 +95,10 @@ internal static class AssistantCartSnapshotReader
         {
             AssistantCartStatus.Valid or AssistantCartStatus.ValidEmpty
                 when !string.IsNullOrWhiteSpace(snapshot.NormalizedJson) =>
-                Result.Success(snapshot.NormalizedJson!),
+                Result.Success(snapshot.NormalizedJson),
             AssistantCartStatus.Incomplete => Result.Failure<string>(PayloadIncomplete),
             AssistantCartStatus.Unavailable when !string.IsNullOrWhiteSpace(snapshot.ErrorCode) =>
-                Result.Failure<string>(Error.Problem(snapshot.ErrorCode!, "سبد در دسترس ن뿯ڽست.")),
+                Result.Failure<string>(Error.Problem(snapshot.ErrorCode, "سبد در دسترس نیست.")),
             _ => Result.Failure<string>(PayloadInvalid)
         };
 
@@ -385,9 +385,9 @@ internal static class AssistantCartSnapshotReader
             }
 
             if (value.ValueKind == JsonValueKind.Null
-                || (value.ValueKind == JsonValueKind.String
+                || value.ValueKind == JsonValueKind.String
                     && (string.IsNullOrWhiteSpace(value.GetString())
-                        || Guid.TryParse(value.GetString(), out Guid empty) && empty == Guid.Empty)))
+                        || Guid.TryParse(value.GetString(), out Guid empty) && empty == Guid.Empty))
             {
                 id = Guid.Empty;
                 return false;
