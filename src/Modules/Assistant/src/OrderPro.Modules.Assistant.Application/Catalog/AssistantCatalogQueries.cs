@@ -118,18 +118,26 @@ internal static class AssistantCatalogQueries
         return Result.Success<IReadOnlyDictionary<Guid, AssistantProductPackaging>>(map);
     }
 
+    /// <summary>
+    /// Maps Catalog packaging facts. Catalog PublicApi currently exposes PackSize + PiecesPerCarton only.
+    /// PiecesPerBox / PiecesPerPackage stay 0 until Catalog adds those fields — do not alias PackSize.
+    /// </summary>
     private static AssistantProductPackaging ToPackaging(
         Guid productId,
         string name,
         int piecesPerCarton,
         int packSize,
         int minOrderQuantity,
-        int maxOrderQuantity) =>
+        int maxOrderQuantity,
+        int piecesPerBox = 0,
+        int piecesPerPackage = 0) =>
         new(
             productId,
             name,
             piecesPerCarton <= 0 ? 1 : piecesPerCarton,
             packSize <= 0 ? 1 : packSize,
             minOrderQuantity <= 0 ? 1 : minOrderQuantity,
-            maxOrderQuantity <= 0 ? int.MaxValue : maxOrderQuantity);
+            maxOrderQuantity <= 0 ? int.MaxValue : maxOrderQuantity,
+            piecesPerBox < 0 ? 0 : piecesPerBox,
+            piecesPerPackage < 0 ? 0 : piecesPerPackage);
 }

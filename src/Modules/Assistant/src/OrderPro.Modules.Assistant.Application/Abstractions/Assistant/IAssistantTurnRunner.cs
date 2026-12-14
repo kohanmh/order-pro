@@ -11,6 +11,21 @@ public sealed record AssistantTurnRequest(
     bool CreateConversationIfMissing,
     IReadOnlyList<(Guid ProductId, int Quantity)>? CartLines = null);
 
+public sealed record AssistantProductPresentation(
+    Guid ProductId,
+    string Name,
+    string? Brand,
+    decimal? Price,
+    string? Currency,
+    decimal? DiscountPercent,
+    bool DiscountConfirmed,
+    decimal? FinalAmount,
+    int? Quantity,
+    string? Unit,
+    string? OrderabilityStatus,
+    string? SkipReason,
+    string? SuggestionReason);
+
 public sealed record AssistantTurnOutcome(
     Guid TurnId,
     Guid ConversationId,
@@ -21,7 +36,8 @@ public sealed record AssistantTurnOutcome(
     string? ErrorMessage,
     int? RetryAfterSeconds,
     string BusinessAction = "None",
-    string? ProviderTrace = null);
+    string? ProviderTrace = null,
+    IReadOnlyList<AssistantProductPresentation>? Products = null);
 
 public interface IAssistantTurnRunner
 {

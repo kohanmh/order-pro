@@ -45,6 +45,8 @@ public sealed class AssistantCatalogSuggestTests
         Result<string> result = await AssistantCatalogSuggest.SearchAsync(
             catalog,
             pricing,
+            new FakeEngagementApi(),
+            new FakeCustomerApi(),
             ordering,
             http,
             args.RootElement,
@@ -102,6 +104,8 @@ public sealed class AssistantCatalogSuggestTests
         Result<string> result = await AssistantCatalogSuggest.SearchAsync(
             catalog,
             pricing,
+            new FakeEngagementApi(),
+            new FakeCustomerApi(),
             ordering,
             http,
             args.RootElement,

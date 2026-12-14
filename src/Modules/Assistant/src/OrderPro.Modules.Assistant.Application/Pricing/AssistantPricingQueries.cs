@@ -160,7 +160,7 @@ internal static class AssistantPricingQueries
                 ? null
                 : row.Offer.VendorProductId;
             // Offer sell price is authoritative for this quantity. Catalog DiscountPercent is not
-            // confirmed by ResolveProductOffers and must not be treated as an applied discount.
+            // confirmed by ResolveProductOffers — keep it only as DiscountPotential until Engagement.
             return product with
             {
                 Price = row.Offer.SellPrice,
@@ -168,6 +168,8 @@ internal static class AssistantPricingQueries
                 VendorProductId = vendorProductId,
                 Currency = row.Offer.Currency,
                 DiscountPercent = null,
+                DiscountPotential = product.DiscountPercent is > 0 || product.DiscountPotential,
+                DiscountConfirmed = false,
                 SkipReason = row.SkipReason ?? product.SkipReason
             };
         })];

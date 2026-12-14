@@ -136,7 +136,15 @@ internal sealed class AssistantTurnRunner(
             {
                 conversation.ReleaseLease(token);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
-                return Completed(existing, conversation, replayed: true);
+                IReadOnlyList<ConversationMessage> replayHistory = await store.ListMessagesForConversationAsync(
+                    conversation.Id,
+                    runtimeOptions.MaxHistoryMessages + 20,
+                    cancellationToken);
+                return Completed(
+                    existing,
+                    conversation,
+                    replayed: true,
+                    ExtractProductPresentations(replayHistory));
             }
 
             if (existing.Status == TurnStatus.Failed)
@@ -668,7 +676,15 @@ internal sealed class AssistantTurnRunner(
                     Error.Problem(turn.ErrorCode ?? "Assistant.TurnFailed", turn.ErrorMessage ?? "Turn failed"));
             }
 
-            return Completed(turn, conversation, replayed: false);
+            IReadOnlyList<ConversationMessage> presentationHistory = await store.ListMessagesForConversationAsync(
+                conversation.Id,
+                runtimeOptions.MaxHistoryMessages + 20,
+                cancellationToken);
+            return Completed(
+                turn,
+                conversation,
+                replayed: false,
+                ExtractProductPresentations(presentationHistory));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -716,7 +732,11 @@ internal sealed class AssistantTurnRunner(
 
     private static int ClampLlmSeconds(int seconds) => Math.Clamp(seconds, 5, 180);
 
-    private static AssistantTurnOutcome Completed(AgentTurn turn, Conversation conversation, bool replayed) =>
+    private static AssistantTurnOutcome Completed(
+        AgentTurn turn,
+        Conversation conversation,
+        bool replayed,
+        IReadOnlyList<AssistantProductPresentation>? products = null) =>
         new(
             turn.Id,
             conversation.Id,
@@ -727,7 +747,152 @@ internal sealed class AssistantTurnRunner(
             turn.ErrorMessage,
             turn.RetryAfterSeconds,
             turn.BusinessAction,
-            turn.ProviderTrace);
+            turn.ProviderTrace,
+            products);
+
+    internal static IReadOnlyList<AssistantProductPresentation> ExtractProductPresentations(
+        IReadOnlyList<ConversationMessage> history)
+    {
+        for (int index = history.Count - 1; index >= 0; index--)
+        {
+            ConversationMessage message = history[index];
+            if (message.Role != MessageRole.Tool
+                || string.IsNullOrWhiteSpace(message.ToolName)
+                || string.IsNullOrWhiteSpace(message.ToolResultJson))
+            {
+                continue;
+            }
+
+            if (!string.Equals(message.ToolName, "search_products", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(message.ToolName, "browse_catalog", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(message.ToolName, "get_product_prices", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(message.ToolName, "check_availability", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(message.ToolName, "add_to_cart", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            IReadOnlyList<AssistantProductPresentation> items = ReadPresentations(message.ToolResultJson);
+            if (items.Count > 0)
+            {
+                return items;
+            }
+        }
+
+        return [];
+    }
+
+    private static IReadOnlyList<AssistantProductPresentation> ReadPresentations(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            if (!root.TryGetProperty("items", out JsonElement items)
+                || items.ValueKind != JsonValueKind.Array)
+            {
+                if (root.TryGetProperty("added", out JsonElement added) && added.ValueKind == JsonValueKind.Array)
+                {
+                    items = added;
+                }
+                else if (root.TryGetProperty("skipped", out JsonElement skipped) && skipped.ValueKind == JsonValueKind.Array)
+                {
+                    items = skipped;
+                }
+                else
+                {
+                    return [];
+                }
+            }
+
+            var list = new List<AssistantProductPresentation>();
+            foreach (JsonElement item in items.EnumerateArray())
+            {
+                if (!TryReadPresentationGuid(item, out Guid productId))
+                {
+                    continue;
+                }
+
+                string name = ReadPresentationString(item, "name")
+                    ?? ReadPresentationString(item, "title")
+                    ?? string.Empty;
+                list.Add(new AssistantProductPresentation(
+                    productId,
+                    name,
+                    ReadPresentationString(item, "brand"),
+                    ReadPresentationDecimal(item, "finalUnitPrice")
+                        ?? ReadPresentationDecimal(item, "price")
+                        ?? ReadPresentationDecimal(item, "finalPrice"),
+                    ReadPresentationString(item, "currency"),
+                    item.TryGetProperty("discountConfirmed", out JsonElement confirmed)
+                        && confirmed.ValueKind == JsonValueKind.True
+                        ? ReadPresentationDecimal(item, "discountPercent")
+                        : null,
+                    item.TryGetProperty("discountConfirmed", out JsonElement flag)
+                        && flag.ValueKind == JsonValueKind.True,
+                    ReadPresentationDecimal(item, "finalAmount"),
+                    ReadPresentationInt(item, "quantity") ?? ReadPresentationInt(item, "pricedQuantity"),
+                    ReadPresentationString(item, "unit"),
+                    ReadPresentationString(item, "orderabilityStatus"),
+                    ReadPresentationString(item, "skipReason")
+                        ?? ReadPresentationString(item, "reason")
+                        ?? ReadPresentationString(item, "reasonCode"),
+                    ReadPresentationString(item, "suggestionReason")));
+            }
+
+            return list;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static bool TryReadPresentationGuid(JsonElement item, out Guid productId)
+    {
+        foreach (string name in new[] { "productId", "product_id", "id" })
+        {
+            if (item.TryGetProperty(name, out JsonElement value)
+                && value.ValueKind == JsonValueKind.String
+                && Guid.TryParse(value.GetString(), out productId)
+                && productId != Guid.Empty)
+            {
+                return true;
+            }
+        }
+
+        productId = Guid.Empty;
+        return false;
+    }
+
+    private static string? ReadPresentationString(JsonElement item, string name) =>
+        item.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static decimal? ReadPresentationDecimal(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out JsonElement value))
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out decimal number)
+            ? number
+            : null;
+    }
+
+    private static int? ReadPresentationInt(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out JsonElement value))
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number)
+            ? number
+            : null;
+    }
 
     private async Task<Result<AssistantTurnOutcome>> RunStructuredCartAddAsync(
         AssistantTurnRequest request,
@@ -806,7 +971,7 @@ internal sealed class AssistantTurnRunner(
         conversation.Touch(clock.UtcNow);
         conversation.ReleaseLease(leaseToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Completed(turn, conversation, replayed: false);
+        return Completed(turn, conversation, replayed: false, ReadPresentations(resultJson));
     }
 
     private static ClaimEvidence AccumulateEvidence(ClaimEvidence current, AssistantToolResult tool)

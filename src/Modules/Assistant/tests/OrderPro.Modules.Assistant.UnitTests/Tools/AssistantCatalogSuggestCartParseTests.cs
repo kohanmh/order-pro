@@ -1,4 +1,5 @@
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Application.Tools;
 
 namespace OrderPro.Modules.Assistant.UnitTests.Tools;
@@ -28,6 +29,7 @@ public sealed class AssistantCatalogSuggestCartParseTests
         AssistantCatalogSuggest.CartProductParseResult parsed = AssistantCatalogSuggest.ParseCartProductIds(payload);
 
         Assert.True(parsed.Trusted);
+        Assert.Equal(AssistantCartStatus.Valid, parsed.Status);
         Assert.Contains(OilId, parsed.ProductIds);
         Assert.DoesNotContain(PowderId, parsed.ProductIds);
     }
@@ -39,6 +41,7 @@ public sealed class AssistantCatalogSuggestCartParseTests
             AssistantCatalogSuggest.ParseCartProductIds(Result.Failure<string>(Error.Problem("Ordering.Down", "down")));
 
         Assert.False(parsed.Trusted);
+        Assert.Equal(AssistantCartStatus.Unavailable, parsed.Status);
         Assert.Empty(parsed.ProductIds);
     }
 
@@ -51,6 +54,7 @@ public sealed class AssistantCatalogSuggestCartParseTests
         AssistantCatalogSuggest.CartProductParseResult parsed = AssistantCatalogSuggest.ParseCartProductIds(payload);
 
         Assert.False(parsed.Trusted);
+        Assert.Equal(AssistantCartStatus.Incomplete, parsed.Status);
     }
 
     [Fact]
@@ -62,6 +66,33 @@ public sealed class AssistantCatalogSuggestCartParseTests
         AssistantCatalogSuggest.CartProductParseResult parsed = AssistantCatalogSuggest.ParseCartProductIds(payload);
 
         Assert.True(parsed.Trusted);
+        Assert.Equal(AssistantCartStatus.ValidEmpty, parsed.Status);
+        Assert.Empty(parsed.ProductIds);
+    }
+
+    [Fact]
+    public void ParseCartProductIds_mixed_valid_and_invalid_product_is_incomplete_not_trusted()
+    {
+        var payload = Result.Success(
+            $$"""
+            {
+              "customerId":"11111111-1111-1111-1111-111111111111",
+              "vendorBranches":[
+                {
+                  "vendorBranchId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+                  "items":[
+                    {"id":"ffffffff-ffff-ffff-ffff-ffffffffffff","product":{"id":"{{OilId}}"},"quantity":1},
+                    {"id":"99999999-9999-9999-9999-999999999999","product":{},"quantity":2}
+                  ]
+                }
+              ]
+            }
+            """);
+
+        AssistantCatalogSuggest.CartProductParseResult parsed = AssistantCatalogSuggest.ParseCartProductIds(payload);
+
+        Assert.False(parsed.Trusted);
+        Assert.Equal(AssistantCartStatus.Incomplete, parsed.Status);
         Assert.Empty(parsed.ProductIds);
     }
 }
