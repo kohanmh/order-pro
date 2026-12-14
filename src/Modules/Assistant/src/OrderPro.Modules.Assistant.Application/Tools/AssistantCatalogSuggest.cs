@@ -10,6 +10,8 @@ using OrderPro.Modules.Assistant.Application.Json;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -33,11 +35,23 @@ internal static class AssistantCatalogSuggest
         string SuggestionReason,
         string OrderabilityStatus,
         bool Orderable,
-        string? SubstituteKind = null);
+        string? SubstituteKind = null,
+        decimal? BasePrice = null,
+        decimal? FinalUnitPrice = null,
+        int? Quantity = null,
+        decimal? AmountBeforeDiscount = null,
+        decimal? DiscountAmount = null,
+        decimal? TaxAmount = null,
+        decimal? FinalAmount = null,
+        bool DiscountConfirmed = false,
+        bool DiscountPotential = false,
+        string? Unit = null);
 
     internal static async Task<Result<string>> SearchAsync(
         ICatalogApi catalog,
         IPricingApi pricing,
+        IEngagementApi engagement,
+        ICustomerApi customers,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         JsonElement root,
@@ -101,15 +115,18 @@ internal static class AssistantCatalogSuggest
         var items = new List<SuggestedItem>();
         var groupSummaries = new List<object>();
         int pricingCalls = 0;
+        int engagementCalls = 0;
         int availabilityPosts = 0;
 
         foreach (AssistantParsedRequestLine line in lines)
         {
             string group = line.Query;
-            Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int AvailabilityPosts)> groupResult =
+            Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int EngagementCalls, int AvailabilityPosts)> groupResult =
                 await SearchGroupAsync(
                     catalog,
                     pricing,
+                    engagement,
+                    customers,
                     ordering,
                     http,
                     scope,
@@ -141,6 +158,7 @@ internal static class AssistantCatalogSuggest
             }
 
             pricingCalls += groupResult.Value.PricingCalls;
+            engagementCalls += groupResult.Value.EngagementCalls;
             availabilityPosts += groupResult.Value.AvailabilityPosts;
             items.AddRange(groupResult.Value.Items);
             string matchState = groupResult.Value.Items.Count switch
@@ -169,15 +187,19 @@ internal static class AssistantCatalogSuggest
             diagnostics = new
             {
                 pricingCalls,
+                engagementCalls,
                 availabilityBatchPosts = availabilityPosts,
-                relatedStoreSampleSufficient = signals.RelatedStoreSampleSufficient
+                relatedStoreSampleSufficient = signals.RelatedStoreSampleSufficient,
+                cartStatus = signals.CartStatus.ToString()
             }
         }, AssistantJson.Web);
     }
 
-    private static async Task<Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int AvailabilityPosts)>> SearchGroupAsync(
+    private static async Task<Result<(IReadOnlyList<SuggestedItem> Items, int PricingCalls, int EngagementCalls, int AvailabilityPosts)>> SearchGroupAsync(
         ICatalogApi catalog,
         IPricingApi pricing,
+        IEngagementApi engagement,
+        ICustomerApi customers,
         IOrderingCartApi ordering,
         IAssistantHttpGateway http,
         AssistantToolScope scope,
@@ -210,7 +232,7 @@ internal static class AssistantCatalogSuggest
             {
                 if (candidates.Count == 0)
                 {
-                    return Result.Failure<(IReadOnlyList<SuggestedItem>, int, int)>(pageHits.Error);
+                    return Result.Failure<(IReadOnlyList<SuggestedItem>, int, int, int)>(pageHits.Error);
                 }
 
                 break;
@@ -235,7 +257,7 @@ internal static class AssistantCatalogSuggest
 
         if (candidates.Count == 0)
         {
-            return (Array.Empty<SuggestedItem>(), 0, 0);
+            return (Array.Empty<SuggestedItem>(), 0, 0, 0);
         }
 
         Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging =
@@ -299,6 +321,18 @@ internal static class AssistantCatalogSuggest
             quantities,
             cancellationToken);
 
+        AssistantConfirmedPricing.ApplyResult confirmed = await AssistantConfirmedPricing.ApplyAsync(
+            engagement,
+            customers,
+            catalog,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            priced,
+            quantities,
+            cancellationToken);
+        priced = confirmed.Hits;
+
         var requests = new List<(Guid ProductId, decimal Amount, AssistantQuantityUnit Unit)>();
         foreach (AssistantProductHit hit in priced)
         {
@@ -345,9 +379,8 @@ internal static class AssistantCatalogSuggest
                 group,
                 hit.Name,
                 hit.Brand,
-                // Catalog DiscountPercent is potential only — ConditionsMet stays false without confirmed savings.
-                hit.DiscountPercent,
-                ConditionsMet: false,
+                hit.DiscountConfirmed ? hit.DiscountPercent : null,
+                ConditionsMet: hit.DiscountConfirmed,
                 PreferDiscountIntent: intent == AssistantSuggestionIntent.PreferDiscount)),
             intent,
             signals);
@@ -357,26 +390,36 @@ internal static class AssistantCatalogSuggest
             .. ranked.Take(limit).Select(entry =>
             {
                 AssistantProductHit hit = orderableHits.First(item => item.ProductId == entry.Candidate.ProductId);
+                requestByProduct.TryGetValue(hit.ProductId, out (decimal Amount, AssistantQuantityUnit Unit) request);
                 return new SuggestedItem(
                     hit.ProductId,
                     hit.Name,
                     hit.Brand,
-                    hit.Price,
+                    hit.FinalUnitPrice ?? hit.Price,
                     hit.Currency,
                     hit.VendorProductId,
                     hit.SkipReason,
-                    // Do not present catalog percent as a confirmed discount.
-                    DiscountPercent: null,
+                    DiscountPercent: hit.DiscountConfirmed ? hit.DiscountPercent : null,
                     group,
                     entry.Reason,
                     AssistantOrderability.OrderableForRequested,
-                    Orderable: true);
+                    Orderable: true,
+                    BasePrice: hit.BasePrice,
+                    FinalUnitPrice: hit.FinalUnitPrice ?? hit.Price,
+                    Quantity: hit.PricedQuantity,
+                    AmountBeforeDiscount: hit.AmountBeforeDiscount,
+                    DiscountAmount: hit.DiscountConfirmed ? hit.DiscountAmount : null,
+                    TaxAmount: hit.TaxAmount,
+                    FinalAmount: hit.FinalAmount,
+                    DiscountConfirmed: hit.DiscountConfirmed,
+                    DiscountPotential: hit.DiscountPotential && !hit.DiscountConfirmed,
+                    Unit: AssistantCartQuantity.UnitLabel(request.Unit));
             })
         ];
 
         // ApplyOffers (1 when candidates exist) + orderability ResolveOffers + real availability posts.
         int pricingCalls = (candidates.Count == 0 ? 0 : 1) + orderability.PricingCalls;
-        return (items, pricingCalls, orderability.AvailabilityPosts);
+        return (items, pricingCalls, confirmed.EngagementCalls, orderability.AvailabilityPosts);
     }
 
     private static async Task<Result<IReadOnlyList<AssistantProductHit>>> FetchCandidatesAsync(
@@ -444,90 +487,38 @@ internal static class AssistantCatalogSuggest
 
         Dictionary<Guid, int> purchases = ParseBasketScores(parallel[0]);
         Dictionary<Guid, int> related = ParseBasketScores(parallel[1]);
-        CartProductParseResult cartProducts = ParseCartProductIds(parallel[2]);
+        CartProductParseResult cartProducts = ParseCartProductIds(parallel[2], scope.CustomerId);
         // Failed / incomplete cart must not invent "forgotten" for every typical purchase.
         HashSet<Guid> forgotten = cartProducts.Trusted
             ? [.. purchases.Keys.Where(id => !cartProducts.ProductIds.Contains(id))]
             : [];
         bool sufficient = related.Count >= Math.Max(1, relatedStoreMinSample);
-        return new AssistantRankSignals(purchases, related, sufficient, forgotten);
+        return new AssistantRankSignals(
+            purchases,
+            related,
+            sufficient,
+            forgotten,
+            cartProducts.Status);
     }
 
-    internal readonly record struct CartProductParseResult(bool Trusted, HashSet<Guid> ProductIds);
+    internal readonly record struct CartProductParseResult(
+        bool Trusted,
+        HashSet<Guid> ProductIds,
+        AssistantCartStatus Status);
 
     /// <summary>
-    /// Reads catalog product ids from Ordering cart JSON (flat items and vendorBranches[].items[].product.id).
+    /// Shared cart reader — incomplete/invalid rows are never Trusted.
     /// </summary>
-    internal static CartProductParseResult ParseCartProductIds(Result<string> payload)
+    internal static CartProductParseResult ParseCartProductIds(Result<string> payload) =>
+        ParseCartProductIds(payload, expectedCustomerId: Guid.Empty);
+
+    internal static CartProductParseResult ParseCartProductIds(Result<string> payload, Guid expectedCustomerId)
     {
-        var ids = new HashSet<Guid>();
-        if (payload.IsFailure || string.IsNullOrWhiteSpace(payload.Value))
-        {
-            return new CartProductParseResult(Trusted: false, ids);
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(payload.Value);
-            JsonElement root = document.RootElement;
-            bool sawRecognizableShape = false;
-            if (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
-            {
-                sawRecognizableShape = true;
-                foreach (JsonElement item in items.EnumerateArray())
-                {
-                    if (TryReadCartLineProductId(item, out Guid productId))
-                    {
-                        ids.Add(productId);
-                    }
-                }
-            }
-
-            if (root.TryGetProperty("vendorBranches", out JsonElement branches)
-                && branches.ValueKind == JsonValueKind.Array)
-            {
-                sawRecognizableShape = true;
-                foreach (JsonElement branch in branches.EnumerateArray())
-                {
-                    if (!branch.TryGetProperty("items", out JsonElement branchItems)
-                        || branchItems.ValueKind != JsonValueKind.Array)
-                    {
-                        return new CartProductParseResult(Trusted: false, []);
-                    }
-
-                    foreach (JsonElement item in branchItems.EnumerateArray())
-                    {
-                        if (TryReadCartLineProductId(item, out Guid productId))
-                        {
-                            ids.Add(productId);
-                        }
-                    }
-                }
-            }
-
-            return new CartProductParseResult(Trusted: sawRecognizableShape, ids);
-        }
-        catch (JsonException)
-        {
-            return new CartProductParseResult(Trusted: false, []);
-        }
-    }
-
-    private static bool TryReadCartLineProductId(JsonElement item, out Guid productId)
-    {
-        if (TryReadGuid(item, out productId, "productId", "ProductId"))
-        {
-            return true;
-        }
-
-        if (item.TryGetProperty("product", out JsonElement product)
-            || item.TryGetProperty("Product", out product))
-        {
-            return TryReadGuid(product, out productId, "id", "Id");
-        }
-
-        productId = Guid.Empty;
-        return false;
+        AssistantCartSnapshot snapshot = AssistantCartSnapshotReader.FromResult(payload, expectedCustomerId);
+        return new CartProductParseResult(
+            snapshot.IsTrusted,
+            snapshot.ProductIds,
+            snapshot.Status);
     }
 
     private static Dictionary<Guid, int> ParseBasketScores(Result<string> payload)

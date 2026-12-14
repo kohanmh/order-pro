@@ -5,7 +5,8 @@ internal enum AssistantQuantityUnit
     Piece = 0,
     Carton = 1,
     Box = 2,
-    Package = 3
+    Package = 3,
+    Can = 4
 }
 
 internal static class AssistantCartQuantity
@@ -35,6 +36,13 @@ internal static class AssistantCartQuantity
         if (value is "package" or "packages" or "بسته" or "بسته\u200Cها")
         {
             unit = AssistantQuantityUnit.Package;
+            return true;
+        }
+
+        // قوطی is a distinct packaging unit; conversion requires Catalog PiecesPerCan (not available yet).
+        if (value is "can" or "cans" or "قوطی" or "قوطی\u200Cها" or "قوطیها")
+        {
+            unit = AssistantQuantityUnit.Can;
             return true;
         }
 
@@ -98,6 +106,8 @@ internal static class AssistantCartQuantity
             AssistantQuantityUnit.Carton => piecesPerCarton,
             AssistantQuantityUnit.Box => piecesPerBox,
             AssistantQuantityUnit.Package => piecesPerPackage,
+            // Catalog has no PiecesPerCan yet — always ambiguous until that contract exists.
+            AssistantQuantityUnit.Can => 0,
             _ => 0
         };
 
@@ -171,6 +181,7 @@ internal static class AssistantCartQuantity
             AssistantQuantityUnit.Carton => "کارتن",
             AssistantQuantityUnit.Box => "باکس",
             AssistantQuantityUnit.Package => "بسته",
+            AssistantQuantityUnit.Can => "قوطی",
             _ => "عدد"
         };
 }

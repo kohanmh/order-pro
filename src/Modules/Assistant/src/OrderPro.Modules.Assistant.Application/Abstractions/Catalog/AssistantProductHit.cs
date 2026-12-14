@@ -13,4 +13,13 @@ public sealed record AssistantProductHit(
     string? Barcode = null,
     decimal? VendorPrice = null,
     decimal? DiscountPercent = null,
-    decimal? TaxPercent = null);
+    decimal? TaxPercent = null,
+    decimal? BasePrice = null,
+    decimal? FinalUnitPrice = null,
+    decimal? AmountBeforeDiscount = null,
+    decimal? DiscountAmount = null,
+    decimal? TaxAmount = null,
+    decimal? FinalAmount = null,
+    int? PricedQuantity = null,
+    bool DiscountConfirmed = false,
+    bool DiscountPotential = false);

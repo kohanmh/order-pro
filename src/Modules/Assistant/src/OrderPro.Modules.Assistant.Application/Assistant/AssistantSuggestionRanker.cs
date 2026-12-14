@@ -1,3 +1,5 @@
+using OrderPro.Modules.Assistant.Application.Ordering;
+
 namespace OrderPro.Modules.Assistant.Application.Assistant;
 
 internal enum AssistantSuggestionIntent
@@ -10,7 +12,8 @@ internal sealed record AssistantRankSignals(
     IReadOnlyDictionary<Guid, int> PurchaseRecencyScore,
     IReadOnlyDictionary<Guid, int> RelatedStorePopularity,
     bool RelatedStoreSampleSufficient,
-    IReadOnlySet<Guid>? ForgottenProductIds = null);
+    IReadOnlySet<Guid>? ForgottenProductIds = null,
+    AssistantCartStatus CartStatus = AssistantCartStatus.Unavailable);
 
 internal sealed record AssistantRankCandidate(
     Guid ProductId,

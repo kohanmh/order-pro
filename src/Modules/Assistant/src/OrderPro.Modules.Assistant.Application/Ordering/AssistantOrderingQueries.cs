@@ -157,156 +157,12 @@ internal static class AssistantOrderingQueries
             AssistantJson.Web);
     }
 
-    internal static Result<string> NormalizeCartJson(string payload, Guid customerId)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(payload);
-            JsonElement root = Unwrap(document.RootElement);
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (JsonElement cart in root.EnumerateArray())
-                {
-                    if (!MatchesCustomer(cart, customerId))
-                    {
-                        continue;
-                    }
+    internal static Result<string> NormalizeCartJson(string payload, Guid customerId) =>
+        AssistantCartSnapshotReader.ToNormalizedResult(
+            AssistantCartSnapshotReader.FromResult(Result.Success(payload), customerId));
 
-                    return RequireRecognizableCart(cart);
-                }
-
-                JsonElement? only = root.GetArrayLength() == 1 ? root[0] : null;
-                if (only is JsonElement single && !HasCustomer(single))
-                {
-                    return RequireRecognizableCart(single);
-                }
-
-                return ValidEmptyCart(customerId);
-            }
-
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return Result.Failure<string>(CartPayloadInvalid);
-            }
-
-            if (HasCustomer(root) && !MatchesCustomer(root, customerId))
-            {
-                return ValidEmptyCart(customerId);
-            }
-
-            return RequireRecognizableCart(root);
-        }
-        catch (JsonException)
-        {
-            return Result.Failure<string>(CartPayloadInvalid);
-        }
-    }
-
-    private static readonly Error CartPayloadInvalid = Error.Problem(
-        "Assistant.CartPayloadInvalid",
-        "پاسخ سبد نامعتبر یا ناقص است.");
-
-    private static readonly Error CartPayloadIncomplete = Error.Problem(
-        "Assistant.CartPayloadIncomplete",
-        "پاسخ سبد ناقص است و برای پیشنهاد وابسته به سبد قابل اعتماد نیست.");
-
-    private static Result<string> RequireRecognizableCart(JsonElement cart)
-    {
-        if (cart.ValueKind != JsonValueKind.Object)
-        {
-            return Result.Failure<string>(CartPayloadInvalid);
-        }
-
-        if (TryGetProperty(cart, out JsonElement branches, "vendorBranches", "VendorBranches"))
-        {
-            if (branches.ValueKind != JsonValueKind.Array)
-            {
-                return Result.Failure<string>(CartPayloadInvalid);
-            }
-
-            if (branches.GetArrayLength() == 0)
-            {
-                return cart.GetRawText();
-            }
-
-            foreach (JsonElement branch in branches.EnumerateArray())
-            {
-                if (branch.ValueKind != JsonValueKind.Object
-                    || !TryGetProperty(branch, out JsonElement branchItems, "items", "Items")
-                    || branchItems.ValueKind != JsonValueKind.Array)
-                {
-                    return Result.Failure<string>(CartPayloadInvalid);
-                }
-
-                Result itemsOk = ValidateCartItems(branchItems);
-                if (itemsOk.IsFailure)
-                {
-                    return Result.Failure<string>(itemsOk.Error);
-                }
-            }
-
-            return cart.GetRawText();
-        }
-
-        if (TryGetProperty(cart, out JsonElement items, "items", "Items"))
-        {
-            if (items.ValueKind != JsonValueKind.Array)
-            {
-                return Result.Failure<string>(CartPayloadInvalid);
-            }
-
-            Result itemsOk = ValidateCartItems(items);
-            return itemsOk.IsFailure
-                ? Result.Failure<string>(itemsOk.Error)
-                : cart.GetRawText();
-        }
-
-        return Result.Failure<string>(CartPayloadInvalid);
-    }
-
-    /// <summary>
-    /// Incomplete rows (missing/empty product id) must not be treated as a trustworthy cart snapshot.
-    /// </summary>
-    private static Result ValidateCartItems(JsonElement items)
-    {
-        foreach (JsonElement item in items.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                return Result.Failure(CartPayloadIncomplete);
-            }
-
-            if (!TryReadLineProductId(item, out Guid productId) || productId == Guid.Empty)
-            {
-                return Result.Failure(CartPayloadIncomplete);
-            }
-        }
-
-        return Result.Success();
-    }
-
-    private static Result<string> ValidEmptyCart(Guid customerId) =>
-        JsonSerializer.Serialize(
-            new
-            {
-                customerId,
-                vendorBranches = Array.Empty<object>()
-            },
-            AssistantJson.Web);
-
-    private static bool TryGetProperty(JsonElement element, out JsonElement value, params string[] names)
-    {
-        foreach (string name in names)
-        {
-            if (element.TryGetProperty(name, out value))
-            {
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
-    }
+    internal static AssistantCartSnapshot ReadCartSnapshot(Result<string> payload, Guid customerId) =>
+        AssistantCartSnapshotReader.FromResult(payload, customerId);
 
     internal static bool TryFindCartItem(string payload, Guid productId, out Guid cartId, out Guid itemId)
     {
@@ -418,22 +274,6 @@ internal static class AssistantOrderingQueries
             && value.ValueKind == JsonValueKind.String
             && Guid.TryParse(value.GetString(), out id);
     }
-
-    private static bool MatchesCustomer(JsonElement cart, Guid customerId)
-    {
-        if (customerId == Guid.Empty)
-        {
-            return true;
-        }
-
-        return HasCustomer(cart)
-            && (TryReadGuid(cart, "customerId", out Guid id) || TryReadGuid(cart, "CustomerId", out id))
-            && id == customerId;
-    }
-
-    private static bool HasCustomer(JsonElement cart) =>
-        cart.ValueKind == JsonValueKind.Object
-        && (cart.TryGetProperty("customerId", out _) || cart.TryGetProperty("CustomerId", out _));
 
     private static bool ReadBool(JsonElement root, string name)
     {

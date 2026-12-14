@@ -46,6 +46,8 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
         Result<string> suggested = await AssistantCatalogSuggest.SearchAsync(
             catalog,
             pricing,
+            new FakeEngagementApi(),
+            new FakeCustomerApi(),
             ordering,
             http,
             searchArgs.RootElement,

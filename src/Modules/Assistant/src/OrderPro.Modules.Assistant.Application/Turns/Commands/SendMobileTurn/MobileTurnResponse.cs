@@ -1,3 +1,5 @@
+using OrderPro.Modules.Assistant.Application.Abstractions.Assistant;
+
 namespace OrderPro.Modules.Assistant.Application.Turns.Commands.SendMobileTurn;
 
 public sealed record MobileTurnResponse(
@@ -9,4 +11,5 @@ public sealed record MobileTurnResponse(
     string? ErrorCode,
     int? RetryAfterSeconds,
     string BusinessAction = "None",
-    string? ProviderTrace = null);
+    string? ProviderTrace = null,
+    IReadOnlyList<AssistantProductPresentation>? Products = null);

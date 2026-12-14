@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\..\Finance\src\OrderPro.Modules.Finance.PublicApi\OrderPro.Modules.Finance.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\Ordering\src\OrderPro.Modules.Ordering.PublicApi\OrderPro.Modules.Ordering.PublicApi.csproj" />
+    <ProjectReference Include="..\..\..\Engagement\src\OrderPro.Modules.Engagement.PublicApi\OrderPro.Modules.Engagement.PublicApi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Assistant.Infrastructure" />

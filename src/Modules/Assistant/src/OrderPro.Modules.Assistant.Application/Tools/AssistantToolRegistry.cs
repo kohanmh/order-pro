@@ -16,6 +16,8 @@ using OrderPro.Modules.Assistant.Application.Json;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -24,6 +26,8 @@ namespace OrderPro.Modules.Assistant.Application.Tools;
 internal sealed class AssistantToolRegistry(
     ICatalogApi catalog,
     IPricingApi pricing,
+    IEngagementApi engagement,
+    ICustomerApi customers,
     IOrderingCartApi ordering,
     IFinanceApi finance,
     IAssistantHttpGateway http,
@@ -317,6 +321,8 @@ internal sealed class AssistantToolRegistry(
         AssistantCatalogSuggest.SearchAsync(
             catalog,
             pricing,
+            engagement,
+            customers,
             ordering,
             http,
             root,
@@ -426,7 +432,29 @@ internal sealed class AssistantToolRegistry(
             scope.UserId,
             hits,
             cancellationToken);
-        return JsonSerializer.Serialize(new { success = true, items = priced }, AssistantJson.Web);
+        AssistantConfirmedPricing.ApplyResult confirmed = await AssistantConfirmedPricing.ApplyAsync(
+            engagement,
+            customers,
+            catalog,
+            scope.CustomerId,
+            scope.StoreId,
+            scope.UserId,
+            priced,
+            quantities: null,
+            cancellationToken);
+        return JsonSerializer.Serialize(
+            new
+            {
+                success = true,
+                items = confirmed.Hits,
+                diagnostics = new
+                {
+                    engagementCalls = confirmed.EngagementCalls,
+                    catalogFactCalls = confirmed.CatalogFactCalls,
+                    audienceCalls = confirmed.AudienceCalls
+                }
+            },
+            AssistantJson.Web);
     }
 
     private async Task<Result<string>> AddToCart(JsonElement root, AssistantToolScope scope, CancellationToken cancellationToken)

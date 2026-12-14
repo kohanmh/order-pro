@@ -28,7 +28,10 @@ internal static class ToolResultModelProjection
         "requiresCode", "nextAction", "generatedCount", "detectedCount", "skippedExistingCount", "totalCount",
         "page", "pageSize", "hasNextPage", "hasPreviousPage", "hasMore", "truncated", "eta", "estimatedAtUtc",
         "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion", "group", "groupKey", "suggestionReason",
-        "substituteKind", "intent", "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit"
+        "substituteKind", "intent", "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit",
+        "finalUnitPrice", "amountBeforeDiscount", "discountAmount", "taxAmount", "finalAmount",
+        "discountConfirmed", "discountPotential", "pricedQuantity", "diagnostics", "engagementCalls",
+        "catalogFactCalls", "audienceCalls", "pricingCalls", "availabilityBatchPosts", "cartStatus"
     };
 
     private static readonly HashSet<string> CollectionFields = new(StringComparer.OrdinalIgnoreCase)
@@ -49,7 +52,11 @@ internal static class ToolResultModelProjection
         "replayed", "duplicated", "nextAction", "eta", "estimatedAtUtc", "validUntilUtc", "startsAtUtc", "endsAtUtc",
         "orderNumber", "orderId", "vendorName", "vendorBranchName", "progress", "remainingQuantity",
         "group", "groupKey", "suggestionReason", "substituteKind", "brand",
-        "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit"
+        "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit",
+        "finalUnitPrice", "amountBeforeDiscount", "discountAmount", "taxAmount", "finalAmount",
+        "discountConfirmed", "discountPotential", "pricedQuantity",
+        "engagementCalls", "catalogFactCalls", "audienceCalls", "pricingCalls",
+        "availabilityBatchPosts", "availabilityPosts", "cartStatus", "relatedStoreSampleSufficient"
     };
 
     internal static string Compact(

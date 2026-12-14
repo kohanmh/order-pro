@@ -119,7 +119,7 @@ public sealed class AssistantOrderingQueriesTests
             Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
 
         Assert.True(json.IsFailure);
-        Assert.Equal("Assistant.CartPayloadInvalid", json.Error.Code);
+        Assert.Equal("Assistant.CartPayloadIncomplete", json.Error.Code);
     }
 
     [Fact]

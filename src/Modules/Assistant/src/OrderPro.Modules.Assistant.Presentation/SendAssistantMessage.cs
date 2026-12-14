@@ -49,7 +49,8 @@ internal sealed class SendAssistantMessage : IEndpoint
                     reply = outcome.Reply,
                     replayed = outcome.Replayed,
                     errorCode = outcome.ErrorCode,
-                    errorMessage = outcome.ErrorMessage
+                    errorMessage = outcome.ErrorMessage,
+                    products = outcome.Products
                 }),
                 ApiResults.Problem);
         })

@@ -95,7 +95,7 @@ internal static partial class AssistantRequestLineParser
     }
 
     [GeneratedRegex(
-        @"^(?<amount>\d+|[\u06F0-\u06F9]+|[\u0660-\u0669]+|یک|یکی|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|بیست|سی)\s*(?<unit>کارتن|کارتن‌ها|کارتنها|باکس|بسته|بسته‌ها|عدد|عددها|carton|cartons|box|boxes|piece|pieces|ctn|pcs)\s+",
+        @"^(?<amount>\d+|[\u06F0-\u06F9]+|[\u0660-\u0669]+|یک|یکی|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|بیست|سی)\s*(?<unit>کارتن|کارتن‌ها|کارتنها|باکس|بسته|بسته‌ها|قوطی|قوطی‌ها|قوطیها|عدد|عددها|carton|cartons|box|boxes|can|cans|package|packages|piece|pieces|ctn|pcs)\s+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled)]
     private static partial Regex LeadingQuantityRegex();
 }
