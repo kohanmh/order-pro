@@ -60,8 +60,9 @@ internal static class DiscountSuggestionSelection
 
     /// <summary>
     /// Next-tier first, then independent; total unique capped at <paramref name="maxTotal"/>.
-    /// Best option per plan is preferred first. Non-equivalent alternatives for the same plan
-    /// are kept when capacity remains. Fully equivalent rows (same purchase/savings/units) merge.
+    /// Best option per plan is preferred first. Distinct mutation identities for the same plan
+    /// (different products / vendor products / target quantities) stay when capacity remains.
+    /// Identical purchase/savings/units alone never merge two different mutations.
     /// </summary>
     public static IReadOnlyList<T> TakeNextTierThenIndependent<T>(
         IEnumerable<T> ranked,
@@ -87,7 +88,6 @@ internal static class DiscountSuggestionSelection
         var planBest = new List<T>();
         var alternatives = new List<T>();
         var seenPlanBest = new HashSet<Guid>();
-        var seenEquivalence = new HashSet<(Guid Plan, long Purchase, long Savings, int Units)>();
         var selectedKeys = new HashSet<Guid>();
 
         foreach (T item in nextTierSorted)
@@ -98,12 +98,6 @@ internal static class DiscountSuggestionSelection
                 continue;
             }
 
-            (Guid Plan, long Purchase, long Savings, int Units) equivalence = (
-                plan,
-                additionalPurchaseGross(item),
-                incrementalSavingsGross(item),
-                addedUnits(item));
-            seenEquivalence.Add(equivalence);
             selectedKeys.Add(stableKey(item));
             planBest.Add(item);
         }
@@ -117,17 +111,6 @@ internal static class DiscountSuggestionSelection
             }
 
             Guid plan = planId(item) ?? key;
-            (Guid Plan, long Purchase, long Savings, int Units) equivalence = (
-                plan,
-                additionalPurchaseGross(item),
-                incrementalSavingsGross(item),
-                addedUnits(item));
-            if (!seenEquivalence.Add(equivalence))
-            {
-                selectedKeys.Remove(key);
-                continue;
-            }
-
             if (seenPlanBest.Contains(plan))
             {
                 alternatives.Add(item);

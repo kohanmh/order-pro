@@ -902,7 +902,7 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
             .. DiscountSuggestionSelection.TakeNextTierThenIndependent(
                 mergedSuggestions,
                 item => item.SuggestionKind,
-                item => item.Reasons is { Count: > 0 } ? item.Reasons[0].DiscountId : null,
+                PlanDiscountId,
                 item => item.AdditionalPurchaseGrossMinorUnits,
                 item => item.IncrementalSavingsGrossMinorUnits,
                 item => Math.Max(0, item.SuggestedQuantity),
@@ -927,6 +927,22 @@ internal sealed class GetCartDiscountSuggestionsQueryHandler(
         return blockedItems.Length > 0
             ? CartDiscountSuggestionsPageResponse.Blocked(blockedItems, failed)
             : CartDiscountSuggestionsPageResponse.Ok([], failed);
+    }
+
+    /// <summary>
+    /// Prefer the next-tier / carton plan id over whichever applied reason happens to sort first.
+    /// </summary>
+    internal static Guid? PlanDiscountId(CartDiscountSuggestionResponse item)
+    {
+        if (item.Reasons is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        CartDiscountSuggestionReasonResponse? nextTier = item.Reasons.FirstOrDefault(reason =>
+            string.Equals(reason.Type, CartDiscountSuggestionReasonTypes.NextTier, StringComparison.Ordinal)
+            && reason.DiscountId is Guid);
+        return nextTier?.DiscountId ?? item.Reasons[0].DiscountId;
     }
 
     private async Task<Result<CartDiscountSuggestionsPageResponse>> BuildBranchSuggestionsSafeAsync(
