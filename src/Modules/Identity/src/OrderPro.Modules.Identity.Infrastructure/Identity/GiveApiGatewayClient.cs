@@ -15,8 +15,6 @@ internal sealed class GiveApiGatewayClient(
     IMemoryCache cache) : IShahkarVerifier
 {
     private static readonly object TokenCacheKey = new();
-    private static readonly Error Unavailable = Error.Problem(
-        "Shahkar.Unavailable", "سرویس استعلام شاهکار در دسترس نیست.");
 
     public async Task<Result<bool>> VerifyAsync(
         string mobile,
@@ -35,19 +33,19 @@ internal sealed class GiveApiGatewayClient(
             || !TryReadEndpoint("VerifyUrl", "GIVEAPI_SHAHKAR_URL", out Uri sendUrl)
             || !string.Equals(tokenUrl.Authority, sendUrl.Authority, StringComparison.OrdinalIgnoreCase))
         {
-            return Result.Failure<bool>(Unavailable);
+            return Result.Failure<bool>(ShahkarErrors.Misconfigured);
         }
 
         try
         {
-            string? token = await GetTokenAsync(tokenUrl, customer, password, cancellationToken);
-            if (string.IsNullOrWhiteSpace(token))
+            Result<string> token = await GetTokenAsync(tokenUrl, customer, password, cancellationToken);
+            if (token.IsFailure)
             {
-                return Result.Failure<bool>(Unavailable);
+                return Result.Failure<bool>(token.Error);
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Post, sendUrl);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
             request.Headers.Add("instanceid", instanceId);
             request.Headers.Add("action", action);
             // GiveAPI requires a known content length when forwarding the verification payload.
@@ -58,11 +56,17 @@ internal sealed class GiveApiGatewayClient(
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 cache.Remove(TokenCacheKey);
+                return Result.Failure<bool>(ShahkarErrors.AccessDenied);
+            }
+
+            if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout)
+            {
+                return Result.Failure<bool>(ShahkarErrors.Timeout);
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                return Result.Failure<bool>(Unavailable);
+                return Result.Failure<bool>(ShahkarErrors.ProviderError);
             }
 
             GatewayResponse? reply = await response.Content.ReadFromJsonAsync<GatewayResponse>(cancellationToken);
@@ -71,31 +75,36 @@ internal sealed class GiveApiGatewayClient(
                 return Result.Success(matched);
             }
 
-            return Result.Failure<bool>(Unavailable);
+            if (reply?.Response?.Service?.Data is { IsSuccess: false })
+            {
+                return Result.Failure<bool>(ShahkarErrors.VerificationFailed);
+            }
+
+            return Result.Failure<bool>(ShahkarErrors.InvalidResponse);
         }
         catch (HttpRequestException)
         {
-            return Result.Failure<bool>(Unavailable);
+            return Result.Failure<bool>(ShahkarErrors.Unavailable);
         }
         catch (JsonException)
         {
-            return Result.Failure<bool>(Unavailable);
+            return Result.Failure<bool>(ShahkarErrors.InvalidResponse);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Result.Failure<bool>(Unavailable);
+            return Result.Failure<bool>(ShahkarErrors.Timeout);
         }
     }
 
-    private async Task<string?> GetTokenAsync(
+    private async Task<Result<string>> GetTokenAsync(
         Uri endpoint,
         string customer,
         string password,
         CancellationToken cancellationToken)
     {
-        if (cache.TryGetValue(TokenCacheKey, out string? cached))
+        if (cache.TryGetValue(TokenCacheKey, out string? cached) && !string.IsNullOrWhiteSpace(cached))
         {
-            return cached;
+            return Result.Success(cached);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -104,16 +113,26 @@ internal sealed class GiveApiGatewayClient(
         request.Content = new ByteArrayContent([]);
 
         using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return Result.Failure<string>(ShahkarErrors.AuthenticationFailed);
+        }
+
+        if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout)
+        {
+            return Result.Failure<string>(ShahkarErrors.Timeout);
+        }
+
         if (!response.IsSuccessStatusCode)
         {
-            return null;
+            return Result.Failure<string>(ShahkarErrors.AuthenticationFailed);
         }
 
         TokenResponse? reply = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken);
         if (reply is null || !string.Equals(reply.Status, "success", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(reply.Token))
         {
-            return null;
+            return Result.Failure<string>(ShahkarErrors.AuthenticationFailed);
         }
 
         int seconds = configuration.GetValue<int?>("GIVEAPI_TOKEN_CACHE_SECONDS") ?? configuration.GetValue("Shahkar:TokenCacheSeconds", 300);
@@ -122,7 +141,7 @@ internal sealed class GiveApiGatewayClient(
             cache.Set(TokenCacheKey, reply.Token, TimeSpan.FromSeconds(seconds));
         }
 
-        return reply.Token;
+        return Result.Success(reply.Token);
     }
 
     private string? ReadSetting(string key, string legacyKey) =>

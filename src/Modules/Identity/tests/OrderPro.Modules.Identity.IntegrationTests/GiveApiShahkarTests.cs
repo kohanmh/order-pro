@@ -12,11 +12,15 @@ namespace OrderPro.Modules.Identity.IntegrationTests;
 public sealed class GiveApiShahkarTests
 {
     [Theory]
-    [InlineData(true, true, false)]
-    [InlineData(false, true, false)]
-    [InlineData(null, false, false)]
-    [InlineData(null, false, true)]
-    public async Task Verifies_using_the_gateway_contract(bool? matched, bool expectedSuccess, bool timeout)
+    [InlineData(true, true, false, null)]
+    [InlineData(false, true, false, null)]
+    [InlineData(null, false, false, "Shahkar.InvalidResponse")]
+    [InlineData(null, false, true, "Shahkar.Timeout")]
+    public async Task Verifies_using_the_gateway_contract(
+        bool? matched,
+        bool expectedSuccess,
+        bool timeout,
+        string? expectedErrorCode)
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -46,7 +50,7 @@ public sealed class GiveApiShahkarTests
         }
         else
         {
-            Assert.Equal("Shahkar.Unavailable", result.Error.Code);
+            Assert.Equal(expectedErrorCode, result.Error.Code);
         }
     }
 
