@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.Shared;
 using OrderPro.Modules.Catalog.Domain.Products;
 using OrderPro.Modules.Customers.PublicApi;
@@ -26,6 +27,11 @@ internal sealed class GetRelatedProductIdsQueryHandler(
         if (request.ProductId == Guid.Empty || request.CustomerId == Guid.Empty || request.StoreId == Guid.Empty)
         {
             return Result.Failure<IReadOnlyList<Guid>>(ProductErrors.ContextRequired);
+        }
+
+        if (request.VisitorProductIds is { Count: 0 })
+        {
+            return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
         Result<CatalogStorefrontContext?> storefront = await CatalogStorefrontScope.ResolveAsync(
@@ -97,8 +103,23 @@ internal sealed class GetRelatedProductIdsQueryHandler(
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
+        Guid[] candidateIds = [.. candidates.Select(item => item.Id)];
+        if (request.VisitorProductIds is not null)
+        {
+            candidateIds = [.. candidateIds.Where(request.VisitorProductIds.Contains)];
+            if (candidateIds.Length == 0)
+            {
+                return Result.Success<IReadOnlyList<Guid>>([]);
+            }
+        }
+
         StoreProductScope scope = await storefrontPricing.ResolveScopeAsync(
-            request.StoreId, null, null, [.. candidates.Select(item => item.Id)], null, cancellationToken);
+            request.StoreId,
+            vendorId: null,
+            request.VisitorVendorBranchId,
+            candidateIds,
+            request.VisitorProductIds,
+            cancellationToken);
         HashSet<Guid> eligibleIds = scope.ProductIds.ToHashSet();
         CandidateRow[] eligible = [.. candidates.Where(item => eligibleIds.Contains(item.Id))];
         if (eligible.Length == 0)
@@ -117,9 +138,11 @@ internal sealed class GetRelatedProductIdsQueryHandler(
                 FirstValidOrderQuantity = Product.FirstPackMultiple(row.MinOrderQuantity, Math.Max(1, row.PackSize))
             })],
             cancellationToken);
-        HashSet<Guid> stockedIds = [.. rankedStock.Where(card => card.InStock == true).Select(card => card.Id)];
+        var stockGroups = rankedStock.ToDictionary(
+            card => card.Id,
+            card => StorefrontOrdering.StockGroup(card.InStock));
         return eligible
-            .OrderByDescending(item => stockedIds.Contains(item.Id))
+            .OrderBy(item => stockGroups.GetValueOrDefault(item.Id, StorefrontOrdering.UnknownStockGroup))
             .ThenBy(item => item.BrandId == product.BrandId ? 0 : 1)
             .ThenBy(item => item.Id)
             .Take(limit)

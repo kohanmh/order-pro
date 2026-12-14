@@ -95,4 +95,21 @@ public sealed class StorefrontOrderingTests
         Assert.Equal([Id(2), Id(4), Id(1), Id(5), Id(6), Id(3)], ascending);
         Assert.Equal([Id(1), Id(2), Id(4), Id(3), Id(6), Id(5)], descending);
     }
+
+    [Fact]
+    public void OrderPreservingInput_keeps_relative_order_inside_stock_groups()
+    {
+        Guid[] input = [Id(1), Id(2), Id(3), Id(4)];
+        var groups = new Dictionary<Guid, int>
+        {
+            [Id(1)] = StorefrontOrdering.OutOfStockGroup,
+            [Id(2)] = StorefrontOrdering.InStockGroup,
+            [Id(3)] = StorefrontOrdering.InStockGroup,
+            [Id(4)] = StorefrontOrdering.OutOfStockGroup
+        };
+
+        Guid[] ordered = StorefrontOrdering.OrderPreservingInput(input, groups);
+
+        Assert.Equal([Id(2), Id(3), Id(1), Id(4)], ordered);
+    }
 }

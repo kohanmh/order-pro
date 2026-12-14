@@ -112,4 +112,15 @@ public interface ICatalogApi
         string searchTerm,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    /// <summary>
+    /// Filters candidate product ids by brand/vendor/category and returns a
+    /// stock-first global order (optional price sort) for the full set.
+    /// Default implementation returns the input order unchanged.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> FilterStorefrontCandidateIdsAsync(
+        CatalogStorefrontCandidateFilterRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+            request.ProductIds is null ? [] : [.. request.ProductIds.Where(id => id != Guid.Empty).Distinct()]);
 }

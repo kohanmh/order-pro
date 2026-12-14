@@ -255,6 +255,74 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal(50_000, Assert.Single(fixedCandidate.Tiers).Value);
     }
 
+    [Fact]
+    public void BuildResponse_pages_catalog_ordered_ids_without_reranking()
+    {
+        var first = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        var third = Guid.Parse("10000000-0000-0000-0000-000000000003");
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 50, [], new Dictionary<Guid, int> { [first] = 0 }),
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 100, [], new Dictionary<Guid, int> { [second] = 0 }),
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 10, [], new Dictionary<Guid, int> { [third] = 0 })
+        ];
+        // Catalog stock-first order places a lower-discount product first.
+        Guid[] catalogOrder = [third, first, second];
+
+        AmazingProductCandidatesResponse page1 =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates,
+                catalogOrder.ToHashSet(),
+                page: 1,
+                pageSize: 2,
+                orderedProductIds: catalogOrder);
+        AmazingProductCandidatesResponse page2 =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(
+                candidates,
+                catalogOrder.ToHashSet(),
+                page: 2,
+                pageSize: 2,
+                orderedProductIds: catalogOrder);
+
+        Assert.Equal([third, first], page1.ProductIds);
+        Assert.True(page1.HasNextPage);
+        Assert.Equal(3, page1.TotalCount);
+        Assert.Equal([second], page2.ProductIds);
+        Assert.False(page2.HasNextPage);
+    }
+
+    [Fact]
+    public void RankProductIds_applies_discount_ranking_before_catalog_stock_order()
+    {
+        var high = Guid.Parse("10000000-0000-0000-0000-000000000010");
+        var low = Guid.Parse("10000000-0000-0000-0000-000000000020");
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 5, [], new Dictionary<Guid, int> { [low] = 0 }),
+            Candidate(Guid.NewGuid(), DiscountCategory.Product, 40, [], new Dictionary<Guid, int> { [high] = 0 })
+        ];
+
+        Guid[] ranked = GetAmazingProductCandidatesQueryHandler.RankProductIds(candidates);
+
+        Assert.Equal([high, low], ranked);
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("", null, null)]
+    [InlineData("priceAsc", "price", "asc")]
+    [InlineData("priceDesc", "price", "desc")]
+    [InlineData("price", "price", "asc")]
+    public void MapCatalogSort_maps_customer_sort_tokens(string? sort, string? expectedBy, string? expectedDirection)
+    {
+        (string? sortBy, string? sortDirection) =
+            GetAmazingProductCandidatesQueryHandler.MapCatalogSort(sort);
+
+        Assert.Equal(expectedBy, sortBy);
+        Assert.Equal(expectedDirection, sortDirection);
+    }
+
     private static AmazingDiscountCandidate Candidate(
         Guid discountId,
         DiscountCategory category,

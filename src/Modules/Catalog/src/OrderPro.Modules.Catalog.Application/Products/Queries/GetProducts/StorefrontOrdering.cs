@@ -47,6 +47,29 @@ internal static class StorefrontOrdering
         return [.. ordered.ThenBy(row => row.Id).Select(row => row.Id)];
     }
 
+    /// <summary>
+    /// Stock-first reordering that keeps the caller's relative product order
+    /// inside each stock group (used for discount-ranked amazing candidates).
+    /// </summary>
+    public static Guid[] OrderPreservingInput(
+        IReadOnlyList<Guid> inputOrder,
+        IReadOnlyDictionary<Guid, int> stockGroups)
+    {
+        var index = inputOrder
+            .Select((id, position) => (id, position))
+            .GroupBy(pair => pair.id)
+            .ToDictionary(group => group.Key, group => group.First().position);
+
+        return
+        [
+            .. inputOrder
+                .Distinct()
+                .OrderBy(id => stockGroups.GetValueOrDefault(id, UnknownStockGroup))
+                .ThenBy(id => index.GetValueOrDefault(id, int.MaxValue))
+                .ThenBy(id => id)
+        ];
+    }
+
     private static IOrderedEnumerable<StorefrontOrderRow> ApplySelectedSort(
         IOrderedEnumerable<StorefrontOrderRow> ordered,
         bool sortByPrice,

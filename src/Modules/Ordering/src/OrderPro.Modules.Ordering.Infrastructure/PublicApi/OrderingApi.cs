@@ -5,6 +5,7 @@ using OrderPro.Modules.Ordering.Application.Admin;
 using OrderPro.Modules.Ordering.Application.Admin.Queries.GetAdminOrderItem;
 using OrderPro.Modules.Ordering.Application.Methods;
 using OrderPro.Modules.Ordering.Application.Methods.Queries.GetOrderMethods;
+using OrderPro.Modules.Ordering.Application.Orders.Queries.GetVisitOrderSummaries;
 using OrderPro.Modules.Ordering.Application.Routing;
 using OrderPro.Modules.Ordering.Application.Routing.Queries.GetDeliveryRoute;
 using OrderPro.Modules.Ordering.Application.Shipments.Queries.GetShipmentItem;
@@ -96,6 +97,35 @@ internal sealed class OrderingApi(ISender sender, ILogger<OrderingApi> logger) :
         ];
 
         return new OrderingRouteLookup(route.Id, route.Status, orderIds);
+    }
+
+    public async Task<IReadOnlyList<OrderingVisitOrderSummary>> GetVisitOrderSummariesAsync(
+        Guid visitId,
+        Guid? createdByUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (visitId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<VisitOrderSummaryResponse>> result = await sender.Send(
+            new GetVisitOrderSummariesQuery(visitId, createdByUserId),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            LogFailure(nameof(GetVisitOrderSummariesAsync), result.Error);
+            return [];
+        }
+
+        return
+        [
+            .. result.Value.Select(item => new OrderingVisitOrderSummary(
+                item.Id,
+                item.CreatedAtUtc,
+                item.TotalMinorUnits,
+                item.Currency))
+        ];
     }
 
     private async Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(

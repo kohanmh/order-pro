@@ -7,6 +7,7 @@ using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProductCatego
 using OrderPro.Modules.Catalog.Application.Products.Commands.ImportProducts;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPermittedProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductDiscountFacts;
+using OrderPro.Modules.Catalog.Application.Products.Queries.FilterStorefrontCandidateIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetProductLookups;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionCategoryProductIds;
 using OrderPro.Modules.Catalog.Application.Products.Queries.GetPromotionStoreProductIds;
@@ -200,6 +201,42 @@ internal sealed class CatalogApi(ISender sender, ILogger<CatalogApi> logger) : I
                 item.Unit ?? string.Empty,
                 item.DisplayUnit ?? string.Empty))
         ];
+    }
+
+    public async Task<IReadOnlyList<Guid>> FilterStorefrontCandidateIdsAsync(
+        CatalogStorefrontCandidateFilterRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.ProductIds is null || request.ProductIds.Count == 0 || request.StoreId == Guid.Empty)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new FilterStorefrontCandidateIdsQuery(
+                request.ProductIds,
+                request.StoreId,
+                request.BrandIds,
+                request.VendorIds,
+                request.CategoryIds,
+                request.SortBy,
+                request.SortDirection),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CatalogApi FilterStorefrontCandidateIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
     }
 
     public async Task<ImportCatalogProductsResponse> ImportProductsAsync(

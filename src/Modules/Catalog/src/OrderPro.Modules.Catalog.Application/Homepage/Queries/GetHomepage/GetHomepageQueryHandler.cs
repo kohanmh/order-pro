@@ -279,7 +279,9 @@ internal sealed class GetHomepageQueryHandler(
 
             foreach (ProductCardResponse card in priced)
             {
-                if (storefront is not null && (card.InStock != true || card.BasePrice <= 0 && card.FinalPrice <= 0))
+                // Homepage rails hide unavailable cards; zero list/final price is valid
+                // (free or fully discounted) and must still appear when in stock.
+                if (storefront is not null && card.InStock != true)
                 {
                     continue;
                 }
