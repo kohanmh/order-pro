@@ -12,7 +12,7 @@ public sealed class FilteredProductCountSqlTests
     public void Storefront_sql_requires_membership_without_changing_shared_filters()
     {
         Type handler = Assembly.Load("OrderPro.Modules.Catalog.Application")
-            .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")
+            .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")
             ?? throw new InvalidOperationException("Catalog handler was not found");
         string publicSql = (string)handler.GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)!
             .GetRawConstantValue()!;
@@ -94,11 +94,11 @@ public sealed class FilteredProductCountSqlTests
                     new { Id = ids[4], AudienceId = otherCustomerCategory } });
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
-                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
+                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")?
                 .GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
                 .GetRawConstantValue() as string ?? throw new InvalidOperationException("Catalog query SQL was not found");
             string scopedSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
-                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
+                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")?
                 .GetField("ScopedBaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
                 .GetRawConstantValue() as string ?? throw new InvalidOperationException("Scoped catalog SQL was not found");
             var parameters = new
@@ -251,7 +251,7 @@ public sealed class FilteredProductCountSqlTests
             // Products without a distributor are excluded even when no vendor filter is selected.
 
             string baseSql = Assembly.Load("OrderPro.Modules.Catalog.Application")
-                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.GetProductsQueryHandler")?
+                .GetType("OrderPro.Modules.Catalog.Application.Products.Queries.GetProducts.ProductCatalogSql")?
                 .GetField("BaseSql", BindingFlags.NonPublic | BindingFlags.Static)?
                 .GetRawConstantValue() as string ?? throw new InvalidOperationException("Catalog query SQL was not found");
 

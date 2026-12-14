@@ -1,72 +1,8 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Numerics;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Domain.Discounts;
-
-public static class DiscountConfigurationPolicy
-{
-    public static Result Validate(
-        DiscountCategory category,
-        Guid? paymentMethodId,
-        int maximumDiscountedQuantity,
-        int discountedQuantity = 0)
-    {
-        if (category == DiscountCategory.Payment && paymentMethodId is null
-            || category != DiscountCategory.Payment && paymentMethodId is not null)
-        {
-            return Result.Failure(DiscountErrors.InvalidPaymentMethod);
-        }
-
-        if (category != DiscountCategory.Product && maximumDiscountedQuantity > 0)
-        {
-            return Result.Failure(DiscountErrors.QuantityCapacityProductOnly);
-        }
-
-        if (maximumDiscountedQuantity < 0
-            || discountedQuantity < 0
-            || maximumDiscountedQuantity > 0 && discountedQuantity > maximumDiscountedQuantity)
-        {
-            return Result.Failure(DiscountErrors.InvalidQuantityCapacity);
-        }
-
-        return Result.Success();
-    }
-}
-
-public static class DiscountWindowPolicy
-{
-    public static bool IsRunning(Discount discount, DateTime atUtc) =>
-        discount.IsActive
-        && (!discount.StartsAtUtc.HasValue || discount.StartsAtUtc <= atUtc)
-        && (!discount.EndsAtUtc.HasValue || discount.EndsAtUtc >= atUtc);
-
-    public static Expression<Func<Discount, bool>> RunningAt(DateTime atUtc) => discount =>
-        discount.IsActive
-        && (!discount.StartsAtUtc.HasValue || discount.StartsAtUtc <= atUtc)
-        && (!discount.EndsAtUtc.HasValue || discount.EndsAtUtc >= atUtc);
-}
-
-public sealed record CouponValidation(bool Valid, Guid? DiscountId, string Message);
-
-public static class CouponValidationPolicy
-{
-    public static CouponValidation Validate(string? code, IEnumerable<Discount> discounts, DateTime atUtc)
-    {
-        string normalized = (code ?? string.Empty).Trim();
-        if (normalized.Length == 0)
-        {
-            return new CouponValidation(false, null, "Coupon code is required.");
-        }
-
-        Discount? match = discounts.FirstOrDefault(x =>
-            x.IsRunning(atUtc) && string.Equals(x.Code, normalized, StringComparison.OrdinalIgnoreCase));
-        return match is null
-            ? new CouponValidation(false, null, "Coupon is invalid or expired.")
-            : new CouponValidation(true, match.Id, $"{match.Name} is valid.");
-    }
-}
 
 public static class VolumeQuantityPolicy
 {

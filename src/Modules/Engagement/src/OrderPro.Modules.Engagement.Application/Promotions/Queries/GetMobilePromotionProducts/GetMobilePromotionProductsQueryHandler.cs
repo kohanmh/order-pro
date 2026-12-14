@@ -57,7 +57,7 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
             audience.Value.StoreCategoryIds.ToHashSet(),
             null,
             []);
-        if (!DiscountEngine.AudienceMatches(candidate, discountAudience)
+        if (!DiscountAudiencePolicy.Matches(candidate, discountAudience)
             || !candidate.Scheme.HasReservableCapacity(0))
         {
             return Result.Failure<MobilePromotionProductsResponse>(DiscountErrors.StoreNotAllowed);

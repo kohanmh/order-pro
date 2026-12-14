@@ -78,7 +78,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             null,
             []);
 
-        if (!DiscountEngine.AudienceMatches(candidate, discountAudience)
+        if (!DiscountAudiencePolicy.Matches(candidate, discountAudience)
             || !candidate.Scheme.HasReservableCapacity(0))
         {
             return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);

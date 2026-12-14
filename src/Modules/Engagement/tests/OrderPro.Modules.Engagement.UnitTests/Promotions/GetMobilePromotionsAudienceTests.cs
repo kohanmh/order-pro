@@ -69,11 +69,11 @@ public sealed class GetMobilePromotionsAudienceTests
             null,
             []);
 
-        Assert.True(DiscountEngine.AudienceMatches(universal, audienceA));
-        Assert.True(DiscountEngine.AudienceMatches(forA, audienceA));
-        Assert.False(DiscountEngine.AudienceMatches(forA, audienceB));
-        Assert.True(DiscountEngine.AudienceMatches(forCategory, audienceA));
-        Assert.False(DiscountEngine.AudienceMatches(forCategory, audienceB));
+        Assert.True(DiscountAudiencePolicy.Matches(universal, audienceA));
+        Assert.True(DiscountAudiencePolicy.Matches(forA, audienceA));
+        Assert.False(DiscountAudiencePolicy.Matches(forA, audienceB));
+        Assert.True(DiscountAudiencePolicy.Matches(forCategory, audienceA));
+        Assert.False(DiscountAudiencePolicy.Matches(forCategory, audienceB));
     }
 
     [Fact]

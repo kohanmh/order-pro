@@ -323,7 +323,7 @@ public sealed class CartDiscountSuggestionTests
             null);
         var facts = new CatalogDiscountFacts(
             productId, "Goods", "SKU", "piece", 1, 1000, 1, 1, 0m, [], null, null);
-        var candidate = new GetCartDiscountSuggestionsQueryHandler.Candidate(
+        var candidate = new Candidate(
             itemId,
             offer,
             facts,
@@ -340,8 +340,8 @@ public sealed class CartDiscountSuggestionTests
             ],
             IsPercentReward: true);
 
-        GetCartDiscountSuggestionsQueryHandler.CandidateTargetPlan[] plans =
-            GetCartDiscountSuggestionsQueryHandler.BuildCartonVolumeTargetPlans(
+        CandidateTargetPlan[] plans =
+            SuggestionTargetCalculator.BuildCartonVolumeTargetPlans(
                 [scheme],
                 [candidate],
                 branchId,

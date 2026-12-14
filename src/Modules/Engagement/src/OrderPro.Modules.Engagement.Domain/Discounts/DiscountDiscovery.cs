@@ -23,7 +23,7 @@ public static class DiscountDiscoveryPolicy
                 && x.Scheme.Category != DiscountCategory.Payment)
             .Where(x => x.Scheme.Category != DiscountCategory.Cart || x.ProductIds.Count > 0 || x.CategoryIds.Count > 0)
             .Where(x => x.Scheme.Category == DiscountCategory.Volume
-                ? DiscountEngine.MatchesProductOrVolumeTarget(x, productId, categoryIds)
+                ? DiscountProductScopePolicy.Matches(x, productId, categoryIds)
                 : (x.ProductIds.Count == 0 || x.ProductIds.Contains(productId))
                     && (x.CategoryIds.Count == 0 || x.CategoryIds.Overlaps(categoryIds)))
             .OrderByDescending(x => x.Scheme.Priority)
@@ -44,7 +44,7 @@ public static class DiscountDiscoveryPolicy
         var output = new List<DiscountDiscoveryHint>();
         long subtotal = lines.Sum(x => x.TotalMinorUnits);
         DiscountCandidate[] available = candidates
-            .Where(x => x.Scheme.IsRunning(atUtc) && !x.Scheme.RequiresCode && DiscountEngine.AudienceMatches(x, audience))
+            .Where(x => x.Scheme.IsRunning(atUtc) && !x.Scheme.RequiresCode && DiscountAudiencePolicy.Matches(x, audience))
             .ToArray();
 
         foreach (DiscountCandidate candidate in available)
@@ -106,7 +106,7 @@ public static class DiscountDiscoveryPolicy
 
             DiscountLine[] groupLines = group.ToArray();
             DiscountLine[] eligible = groupLines
-                .Where(x => DiscountEngine.MatchesProductOrVolumeTarget(candidate, x.ProductId, x.CategoryIds))
+                .Where(x => DiscountProductScopePolicy.Matches(candidate, x.ProductId, x.CategoryIds))
                 .ToArray();
             if (eligible.Length == 0)
             {
