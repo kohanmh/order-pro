@@ -20,6 +20,9 @@ public static class UserErrors
     public static Error NotFoundByMobile =>
         Error.NotFound("Users.NotFound","این شماره موبایل در سیستم ثبت نشده است.");
 
+    public static readonly Error RegistrationRequired = Error.Conflict(
+        "Registration.Required", "برای این شماره، ثبت نام مشتری را تکمیل کنید.");
+
     public static Error EmailAlreadyExists(string email) =>
         Error.Conflict("Users.EmailAlreadyExists", $"The user with the email '{email}' already exists");
 

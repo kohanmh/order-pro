@@ -24,11 +24,17 @@ internal sealed class RequestOtpCommandHandler(
         }
 
         User? user = await users.GetByMobileAsync(mobile.Value, cancellationToken);
+        bool registration = request.Purpose == OtpPurpose.CustomerRegistration;
+        if (!registration && request.DetectCustomerRegistration &&
+            (user is null || user.Status == UserStatus.PendingCustomerMobileVerification))
+        {
+            return Result.Failure<RequestOtpResponse>(UserErrors.RegistrationRequired);
+        }
+
         if (user is null)
         {
             return Result.Failure<RequestOtpResponse>(UserErrors.NotFoundByMobile);
         }
-        bool registration = request.Purpose == OtpPurpose.CustomerRegistration;
         if (registration
             ? !user.CanConfirmCustomerMobile(clock.UtcNow)
             : user.Status != UserStatus.Active)

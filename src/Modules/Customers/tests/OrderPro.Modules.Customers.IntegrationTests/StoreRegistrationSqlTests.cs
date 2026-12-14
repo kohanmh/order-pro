@@ -74,12 +74,17 @@ public sealed class StoreRegistrationSqlTests
             Assert.Equal(3, created.Value.Coverage.Count);
             Guid branchId = Assert.Single(created.Value.Coverage, item => item.CandidateCount == 1).BranchId!.Value;
 
+            ((PricingStub)pricing).DuplicateMatchForVendor = true;
             Result<CreateMyStoreResponse> replay = await sender.Send(command, ct);
             Assert.Equal(operation, replay.Value.StoreId);
+            Assert.Equal(branchId, Assert.Single(replay.Value.Coverage, item => item.CandidateCount == 1).BranchId);
             StoreVendorBranch mapping = Assert.Single(await context.Set<StoreVendorBranch>()
                 .Where(row => row.StoreId == operation).ToListAsync(ct));
             Assert.Equal(branchId, mapping.VendorBranchId);
 
+            Assert.True((await sender.Send(new DeactivateMyStoreCommand(Guid.NewGuid(), customer.Id, operation), ct)).IsFailure);
+            Assert.True((await sender.Send(new CreateMyStoreCommand(Guid.NewGuid(), customer.Id, Guid.NewGuid(),
+                "QA store", city.Id, "Address", "1234567890", 51.5m, 35.5m), ct)).IsFailure);
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
             MyStoreResponse store = Assert.Single((await sender.Send(new GetMyStoresQuery(user, customer.Id), ct)).Value);
@@ -87,9 +92,9 @@ public sealed class StoreRegistrationSqlTests
             ICustomerApi customers = scope.ServiceProvider.GetRequiredService<ICustomerApi>();
             Assert.True(await customers.CanAccessStoreOrderHistoryAsync(user, customer.Id, operation, ct));
             Assert.False(await customers.CanAccessStoreOrderHistoryAsync(Guid.NewGuid(), customer.Id, operation, ct));
+            Assert.True((await customers.GetOrderableVendorBranchIdsAsync(user, customer.Id, operation, cancellationToken: ct)).IsFailure);
             Assert.Equal(branchId, Assert.Single(store.CurrentBranches).Id);
 
-            ((PricingStub)pricing).DuplicateMatchForVendor = true;
             Result<CreateMyStoreResponse> rejected = await sender.Send(command with { OperationId = rejectedOperation }, ct);
             Assert.True(rejected.IsFailure);
             Assert.False(await context.Set<Store>().AnyAsync(row => row.Id == rejectedOperation, ct));

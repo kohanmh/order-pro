@@ -8,9 +8,15 @@ using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
+using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
 using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 using OrderPro.Modules.Identity.Application.Otps.Commands.StartCustomerRegistration;
+using OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
+using OrderPro.Modules.Identity.Application.Users.Commands.LoginUser;
 using OrderPro.Modules.Identity.Domain.Otps;
+using OrderPro.Modules.Identity.Domain.Roles;
+using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
 
 namespace OrderPro.Modules.Identity.IntegrationTests;
@@ -105,6 +111,150 @@ public sealed class CustomerRegistrationStartTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Starting_again_reuses_pending_registration_and_rejects_an_existing_account(bool pending)
+    {
+        var clock = new FixedClock();
+        const string mobile = "09120000000";
+        const string nationalCode = "0000000000";
+        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "user@example.test", mobile,
+            "encrypted", OtpCodeHasher.Hash("test-only", $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow);
+        if (!pending)
+        {
+            Assert.True(user.ConfirmCustomerMobile(mobile, nationalCode, user.RegistrationProof!, CustomerRole(clock.UtcNow), clock.UtcNow).IsSuccess);
+        }
+
+        List<string> steps = [];
+        ServiceCollection services = BaseServices();
+        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
+            ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IIdentityProviderService>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IEncryptionService>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IUnitOfWork>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton<IRequestHandler<RequestOtpCommand, Result<RequestOtpResponse>>>(new RecordOtp(steps));
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        ISender sender = provider.GetRequiredService<ISender>();
+        var command = new StartCustomerRegistrationCommand(mobile, nationalCode, "First", "Last", "user@example.test", "127.0.0.1");
+        Result<RequestOtpResponse> first = await sender.Send(command, TestContext.Current.CancellationToken);
+        Result<RequestOtpResponse> second = await sender.Send(command, TestContext.Current.CancellationToken);
+        Assert.Equal(pending, first.IsSuccess);
+        Assert.Equal(first.IsSuccess, second.IsSuccess);
+        Assert.Equal(pending ? ["otp", "otp"] : [], steps);
+        if (!pending)
+        {
+            Assert.Equal("Registration.MobileUnavailable", first.Error.Code);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, "123456", true)]
+    [InlineData(true, false, "123456", true)]
+    [InlineData(true, false, "123450", false)]
+    [InlineData(true, true, "123456", false)]
+    public async Task Otp_must_be_current_and_match_before_login_or_activation(bool registration, bool expired, string code, bool succeeds)
+    {
+        var clock = new FixedClock();
+        const string mobile = "09120000000";
+        const string nationalCode = "0000000000";
+        const string pepper = "test-only";
+        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "user@example.test", mobile,
+            "encrypted", OtpCodeHasher.Hash(pepper, $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow);
+        Role role = CustomerRole(clock.UtcNow);
+        if (!registration)
+        {
+            Assert.True(user.ConfirmCustomerMobile(mobile, nationalCode, user.RegistrationProof!, role, clock.UtcNow).IsSuccess);
+        }
+
+        OtpPurpose purpose = registration ? OtpPurpose.CustomerRegistration : OtpPurpose.Login;
+        string hash = OtpCodeHasher.Hash(pepper, "123456");
+        var challenge = OtpCode.Issue(mobile, hash, clock.UtcNow.AddMinutes(-2), clock.UtcNow.AddMinutes(expired ? -1 : 1), purpose);
+        List<string> steps = [];
+        ServiceCollection services = BaseServices();
+        services.AddSingleton<IRuntimeSettingReader, BaselineSettings>();
+        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
+            ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IOtpRepository>((method, args) => method switch
+        {
+            nameof(IOtpRepository.GetCurrentAsync) or nameof(IOtpRepository.GetCurrentRegistrationAsync) => Task.FromResult<OtpCode?>(expired ? null : challenge),
+            nameof(IOtpRepository.ConsumeAsync) => Task.FromResult(string.Equals(args[1] as string, hash, StringComparison.Ordinal) ? 1 : 0),
+            nameof(IOtpRepository.InsertAttempt) => null,
+            nameof(IOtpRepository.CountAttemptsAsync) => Task.FromResult(0),
+            _ => throw new InvalidOperationException(method)
+        }));
+        services.AddSingleton(Stub<IUnitOfWork>((method, args) => method switch
+        {
+            nameof(IUnitOfWork.SaveChangesAsync) => Task.FromResult(1),
+            nameof(IUnitOfWork.ExecuteRegistrationAsync) => ((Func<CancellationToken, Task<Result>>)args[0]!)((CancellationToken)args[1]!),
+            _ => throw new InvalidOperationException(method)
+        }));
+        services.AddSingleton(Stub<IRoleRepository>((method, _) => method == nameof(IRoleRepository.GetAsync)
+            ? Task.FromResult<Role?>(role) : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IIdentityProviderService>((method, _) =>
+        {
+            steps.Add(method);
+            return method switch
+            {
+                nameof(IIdentityProviderService.EnableRegisteredCustomerAsync) => Task.FromResult(Result.Success()),
+                nameof(IIdentityProviderService.LoginUserAsync) => Task.FromResult(Result.Success(new UserLoginResponse("access", "refresh", 60, "Bearer"))),
+                _ => throw new InvalidOperationException(method)
+            };
+        }));
+        services.AddSingleton(Stub<IEncryptionService>((method, _) => method == nameof(IEncryptionService.Decrypt)
+            ? "test-password" : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IHashingService>((method, _) => method == nameof(IHashingService.Hash)
+            ? "test-hash" : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<ISessionRepository>((method, _) => method == nameof(ISessionRepository.Insert)
+            ? null : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<ISessionCache>((_, _) => Task.CompletedTask));
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        Result<VerifyOtpResponse> result = await provider.GetRequiredService<ISender>().Send(
+            new VerifyOtpCommand("customer", mobile, code, null, null, "127.0.0.1", "test", purpose, registration ? nationalCode : null),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(succeeds, result.IsSuccess);
+        if (succeeds)
+        {
+            Assert.Equal("access", result.Value.Tokens?.AccessToken);
+            Assert.True(user.MobileVerified);
+            Assert.Equal(UserStatus.Active, user.Status);
+            Assert.Equal(registration ? [nameof(IIdentityProviderService.EnableRegisteredCustomerAsync), nameof(IIdentityProviderService.LoginUserAsync)]
+                : [nameof(IIdentityProviderService.LoginUserAsync)], steps);
+        }
+        else
+        {
+            Assert.Equal(OtpErrors.CodeInvalid.Code, result.Error.Code);
+            Assert.Equal(UserStatus.PendingCustomerMobileVerification, user.Status);
+            Assert.Empty(steps);
+        }
+    }
+
+    private static ServiceCollection BaseServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplication([typeof(StartCustomerRegistrationCommand).Assembly]);
+        services.AddSingleton<IDateTimeProvider, FixedClock>();
+        services.AddSingleton<IOtpSettings, OtpSettings>();
+        return services;
+    }
+
+    private static Role CustomerRole(DateTime now) => Role.Create("Customer", ApplicationType.Customer, [], now).Value;
+
+    private sealed class BaselineSettings : IRuntimeSettingReader
+    {
+        public Task<T> GetAsync<T>(string key, T fallback, CancellationToken cancellationToken = default) => Task.FromResult(fallback);
+
+        public Task<IReadOnlyList<RuntimeSettingSnapshot>> DescribeAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<RuntimeSettingSnapshot>>([]);
+
+        public Task InvalidateAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private static T Stub<T>(Func<string, object?[], object?> invoke) where T : class
     {
         T instance = DispatchProxy.Create<T, Collaborator>();
@@ -130,7 +280,7 @@ public sealed class CustomerRegistrationStartTests
 
     private sealed class OtpSettings : IOtpSettings
     {
-        public OtpOptions Current { get; } = new() { Pepper = "test-only" };
+        public OtpOptions Current { get; } = new() { Pepper = "test-only", Length = 6 };
     }
 
     private sealed class RecordOtp(List<string> steps) : IRequestHandler<RequestOtpCommand, Result<RequestOtpResponse>>

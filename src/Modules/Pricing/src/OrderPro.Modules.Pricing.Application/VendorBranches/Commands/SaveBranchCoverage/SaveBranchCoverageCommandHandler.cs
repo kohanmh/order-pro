@@ -17,15 +17,22 @@ internal sealed class SaveBranchCoverageCommandHandler(IBranchCoverageWriter cov
             return Task.FromResult(Result.Failure(Error.Problem("Coverage.InvalidPolygon", "مختصات محدوده معتبر نیست.")));
         }
 
-        string[] coordinates = [.. request.Vertices.Select(vertex =>
-            string.Create(CultureInfo.InvariantCulture, $"{vertex.Longitude} {vertex.Latitude}"))];
-        string ring = string.Join(',', coordinates);
-        if (request.Vertices[0] != request.Vertices[^1])
+        IReadOnlyList<CoverageVertex> vertices = request.Vertices;
+        if (vertices[0] == vertices[^1])
         {
-            ring = $"{ring},{coordinates[0]}";
+            vertices = vertices.Take(vertices.Count - 1).ToArray();
         }
 
+        if (vertices.Count < 3 || vertices.Distinct().Count() != vertices.Count)
+        {
+            return Task.FromResult(Result.Failure(Error.Problem("Coverage.InvalidPolygon", "محدوده باید حداقل سه نقطهٔ متفاوت داشته باشد.")));
+        }
+
+        string[] coordinates = [.. vertices.Select(vertex =>
+            string.Create(CultureInfo.InvariantCulture, $"{vertex.Longitude} {vertex.Latitude}"))];
+        string ring = string.Join(',', coordinates);
+
         return coverage.SaveAsync(request.BranchId, request.Actor,
-            JsonSerializer.Serialize(request.Vertices, Json), $"POLYGON(({ring}))", request.Publish, cancellationToken);
+            JsonSerializer.Serialize(vertices, Json), $"POLYGON(({ring},{coordinates[0]}))", request.Publish, cancellationToken);
     }
 }

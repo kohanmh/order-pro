@@ -5,6 +5,9 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Stage
       - ASPNETCORE_HTTP_PORTS=8080
+      - NESHAN_MAP_API_KEY
+      - NESHAN_REVERSE_API_KEY
+      - NESHAN_REVERSE_URL
     ports:
       - 5000:8080
   orderPro.keycloak:

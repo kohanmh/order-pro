@@ -21,12 +21,20 @@ internal sealed class CreateMyStoreCommandHandler(
     {
         if (request.OperationId == Guid.Empty || request.CityId <= 0 ||
             string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200 ||
-            string.IsNullOrWhiteSpace(request.Address) || request.Address.Trim().Length > 1000 ||
-            request.PostalCode is not { Length: 10 } || request.PostalCode.Any(value => !char.IsAsciiDigit(value)) ||
-            request.Longitude is < -180 or > 180 || request.Latitude is < -90 or > 90)
+            string.IsNullOrWhiteSpace(request.Address) || request.Address.Trim().Length > 1000)
         {
             return Result.Failure<CreateMyStoreResponse>(
                 Error.Problem("Stores.InvalidRegistration", "مشخصات و موقعیت فروشگاه را کامل وارد کنید."));
+        }
+
+        if (request.PostalCode is not { Length: 10 } || request.PostalCode.Any(value => !char.IsAsciiDigit(value)))
+        {
+            return Result.Failure<CreateMyStoreResponse>(Error.Problem("Stores.InvalidPostalCode", "کد پستی باید ۱۰ رقم باشد."));
+        }
+
+        if (request.Longitude is not (>= -180 and <= 180) || request.Latitude is not (>= -90 and <= 90))
+        {
+            return Result.Failure<CreateMyStoreResponse>(Error.Problem("Stores.InvalidCoordinates", "موقعیت فروشگاه روی نقشه معتبر نیست."));
         }
 
         Customer? customer = await customers.GetAsync(request.CustomerId, cancellationToken);
@@ -36,8 +44,8 @@ internal sealed class CreateMyStoreCommandHandler(
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CustomerNotFound);
         }
 
-        decimal longitude = decimal.Round(request.Longitude, 10, MidpointRounding.AwayFromZero);
-        decimal latitude = decimal.Round(request.Latitude, 10, MidpointRounding.AwayFromZero);
+        decimal longitude = decimal.Round(request.Longitude.Value, 10, MidpointRounding.AwayFromZero);
+        decimal latitude = decimal.Round(request.Latitude.Value, 10, MidpointRounding.AwayFromZero);
         string fingerprint = IdempotencyFingerprint.Compute(JsonSerializer.Serialize(request with
         {
             Name = request.Name.Trim(),
@@ -48,11 +56,7 @@ internal sealed class CreateMyStoreCommandHandler(
         Store? previous = await stores.GetAsync(request.OperationId, cancellationToken);
         if (previous is not null)
         {
-            return previous.CustomerId == request.CustomerId && previous.RegistrationFingerprint == fingerprint
-                && previous.InitialCoverage is { } snapshot
-                && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
-                ? Result.Success(new CreateMyStoreResponse(previous.Id, original))
-                : Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
+            return Replay(previous, request.CustomerId, fingerprint);
         }
 
         if (!await cities.ExistsAsync(request.CityId, cancellationToken))
@@ -116,8 +120,25 @@ internal sealed class CreateMyStoreCommandHandler(
             return Result.Success();
         }, StoreErrors.ConcurrencyConflict, cancellationToken);
 
+        if (saved.Error == StoreErrors.ConcurrencyConflict)
+        {
+            unitOfWork.ClearChanges();
+            Store? concurrent = await stores.GetAsync(request.OperationId, cancellationToken);
+            if (concurrent is not null)
+            {
+                return Replay(concurrent, request.CustomerId, fingerprint);
+            }
+        }
+
         return saved.IsSuccess
             ? Result.Success(new CreateMyStoreResponse(store.Id, covered.Value))
             : Result.Failure<CreateMyStoreResponse>(saved.Error);
     }
+
+    private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, string fingerprint) =>
+        store.CustomerId == customerId && store.RegistrationFingerprint == fingerprint
+            && store.InitialCoverage is { } snapshot
+            && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
+            ? Result.Success(new CreateMyStoreResponse(store.Id, original))
+            : Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
 }
