@@ -29,6 +29,12 @@ public static class DiscountErrors
     public static readonly Error InvalidTier =
         Error.Problem("Discounts.InvalidTier", "قالب یا بازه تعداد پله تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidQuantityUnit =
+        Error.Problem("Discounts.InvalidQuantityUnit", "واحد تعداد تخفیف نامعتبر است.");
+
+    public static readonly Error InvalidComboRules =
+        Error.Problem("Discounts.InvalidComboRules", "قواعد تخفیف ترکیبی نامعتبر است.");
+
     public static readonly Error InvalidUsageSource =
         Error.Problem("Discounts.InvalidUsageSource", "دقیقا یک منبع تخفیف الزامی است.");
 

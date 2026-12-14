@@ -573,6 +573,70 @@ public sealed class CartonVolumeDiscountTests
         Assert.Equal(6_000, applied.AmountMinorUnits);
     }
 
+    [Fact]
+    public void Six_of_twelve_alone_is_half_carton_tier()
+    {
+        Discount discount = CartonScheme();
+        Result<DiscountTier> tier = DiscountTier.Create(discount.Id, 0.50m, null, 0, 0, 10m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(discount.ReplaceTiers([tier.Value]).IsSuccess);
+
+        DiscountLine line = new(Guid.NewGuid(), Guid.NewGuid(), null, 6, 10_000, 12, new HashSet<Guid>());
+        DiscountEvaluation result = EvaluateDetailed(discount, [line]);
+        Assert.Equal(6_000, result.DiscountMinorUnits); // 10% of 60_000
+        Assert.Equal(6_000, Assert.Single(result.Applied).Allocations.Sum(x => x.AmountMinorUnits));
+    }
+
+    [Fact]
+    public void Three_of_twenty_four_alone_is_one_eighth_carton_tier()
+    {
+        Discount discount = CartonScheme();
+        Result<DiscountTier> tier = DiscountTier.Create(discount.Id, 0.125m, 0.125m, 0, 0, 8m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(discount.ReplaceTiers([tier.Value]).IsSuccess);
+
+        DiscountLine line = new(Guid.NewGuid(), Guid.NewGuid(), null, 3, 10_000, 24, new HashSet<Guid>());
+        DiscountEvaluation result = EvaluateDetailed(discount, [line]);
+        Assert.Equal(2_400, result.DiscountMinorUnits); // 8% of 30_000
+        Assert.Equal(0, EvaluateDetailed(discount, [line with { ItemId = Guid.NewGuid(), Quantity = 2 }]).DiscountMinorUnits);
+    }
+
+    [Fact]
+    public void Carton_fixed_metadata_matches_amount_after_maximum_discount_cap()
+    {
+        Result<Discount> created = Discount.Create(
+            "carton-fixed-cap",
+            "CARTONCAP",
+            DiscountCategory.Volume,
+            PromotionValueKind.Fixed,
+            50_000m,
+            0,
+            30_000m,
+            0,
+            false,
+            false,
+            0,
+            0,
+            null,
+            null,
+            At);
+        Assert.True(created.IsSuccess);
+        created.Value.ConfigureMethodAndUnit(null, DiscountQuantityUnit.Carton);
+        Discount discount = created.Value;
+        Result<DiscountTier> tier = DiscountTier.Create(discount.Id, 1.00m, null, 0, 0, 50_000m);
+        Assert.True(tier.IsSuccess);
+        Assert.True(discount.ReplaceTiers([tier.Value]).IsSuccess);
+
+        DiscountLine line = new(Guid.NewGuid(), Guid.NewGuid(), null, 12, 10_000, 12, new HashSet<Guid>());
+        DiscountEvaluation result = EvaluateDetailed(discount, [line]);
+        AppliedDiscount applied = Assert.Single(result.Applied);
+        Assert.Equal(30_000, result.DiscountMinorUnits);
+        Assert.Equal(30_000, applied.AmountMinorUnits);
+        Assert.Equal(30_000, applied.AppliedTierFixedAmountMinorUnits);
+        Assert.Equal(30_000, applied.Allocations.Sum(x => x.AmountMinorUnits));
+        Assert.True(applied.Allocations.All(x => x.AmountMinorUnits <= 120_000));
+    }
+
     private static Discount CartonScheme()
     {
         Result<Discount> created = Discount.Create("carton-volume", "CARTONVOL", DiscountCategory.Volume,

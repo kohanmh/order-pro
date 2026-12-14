@@ -125,9 +125,103 @@ public sealed class MergeBranchSuggestionPagesTests
         Assert.Equal(failedBranch, Assert.Single(merged.Value.FailedVendorBranchIds));
     }
 
-    private static CartDiscountSuggestionResponse SampleSuggestion() =>
+    [Fact]
+    public void Plan_discount_id_prefers_next_tier_reason_over_first_applied_reason()
+    {
+        var cartonPlan = Guid.NewGuid();
+        var productPlan = Guid.NewGuid();
+        CartDiscountSuggestionResponse suggestion = SampleSuggestion(
+            CartDiscountSuggestionKinds.NextTier,
+            [
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.IndependentDiscount,
+                    productPlan,
+                    "Product",
+                    [],
+                    [],
+                    []),
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.NextTier,
+                    cartonPlan,
+                    "Volume",
+                    [],
+                    [],
+                    [])
+            ]);
+
+        Assert.Equal(cartonPlan, GetCartDiscountSuggestionsQueryHandler.PlanDiscountId(suggestion));
+    }
+
+    [Fact]
+    public void Merge_groups_next_tier_by_carton_plan_when_first_reason_differs()
+    {
+        var cartonPlan = Guid.NewGuid();
+        var productPlan = Guid.NewGuid();
+        CartDiscountSuggestionResponse first = SampleSuggestion(
+            CartDiscountSuggestionKinds.NextTier,
+            [
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.IndependentDiscount,
+                    productPlan,
+                    "Product",
+                    [],
+                    [],
+                    []),
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.NextTier,
+                    cartonPlan,
+                    "Volume",
+                    [],
+                    [],
+                    [])
+            ],
+            purchase: 100,
+            savings: 40,
+            key: Guid.NewGuid());
+        CartDiscountSuggestionResponse second = SampleSuggestion(
+            CartDiscountSuggestionKinds.NextTier,
+            [
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.IndependentDiscount,
+                    productPlan,
+                    "Product",
+                    [],
+                    [],
+                    []),
+                new CartDiscountSuggestionReasonResponse(
+                    CartDiscountSuggestionReasonTypes.NextTier,
+                    cartonPlan,
+                    "Volume",
+                    [],
+                    [],
+                    [])
+            ],
+            purchase: 150,
+            savings: 50,
+            key: Guid.NewGuid());
+
+        Result<CartDiscountSuggestionsPageResponse> merged =
+            GetCartDiscountSuggestionsQueryHandler.MergeBranchSuggestionPages(
+            [
+                CartDiscountSuggestionsPageResponse.Ok([first]),
+                CartDiscountSuggestionsPageResponse.Ok([second])
+            ],
+            [Guid.NewGuid(), Guid.NewGuid()]);
+
+        Assert.True(merged.IsSuccess);
+        Assert.Equal(2, merged.Value.Suggestions.Count);
+        Assert.Equal(100, merged.Value.Suggestions[0].AdditionalPurchaseGrossMinorUnits);
+        Assert.Equal(150, merged.Value.Suggestions[1].AdditionalPurchaseGrossMinorUnits);
+    }
+
+    private static CartDiscountSuggestionResponse SampleSuggestion(
+        string suggestionKind = CartDiscountSuggestionKinds.IndependentDiscount,
+        IReadOnlyList<CartDiscountSuggestionReasonResponse>? reasons = null,
+        long purchase = 0,
+        long savings = 0,
+        Guid? key = null) =>
         new(
-            Guid.NewGuid(),
+            key ?? Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -147,5 +241,9 @@ public sealed class MergeBranchSuggestionPagesTests
             12,
             "rv",
             [],
-            []);
+            [],
+            reasons,
+            suggestionKind,
+            purchase,
+            savings);
 }

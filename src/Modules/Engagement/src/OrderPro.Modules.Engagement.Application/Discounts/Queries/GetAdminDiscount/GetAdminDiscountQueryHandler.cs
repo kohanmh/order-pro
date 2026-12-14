@@ -152,6 +152,16 @@ internal sealed class GetAdminDiscountQueryHandler(
                 vendorNames.GetValueOrDefault(vendorId) ?? string.Empty))
         ];
 
+        if (!TryMapQuantityUnit(row.QuantityUnit, out string quantityUnit))
+        {
+            return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidQuantityUnit);
+        }
+
+        if (!TryMapComboRules(row.ComboRulesJson, out ComboDiscountRules? comboRules))
+        {
+            return Result.Failure<GetAdminDiscountResponse>(DiscountErrors.InvalidComboRules);
+        }
+
         return new GetAdminDiscountResponse(
             row.Id,
             row.Name,
@@ -167,7 +177,7 @@ internal sealed class GetAdminDiscountQueryHandler(
             row.Priority,
             row.UsageLimit,
             row.MaximumDiscountedQuantity,
-            DiscountQuantityUnits.Parse(row.QuantityUnit).ToString(),
+            quantityUnit,
             row.PaymentMethodId,
             row.StartsAtUtc,
             row.EndsAtUtc,
@@ -180,7 +190,44 @@ internal sealed class GetAdminDiscountQueryHandler(
             MapNamed(customerCategoryIds, customerCategoryNames),
             MapNamed(storeCategoryIds, storeCategoryNames),
             tiers,
-            row.ComboRulesJson is { } json ? System.Text.Json.JsonSerializer.Deserialize<ComboDiscountRules>(json) : null);
+            comboRules);
+    }
+
+    internal static bool TryMapQuantityUnit(string? raw, out string quantityUnit)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            quantityUnit = nameof(DiscountQuantityUnit.Piece);
+            return true;
+        }
+
+        if (DiscountQuantityUnits.TryParse(raw, out DiscountQuantityUnit unit))
+        {
+            quantityUnit = unit.ToString();
+            return true;
+        }
+
+        quantityUnit = string.Empty;
+        return false;
+    }
+
+    internal static bool TryMapComboRules(string? json, out ComboDiscountRules? comboRules)
+    {
+        comboRules = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return true;
+        }
+
+        try
+        {
+            comboRules = System.Text.Json.JsonSerializer.Deserialize<ComboDiscountRules>(json);
+            return true;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private static List<GetAdminDiscountTierResponse> ToTierResponses(

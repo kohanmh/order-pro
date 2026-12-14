@@ -652,7 +652,10 @@ public static class DiscountEngine
             rounded,
             reservedQuantity,
             weights,
-            AppliedTierFixedAmountMinorUnits: rounded > 0 ? appliedFixedAmount : null);
+            // After MaximumDiscountAmount / eligible caps, reported fixed reward matches applied money.
+            AppliedTierFixedAmountMinorUnits: rounded > 0 && appliedFixedAmount is not null
+                ? rounded
+                : null);
     }
 
     /// <summary>
@@ -955,7 +958,8 @@ public static class DiscountEngine
             intended,
             PreserveProductShares: true,
             AppliedTierPercent: amount > 0 ? appliedPercent : null,
-            AppliedTierFixedAmountMinorUnits: amount > 0 ? appliedFixed : null,
+            // Cap/rescale may shrink grants; metadata must match the final applied amount.
+            AppliedTierFixedAmountMinorUnits: amount > 0 && appliedFixed is not null ? amount : null,
             VolumeRewards: rewards);
     }
 

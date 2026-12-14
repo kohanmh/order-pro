@@ -2,9 +2,7 @@
   <Folder Name="/src/" />
   <Folder Name="/src/API/">
     <Project Path="src/API/OrderPro.Api/OrderPro.Api.csproj" />
-    <Project Path="src/API/OrderPro.CreateUser/OrderPro.CreateUser.csproj">
-      <Build Solution="Debug|*" Project="false" />
-    </Project>
+    <Project Path="src/API/OrderPro.CreateUser/OrderPro.CreateUser.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/OrderPro.BuildingBlocks.Application/OrderPro.BuildingBlocks.Application.csproj" />
