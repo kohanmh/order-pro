@@ -23,4 +23,11 @@ internal sealed class AssistantLlmOptions
     public int SuggestionSearchPageSize { get; init; } = 24;
     public int SuggestionPerGroupLimit { get; init; } = 4;
     public int RelatedStoreMinSample { get; init; } = 3;
+
+    public double RankWeightRelevance { get; init; } = 0.30;
+    public double RankWeightStoreHistory { get; init; } = 0.25;
+    public double RankWeightNeighbourhood { get; init; } = 0.15;
+    public double RankWeightRealDiscount { get; init; } = 0.15;
+    public double RankWeightRepurchase { get; init; } = 0.10;
+    public double RankWeightGlobalPopularity { get; init; } = 0.05;
 }

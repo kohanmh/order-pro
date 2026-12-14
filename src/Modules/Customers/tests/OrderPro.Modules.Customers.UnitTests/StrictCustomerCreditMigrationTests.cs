@@ -162,8 +162,10 @@ public sealed class StrictCustomerCreditMigrationTests
             CreditChangeType.Consume, 101, null, null, null, null, Now);
 
         Assert.True(error.IsFailure);
-        Assert.Contains("credit", error.Error.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(CustomerErrors.InsufficientCredit.Code, error.Error.Code);
+        Assert.Equal("اعتبار مشتری کافی نیست.", error.Error.Description);
         Assert.Equal(0, customer.CurrentCredit);
+        Assert.Equal(100, customer.CreditLimit);
     }
 
     [Fact]

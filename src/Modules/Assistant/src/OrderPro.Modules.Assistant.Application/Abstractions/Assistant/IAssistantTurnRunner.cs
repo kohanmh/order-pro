@@ -9,7 +9,7 @@ public sealed record AssistantTurnRequest(
     string Message,
     string? IdempotencyKey,
     bool CreateConversationIfMissing,
-    IReadOnlyList<(Guid ProductId, int Quantity)>? CartLines = null);
+    IReadOnlyList<(Guid ProductId, int Quantity, string? Unit)>? CartLines = null);
 
 public sealed record AssistantProductPresentation(
     Guid ProductId,

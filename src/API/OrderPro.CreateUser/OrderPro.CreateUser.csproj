@@ -16,8 +16,10 @@
     </ItemGroup>
     <ItemGroup>
       <PackageReference Include="Dapper" />
+      <PackageReference Include="Microsoft.Bcl.Cryptography" />
       <PackageReference Include="Microsoft.Data.SqlClient" />
       <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
       <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+      <PackageReference Include="System.Text.Json" />
     </ItemGroup>
 </Project>

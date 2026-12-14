@@ -62,7 +62,8 @@ internal static class AssistantCatalogSuggest
         int pageSize,
         int perGroupLimit,
         int relatedStoreMinSample,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AssistantSuggestionRankWeights? rankWeights = null)
     {
         string brand = ReadString(root, "brand");
         string category = ReadString(root, "category_slug");
@@ -73,6 +74,7 @@ internal static class AssistantCatalogSuggest
         AssistantSuggestionIntent intent = preferDiscount
             ? AssistantSuggestionIntent.PreferDiscount
             : AssistantSuggestionIntent.General;
+        AssistantSuggestionRankWeights weights = rankWeights ?? AssistantSuggestionRankWeights.Default;
 
         IReadOnlyList<AssistantParsedRequestLine> lines = AssistantRequestLineParser.ParseGroups(
             ReadString(root, "query"),
@@ -133,6 +135,7 @@ internal static class AssistantCatalogSuggest
                     getCatalog,
                     group,
                     brandId,
+                    brand,
                     category,
                     line.Amount,
                     line.Unit,
@@ -141,6 +144,7 @@ internal static class AssistantCatalogSuggest
                     pages,
                     size,
                     limit,
+                    weights,
                     cancellationToken);
             if (groupResult.IsFailure)
             {
@@ -206,6 +210,7 @@ internal static class AssistantCatalogSuggest
         Func<string, string, string, Task<Result<string>>> getCatalog,
         string group,
         Guid? brandId,
+        string brandFilter,
         string category,
         decimal? requestedAmount,
         AssistantQuantityUnit? requestedUnit,
@@ -214,6 +219,7 @@ internal static class AssistantCatalogSuggest
         int pages,
         int pageSize,
         int limit,
+        AssistantSuggestionRankWeights rankWeights,
         CancellationToken cancellationToken)
     {
         List<AssistantProductHit> candidates = [];
@@ -381,9 +387,11 @@ internal static class AssistantCatalogSuggest
                 hit.Brand,
                 hit.DiscountConfirmed ? hit.DiscountPercent : null,
                 ConditionsMet: hit.DiscountConfirmed,
-                PreferDiscountIntent: intent == AssistantSuggestionIntent.PreferDiscount)),
+                PreferDiscountIntent: intent == AssistantSuggestionIntent.PreferDiscount,
+                AttributeMatch: AssistantAttributeMatch.Score(hit.Name, hit.Brand, group, brandFilter))),
             intent,
-            signals);
+            signals,
+            rankWeights);
 
         SuggestedItem[] items =
         [
@@ -486,19 +494,92 @@ internal static class AssistantCatalogSuggest
         Result<string>[] parallel = await Task.WhenAll(typicalTask, neighbourhoodTask, cartTask);
 
         Dictionary<Guid, int> purchases = ParseBasketScores(parallel[0]);
-        Dictionary<Guid, int> related = ParseBasketScores(parallel[1]);
+        NeighbourhoodRankParse relatedParse = ParseNeighbourhoodScores(parallel[1]);
         CartProductParseResult cartProducts = ParseCartProductIds(parallel[2], scope.CustomerId);
         // Failed / incomplete cart must not invent "forgotten" for every typical purchase.
         HashSet<Guid> forgotten = cartProducts.Trusted
             ? [.. purchases.Keys.Where(id => !cartProducts.ProductIds.Contains(id))]
             : [];
-        bool sufficient = related.Count >= Math.Max(1, relatedStoreMinSample);
+        // Sample sufficiency is independent nearby stores, never distinct product ids.
+        bool sufficient = relatedParse.SampleSufficient
+            && relatedParse.IndependentStoreCount >= Math.Max(1, relatedStoreMinSample);
         return new AssistantRankSignals(
             purchases,
-            related,
+            sufficient ? relatedParse.Scores : new Dictionary<Guid, int>(),
             sufficient,
             forgotten,
             cartProducts.Status);
+    }
+
+    private readonly record struct NeighbourhoodRankParse(
+        bool SampleSufficient,
+        int IndependentStoreCount,
+        Dictionary<Guid, int> Scores);
+
+    private static NeighbourhoodRankParse ParseNeighbourhoodScores(Result<string> payload)
+    {
+        if (payload.IsFailure || string.IsNullOrWhiteSpace(payload.Value))
+        {
+            return new NeighbourhoodRankParse(false, 0, new Dictionary<Guid, int>());
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payload.Value);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("data", out JsonElement data)
+                && data.ValueKind == JsonValueKind.Object)
+            {
+                root = data;
+            }
+
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("value", out JsonElement value)
+                && value.ValueKind == JsonValueKind.Object)
+            {
+                root = value;
+            }
+
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                // Legacy list payload — cannot prove independent-store sample size.
+                return new NeighbourhoodRankParse(false, 0, ParseBasketScores(payload));
+            }
+
+            bool sampleSufficient = ReadBool(root, "sampleSufficient")
+                || ReadBool(root, "SampleSufficient");
+            int independentStores = ReadInt(root, "independentStoreCount", 0);
+            if (independentStores <= 0)
+            {
+                independentStores = ReadInt(root, "IndependentStoreCount", 0);
+            }
+
+            string source = ReadString(root, "source");
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                source = ReadString(root, "Source");
+            }
+
+            // Never treat non-geo fallback as neighbourhood popularity.
+            if (!string.Equals(source, "nearby_stores", StringComparison.OrdinalIgnoreCase))
+            {
+                sampleSufficient = false;
+            }
+
+            Dictionary<Guid, int> scores = new();
+            if (root.TryGetProperty("items", out JsonElement items)
+                || root.TryGetProperty("Items", out items))
+            {
+                scores = ParseBasketScores(Result.Success(items.GetRawText()));
+            }
+
+            return new NeighbourhoodRankParse(sampleSufficient, independentStores, scores);
+        }
+        catch (JsonException)
+        {
+            return new NeighbourhoodRankParse(false, 0, new Dictionary<Guid, int>());
+        }
     }
 
     internal readonly record struct CartProductParseResult(
@@ -642,4 +723,5 @@ internal static class AssistantCatalogSuggest
         id = Guid.Empty;
         return false;
     }
+
 }

@@ -3,6 +3,7 @@ using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Pricing.PublicApi;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
@@ -15,7 +16,7 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT s.Id, s.Name, s.Address, s.PostalCode, s.IsActive, s.Latitude, s.Longitude
+            SELECT s.Id, s.Name, s.Address, s.PostalCode, s.IsActive, s.Latitude, s.Longitude, s.InitialCoverage
             FROM [customers].Stores AS s
             WHERE s.CustomerId = @CustomerId
               AND EXISTS (
@@ -32,12 +33,12 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
             ORDER BY s.IsActive DESC, s.Name, s.Id;
             """;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-        List<MyStoreResponse> stores = (await connection.QueryAsync<MyStoreResponse>(
+        List<StoreListRow> stores = (await connection.QueryAsync<StoreListRow>(
             new CommandDefinition(sql, new { request.UserId, request.CustomerId }, cancellationToken: cancellationToken))).AsList();
 
         if (stores.Count == 0)
         {
-            return stores;
+            return Array.Empty<MyStoreResponse>();
         }
 
         const string linkSql = """
@@ -61,15 +62,22 @@ internal sealed class GetMyStoresQueryHandler(IDbConnectionFactory dbConnectionF
             }
         }
 
-        return stores.ConvertAll(store => store with
+        return stores.ConvertAll(store => new MyStoreResponse(
+            store.Id, store.Name, store.Address, store.PostalCode, store.IsActive, store.Latitude, store.Longitude)
         {
             CurrentBranches = [.. visibleLinks[store.Id]
                 .Select(link => directory.TryGetValue(link.VendorBranchId, out PricingVendorBranchLookup? branch)
                     && branch.VendorId == link.VendorId ? branch : null)
                 .OfType<PricingVendorBranchLookup>()
                 .OrderBy(link => link.VendorName)
-                .Select(link => new MyStoreBranch(link.Id, link.Name, link.VendorName, link.IsActive))]
+                .Select(link => new MyStoreBranch(link.Id, link.Name, link.VendorName, link.IsActive))],
+            Coverage = StoreCoverage.Read(store.InitialCoverage)
         });
     }
+
+    private sealed record StoreListRow(
+        Guid Id, string Name, string Address, string PostalCode, bool IsActive,
+        decimal? Latitude, decimal? Longitude, string? InitialCoverage);
+
     private sealed record StoreBranchRow(Guid StoreId, Guid VendorId, Guid VendorBranchId);
 }

@@ -235,10 +235,15 @@ public sealed class AssistantMultiTurnSuggestionFlowTests
             string? jsonBody,
             CancellationToken cancellationToken)
         {
-            if (path.Contains("typical-basket", StringComparison.OrdinalIgnoreCase)
-                || path.Contains("neighbourhood-basket", StringComparison.OrdinalIgnoreCase))
+            if (path.Contains("typical-basket", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(Result.Success("[]"));
+            }
+
+            if (path.Contains("neighbourhood-basket", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(Result.Success(
+                    """{"independentStoreCount":0,"appliedRadiusKilometers":2,"sampleSufficient":false,"source":"insufficient_geo_sample","items":[]}"""));
             }
 
             if (!path.Contains("availability", StringComparison.OrdinalIgnoreCase))

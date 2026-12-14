@@ -11,6 +11,8 @@ using OrderPro.Modules.Assistant.Application.Json;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Application.Pricing;
 using OrderPro.Modules.Catalog.PublicApi;
+using OrderPro.Modules.Customers.PublicApi;
+using OrderPro.Modules.Engagement.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -44,7 +46,7 @@ internal static class AssistantCartPurchase
         Guid? VendorBranchId,
         int Quantity);
 
-    private const int AvailabilityBatchLimit = 500;
+    private const int AvailabilityBatchLimit = 100;
 
     internal sealed record OrderabilityEvaluation(
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> Map,
@@ -150,7 +152,9 @@ internal static class AssistantCartPurchase
         IAssistantHttpGateway http,
         JsonElement root,
         AssistantToolScope scope,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IEngagementApi? engagement = null,
+        ICustomerApi? customers = null)
     {
         Guid[] productIds = ReadProductIds(root);
         if (productIds.Length == 0)
@@ -248,7 +252,9 @@ internal static class AssistantCartPurchase
                 productIds[0],
                 requestedAmount,
                 unit,
-                cancellationToken);
+                cancellationToken,
+                engagement,
+                customers);
         }
 
         return JsonSerializer.Serialize(
@@ -294,6 +300,33 @@ internal static class AssistantCartPurchase
         }
     }
 
+    internal static Task<object[]> SuggestSubstitutesAsync(
+        ICatalogApi catalog,
+        IPricingApi pricing,
+        IOrderingCartApi ordering,
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        Guid productId,
+        decimal requestedAmount,
+        AssistantQuantityUnit unit,
+        CancellationToken cancellationToken,
+        IEngagementApi? engagement = null,
+        ICustomerApi? customers = null,
+        int limit = 4) =>
+        LoadPurchasableSubstitutesAsync(
+            catalog,
+            pricing,
+            ordering,
+            http,
+            scope,
+            productId,
+            requestedAmount,
+            unit,
+            cancellationToken,
+            engagement,
+            customers,
+            limit);
+
     private static async Task<object[]> LoadPurchasableSubstitutesAsync(
         ICatalogApi catalog,
         IPricingApi pricing,
@@ -303,8 +336,12 @@ internal static class AssistantCartPurchase
         Guid productId,
         decimal requestedAmount,
         AssistantQuantityUnit unit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IEngagementApi? engagement = null,
+        ICustomerApi? customers = null,
+        int limit = 4)
     {
+        int take = Math.Clamp(limit, 1, 8);
         Result<string> raw = await http.SendAsync(
             "Assistant.Catalog",
             "GET",
@@ -341,6 +378,21 @@ internal static class AssistantCartPurchase
             scope.UserId,
             hits,
             cancellationToken);
+        if (engagement is not null && customers is not null)
+        {
+            AssistantConfirmedPricing.ApplyResult confirmed = await AssistantConfirmedPricing.ApplyAsync(
+                engagement,
+                customers,
+                catalog,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                priced,
+                quantities: null,
+                cancellationToken);
+            priced = confirmed.Hits;
+        }
+
         IReadOnlyDictionary<Guid, (bool? Orderable, string Status)> orderability =
             await EvaluateOrderabilityAsync(
                 catalog,
@@ -351,28 +403,131 @@ internal static class AssistantCartPurchase
                 priced.Select(item => (item.ProductId, requestedAmount, unit)).ToArray(),
                 cancellationToken);
 
+        AssistantProductHit[] orderable =
+        [
+            .. priced.Where(item => orderability.TryGetValue(item.ProductId, out (bool? Orderable, string Status) decision)
+                && decision.Orderable == true)
+        ];
+        if (orderable.Length == 0)
+        {
+            return [];
+        }
+
+        AssistantSubstituteSource source = await LoadSubstituteSourceAsync(
+            catalog,
+            http,
+            scope,
+            productId,
+            cancellationToken);
+        IReadOnlyList<(AssistantSubstituteCandidate Candidate, string Kind)> ranked =
+            AssistantSubstituteRanker.Rank(
+                source,
+                orderable.Select(item => new AssistantSubstituteCandidate(
+                    item.ProductId,
+                    item.Name,
+                    item.Brand,
+                    item.PiecesPerCarton,
+                    item.FinalUnitPrice ?? item.Price,
+                    item.DiscountConfirmed)));
+        Dictionary<Guid, AssistantProductHit> byId = orderable.ToDictionary(item => item.ProductId);
         return
         [
-            .. priced
-                .Where(item => orderability.TryGetValue(item.ProductId, out (bool? Orderable, string Status) decision)
-                    && decision.Orderable == true)
-                .Take(4)
-                .Select(item => (object)new
+            .. ranked.Take(take).Select(entry =>
+            {
+                AssistantProductHit item = byId[entry.Candidate.ProductId];
+                return (object)new
                 {
                     productId = item.ProductId,
                     name = item.Name,
                     brand = item.Brand,
-                    price = item.Price,
+                    price = item.FinalUnitPrice ?? item.Price,
                     currency = item.Currency,
                     vendorProductId = item.VendorProductId,
-                    discountPercent = item.DiscountPercent,
+                    discountPercent = item.DiscountConfirmed ? item.DiscountPercent : null,
+                    discountConfirmed = item.DiscountConfirmed,
+                    discountPotential = item.DiscountPotential && !item.DiscountConfirmed,
                     orderable = true,
                     orderabilityStatus = AssistantOrderability.OrderableForRequested,
-                    substituteKind = "alternate_type_or_pack",
+                    substituteKind = entry.Kind,
                     requiresConfirmation = true,
-                    suggestionReason = AssistantSuggestionRanker.ReasonRelevantAvailable
-                })
+                    suggestionReason = entry.Kind
+                };
+            })
         ];
+    }
+
+    private static async Task<AssistantSubstituteSource> LoadSubstituteSourceAsync(
+        ICatalogApi catalog,
+        IAssistantHttpGateway http,
+        AssistantToolScope scope,
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        Result<IReadOnlyDictionary<Guid, AssistantProductPackaging>> packaging =
+            await AssistantCatalogQueries.GetPackagingAsync(
+                catalog,
+                scope.CustomerId,
+                scope.StoreId,
+                scope.UserId,
+                [productId],
+                cancellationToken);
+        string name = productId.ToString("D");
+        int? pieces = null;
+        if (packaging.IsSuccess
+            && packaging.Value.TryGetValue(productId, out AssistantProductPackaging? pack))
+        {
+            name = pack.Name;
+            pieces = pack.PiecesPerCarton;
+        }
+
+        string? brand = null;
+        decimal? price = null;
+        Result<string> card = await http.SendAsync(
+            "Assistant.Catalog",
+            "GET",
+            $"v1/catalog/products/{productId:D}?customerId={scope.CustomerId}&storeId={scope.StoreId}",
+            scope.Bearer,
+            null,
+            cancellationToken);
+        if (card.IsSuccess)
+        {
+            try
+            {
+                IReadOnlyList<AssistantProductHit> parsed = AssistantCatalogHits.Parse(card.Value, 1);
+                AssistantProductHit? hit = null;
+                if (parsed.Count > 0)
+                {
+                    hit = parsed[0];
+                }
+                else
+                {
+                    IReadOnlyList<AssistantProductHit> wrapped = AssistantCatalogHits.Parse(
+                        "{\"items\":[" + card.Value + "]}",
+                        1);
+                    if (wrapped.Count > 0)
+                    {
+                        hit = wrapped[0];
+                    }
+                }
+                if (hit is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(hit.Name))
+                    {
+                        name = hit.Name;
+                    }
+
+                    brand = hit.Brand;
+                    price = hit.Price;
+                    pieces ??= hit.PiecesPerCarton;
+                }
+            }
+            catch (JsonException)
+            {
+                brand = null;
+            }
+        }
+
+        return new AssistantSubstituteSource(name, brand, pieces, price);
     }
 
     private static object AvailabilityItem(
@@ -498,9 +653,15 @@ internal static class AssistantCartPurchase
                 success = false,
                 added = Array.Empty<object>(),
                 skipped = rejected,
+                idempotencyKey,
+                summary = AssistantCartAddSummary.Format(0, rejected.Count),
                 message = "هیچ کالای واجد شرایطی برای افزودن به سبد نماند."
             }, AssistantJson.Web);
         }
+
+        Result<IReadOnlyList<CartLineQuantity>> beforeSnapshot = cart is { IsSuccess: true }
+            ? Result.Success(cart.Value)
+            : await LoadCartSnapshotAsync(ordering, scope, cancellationToken);
 
         Result<string> posted = await AssistantOrderingQueries.AddProductsAsync(
             ordering,
@@ -517,56 +678,177 @@ internal static class AssistantCartPurchase
             return posted;
         }
 
-        return MergeAddResult(posted.Value, liveChecked, rejected);
+        return await MergeAddResultAsync(
+            ordering,
+            scope,
+            posted.Value,
+            liveChecked,
+            rejected,
+            beforeSnapshot,
+            idempotencyKey,
+            cancellationToken);
     }
 
-    private static string MergeAddResult(
+    private static async Task<string> MergeAddResultAsync(
+        IOrderingCartApi ordering,
+        AssistantToolScope scope,
         string orderingJson,
         IReadOnlyList<PreparedLine> prepared,
-        List<CartOutcomeLine> preRejected)
+        List<CartOutcomeLine> preRejected,
+        Result<IReadOnlyList<CartLineQuantity>> beforeSnapshot,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
     {
-        var byId = prepared.ToDictionary(line => line.ProductId);
-        var added = new List<CartOutcomeLine>();
-        var skipped = new List<CartOutcomeLine>(preRejected);
         try
         {
             using var document = JsonDocument.Parse(orderingJson);
-            JsonElement root = document.RootElement;
-            if (root.TryGetProperty("result", out JsonElement nested) && nested.ValueKind == JsonValueKind.Object)
+            JsonElement envelope = document.RootElement;
+            if (envelope.TryGetProperty("success", out JsonElement wrapperSuccess)
+                && wrapperSuccess.ValueKind == JsonValueKind.False
+                && !envelope.TryGetProperty("result", out _))
             {
-                root = nested;
+                string message = ReadString(envelope, "message");
+                if (string.IsNullOrWhiteSpace(message))
+                {
+                    message = "افزودن محصول به سبد انجام نشد.";
+                }
+
+                return JsonSerializer.Serialize(new
+                {
+                    success = false,
+                    status = LooksLikeUncertainTransport(envelope) ? "unverified" : "failed",
+                    idempotencyKey,
+                    added = Array.Empty<CartOutcomeLine>(),
+                    skipped = preRejected,
+                    message
+                }, AssistantJson.Web);
             }
 
-            bool success = root.TryGetProperty("success", out JsonElement successNode)
-                && successNode.ValueKind == JsonValueKind.True;
-            AppendLines(root, "added", added, byId, confirmed: true);
-            AppendLines(root, "skipped", skipped, byId, confirmed: false);
+            JsonElement snapshot = UnwrapOrderingSnapshot(envelope);
+            Guid? cartId = ReadGuidProperty(snapshot, "cartId") ?? ReadGuidProperty(envelope, "cartId");
+            bool replayed = ReadBoolAny(snapshot, "replayed") || ReadBoolAny(envelope, "replayed");
+            Dictionary<Guid, int> reportedAdded = ReadLineQuantities(snapshot, "added");
+            Dictionary<Guid, string> reportedSkipped = ReadSkipReasons(snapshot, "skipped");
 
+            Result<IReadOnlyList<CartLineQuantity>> afterSnapshot =
+                ReadEmbeddedCartSnapshot(snapshot, out string cartStatus);
+            bool wireCoversPrepared = prepared
+                .Where(line => line.RejectReason is null)
+                .All(line =>
+                    reportedAdded.ContainsKey(line.ProductId)
+                    || reportedSkipped.ContainsKey(line.ProductId));
+            // Refresh only when Ordering did not return a cart and did not cover every posted line
+            // via added/skipped — avoids an extra GET when the wire outcome is already definitive.
+            if (afterSnapshot.IsFailure
+                && cartId is Guid
+                && !wireCoversPrepared)
+            {
+                Result<IReadOnlyList<CartLineQuantity>> refreshed = await LoadCartSnapshotAsync(
+                    ordering,
+                    scope,
+                    cancellationToken);
+                if (refreshed.IsSuccess)
+                {
+                    afterSnapshot = refreshed;
+                    cartStatus = "refreshed";
+                }
+            }
+
+            bool haveAfter = afterSnapshot.IsSuccess;
+            IReadOnlyList<CartLineQuantity> beforeLines = beforeSnapshot.IsSuccess
+                ? beforeSnapshot.Value
+                : [];
+            var added = new List<CartOutcomeLine>();
+            var skipped = new List<CartOutcomeLine>(preRejected);
+            foreach (PreparedLine line in prepared.Where(line => line.RejectReason is null))
+            {
+                int beforeQty = haveAfter || beforeSnapshot.IsSuccess
+                    ? ReadExistingCartQuantity(beforeLines, line)
+                    : 0;
+                int afterQty = haveAfter
+                    ? ReadExistingCartQuantity(afterSnapshot.Value, line)
+                    : beforeQty;
+                int delta = haveAfter ? Math.Max(0, afterQty - beforeQty) : 0;
+                reportedAdded.TryGetValue(line.ProductId, out int wireAdded);
+                // Prefer cart delta when the refreshed/embedded snapshot confirms an increase.
+                // If the cart snapshot is stale or incomplete but Ordering reported the line in added[],
+                // trust the wire quantity so partial/async cart views do not falsely mark success as skipped.
+                int addedQuantity = haveAfter ? delta : wireAdded;
+                if (addedQuantity <= 0 && wireAdded > 0)
+                {
+                    addedQuantity = wireAdded;
+                }
+
+                if (reportedSkipped.TryGetValue(line.ProductId, out string? skipReason))
+                {
+                    skipped.Add(ToOutcomeLine(line, 0, skipReason, "skipped"));
+                    continue;
+                }
+
+                if (addedQuantity > 0)
+                {
+                    added.Add(ToOutcomeLine(line, addedQuantity, null, "added"));
+                }
+                else if (preRejected.All(item => item.ProductId != line.ProductId))
+                {
+                    skipped.Add(ToOutcomeLine(line, 0, "not_added", "skipped"));
+                }
+            }
+
+            string? rowVersion = null;
+            JsonElement? cart = null;
+            if (snapshot.TryGetProperty("cart", out JsonElement cartNode)
+                && cartNode.ValueKind == JsonValueKind.Object)
+            {
+                rowVersion = ReadString(cartNode, "rowVersion");
+                if (string.IsNullOrWhiteSpace(rowVersion))
+                {
+                    rowVersion = ReadString(cartNode, "RowVersion");
+                }
+
+                cart = JsonSerializer.Deserialize<JsonElement>(
+                    AssistantStockPrivacy.Redact("get_cart", cartNode.GetRawText()));
+            }
+
+            string summary = AssistantCartAddSummary.Format(added.Count, skipped.Count);
+
+            bool success = added.Count > 0;
             if (!success
-                && added.Count == 0
-                && !root.TryGetProperty("skipped", out _)
-                && preRejected.Count == 0)
+                && skipped.Count == 0
+                && preRejected.Count == 0
+                && !snapshot.TryGetProperty("skipped", out _))
             {
                 return JsonSerializer.Serialize(new
                 {
                     success = false,
+                    status = "unverified",
+                    idempotencyKey,
+                    cartId,
+                    replayed,
+                    rowVersion,
+                    cartStatus,
+                    cart,
                     added,
                     skipped,
-                    status = "unverified",
-                    message = root.TryGetProperty("message", out JsonElement message)
-                        && message.ValueKind == JsonValueKind.String
-                        ? message.GetString()
-                        : "نتیجه ثبت سبد قطعی نیست؛ کالای خاصی به\u200Cعنوان علت رد نشده است.",
-                    result = JsonSerializer.Deserialize<JsonElement>(orderingJson)
+                    summary,
+                    message = ReadString(envelope, "message").Length > 0
+                        ? ReadString(envelope, "message")
+                        : "نتیجه ثبت سبد قطعی نیست؛ کالای خاصی به\u200Cعنوان علت رد نشده است."
                 }, AssistantJson.Web);
             }
 
             return JsonSerializer.Serialize(new
             {
-                success = added.Count > 0,
+                success,
+                cartId,
+                replayed,
+                rowVersion,
+                cartStatus,
+                cart,
+                idempotencyKey,
                 added,
                 skipped,
-                result = JsonSerializer.Deserialize<JsonElement>(orderingJson)
+                summary
             }, AssistantJson.Web);
         }
         catch (JsonException)
@@ -575,24 +857,60 @@ internal static class AssistantCartPurchase
             {
                 success = false,
                 status = "unverified",
+                idempotencyKey,
                 added = Array.Empty<CartOutcomeLine>(),
                 skipped = preRejected,
-                message = "نتیجه ثبت سبد قابل تأیید نیست.",
-                raw = orderingJson
+                message = "نتیجه ثبت سبد قابل تأیید نیست."
             }, AssistantJson.Web);
         }
     }
 
-    private static void AppendLines(
-        JsonElement root,
-        string property,
-        List<CartOutcomeLine> target,
-        Dictionary<Guid, PreparedLine> byId,
-        bool confirmed)
+    private static CartOutcomeLine ToOutcomeLine(
+        PreparedLine line,
+        int addedQuantity,
+        string? reasonCode,
+        string status) =>
+        new(
+            line.ProductId,
+            line.Name,
+            AssistantCartQuantity.UnitLabel(line.Unit),
+            line.RequestedAmount,
+            line.BaseQuantity,
+            addedQuantity,
+            reasonCode,
+            status);
+
+    private static JsonElement UnwrapOrderingSnapshot(JsonElement root)
     {
+        if (root.TryGetProperty("result", out JsonElement nested) && nested.ValueKind == JsonValueKind.Object)
+        {
+            return nested;
+        }
+
+        return root;
+    }
+
+    private static Result<IReadOnlyList<CartLineQuantity>> ReadEmbeddedCartSnapshot(
+        JsonElement snapshot,
+        out string cartStatus)
+    {
+        cartStatus = "missing";
+        if (!snapshot.TryGetProperty("cart", out JsonElement cart) || cart.ValueKind != JsonValueKind.Object)
+        {
+            return Result.Failure<IReadOnlyList<CartLineQuantity>>(AssistantErrors.Invalid);
+        }
+
+        Result<IReadOnlyList<CartLineQuantity>> parsed = ParseCartSnapshot(cart.GetRawText());
+        cartStatus = parsed.IsSuccess ? "from_response" : "incomplete";
+        return parsed;
+    }
+
+    private static Dictionary<Guid, int> ReadLineQuantities(JsonElement root, string property)
+    {
+        var map = new Dictionary<Guid, int>();
         if (!root.TryGetProperty(property, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
         {
-            return;
+            return map;
         }
 
         foreach (JsonElement item in array.EnumerateArray())
@@ -602,26 +920,81 @@ internal static class AssistantCartPurchase
                 continue;
             }
 
-            byId.TryGetValue(productId, out PreparedLine? prepared);
             int quantity = ReadInt(item, "quantity")
                 ?? ReadInt(item, "Quantity")
-                ?? prepared?.BaseQuantity
                 ?? 0;
-            string? reason = ReadString(item, "reasonCode")
-                ?? ReadString(item, "reason")
-                ?? ReadString(item, "ReasonCode");
-            target.Add(new CartOutcomeLine(
-                productId,
-                prepared?.Name ?? productId.ToString("D"),
-                prepared is null
-                    ? "عدد"
-                    : AssistantCartQuantity.UnitLabel(prepared.Unit),
-                prepared?.RequestedAmount ?? quantity,
-                prepared?.BaseQuantity ?? quantity,
-                confirmed ? quantity : 0,
-                reason,
-                confirmed ? "added" : "skipped"));
+            map[productId] = quantity;
         }
+
+        return map;
+    }
+
+    private static Dictionary<Guid, string> ReadSkipReasons(JsonElement root, string property)
+    {
+        var map = new Dictionary<Guid, string>();
+        if (!root.TryGetProperty(property, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return map;
+        }
+
+        foreach (JsonElement item in array.EnumerateArray())
+        {
+            if (!TryReadGuid(item, out Guid productId, "productId", "ProductId"))
+            {
+                continue;
+            }
+
+            string reason = ReadString(item, "reasonCode");
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                reason = ReadString(item, "reason");
+            }
+
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                reason = ReadString(item, "ReasonCode");
+            }
+
+            map[productId] = reason;
+        }
+
+        return map;
+    }
+
+    private static Guid? ReadGuidProperty(JsonElement root, string name)
+    {
+        if (!TryReadGuid(root, out Guid id, name))
+        {
+            return null;
+        }
+
+        return id;
+    }
+
+    private static bool ReadBoolAny(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value))
+        {
+            return false;
+        }
+
+        if (value.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            && bool.TryParse(value.GetString(), out bool parsed)
+            && parsed;
+    }
+
+    private static bool LooksLikeUncertainTransport(JsonElement root)
+    {
+        string combined = $"{ReadString(root, "message")} {ReadString(root, "detail")}";
+        return combined.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("request_timeout", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("network_error", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("نامطمئن", StringComparison.Ordinal);
     }
 
     private static async Task<Result<IReadOnlyList<PreparedLine>>> PrepareLinesAsync(
@@ -1018,9 +1391,23 @@ internal static class AssistantCartPurchase
                      .GroupBy(line => line.VendorBranchId!.Value))
         {
             Guid[] productIds = [.. group.Select(line => line.ProductId).Distinct()];
-            for (int offset = 0; offset < productIds.Length; offset += AvailabilityBatchLimit)
+            AssistantRequestCache? cache = AssistantRequestCache.Current;
+            var missing = new List<Guid>(productIds.Length);
+            foreach (Guid productId in productIds)
             {
-                Guid[] batch = productIds.Skip(offset).Take(AvailabilityBatchLimit).ToArray();
+                if (cache is not null && cache.TryGetStock(group.Key, productId, out decimal cached))
+                {
+                    result[(group.Key, productId)] = cached;
+                    continue;
+                }
+
+                missing.Add(productId);
+            }
+
+            for (int offset = 0; offset < missing.Count; offset += AvailabilityBatchLimit)
+            {
+                Guid[] batch = missing.Skip(offset).Take(AvailabilityBatchLimit).ToArray();
+                cache?.IncrementAvailabilityCalls();
                 await FillAvailabilityBatchAsync(
                     http,
                     scope,
@@ -1029,6 +1416,13 @@ internal static class AssistantCartPurchase
                     result,
                     cancellationToken);
                 posts++;
+                foreach (Guid productId in batch)
+                {
+                    if (result.TryGetValue((group.Key, productId), out Result<decimal> stock) && stock.IsSuccess)
+                    {
+                        cache?.RememberStock(group.Key, productId, stock.Value);
+                    }
+                }
             }
         }
 

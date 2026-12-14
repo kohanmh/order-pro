@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OrderPro.Modules.Assistant.Application.Abstractions.Data;
+using OrderPro.Modules.Assistant.Application.Checkout;
 using OrderPro.Modules.Assistant.Application.Ordering;
 using OrderPro.Modules.Assistant.Domain.CheckoutPreviews;
 using OrderPro.Modules.Ordering.PublicApi;
@@ -14,12 +14,10 @@ internal sealed class CheckoutProxyCommandHandler(
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<CheckoutProxyCommand, string>
 {
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-
     public async Task<Result<string>> Handle(CheckoutProxyCommand request, CancellationToken cancellationToken)
     {
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(request.BodyJson) ? "{}" : request.BodyJson);
-        string cartFingerprint = ComputeFingerprint(document.RootElement);
+        JsonElement requestBody = document.RootElement;
         DateTime now = clock.UtcNow;
 
         if (!request.Confirm)
@@ -36,11 +34,33 @@ internal sealed class CheckoutProxyCommandHandler(
                 return preview;
             }
 
+            string sanitizedPreview = CheckoutPreviewSanitizer.StripStockQuantities(preview.Value);
+            using var previewDocument = JsonDocument.Parse(sanitizedPreview);
+            JsonElement previewBody = previewDocument.RootElement;
+
+            if (!CheckoutBusinessFingerprintHasher.IsEligibleForConfirmToken(requestBody, previewBody))
+            {
+                // methodsOnly / incomplete quote: return Ordering preview without a confirm token.
+                return JsonSerializer.Serialize(new
+                {
+                    previewToken = (string?)null,
+                    expiresAtUtc = (DateTime?)null,
+                    preview = JsonSerializer.Deserialize<JsonElement>(sanitizedPreview)
+                });
+            }
+
+            string previewFingerprint = CheckoutBusinessFingerprintHasher.Compute(
+                CheckoutBusinessFingerprintHasher.FromPreview(
+                    request.UserId,
+                    request.CartId,
+                    requestBody,
+                    previewBody));
+
             var issued = CheckoutPreview.Issue(
                 request.CartId,
                 request.UserId,
-                cartFingerprint,
-                preview.Value,
+                previewFingerprint,
+                sanitizedPreview,
                 now,
                 TimeSpan.FromMinutes(10));
             store.AddCheckoutPreview(issued);
@@ -49,26 +69,40 @@ internal sealed class CheckoutProxyCommandHandler(
             {
                 previewToken = issued.Token,
                 expiresAtUtc = issued.ExpiresAtUtc,
-                preview = JsonSerializer.Deserialize<JsonElement>(preview.Value)
+                preview = JsonSerializer.Deserialize<JsonElement>(sanitizedPreview)
             });
         }
 
-        if (!HasGuidProperty(document.RootElement, "paymentMethodId"))
+        if (!HasGuidProperty(requestBody, "paymentMethodId"))
         {
             return Result.Failure<string>(AssistantErrors.PaymentMethodRequired);
         }
 
-        if (!HasGuidProperty(document.RootElement, "deliveryMethodId"))
+        if (!HasGuidProperty(requestBody, "deliveryMethodId"))
         {
             return Result.Failure<string>(AssistantErrors.DeliveryMethodRequired);
         }
 
-        string token = ReadString(document.RootElement, "previewToken");
+        if (!HasGuidProperty(requestBody, "vendorBranchId"))
+        {
+            return Result.Failure<string>(AssistantErrors.VendorBranchRequired);
+        }
+
+        string token = ReadString(requestBody, "previewToken");
         CheckoutPreview? stored = await store.GetCheckoutPreviewByTokenAsync(token, cancellationToken);
         if (stored is null || stored.CartId != request.CartId || stored.UserId != request.UserId)
         {
             return Result.Failure<string>(AssistantErrors.PreviewInvalid);
         }
+
+        using var storedPreviewDocument = JsonDocument.Parse(
+            string.IsNullOrWhiteSpace(stored.PayloadJson) ? "{}" : stored.PayloadJson);
+        string cartFingerprint = CheckoutBusinessFingerprintHasher.Compute(
+            CheckoutBusinessFingerprintHasher.FromConfirm(
+                request.UserId,
+                request.CartId,
+                requestBody,
+                storedPreviewDocument.RootElement));
 
         string confirmBody = EnsureIdempotencyKey(request.BodyJson, token);
 
@@ -177,23 +211,6 @@ internal sealed class CheckoutProxyCommandHandler(
         }
 
         return string.Empty;
-    }
-
-    private static string ComputeFingerprint(JsonElement body)
-    {
-        // Payment/delivery must match between preview and confirm. Token and idempotency are excluded.
-        string canonical = JsonSerializer.Serialize(
-            body.ValueKind == JsonValueKind.Object
-                ? body.EnumerateObject()
-                    .Where(property =>
-                        !string.Equals(property.Name, "previewToken", StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(property.Name, "idempotencyKey", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(property => property.Name, StringComparer.Ordinal)
-                    .ToDictionary(property => property.Name, property => property.Value)
-                : new Dictionary<string, JsonElement>(),
-            WebJson);
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static bool HasGuidProperty(JsonElement root, string name)

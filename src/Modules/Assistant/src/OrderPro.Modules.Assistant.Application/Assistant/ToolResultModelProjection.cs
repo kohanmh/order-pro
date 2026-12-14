@@ -12,7 +12,9 @@ internal static class ToolResultModelProjection
     private static readonly HashSet<string> StockQuantityFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "available", "availableQuantity", "onHand", "onHandQuantity", "reserved", "quarantined",
-        "warehouseCount", "stock", "stockQuantity", "inventory", "inventoryQuantity", "branchAvailable"
+        "warehouseCount", "stock", "stockQuantity", "inventory", "inventoryQuantity", "branchAvailable",
+        // Boolean/stock-adjacent fields that can leak branch inventory magnitudes to the model.
+        "inStock", "remainingQuantity", "raw"
     };
 
     private static readonly HashSet<string> RootFields = new(StringComparer.OrdinalIgnoreCase)
@@ -22,15 +24,16 @@ internal static class ToolResultModelProjection
         "name", "title", "currency", "unit", "quantity", "requestedQuantity", "confirmedQuantity",
         "subtotal", "subtotalMinorUnits", "total", "totalMinorUnits", "payableMinorUnits", "discountMinorUnits",
         "taxMinorUnits", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
-        "discountPercent", "minimumQuantity", "remainingQuantity", "inStock", "orderable", "orderabilityStatus",
+        "discountPercent", "minimumQuantity", "orderable", "orderabilityStatus",
         "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity",
         "replayed", "duplicated", "applied", "eligible", "conditionsMet", "purchaseConditionMet",
         "requiresCode", "nextAction", "generatedCount", "detectedCount", "skippedExistingCount", "totalCount",
         "page", "pageSize", "hasNextPage", "hasPreviousPage", "hasMore", "truncated", "eta", "estimatedAtUtc",
-        "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion", "group", "groupKey", "suggestionReason",
+        "validUntilUtc", "startsAtUtc", "endsAtUtc", "rowVersion", "group", "groupKey", "suggestionReason", "summary", "cart",
         "substituteKind", "intent", "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit",
         "finalUnitPrice", "amountBeforeDiscount", "discountAmount", "taxAmount", "finalAmount",
         "discountConfirmed", "discountPotential", "pricedQuantity", "diagnostics", "engagementCalls",
+        "requiresVendorBranch", "availability", "selectedOptionId", "tierId", "tierMinimum", "basis", "optionId",
         "catalogFactCalls", "audienceCalls", "pricingCalls", "availabilityBatchPosts", "cartStatus"
     };
 
@@ -38,7 +41,8 @@ internal static class ToolResultModelProjection
     {
         "items", "products", "results", "lines", "added", "skipped", "offers", "hints", "opportunities",
         "orders", "substitutes", "alternatives", "visits", "missions", "categories", "discounts", "appliedDiscounts",
-        "conditions", "tiers", "cartItems", "vendorBranches", "productIds", "orderIds", "opportunityIds", "groups"
+        "conditions", "tiers", "cartItems", "vendorBranches", "productIds", "orderIds", "opportunityIds", "groups",
+        "volumeGifts", "options"
     };
 
     private static readonly HashSet<string> ItemFields = new(StringComparer.OrdinalIgnoreCase)
@@ -47,16 +51,19 @@ internal static class ToolResultModelProjection
         "status", "statusCode", "reason", "reasonCode", "error", "quantity", "requestedQuantity", "confirmedQuantity",
         "unit", "currency", "price", "basePrice", "discountPrice", "finalPrice", "amount", "amountMinorUnits",
         "subtotalMinorUnits", "discountMinorUnits", "taxMinorUnits", "totalMinorUnits", "payableMinorUnits",
-        "discountPercent", "inStock", "orderable", "orderabilityStatus", "eligible", "conditionsMet", "applied",
+        "discountPercent", "orderable", "orderabilityStatus", "eligible", "conditionsMet", "applied",
         "baseQuantity", "requiredQuantity", "existingCartQuantity", "addedQuantity",
         "replayed", "duplicated", "nextAction", "eta", "estimatedAtUtc", "validUntilUtc", "startsAtUtc", "endsAtUtc",
-        "orderNumber", "orderId", "vendorName", "vendorBranchName", "progress", "remainingQuantity",
+        "orderNumber", "orderId", "vendorName", "vendorBranchName", "progress", "summary",
+        "expectedAtUtc",
         "group", "groupKey", "suggestionReason", "substituteKind", "brand",
         "requiresConfirmation", "matchState", "requestedAmount", "requestedUnit",
         "finalUnitPrice", "amountBeforeDiscount", "discountAmount", "taxAmount", "finalAmount",
         "discountConfirmed", "discountPotential", "pricedQuantity",
         "engagementCalls", "catalogFactCalls", "audienceCalls", "pricingCalls",
-        "availabilityBatchPosts", "availabilityPosts", "cartStatus", "relatedStoreSampleSufficient"
+        "availabilityBatchPosts", "availabilityPosts", "cartStatus", "relatedStoreSampleSufficient",
+        "itemCount", "items", "availability", "selectedOptionId", "tierId", "tierMinimum",
+        "basis", "optionId", "discountId", "options"
     };
 
     internal static string Compact(

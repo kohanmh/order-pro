@@ -21,5 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OrderPro.Modules.Customers.Application\OrderPro.Modules.Customers.Application.csproj" />
     <ProjectReference Include="..\..\src\OrderPro.Modules.Customers.Domain\OrderPro.Modules.Customers.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Pricing\src\OrderPro.Modules.Pricing.PublicApi\OrderPro.Modules.Pricing.PublicApi.csproj" />
   </ItemGroup>
 </Project>

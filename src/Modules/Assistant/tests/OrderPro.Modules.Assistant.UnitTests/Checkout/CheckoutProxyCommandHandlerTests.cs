@@ -17,6 +17,7 @@ public sealed class CheckoutProxyCommandHandlerTests
     private const string OtherDeliveryId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     private const string CustomerIdText = "dddddddd-dddd-dddd-dddd-dddddddddddd";
     private const string StoreIdText = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    private const string BranchId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
     [Fact]
     public async Task Confirm_rejects_missing_payment_without_calling_ordering()
@@ -183,18 +184,175 @@ public sealed class CheckoutProxyCommandHandlerTests
         Assert.Equal(confirmCalls, harness.Ordering.ConfirmCalls);
     }
 
+    [Fact]
+    public async Task Preview_methods_only_returns_no_confirm_token()
+    {
+        CheckoutHarness harness = new();
+        harness.Ordering.PreviewResult = Result.Success(
+            """{"payableMinorUnits":0,"cartRowVersion":"rv1","quoteCalculated":false,"paymentMethods":[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"Cash"}],"deliveryMethods":[{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","name":"Courier"}]}""");
+
+        Result<string> preview = await harness.Handler.Handle(
+            new CheckoutProxyCommand(
+                harness.CartId,
+                harness.UserId,
+                "bearer",
+                Body(payment: null, delivery: null, previewToken: null, idempotencyKey: null, cartRowVersion: null, methodsOnly: true),
+                false),
+            CancellationToken.None);
+
+        Assert.True(preview.IsSuccess);
+        using var json = JsonDocument.Parse(preview.Value);
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("previewToken").ValueKind);
+        Assert.Equal(0, harness.Work.Saves);
+    }
+
+    [Fact]
+    public async Task Confirm_rejects_missing_vendor_branch_without_calling_ordering()
+    {
+        CheckoutHarness harness = new();
+        string token = await harness.IssuePreviewAsync();
+
+        Result<string> result = await harness.Handler.Handle(
+            harness.Confirm(Body(PaymentId, DeliveryId, token, "client-key-1", vendorBranchId: null)),
+            CancellationToken.None);
+
+        Assert.Equal(AssistantErrors.VendorBranchRequired, result.Error);
+        Assert.Equal(0, harness.Ordering.ConfirmCalls);
+    }
+
+    [Fact]
+    public async Task Preview_with_multiple_branches_and_no_branch_does_not_issue_a_confirm_token()
+    {
+        CheckoutHarness harness = new();
+        harness.Ordering.PreviewResult = Result.Success(
+            """{"cartId":"11111111-1111-1111-1111-111111111111","payableMinorUnits":3000,"subtotalMinorUnits":3000,"discountMinorUnits":0,"taxMinorUnits":0,"cartRowVersion":"rv1","quoteCalculated":true,"paymentMethods":[],"deliveryMethods":[],"appliedDiscounts":[],"volumeGifts":[],"vendorGroups":[{"vendorBranchId":"ffffffff-ffff-ffff-ffff-ffffffffffff","totalMinorUnits":1000},{"vendorBranchId":"99999999-9999-9999-9999-999999999999","totalMinorUnits":2000}]}""");
+
+        Result<string> preview = await harness.Handler.Handle(
+            new CheckoutProxyCommand(
+                harness.CartId,
+                harness.UserId,
+                "bearer",
+                Body(PaymentId, DeliveryId, cartRowVersion: null, vendorBranchId: null),
+                false),
+            CancellationToken.None);
+
+        Assert.True(preview.IsSuccess);
+        using var json = JsonDocument.Parse(preview.Value);
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("previewToken").ValueKind);
+        Assert.Equal(0, harness.Work.Saves);
+    }
+
+    [Fact]
+    public async Task Preview_strips_stock_counts_and_keeps_gift_quantities()
+    {
+        CheckoutHarness harness = new();
+        harness.Ordering.PreviewResult = Result.Success(
+            """{"cartId":"11111111-1111-1111-1111-111111111111","payableMinorUnits":1500,"subtotalMinorUnits":1500,"discountMinorUnits":0,"taxMinorUnits":0,"cartRowVersion":"rv1","quoteCalculated":true,"availableQuantity":42,"paymentMethods":[],"deliveryMethods":[],"appliedDiscounts":[],"vendorGroups":[{"vendorBranchId":"ffffffff-ffff-ffff-ffff-ffffffffffff","totalMinorUnits":1500}],"volumeGifts":[{"discountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","name":"طرح","status":"RequireSelection","vendorBranchId":"ffffffff-ffff-ffff-ffff-ffffffffffff","options":[{"optionId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","availability":"Unavailable","availableQuantity":9,"items":[{"productId":"cccccccc-cccc-cccc-cccc-cccccccccccc","name":"روغن","quantity":2,"unit":"عدد"}]}]}]}""");
+
+        Result<string> preview = await harness.Handler.Handle(
+            new CheckoutProxyCommand(
+                harness.CartId,
+                harness.UserId,
+                "bearer",
+                Body(PaymentId, DeliveryId, cartRowVersion: null),
+                false),
+            CancellationToken.None);
+
+        Assert.True(preview.IsSuccess);
+        Assert.DoesNotContain("availableQuantity", preview.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"quantity\":2", preview.Value, StringComparison.Ordinal);
+        Assert.Contains("Unavailable", preview.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Confirm_returns_ordering_volume_gift_rejection_without_consuming_the_token()
+    {
+        CheckoutHarness harness = new();
+        string token = await harness.IssuePreviewAsync();
+        int saves = harness.Work.Saves;
+        harness.Ordering.ConfirmResult = Result.Failure<string>(
+            Error.Problem("Ordering.VolumeGiftSelectionRequired", "Volume gift selection is required."));
+
+        Result<string> result = await harness.Handler.Handle(
+            harness.Confirm(Body(PaymentId, DeliveryId, token, "client-key-1")),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Ordering.VolumeGiftSelectionRequired", result.Error.Code);
+        Assert.Equal(1, harness.Ordering.ConfirmCalls);
+        Assert.Equal(saves, harness.Work.Saves);
+        CheckoutPreview stored = await harness.RequirePreviewAsync(token);
+        Assert.Null(stored.ConsumedAtUtc);
+    }
+
+    [Fact]
+    public async Task Confirm_accepts_authoritative_response_cart_row_version()
+    {
+        CheckoutHarness harness = new();
+        harness.Ordering.PreviewResult = Result.Success(
+            """{"cartId":"11111111-1111-1111-1111-111111111111","payableMinorUnits":1500,"subtotalMinorUnits":1500,"discountMinorUnits":0,"taxMinorUnits":0,"cartRowVersion":"rv-server","quoteCalculated":true,"paymentMethods":[],"deliveryMethods":[],"appliedDiscounts":[],"volumeGifts":[]}""");
+
+        Result<string> preview = await harness.Handler.Handle(
+            new CheckoutProxyCommand(
+                harness.CartId,
+                harness.UserId,
+                "bearer",
+                Body(PaymentId, DeliveryId, cartRowVersion: null),
+                false),
+            CancellationToken.None);
+        Assert.True(preview.IsSuccess);
+        using var previewJson = JsonDocument.Parse(preview.Value);
+        string token = previewJson.RootElement.GetProperty("previewToken").GetString()
+            ?? throw new InvalidOperationException("Preview token was missing.");
+
+        Result<string> confirmed = await harness.Handler.Handle(
+            harness.Confirm(Body(PaymentId, DeliveryId, token, "client-key-1", cartRowVersion: "rv-server")),
+            CancellationToken.None);
+
+        Assert.True(confirmed.IsSuccess);
+        Assert.Equal(1, harness.Ordering.ConfirmCalls);
+        using var sent = JsonDocument.Parse(harness.Ordering.LastConfirmBody!);
+        Assert.Equal("rv-server", sent.RootElement.GetProperty("cartRowVersion").GetString());
+    }
+
+    [Fact]
+    public async Task Confirm_rejects_when_confirm_cart_row_version_differs_from_preview()
+    {
+        CheckoutHarness harness = new();
+        string token = await harness.IssuePreviewAsync();
+
+        Result<string> result = await harness.Handler.Handle(
+            harness.Confirm(Body(PaymentId, DeliveryId, token, "client-key-1", cartRowVersion: "rv-changed")),
+            CancellationToken.None);
+
+        Assert.Equal(AssistantErrors.PreviewInvalid, result.Error);
+        Assert.Equal(0, harness.Ordering.ConfirmCalls);
+    }
+
     private static string Body(
         string? payment,
         string? delivery,
         string? previewToken = null,
-        string? idempotencyKey = null)
+        string? idempotencyKey = null,
+        string? cartRowVersion = "rv1",
+        bool methodsOnly = false,
+        string? vendorBranchId = BranchId)
     {
         List<string> parts =
         [
             $"\"customerId\":\"{CustomerIdText}\"",
-            $"\"storeId\":\"{StoreIdText}\"",
-            "\"cartRowVersion\":\"rv1\""
+            $"\"storeId\":\"{StoreIdText}\""
         ];
+        if (cartRowVersion is not null)
+        {
+            parts.Add($"\"cartRowVersion\":\"{cartRowVersion}\"");
+        }
+
+        if (methodsOnly)
+        {
+            parts.Add("\"methodsOnly\":true");
+        }
+
         if (payment is not null)
         {
             parts.Add($"\"paymentMethodId\":\"{payment}\"");
@@ -203,6 +361,11 @@ public sealed class CheckoutProxyCommandHandlerTests
         if (delivery is not null)
         {
             parts.Add($"\"deliveryMethodId\":\"{delivery}\"");
+        }
+
+        if (!string.IsNullOrEmpty(vendorBranchId))
+        {
+            parts.Add($"\"vendorBranchId\":\"{vendorBranchId}\"");
         }
 
         if (previewToken is not null)
@@ -266,6 +429,9 @@ public sealed class CheckoutProxyCommandHandlerTests
 
     private sealed class RecordingOrderingApi : IOrderingCartApi
     {
+        public Result<string> PreviewResult { get; set; } = Result.Success(
+            """{"cartId":"11111111-1111-1111-1111-111111111111","payableMinorUnits":1500,"subtotalMinorUnits":1500,"discountMinorUnits":0,"taxMinorUnits":0,"cartRowVersion":"rv1","quoteCalculated":true,"paymentMethods":[],"deliveryMethods":[],"appliedDiscounts":[],"volumeGifts":[]}""");
+
         public Result<string> ConfirmResult { get; set; } = Result.Success(
             """{"orderId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee","status":"Submitted","discountCommitPending":false}""");
 
@@ -319,8 +485,7 @@ public sealed class CheckoutProxyCommandHandlerTests
             Guid pricingUserId = default,
             bool isVisitorSession = false,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success(
-                """{"payableMinorUnits":1500,"cartRowVersion":"rv1","paymentMethods":[],"deliveryMethods":[]}"""));
+            Task.FromResult(PreviewResult);
 
         public Task<Result<string>> ConfirmCheckoutAsync(
             Guid actorUserId,

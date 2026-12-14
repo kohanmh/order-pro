@@ -16,6 +16,8 @@ internal sealed class FakePricingApi(Func<Guid, Guid>? branchForProduct = null, 
 
     public List<(Guid ProductId, int Quantity)> ResolveCalls { get; } = [];
 
+    public List<int> ResolveBatchSizes { get; } = [];
+
     public Task<Result<IReadOnlyList<PricingResolvedProductOffer>>> ResolveProductOffersAsync(
         Guid customerId,
         Guid storeId,
@@ -25,6 +27,7 @@ internal sealed class FakePricingApi(Func<Guid, Guid>? branchForProduct = null, 
         bool isVisitorSession = false,
         CancellationToken cancellationToken = default)
     {
+        ResolveBatchSizes.Add(lines.Count);
         foreach (PricingProductOfferLine line in lines)
         {
             ResolveCalls.Add((line.ProductId, line.Quantity));

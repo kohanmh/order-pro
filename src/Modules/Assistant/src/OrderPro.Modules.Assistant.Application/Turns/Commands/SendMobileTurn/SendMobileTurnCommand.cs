@@ -10,4 +10,4 @@ public sealed record SendMobileTurnCommand(
     string? IdempotencyKey,
     IReadOnlyList<AssistantCartLine>? Lines = null) : ICommand<MobileTurnResponse>;
 
-public sealed record AssistantCartLine(Guid ProductId, int Quantity);
+public sealed record AssistantCartLine(Guid ProductId, int Quantity, string? Unit = null);

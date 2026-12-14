@@ -1,5 +1,6 @@
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Assistant.Application.Abstractions.Catalog;
+using OrderPro.Modules.Assistant.Application.Assistant;
 using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Assistant.Application.Catalog;
@@ -68,10 +69,26 @@ internal static class AssistantCatalogQueries
         }
 
         var map = new Dictionary<Guid, AssistantProductPackaging>();
-        Error? lastFailure = null;
-        for (int offset = 0; offset < ids.Length; offset += PackagingBatchSize)
+        AssistantRequestCache? cache = AssistantRequestCache.Current;
+        var missing = new List<Guid>(ids.Length);
+        foreach (Guid id in ids)
         {
-            Guid[] batch = ids[offset..Math.Min(offset + PackagingBatchSize, ids.Length)];
+            if (cache is not null
+                && cache.TryGetPackaging(id, out AssistantProductPackaging? cached)
+                && cached is not null)
+            {
+                map[id] = cached;
+                continue;
+            }
+
+            missing.Add(id);
+        }
+
+        Error? lastFailure = null;
+        for (int offset = 0; offset < missing.Count; offset += PackagingBatchSize)
+        {
+            Guid[] batch = missing.Skip(offset).Take(PackagingBatchSize).ToArray();
+            cache?.IncrementPackagingCalls();
             Result<IReadOnlyList<CatalogProductDiscountFacts>> facts =
                 await catalog.GetProductDiscountFactsManyAsync(
                     batch,
@@ -83,13 +100,15 @@ internal static class AssistantCatalogQueries
             {
                 foreach (CatalogProductDiscountFacts item in facts.Value)
                 {
-                    map[item.ProductId] = ToPackaging(
+                    AssistantProductPackaging packaging = ToPackaging(
                         item.ProductId,
                         item.ProductName,
                         item.PiecesPerCarton,
                         item.PackSize,
                         item.MinOrderQuantity,
                         item.MaxOrderQuantity);
+                    map[item.ProductId] = packaging;
+                    cache?.RememberPackaging(packaging);
                 }
 
                 continue;
@@ -100,13 +119,15 @@ internal static class AssistantCatalogQueries
                 await catalog.LookupProductsAsync(batch, cancellationToken);
             foreach (CatalogProductLookupItem item in lookups)
             {
-                map[item.Id] = ToPackaging(
+                AssistantProductPackaging packaging = ToPackaging(
                     item.Id,
                     item.Name,
                     item.PiecesPerCarton,
                     item.PackSize,
                     item.MinOrderQuantity,
                     item.MaxOrderQuantity);
+                map[item.Id] = packaging;
+                cache?.RememberPackaging(packaging);
             }
         }
 

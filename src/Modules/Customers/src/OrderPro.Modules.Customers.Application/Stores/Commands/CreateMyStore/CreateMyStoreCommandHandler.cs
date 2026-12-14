@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
 using OrderPro.Modules.Customers.Domain.Stores;
@@ -85,7 +86,7 @@ internal sealed class CreateMyStoreCommandHandler(
         List<StoreVendorBranch> mappings = [];
         foreach (PricingCoverageMatch vendor in covered.Value)
         {
-            if (vendor.CandidateCount != 1 || vendor.BranchId is not Guid branchId)
+            if (!StoreCoverage.TrySelectBranch(vendor, out Guid branchId))
             {
                 continue;
             }

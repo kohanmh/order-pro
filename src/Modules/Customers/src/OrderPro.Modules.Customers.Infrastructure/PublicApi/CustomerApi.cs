@@ -17,6 +17,7 @@ using OrderPro.Modules.Customers.Application.StoreCategories.Queries.GetStoreCat
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreCategories;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoresByIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetAssignedVendorIdsForStore;
+using OrderPro.Modules.Customers.Application.Stores.Queries.FindNearbyActiveStoreIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStoreVendorBranchIds;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsVendorAssignedToStore;
 using OrderPro.Modules.Customers.Application.Stores.Queries.IsActiveStoreForCustomer;
@@ -70,6 +71,36 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
         }
 
         return (VendorBranchAccessRequestStatus?)result.Value;
+    }
+
+    public async Task<IReadOnlyList<Guid>> FindNearbyActiveStoreIdsAsync(
+        Guid originStoreId,
+        double radiusKilometers,
+        int maxCandidates,
+        CancellationToken cancellationToken = default)
+    {
+        if (originStoreId == Guid.Empty || radiusKilometers <= 0 || maxCandidates <= 0)
+        {
+            return [];
+        }
+
+        Result<IReadOnlyList<Guid>> result = await sender.Send(
+            new FindNearbyActiveStoreIdsQuery(originStoreId, radiusKilometers, maxCandidates),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "CustomerApi FindNearbyActiveStoreIdsAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return [];
+        }
+
+        return result.Value;
     }
 
     public async Task<IReadOnlyList<Guid>> GetStoreVendorBranchIdsAsync(

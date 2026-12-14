@@ -1,3 +1,5 @@
+using OrderPro.Modules.Customers.Application.Stores;
+
 namespace OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
 
 public sealed record StoreCityResponse(int Id, string Name);
@@ -29,4 +31,5 @@ public sealed record StoreResponse(
     IReadOnlyList<Guid> AllowedDeliveryMethodIds,
     bool IsActive,
     DateTime CreatedAt,
-    string RowVersion);
+    string RowVersion,
+    IReadOnlyList<StoreCoverageOutcome> Coverage);

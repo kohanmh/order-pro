@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using OrderPro.Modules.Ordering.Application.Orders.Queries.GetNeighbourhoodBasket;
-using OrderPro.Modules.Ordering.Application.Orders.Queries.GetTypicalBasket;
 
 namespace OrderPro.Modules.Ordering.Presentation.Orders;
 
@@ -20,7 +19,7 @@ internal sealed class GetNeighbourhoodBasket : IEndpoint
                 return Results.Unauthorized();
             }
 
-            Result<IReadOnlyList<TypicalBasketLineResponse>> result = await sender.Send(
+            Result<NeighbourhoodBasketResponse> result = await sender.Send(
                 new GetNeighbourhoodBasketQuery(userId, customerId, storeId),
                 cancellationToken);
             return result.Match(Results.Ok, ApiResults.Problem);
