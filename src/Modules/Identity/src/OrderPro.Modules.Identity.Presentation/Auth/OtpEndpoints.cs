@@ -102,7 +102,16 @@ internal sealed class OtpEndpoints : IEndpoint
         {
             "Otp.IpRateLimited" or "Otp.MobileRateLimited" or "Otp.DailyLimited" or "Otp.DailyIpLimited" or "Otp.VerifyRateLimited"
                 => StatusCodes.Status429TooManyRequests,
-            "Otp.SmsUnavailable" or "Shahkar.Unavailable" => StatusCodes.Status503ServiceUnavailable,
+            "Otp.SmsUnavailable"
+                or "Shahkar.Unavailable"
+                or "Shahkar.Timeout"
+                or "Shahkar.AuthenticationFailed"
+                or "Shahkar.AccessDenied"
+                or "Shahkar.ProviderError"
+                or "Shahkar.InvalidResponse"
+                or "Shahkar.Misconfigured"
+                => StatusCodes.Status503ServiceUnavailable,
+            "Shahkar.VerificationFailed" => StatusCodes.Status400BadRequest,
             "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
             "Registration.Required" => StatusCodes.Status409Conflict,
             _ => 0
