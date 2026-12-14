@@ -40,5 +40,5 @@ internal sealed class MyStoreMutations : IEndpoint
     }
 
     internal sealed record Request(Guid OperationId, string Name, int CityId, string Address, string PostalCode,
-        decimal Longitude, decimal Latitude);
+        decimal? Longitude, decimal? Latitude);
 }

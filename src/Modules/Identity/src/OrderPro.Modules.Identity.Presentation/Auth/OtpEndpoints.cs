@@ -13,8 +13,9 @@ internal sealed class OtpEndpoints : IEndpoint
     {
         app.MapPost("auth/send-otp", async (RequestOtpBody request, HttpContext httpContext, ISender sender, CancellationToken cancellationToken) =>
         {
+            bool customer = AuthClients.TryRead(httpContext.Request, out string clientId) && clientId == AuthClients.Customer;
             Result<RequestOtpResponse> result = await sender.Send(
-                new RequestOtpCommand(request.Mobile, ClientIp(httpContext)),
+                new RequestOtpCommand(request.Mobile, ClientIp(httpContext), DetectCustomerRegistration: customer),
                 cancellationToken);
             return ToResult(result);
         })
@@ -103,11 +104,13 @@ internal sealed class OtpEndpoints : IEndpoint
                 => StatusCodes.Status429TooManyRequests,
             "Otp.SmsUnavailable" or "Shahkar.Unavailable" => StatusCodes.Status503ServiceUnavailable,
             "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
+            "Registration.Required" => StatusCodes.Status409Conflict,
             _ => 0
         };
         return status == 0
             ? ApiResults.Problem(result)
-            : Results.Problem(statusCode: status, title: result.Error.Code, detail: result.Error.Description);
+            : Results.Problem(statusCode: status, title: result.Error.Code, detail: result.Error.Description,
+                extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code });
     }
 
     internal sealed class RequestOtpBody

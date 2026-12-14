@@ -1,4 +1,10 @@
 using System.Text.Json;
+using Asp.Versioning;
+using Asp.Versioning.Builder;
+using MediatR;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Customers.Application.CustomerCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Customers.Commands.AdjustCustomerCredit;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetStoreAccessGrants;
@@ -13,6 +19,7 @@ using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
 using OrderPro.Modules.Customers.Presentation.Countries;
 using OrderPro.Modules.Customers.Presentation.CustomerCategories;
+using OrderPro.Modules.Customers.Presentation.Me;
 using OrderPro.Modules.Customers.Presentation.StoreCategories;
 
 namespace OrderPro.Modules.Customers.ContractTests;
@@ -20,6 +27,25 @@ namespace OrderPro.Modules.Customers.ContractTests;
 public sealed class ApiContractTests
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public async Task Customer_store_mutations_expose_create_and_deactivate_without_an_edit_route()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Services.AddApiVersioning();
+        builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<ISender>(_ => throw new InvalidOperationException("Handlers are not run by this contract test."));
+        await using WebApplication app = builder.Build();
+        ApiVersionSet versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();
+        new MyStoreMutations().MapEndpoint(app.MapGroup("/v{version:apiVersion}").WithApiVersionSet(versions));
+
+        RouteEndpoint[] routes = [.. ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()];
+        Assert.Equal(2, routes.Length);
+        Assert.Contains(routes, route => route.RoutePattern.RawText!.EndsWith("/my-stores", StringComparison.Ordinal));
+        Assert.Contains(routes, route => route.RoutePattern.RawText!.EndsWith("/deactivate", StringComparison.Ordinal));
+        Assert.All(routes, route => Assert.Equal("POST", Assert.Single(route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods)));
+    }
 
     [Fact]
     public void MyStoresProjectionIncludesInactiveStatusAndOmitsOwnerIdentity()

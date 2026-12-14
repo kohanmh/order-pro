@@ -12,10 +12,11 @@ namespace OrderPro.Modules.Identity.IntegrationTests;
 public sealed class GiveApiShahkarTests
 {
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(null, false)]
-    public async Task Verifies_using_the_gateway_contract(bool? matched, bool expectedSuccess)
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(null, false, false)]
+    [InlineData(null, false, true)]
+    public async Task Verifies_using_the_gateway_contract(bool? matched, bool expectedSuccess, bool timeout)
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -32,7 +33,7 @@ public sealed class GiveApiShahkarTests
         services.AddSingleton(configuration);
         services.AddIdentityModule(configuration);
         services.AddHttpClient(nameof(IShahkarVerifier))
-            .ConfigurePrimaryHttpMessageHandler(() => new GiveApiHandler(matched));
+            .ConfigurePrimaryHttpMessageHandler(() => new GiveApiHandler(matched, timeout));
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         IShahkarVerifier verifier = provider.GetRequiredService<IShahkarVerifier>();
@@ -49,7 +50,7 @@ public sealed class GiveApiShahkarTests
         }
     }
 
-    private sealed class GiveApiHandler(bool? matched) : HttpMessageHandler
+    private sealed class GiveApiHandler(bool? matched, bool timeout) : HttpMessageHandler
     {
         private bool _tokenRequested;
 
@@ -80,6 +81,11 @@ public sealed class GiveApiShahkarTests
             using var body = JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
             Assert.Equal("09120000000", body.RootElement.GetProperty("mobileNumber").GetString());
             Assert.Equal("0000000000", body.RootElement.GetProperty("nationalCode").GetString());
+            if (timeout)
+            {
+                throw new TaskCanceledException("Mock provider timeout");
+            }
+
             return Json(JsonSerializer.Serialize(new
             {
                 response = new
