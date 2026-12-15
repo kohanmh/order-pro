@@ -34,4 +34,5 @@ public sealed record CreateDiscountCommand(
     IReadOnlyList<DiscountProductRequirementInput>? ProductRequirements = null,
     decimal? OutsourceId = null,
     decimal? OutsourceProductDiscountGroupId = null,
-    ComboDiscountRules? ComboRules = null) : ICommand<Guid>;
+    ComboDiscountRules? ComboRules = null,
+    string? ImagePath = null) : ICommand<Guid>;

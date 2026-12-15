@@ -45,7 +45,8 @@ internal static class DiscountSchemeLoader
         d.DiscountedQuantity,
         d.ReservedDiscountedQuantity,
         d.OutsourceId,
-        d.OutsourceProductDiscountGroupId, 
+        d.OutsourceProductDiscountGroupId,
+        d.ImagePath,
         d.CreatedAtUtc,
         d.RowVersion, d.ComboRulesJson
         """;
@@ -57,7 +58,8 @@ internal static class DiscountSchemeLoader
             row.MinimumQuantity, row.IsExclusive, row.IsActive, row.StartsAtUtc, row.EndsAtUtc,
             row.Priority, row.UsageLimit, row.UsageCount, row.ReservedUsageCount,
             row.MaximumDiscountedQuantity, row.DiscountedQuantity, row.ReservedDiscountedQuantity, tiers,
-            row.ComboRulesJson is { } json ? JsonSerializer.Deserialize<ComboDiscountRules>(json) : null);
+            row.ComboRulesJson is { } json ? JsonSerializer.Deserialize<ComboDiscountRules>(json) : null,
+            row.ImagePath);
 
     public static DiscountTier RehydrateTier(DiscountTierDataRow row) =>
         RehydrateTier(row, [], []);

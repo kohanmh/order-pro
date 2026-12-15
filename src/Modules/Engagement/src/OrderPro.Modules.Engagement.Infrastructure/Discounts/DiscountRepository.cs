@@ -153,7 +153,8 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
                     .SetProperty(x => x.ComboRules, discount.ComboRules)
                     .SetProperty(x => x.OutsourceId, discount.OutsourceId)
                     .SetProperty(x => x.OutsourceProductDiscountGroupId, discount.OutsourceProductDiscountGroupId)
-                    .SetProperty(x => x.OutsourceProductId, discount.OutsourceProductId),
+                    .SetProperty(x => x.OutsourceProductId, discount.OutsourceProductId)
+                    .SetProperty(x => x.ImagePath, discount.ImagePath),
                 cancellationToken);
 
     private async Task SyncProductsAsync(

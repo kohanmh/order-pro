@@ -39,6 +39,56 @@ public sealed class DiscountTests
         Assert.Equal(2, kept.MaxQuantity);
     }
 
+    [Fact]
+    public void SetImagePath_stores_trimmed_relative_key_and_clears_on_blank()
+    {
+        Discount discount = Volume();
+        Assert.Null(discount.ImagePath);
+
+        discount.SetImagePath("  discounts/sample.webp  ");
+        Assert.Equal("discounts/sample.webp", discount.ImagePath);
+
+        discount.SetImagePath("   ");
+        Assert.Null(discount.ImagePath);
+
+        discount.SetImagePath(null);
+        Assert.Null(discount.ImagePath);
+    }
+
+    [Fact]
+    public void Rehydrate_preserves_optional_image_path()
+    {
+        var discount = Discount.Rehydrate(
+            Guid.Parse("22222222-2222-2222-2222-222222222222"),
+            "name",
+            "CODE",
+            false,
+            DiscountCategory.Cart,
+            PromotionValueKind.Percent,
+            5m,
+            0m,
+            0m,
+            null,
+            DiscountQuantityUnit.Piece,
+            0,
+            false,
+            true,
+            null,
+            null,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            [],
+            null,
+            "discounts/card.webp");
+
+        Assert.Equal("discounts/card.webp", discount.ImagePath);
+    }
+
     private static Discount Volume()
     {
         Result<Discount> created = Discount.Create(

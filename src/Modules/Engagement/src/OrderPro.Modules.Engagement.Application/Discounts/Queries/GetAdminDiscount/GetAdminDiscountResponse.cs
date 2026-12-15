@@ -31,7 +31,8 @@ public sealed record GetAdminDiscountResponse(
     IReadOnlyList<GetAdminDiscountNamedRef> CustomerCategories,
     IReadOnlyList<GetAdminDiscountNamedRef> StoreCategories,
     IReadOnlyList<GetAdminDiscountTierResponse> Tiers,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComboDiscountRules? ComboRules = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComboDiscountRules? ComboRules = null,
+    string? ImagePath = null);
 
 public sealed record GetAdminDiscountNamedRef(Guid Id, string Name);
 

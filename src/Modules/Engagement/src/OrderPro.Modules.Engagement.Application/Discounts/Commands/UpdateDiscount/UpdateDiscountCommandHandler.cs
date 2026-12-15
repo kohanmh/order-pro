@@ -3,12 +3,14 @@ using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
@@ -18,6 +20,7 @@ internal sealed class UpdateDiscountCommandHandler(
     IDiscountRepository discountRepository,
     IDiscountAdminPersistence discountAdminPersistence,
     ICampaignMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
     ICatalogApi catalogApi) : ICommandHandler<UpdateDiscountCommand>
@@ -94,7 +97,9 @@ internal sealed class UpdateDiscountCommandHandler(
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.OutsourceId,
-            request.OutsourceProductDiscountGroupId);
+            request.OutsourceProductDiscountGroupId,
+            request.ImagePath,
+            request.ClearImage);
         if (request.ComboRules is not null)
         {
             fingerprint = IdempotencyFingerprint.Compute(fingerprint, JsonSerializer.Serialize(request.ComboRules));
@@ -192,6 +197,31 @@ internal sealed class UpdateDiscountCommandHandler(
             return tiers;
         }
 
+        string previousPath = DiscountImagePlanner.Normalize(storage, discount.ImagePath);
+        string? logicalPath = previousPath.Length == 0 ? null : previousPath;
+        string? tempSource = null;
+        if (request.ClearImage)
+        {
+            logicalPath = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.ImagePath)
+            && !DiscountImagePlanner.SamePath(storage, request.ImagePath, discount.ImagePath))
+        {
+            Result<DiscountImagePlan> imagePlan = await DiscountImagePlanner.PlanAsync(
+                storage,
+                request.ImagePath,
+                cancellationToken);
+            if (imagePlan.IsFailure)
+            {
+                return Result.Failure(imagePlan.Error);
+            }
+
+            logicalPath = imagePlan.Value.LogicalPath;
+            tempSource = imagePlan.Value.TempSource;
+        }
+
+        discount.SetImagePath(logicalPath);
+
         if (await discountRepository.IsCodeTakenAsync(discount.Code, discount.Id, cancellationToken))
         {
             return Result.Failure(DiscountErrors.CodeAlreadyExists);
@@ -230,6 +260,17 @@ internal sealed class UpdateDiscountCommandHandler(
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);
+        }
+
+        if (tempSource is not null)
+        {
+            await storage.MoveAsync(tempSource, StorageFolderKeys.Discount, cancellationToken);
+        }
+
+        string storedPath = DiscountImagePlanner.Normalize(storage, discount.ImagePath);
+        if (previousPath.Length > 0 && !DiscountImagePlanner.SamePath(storage, previousPath, storedPath))
+        {
+            await storage.DeleteAsync(previousPath, cancellationToken);
         }
 
         return Result.Success();

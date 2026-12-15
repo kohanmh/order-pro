@@ -32,5 +32,6 @@ internal sealed class CreateDiscountCommandValidator : AbstractValidator<CreateD
         RuleForEach(x => x.CustomerCategoryIds).NotEmpty();
         RuleForEach(x => x.StoreCategoryIds).NotEmpty();
         RuleForEach(x => x.VendorIds).NotEmpty();
+        RuleFor(x => x.ImagePath).MaximumLength(1000);
     }
 }

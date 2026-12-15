@@ -77,6 +77,12 @@ public static class DiscountErrors
     public static readonly Error InvalidTargeting =
         Error.Problem("Discounts.InvalidTargeting", "شناسه هدف تخفیف نامعتبر است.");
 
+    public static readonly Error InvalidImagePath =
+        Error.Problem("Discounts.InvalidImagePath", "مسیر تصویر نامعتبر است.");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("Discounts.ImageNotFound", "تصویر بارگذاری شده یافت نشد.");
+
     public static Error ProductNotFound(Guid productId) =>
         Error.Problem("Discounts.ProductNotFound", $"کالای انتخاب شده در کاتالوگ یافت نشد ({productId}).");
 
