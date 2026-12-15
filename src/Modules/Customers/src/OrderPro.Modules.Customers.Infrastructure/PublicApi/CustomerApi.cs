@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Customers.Commands.CreateRegisteredCustomer;
 using OrderPro.Modules.Customers.Application.Customers.Commands.ImportCustomers;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.ImportStoreVendorBranches;
@@ -30,6 +31,17 @@ namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
 internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IConfiguration configuration) : ICustomerApi
 {
+    public Task<Result> EnsureRegisteredCustomerAsync(
+        Guid userId,
+        string firstName,
+        string lastName,
+        string mobile,
+        string nationalCode,
+        CancellationToken cancellationToken = default) =>
+        sender.Send(
+            new CreateRegisteredCustomerCommand(userId, firstName, lastName, mobile, nationalCode),
+            cancellationToken);
+
     public async Task<bool> CanAccessStoreOrderHistoryAsync(
         Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default)
     {

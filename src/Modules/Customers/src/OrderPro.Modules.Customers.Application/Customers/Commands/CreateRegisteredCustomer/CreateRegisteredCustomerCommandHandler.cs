@@ -50,10 +50,25 @@ internal sealed class CreateRegisteredCustomerCommandHandler(
             return Result.Success();
         }
 
+        string firstName = request.FirstName.Trim();
+        string lastName = request.LastName.Trim();
         Result<Customer> created = Customer.Create(
-            request.UserId, $"{request.FirstName} {request.LastName}", null,
-            request.FirstName, request.LastName, request.NationalCode, string.Empty, string.Empty,
-            request.Mobile, string.Empty, string.Empty, 0, string.Empty, string.Empty, null, clock.UtcNow);
+            request.UserId,
+            $"{firstName} {lastName}".Trim(),
+            "0",
+            firstName,
+            lastName,
+            request.NationalCode,
+            "0",
+            string.Empty,
+            request.Mobile,
+            string.Empty,
+            string.Empty,
+            0,
+            string.Empty,
+            string.Empty,
+            null,
+            clock.UtcNow);
 
         if (created.IsFailure)
         {

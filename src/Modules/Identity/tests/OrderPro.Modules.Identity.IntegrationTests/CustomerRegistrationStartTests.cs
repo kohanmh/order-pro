@@ -10,6 +10,7 @@ using OrderPro.Modules.Identity.Application.Abstractions.Otps;
 using OrderPro.Modules.Identity.Application.Abstractions.Security;
 using OrderPro.Modules.Identity.Application.Abstractions.Sessions;
 using OrderPro.Modules.Identity.Application.Abstractions.Settings;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 using OrderPro.Modules.Identity.Application.Otps.Commands.StartCustomerRegistration;
 using OrderPro.Modules.Identity.Application.Otps.Commands.VerifyOtp;
@@ -244,6 +245,17 @@ public sealed class CustomerRegistrationStartTests
         services.AddSingleton(Stub<ISessionRepository>((method, _) => method == nameof(ISessionRepository.Insert)
             ? null : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<ISessionCache>((_, _) => Task.CompletedTask));
+        services.AddSingleton(Stub<ICustomerApi>((method, args) =>
+        {
+            Assert.Equal(nameof(ICustomerApi.EnsureRegisteredCustomerAsync), method);
+            Assert.Equal(user.Id, args[0]);
+            Assert.Equal(user.FirstName, args[1]);
+            Assert.Equal(user.LastName, args[2]);
+            Assert.Equal(mobile, args[3]);
+            Assert.Equal(nationalCode, args[4]);
+            steps.Add(method);
+            return Task.FromResult(Result.Success());
+        }));
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         Result<VerifyOtpResponse> result = await provider.GetRequiredService<ISender>().Send(
@@ -256,7 +268,8 @@ public sealed class CustomerRegistrationStartTests
             Assert.Equal("access", result.Value.Tokens?.AccessToken);
             Assert.True(user.MobileVerified);
             Assert.Equal(UserStatus.Active, user.Status);
-            Assert.Equal(registration ? [nameof(IIdentityProviderService.EnableRegisteredCustomerAsync), nameof(IIdentityProviderService.LoginUserAsync)]
+            Assert.Equal(registration
+                ? [nameof(IIdentityProviderService.EnableRegisteredCustomerAsync), nameof(ICustomerApi.EnsureRegisteredCustomerAsync), nameof(IIdentityProviderService.LoginUserAsync)]
                 : [nameof(IIdentityProviderService.LoginUserAsync)], steps);
         }
         else
