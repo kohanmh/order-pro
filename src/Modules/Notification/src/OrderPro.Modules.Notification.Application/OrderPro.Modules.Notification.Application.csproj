@@ -1,9 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OrderPro.Modules.Notification.Domain\OrderPro.Modules.Notification.Domain.csproj" />
+    <ProjectReference Include="..\OrderPro.Modules.Notification.PublicApi\OrderPro.Modules.Notification.PublicApi.csproj" />
     <ProjectReference Include="..\..\..\..\BuildingBlocks\OrderPro.BuildingBlocks.Application\OrderPro.BuildingBlocks.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OrderPro.Modules.Notification.UnitTests" />
+    <InternalsVisibleTo Include="OrderPro.Modules.Notification.Infrastructure" />
   </ItemGroup>
 </Project>

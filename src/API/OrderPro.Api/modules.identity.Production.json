@@ -22,9 +22,7 @@
       "NoChallengeAttemptsPerSource": 20,
       "Length": 6,
       "SmsEnabled": true,
-      "Pepper": "orderpro-local-otp-pepper",
-      "NotificationBaseUrl": "http://127.0.0.1:8080/",
-      "NotificationInternalApiKey": "dev-notification-internal-key"
+      "Pepper": "orderpro-local-otp-pepper"
     },
     "KeyCloak": {
       "AdminUrl": "http://OrderPro.KeyCloak:8080/admin/realms/orderpro/",

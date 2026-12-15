@@ -17,9 +17,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Http.Resilience;
 using MassTransit;
 using OrderPro.BuildingBlocks.Application.EventBus;
 using OrderPro.Modules.Notification.IntegrationEvents;
+using OrderPro.Modules.Notification.Application.PublicApi;
+using OrderPro.Modules.Notification.PublicApi;
 
 namespace OrderPro.Modules.Notification.Infrastructure;
 
@@ -31,6 +34,7 @@ public static class NotificationModule
         services.AddEndpoints(Presentation.AssemblyReference.Assembly);
         services.AddApiVersioningConfiguration();
         services.AddInfrastructure(configuration);
+        services.AddScoped<INotificationApi, NotificationApi>();
         return services;
     }
 
@@ -42,9 +46,15 @@ public static class NotificationModule
 
     private static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        // Publish the module-owned default to the generic runtime-settings store.
+        if (string.IsNullOrWhiteSpace(configuration["RuntimeSettings:SMS_PROVIDER"]))
+        {
+            configuration["RuntimeSettings:SMS_PROVIDER"] = configuration["Notification:Sms:Provider"] ?? "ghasedak";
+        }
         services.Configure<IdentityDirectoryOptions>(configuration.GetSection(IdentityDirectoryOptions.SectionName));
         services.Configure<VapidOptions>(configuration.GetSection(VapidOptions.SectionName));
         services.Configure<SmsOptions>(configuration.GetSection(SmsOptions.SectionName));
+        services.Configure<FavaSmsOptions>(configuration.GetSection(FavaSmsOptions.SectionName));
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.Configure<DeliveryJobOptions>(configuration.GetSection(DeliveryJobOptions.SectionName));
         services.Configure<NotificationInternalOptions>(configuration.GetSection(NotificationInternalOptions.SectionName));
@@ -57,7 +67,12 @@ public static class NotificationModule
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
 
         services.AddHttpClient("Notification.Ghasedak", client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false })
+            .ConfigureAdditionalHttpMessageHandlers(RemoveSmsResilienceHandlers);
+
+        services.AddHttpClient("Notification.Fava", client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+            .ConfigureAdditionalHttpMessageHandlers(RemoveSmsResilienceHandlers);
 
         services
             .AddHttpClient<IIdentityDirectory, IdentityDirectory>("Notification.Identity", (serviceProvider, httpClient) =>
@@ -86,7 +101,9 @@ public static class NotificationModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<NotificationDbContext>());
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IChannelSender, WebPushSender>();
-        RegisterSmsSender(services, configuration);
+        services.AddScoped<ISmsProviderSender, GhasedakSmsSender>();
+        services.AddScoped<ISmsProviderSender, FavaSmsSender>();
+        services.AddScoped<IChannelSender, SmsChannelSender>();
         services.AddScoped<IChannelSender, SmtpEmailSender>();
         services.AddSingleton<IVapidPublicKey, ConfiguredVapidPublicKey>();
         services
@@ -113,18 +130,17 @@ public static class NotificationModule
         httpClient.Timeout = TimeSpan.FromSeconds(5);
     }
 
-    private static void RegisterSmsSender(IServiceCollection services, IConfiguration configuration)
+    private static void RemoveSmsResilienceHandlers(IList<DelegatingHandler> handlers, IServiceProvider _)
     {
-        string provider = configuration[$"{SmsOptions.SectionName}:Provider"] ?? "ghasedak";
-        if (string.IsNullOrWhiteSpace(provider)
-            || provider.Equals("ghasedak", StringComparison.OrdinalIgnoreCase)
-            || provider.Equals("kavenegar", StringComparison.OrdinalIgnoreCase))
+        // SMS POSTs must never inherit global hedging/retries from other modules.
+        for (int index = handlers.Count - 1; index >= 0; index--)
         {
-            services.AddScoped<IChannelSender, GhasedakSmsSender>();
-            return;
+            if (handlers[index] is ResilienceHandler)
+            {
+                handlers[index].Dispose();
+                handlers.RemoveAt(index);
+            }
         }
-
-        throw new InvalidOperationException($"Unknown Notification SMS provider '{provider}'.");
     }
 
     private static void AddIntegrationEventHandlers(this IServiceCollection services)

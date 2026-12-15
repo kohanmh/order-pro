@@ -6,6 +6,7 @@ public abstract class BaseTest
     protected const string IdentityNamespace = "OrderPro.Modules.Identity";
     protected const string IdentityIntegrationEventsNamespace = "OrderPro.Modules.Identity.IntegrationEvents";
     protected const string IdentityPublicApiNamespace = "OrderPro.Modules.Identity.PublicApi";
+    protected const string NotificationPublicApiNamespace = "OrderPro.Modules.Notification.PublicApi";
 
     protected const string CustomersNamespace = "OrderPro.Modules.Customers";
     protected const string CustomersIntegrationEventsNamespace = "OrderPro.Modules.Customers.IntegrationEvents";
