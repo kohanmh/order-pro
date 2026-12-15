@@ -16,7 +16,9 @@ internal sealed class StartCustomerRegistration : IEndpoint
             }
 
             var command = new StartCustomerRegistrationCommand(
-                request.Mobile, request.NationalCode, request.FirstName, request.LastName,
+                request.Mobile,
+                request.NationalCode,
+                request.VerificationId,
                 context.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
             return OtpEndpoints.ToResult(await sender.Send(command, cancellationToken));
         })
@@ -26,5 +28,5 @@ internal sealed class StartCustomerRegistration : IEndpoint
         .WithTags(Tags.Auth);
     }
 
-    internal sealed record Request(string Mobile, string NationalCode, string FirstName, string LastName);
+    internal sealed record Request(string Mobile, string NationalCode, string VerificationId);
 }

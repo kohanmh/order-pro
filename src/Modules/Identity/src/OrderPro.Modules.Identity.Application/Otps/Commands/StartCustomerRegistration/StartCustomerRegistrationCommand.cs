@@ -3,5 +3,7 @@ using OrderPro.Modules.Identity.Application.Otps.Commands.RequestOtp;
 namespace OrderPro.Modules.Identity.Application.Otps.Commands.StartCustomerRegistration;
 
 public sealed record StartCustomerRegistrationCommand(
-    string Mobile, string NationalCode, string FirstName, string LastName, string IpAddress)
-    : ICommand<RequestOtpResponse>;
+    string Mobile,
+    string NationalCode,
+    string VerificationId,
+    string IpAddress) : ICommand<RequestOtpResponse>;

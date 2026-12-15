@@ -128,6 +128,15 @@ internal sealed class OtpEndpoints : IEndpoint
                 or "IdentityInquiry.UnsupportedProvider"
                 or "PostalInquiry.ProviderDisabled"
                 or "PostalInquiry.UnsupportedProvider"
+                or "Registration.ShahkarMismatch"
+                or "Registration.IdentityUnavailable"
+                or "Registration.PersonDeceased"
+                or "Registration.InquiryRequired"
+                or "Registration.InquiryExpired"
+                or "Registration.InquiryMismatch"
+                or "Registration.InvalidNationalCode"
+                or "Registration.InvalidVerificationId"
+                or "Registration.InvalidBirthDate"
                 => StatusCodes.Status400BadRequest,
             "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
             "Registration.Required" => StatusCodes.Status409Conflict,

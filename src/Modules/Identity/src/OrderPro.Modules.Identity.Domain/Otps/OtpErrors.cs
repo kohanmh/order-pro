@@ -6,6 +6,9 @@ public static class OtpErrors
     public static readonly Error MobileInvalid =
         Error.Problem("Otp.MobileInvalid", "شماره موبایل ایرانی معتبر نیست");
 
+    public static readonly Error BirthDateInvalid =
+        Error.Problem("Registration.InvalidBirthDate", "تاریخ تولد معتبر نیست.");
+
     public static readonly Error CodeInvalid =
         Error.Problem("Otp.InvalidCode", "کد نامعتبر یا منقضی شده است");
 

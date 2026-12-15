@@ -23,12 +23,12 @@ namespace OrderPro.Modules.Identity.IntegrationTests;
 
 public sealed class CustomerRegistrationStartTests
 {
+    private static readonly Guid VerificationId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    public async Task Only_a_match_provisions_pending_identity_and_sends_registration_otp(bool matches, bool unavailable, bool retrySave)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Valid_inquiry_provisions_pending_identity_and_sends_registration_otp(bool retrySave)
     {
         List<string> steps = [];
         int attempts = 0;
@@ -38,6 +38,7 @@ public sealed class CustomerRegistrationStartTests
         services.AddSingleton<IDateTimeProvider, FixedClock>();
         services.AddSingleton<IOtpSettings, OtpSettings>();
         services.AddSingleton<ICustomerRegistrationSettings, RegistrationSettings>();
+        services.AddSingleton(InquiryStore(CreateInquiry()));
         services.AddSingleton(Stub<IEncryptionService>((method, _) =>
             method == nameof(IEncryptionService.Encrypt) ? "encrypted" : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IUserRepository>((method, args) =>
@@ -52,6 +53,8 @@ public sealed class CustomerRegistrationStartTests
                 case nameof(IUserRepository.Insert):
                     User user = Assert.IsType<User>(args[0]);
                     Assert.Equal(UserStatus.PendingCustomerMobileVerification, user.Status);
+                    Assert.Equal("Ali", user.FirstName);
+                    Assert.Equal("Rezaei", user.LastName);
                     Assert.Equal("09120000000@gpa-customer.com", user.Email);
                     Assert.Equal("09120000000@gpa-customer.com", user.Username);
                     Assert.Empty(user.Roles);
@@ -61,19 +64,14 @@ public sealed class CustomerRegistrationStartTests
                     throw new InvalidOperationException(method);
             }
         }));
-        services.AddSingleton(Stub<IShahkarVerifier>((method, _) =>
-        {
-            Assert.Equal(nameof(IShahkarVerifier.VerifyAsync), method);
-            steps.Add("shahkar");
-            return Task.FromResult(unavailable
-                ? Result.Failure<bool>(Error.Problem("Shahkar.Unavailable", "Unavailable"))
-                : Result.Success(matches));
-        }));
+        services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IIdentityProviderService>((method, args) =>
         {
             Assert.Equal(nameof(IIdentityProviderService.RegisterUserAsync), method);
             UserModel user = Assert.IsType<UserModel>(args[0]);
             Assert.False(user.Enabled);
+            Assert.Equal("Ali", user.FirstName);
+            Assert.Equal("Rezaei", user.LastName);
             Assert.Equal("09120000000@gpa-customer.com", user.Email);
             Assert.Equal("09120000000@gpa-customer.com", user.RegistrationUsername);
             steps.Add("keycloak");
@@ -98,22 +96,37 @@ public sealed class CustomerRegistrationStartTests
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         Result<RequestOtpResponse> result = await provider.GetRequiredService<ISender>().Send(
-            new StartCustomerRegistrationCommand("09120000000", "0000000000", "First", "Last", "127.0.0.1"),
+            new StartCustomerRegistrationCommand("09120000000", "0000000000", VerificationId.ToString(), "127.0.0.1"),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(matches && !unavailable, result.IsSuccess);
-        if (result.IsSuccess)
-        {
-            string[] expected = retrySave
-                ? ["shahkar", "keycloak", "insert", "save", "insert", "save", "otp"]
-                : ["shahkar", "keycloak", "insert", "save", "otp"];
-            Assert.Equal(expected, steps);
-        }
-        else
-        {
-            Assert.Equal(["shahkar"], steps);
-            Assert.Equal(unavailable ? "Shahkar.Unavailable" : "Registration.ShahkarMismatch", result.Error.Code);
-        }
+        Assert.True(result.IsSuccess);
+        string[] expected = retrySave
+            ? ["keycloak", "insert", "save", "insert", "save", "otp"]
+            : ["keycloak", "insert", "save", "otp"];
+        Assert.Equal(expected, steps);
+    }
+
+    [Fact]
+    public async Task Start_without_inquiry_is_rejected()
+    {
+        ServiceCollection services = BaseServices();
+        services.AddSingleton(InquiryStore(null));
+        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
+            ? Task.FromResult<User?>(null) : method == nameof(IUserRepository.IsEmailTakenAsync)
+            ? Task.FromResult(false) : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IIdentityProviderService>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IEncryptionService>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IUnitOfWork>((method, _) => throw new InvalidOperationException(method)));
+        services.AddSingleton<IRequestHandler<RequestOtpCommand, Result<RequestOtpResponse>>>(new RecordOtp([]));
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        Result<RequestOtpResponse> result = await provider.GetRequiredService<ISender>().Send(
+            new StartCustomerRegistrationCommand("09120000000", "0000000000", VerificationId.ToString(), "127.0.0.1"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Registration.InquiryRequired", result.Error.Code);
     }
 
     [Theory]
@@ -124,8 +137,9 @@ public sealed class CustomerRegistrationStartTests
         var clock = new FixedClock();
         const string mobile = "09120000000";
         const string nationalCode = "0000000000";
-        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "user@example.test", mobile,
-            "encrypted", OtpCodeHasher.Hash("test-only", $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow);
+        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "09120000000@gpa-customer.com", mobile,
+            "encrypted", OtpCodeHasher.Hash("test-only", $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow,
+            "09120000000@gpa-customer.com");
         if (!pending)
         {
             Assert.True(user.ConfirmCustomerMobile(mobile, nationalCode, user.RegistrationProof!, CustomerRole(clock.UtcNow), clock.UtcNow).IsSuccess);
@@ -133,6 +147,7 @@ public sealed class CustomerRegistrationStartTests
 
         List<string> steps = [];
         ServiceCollection services = BaseServices();
+        services.AddSingleton(InquiryStore(null));
         services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
             ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
@@ -143,7 +158,7 @@ public sealed class CustomerRegistrationStartTests
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         ISender sender = provider.GetRequiredService<ISender>();
-        var command = new StartCustomerRegistrationCommand(mobile, nationalCode, "First", "Last", "127.0.0.1");
+        var command = new StartCustomerRegistrationCommand(mobile, nationalCode, VerificationId.ToString(), "127.0.0.1");
         Result<RequestOtpResponse> first = await sender.Send(command, TestContext.Current.CancellationToken);
         Result<RequestOtpResponse> second = await sender.Send(command, TestContext.Current.CancellationToken);
         Assert.Equal(pending, first.IsSuccess);
@@ -166,8 +181,9 @@ public sealed class CustomerRegistrationStartTests
         const string mobile = "09120000000";
         const string nationalCode = "0000000000";
         const string pepper = "test-only";
-        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "user@example.test", mobile,
-            "encrypted", OtpCodeHasher.Hash(pepper, $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow);
+        var user = User.CreatePendingCustomer(Guid.NewGuid(), "First", "Last", "09120000000@gpa-customer.com", mobile,
+            "encrypted", OtpCodeHasher.Hash(pepper, $"customer-registration:{mobile}:{nationalCode}"), clock.UtcNow.AddHours(1), clock.UtcNow,
+            "09120000000@gpa-customer.com");
         Role role = CustomerRole(clock.UtcNow);
         if (!registration)
         {
@@ -179,6 +195,7 @@ public sealed class CustomerRegistrationStartTests
         var challenge = OtpCode.Issue(mobile, hash, clock.UtcNow.AddMinutes(-2), clock.UtcNow.AddMinutes(expired ? -1 : 1), purpose);
         List<string> steps = [];
         ServiceCollection services = BaseServices();
+        services.AddSingleton(InquiryStore(null));
         services.AddSingleton<IRuntimeSettingReader, BaselineSettings>();
         services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
             ? Task.FromResult<User?>(user) : throw new InvalidOperationException(method)));
@@ -238,6 +255,28 @@ public sealed class CustomerRegistrationStartTests
         }
     }
 
+    private static CustomerRegistrationInquiryRecord CreateInquiry() =>
+        new(
+            VerificationId,
+            "09120000000",
+            "0000000000",
+            "1370/05/15",
+            "Ali",
+            "Rezaei",
+            "مرد",
+            "Hassan",
+            "12345",
+            new FixedClock().UtcNow.AddMinutes(30));
+
+    private static ICustomerRegistrationInquiryStore InquiryStore(CustomerRegistrationInquiryRecord? record) =>
+        Stub<ICustomerRegistrationInquiryStore>((method, args) => method switch
+        {
+            nameof(ICustomerRegistrationInquiryStore.GetAsync) => Task.FromResult(record),
+            nameof(ICustomerRegistrationInquiryStore.RemoveAsync) => Task.CompletedTask,
+            nameof(ICustomerRegistrationInquiryStore.SaveAsync) => Task.CompletedTask,
+            _ => throw new InvalidOperationException(method)
+        });
+
     private static ServiceCollection BaseServices()
     {
         var services = new ServiceCollection();
@@ -292,6 +331,8 @@ public sealed class CustomerRegistrationStartTests
     private sealed class RegistrationSettings : ICustomerRegistrationSettings
     {
         public string EmailDomain => "gpa-customer.com";
+        public TimeSpan InquiryTtl => TimeSpan.FromMinutes(30);
+        public string AliveDeathStatusValue => CustomerRegistrationOptions.AliveDeathStatus;
     }
 
     private sealed class RecordOtp(List<string> steps) : IRequestHandler<RequestOtpCommand, Result<RequestOtpResponse>>

@@ -1,0 +1,29 @@
+using MediatR;
+using OrderPro.Modules.Identity.Application.Otps.Commands.InquireCustomerRegistration;
+
+namespace OrderPro.Modules.Identity.Presentation.Auth;
+
+internal sealed class InquireCustomerRegistration : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("auth/customer-registration/inquire", async (
+            Request request, HttpContext context, ISender sender, CancellationToken cancellationToken) =>
+        {
+            if (!AuthClients.TryRead(context.Request, out string client) || client != AuthClients.Customer)
+            {
+                return AuthClients.InvalidClient();
+            }
+
+            var command = new InquireCustomerRegistrationCommand(
+                request.Mobile, request.NationalCode, request.BirthDate);
+            return OtpEndpoints.ToResult(await sender.Send(command, cancellationToken));
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("customer-registration")
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Auth);
+    }
+
+    internal sealed record Request(string Mobile, string NationalCode, string BirthDate);
+}

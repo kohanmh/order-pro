@@ -8,8 +8,7 @@ internal sealed class StartCustomerRegistrationCommandValidator : AbstractValida
     {
         RuleFor(x => x.Mobile).Must(value => HasValue(value, 30)).WithMessage("شماره موبایل معتبر وارد کنید.");
         RuleFor(x => x.NationalCode).Must(value => HasValue(value, 20)).WithMessage("کد ملی باید ۱۰ رقم باشد.");
-        RuleFor(x => x.FirstName).Must(value => HasValue(value, 150)).WithMessage("نام باید بین ۱ تا ۱۵۰ نویسه باشد.");
-        RuleFor(x => x.LastName).Must(value => HasValue(value, 150)).WithMessage("نام خانوادگی باید بین ۱ تا ۱۵۰ نویسه باشد.");
+        RuleFor(x => x.VerificationId).Must(value => HasValue(value, 64)).WithMessage("شناسه استعلام معتبر نیست.");
     }
 
     private static bool HasValue(string? value, int maximumLength) =>

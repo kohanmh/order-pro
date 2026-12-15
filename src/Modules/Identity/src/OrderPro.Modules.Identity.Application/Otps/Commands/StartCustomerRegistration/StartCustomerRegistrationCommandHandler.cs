@@ -11,11 +11,11 @@ namespace OrderPro.Modules.Identity.Application.Otps.Commands.StartCustomerRegis
 
 internal sealed class StartCustomerRegistrationCommandHandler(
     IUserRepository users,
-    IShahkarVerifier shahkar,
     IIdentityProviderService identity,
     IEncryptionService encryption,
     IOtpSettings options,
     ICustomerRegistrationSettings registrationSettings,
+    ICustomerRegistrationInquiryStore inquiryStore,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ISender sender) : ICommandHandler<StartCustomerRegistrationCommand, RequestOtpResponse>
@@ -34,8 +34,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
         string nationalCode = IranianMobile.TranslateDigits(request.NationalCode).Trim();
         if (nationalCode.Length != 10 || nationalCode.Any(character => !char.IsAsciiDigit(character)))
         {
-            return Result.Failure<RequestOtpResponse>(
-                Error.Problem("Registration.InvalidNationalCode", "کد ملی باید ۱۰ رقم باشد."));
+            return Result.Failure<RequestOtpResponse>(CustomerRegistrationErrors.InvalidNationalCode);
         }
 
         string pepper = options.Current.Pepper;
@@ -44,10 +43,16 @@ internal sealed class StartCustomerRegistrationCommandHandler(
             return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
         }
 
-        string email = BuildCustomerEmail(mobile, registrationSettings.EmailDomain);
+        if (!Guid.TryParse(request.VerificationId.Trim(), out Guid verificationId) || verificationId == Guid.Empty)
+        {
+            return Result.Failure<RequestOtpResponse>(CustomerRegistrationErrors.InvalidVerificationId);
+        }
+
+        string email = CustomerRegistrationEmail.Build(mobile, registrationSettings.EmailDomain);
         string proof = OtpCodeHasher.Hash(pepper, $"customer-registration:{mobile}:{nationalCode}");
         User? user = await users.GetByMobileAsync(mobile, cancellationToken);
         DateTime now = clock.UtcNow;
+
         if (user is not null)
         {
             if (user.Status != UserStatus.PendingCustomerMobileVerification
@@ -68,25 +73,27 @@ internal sealed class StartCustomerRegistrationCommandHandler(
                 Error.Conflict("Registration.EmailUnavailable", "ثبت نام با این ایمیل ممکن نیست."));
         }
 
-        Result<bool> verified = await shahkar.VerifyAsync(mobile, nationalCode, cancellationToken);
-        if (verified.IsFailure)
-        {
-            return Result.Failure<RequestOtpResponse>(verified.Error);
-        }
-
-        if (!verified.Value)
+        CustomerRegistrationInquiryRecord? inquiry = await inquiryStore.GetAsync(verificationId, cancellationToken);
+        if (inquiry is null || inquiry.ExpiresAtUtc <= now)
         {
             return Result.Failure<RequestOtpResponse>(
-                Error.Problem("Registration.ShahkarMismatch", "شماره موبایل و کد ملی مطابقت ندارند."));
+                inquiry is null
+                    ? CustomerRegistrationErrors.InquiryRequired
+                    : CustomerRegistrationErrors.InquiryExpired);
+        }
+
+        if (!string.Equals(inquiry.Mobile, mobile, StringComparison.Ordinal)
+            || !string.Equals(inquiry.NationalCode, nationalCode, StringComparison.Ordinal))
+        {
+            return Result.Failure<RequestOtpResponse>(CustomerRegistrationErrors.InquiryMismatch);
         }
 
         now = clock.UtcNow;
         DateTime expires = now.AddHours(24);
         if (user is null)
         {
-            string firstName = request.FirstName.Trim();
-            string lastName = request.LastName.Trim();
-            // Synthetic email is the Keycloak username and Identity email for customer registration.
+            string firstName = inquiry.FirstName;
+            string lastName = inquiry.LastName;
             string password = $"Aa1!{OtpCodeHasher.Hash(pepper, $"keycloak-credential:{mobile}:{email.ToLowerInvariant()}")}";
             Result<string> provisioned = await identity.RegisterUserAsync(
                 new UserModel(
@@ -118,25 +125,18 @@ internal sealed class StartCustomerRegistrationCommandHandler(
                 saved = await SavePendingAsync(pending, cancellationToken);
             }
 
-            return saved.IsSuccess
-                ? await SendCodeAsync(mobile, request.IpAddress, cancellationToken)
-                : Result.Failure<RequestOtpResponse>(saved.Error);
-        }
-        else
-        {
-            user.RenewCustomerRegistration(expires, now);
+            if (saved.IsFailure)
+            {
+                return Result.Failure<RequestOtpResponse>(saved.Error);
+            }
+
+            await inquiryStore.RemoveAsync(verificationId, cancellationToken);
+            return await SendCodeAsync(mobile, request.IpAddress, cancellationToken);
         }
 
+        user.RenewCustomerRegistration(expires, now);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SendCodeAsync(mobile, request.IpAddress, cancellationToken);
-    }
-
-    internal static string BuildCustomerEmail(string mobile, string emailDomain)
-    {
-        string domain = string.IsNullOrWhiteSpace(emailDomain)
-            ? "gpa-customer.com"
-            : emailDomain.Trim().TrimStart('@');
-        return $"{mobile}@{domain}";
     }
 
     private Task<Result> SavePendingAsync(User pending, CancellationToken cancellationToken) =>

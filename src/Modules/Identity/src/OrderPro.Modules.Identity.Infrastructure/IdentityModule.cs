@@ -176,6 +176,7 @@ public static class IdentityModule
         services.AddScoped<IOtpRepository, OtpRepository>();
         services.AddScoped<IOtpSettings, ConfiguredOtpSettings>();
         services.AddSingleton<ICustomerRegistrationSettings, ConfiguredCustomerRegistrationSettings>();
+        services.AddSingleton<ICustomerRegistrationInquiryStore, CachedCustomerRegistrationInquiryStore>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPermissionRepository, PermissionRepository>();
 
