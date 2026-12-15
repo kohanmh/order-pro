@@ -3,6 +3,7 @@ using OrderPro.Modules.Identity.Domain.Roles;
 using OrderPro.Modules.Identity.Domain.Sessions;
 using OrderPro.Modules.Identity.Domain.Users;
 using System.Security.Cryptography;
+using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Identity.Application.Abstractions.Data;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using OrderPro.Modules.Identity.Application.Abstractions.Otps;
@@ -26,7 +27,8 @@ internal sealed class VerifyOtpCommandHandler(
     IIdentityProviderService identityProvider,
     IEncryptionService encryptionService,
     IHashingService hashingService,
-    IRoleRepository roles) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
+    IRoleRepository roles,
+    ICustomerApi customers) : ICommandHandler<VerifyOtpCommand, VerifyOtpResponse>
 {
     public async Task<Result<VerifyOtpResponse>> Handle(VerifyOtpCommand request, CancellationToken cancellationToken)
     {
@@ -131,6 +133,17 @@ internal sealed class VerifyOtpCommandHandler(
                 return Result.Failure<VerifyOtpResponse>(confirmed.Error);
             }
 
+            Result provisioned = await customers.EnsureRegisteredCustomerAsync(
+                user.Id,
+                user.FirstName,
+                user.LastName,
+                mobile.Value,
+                nationalCode!,
+                cancellationToken);
+            if (provisioned.IsFailure)
+            {
+                return Result.Failure<VerifyOtpResponse>(provisioned.Error);
+            }
         }
         else
         {

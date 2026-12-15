@@ -4,6 +4,19 @@ namespace OrderPro.Modules.Customers.PublicApi;
 
 public interface ICustomerApi
 {
+    /// <summary>
+    /// Creates (or idempotently joins) the customer file and membership for a verified registration user.
+    /// </summary>
+    Task<Result> EnsureRegisteredCustomerAsync(
+        Guid userId,
+        string firstName,
+        string lastName,
+        string mobile,
+        string nationalCode,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure(
+            Error.Problem("Customers.RegistrationUnavailable", "Customer registration is not available.")));
+
     Task<bool> CanAccessStoreOrderHistoryAsync(
         Guid userId, Guid customerId, Guid storeId, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);

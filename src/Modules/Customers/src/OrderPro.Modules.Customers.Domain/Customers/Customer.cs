@@ -213,6 +213,13 @@ public sealed class Customer : AggregateRoot
         return Result.Success();
     }
 
+    public void ApplyRegisteredStoreLocation(string address, string postalCode, DateTime now)
+    {
+        Address = (address ?? string.Empty).Trim();
+        PostalCode = (postalCode ?? string.Empty).Trim();
+        UpdatedAt = now;
+    }
+
     public Result SetCode(string code)
     {
         string normalized = code.Trim().ToUpperInvariant();

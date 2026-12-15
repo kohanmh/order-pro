@@ -142,6 +142,7 @@ internal sealed class CreateMyStoreCommandHandler(
                 return Result.Failure(StoreErrors.CustomerNotFound);
             }
 
+            customer.ApplyRegisteredStoreLocation(address, postalCode, clock.UtcNow);
             stores.Insert(store);
             foreach (StoreVendorBranch mapping in mappings)
             {
