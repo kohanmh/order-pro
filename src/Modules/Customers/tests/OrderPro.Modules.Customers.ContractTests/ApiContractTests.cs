@@ -41,10 +41,28 @@ public sealed class ApiContractTests
 
         RouteEndpoint[] routes = [.. ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()];
-        Assert.Equal(2, routes.Length);
-        Assert.Contains(routes, route => route.RoutePattern.RawText!.EndsWith("/my-stores", StringComparison.Ordinal));
+        RouteEndpoint[] storeRoutes = [.. routes.Where(route => route.RoutePattern.RawText!.Contains("/my-stores", StringComparison.Ordinal))];
+        Assert.Equal(2, storeRoutes.Length);
+        Assert.Contains(storeRoutes, route => route.RoutePattern.RawText!.EndsWith("/my-stores", StringComparison.Ordinal));
         Assert.Contains(routes, route => route.RoutePattern.RawText!.EndsWith("/deactivate", StringComparison.Ordinal));
-        Assert.All(routes, route => Assert.Equal("POST", Assert.Single(route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods)));
+        Assert.All(storeRoutes, route => Assert.Equal("POST", Assert.Single(route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods)));
+    }
+
+    [Fact]
+    public async Task Customer_store_postal_inquiry_is_posted_under_my_stores()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Services.AddApiVersioning();
+        builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<ISender>(_ => throw new InvalidOperationException("Handlers are not run by this contract test."));
+        await using WebApplication app = builder.Build();
+        ApiVersionSet versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();
+        new InquireMyStorePostalCode().MapEndpoint(app.MapGroup("/v{version:apiVersion}").WithApiVersionSet(versions));
+
+        RouteEndpoint route = Assert.Single(((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>());
+        Assert.EndsWith("/my-stores/postal-inquiry", route.RoutePattern.RawText, StringComparison.Ordinal);
+        Assert.Equal("POST", Assert.Single(route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
     }
 
     [Fact]

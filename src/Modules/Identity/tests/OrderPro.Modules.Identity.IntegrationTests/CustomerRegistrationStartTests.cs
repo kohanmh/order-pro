@@ -111,9 +111,21 @@ public sealed class CustomerRegistrationStartTests
     {
         ServiceCollection services = BaseServices();
         services.AddSingleton(InquiryStore(null));
-        services.AddSingleton(Stub<IUserRepository>((method, _) => method == nameof(IUserRepository.GetByMobileAsync)
-            ? Task.FromResult<User?>(null) : method == nameof(IUserRepository.IsEmailTakenAsync)
-            ? Task.FromResult(false) : throw new InvalidOperationException(method)));
+        services.AddSingleton(Stub<IUserRepository>((method, _) =>
+        {
+            if (method == nameof(IUserRepository.GetByMobileAsync))
+            {
+                return Task.FromResult<User?>(null);
+            }
+            else if (method == nameof(IUserRepository.IsEmailTakenAsync))
+            {
+                return Task.FromResult(false);
+            }
+            else
+            {
+                throw new InvalidOperationException(method);
+            }
+        }));
         services.AddSingleton(Stub<IShahkarVerifier>((method, _) => throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IIdentityProviderService>((method, _) => throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IEncryptionService>((method, _) => throw new InvalidOperationException(method)));

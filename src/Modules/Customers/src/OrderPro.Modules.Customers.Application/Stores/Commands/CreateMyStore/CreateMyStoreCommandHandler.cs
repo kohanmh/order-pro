@@ -4,6 +4,7 @@ using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Application.Abstractions.Idempotency;
+using OrderPro.Modules.Customers.Application.Abstractions.Stores;
 using OrderPro.Modules.Customers.Application.Stores;
 using OrderPro.Modules.Customers.Domain.Customers;
 using OrderPro.Modules.Customers.Domain.Provinces.Cities;
@@ -14,28 +15,24 @@ using OrderPro.Modules.Pricing.PublicApi;
 namespace OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
 
 internal sealed class CreateMyStoreCommandHandler(
-    ICustomerRepository customers, ICustomerAccessRepository access, IStoreRepository stores,
-    ICityRepository cities, IPricingApi pricing, IUnitOfWork unitOfWork, IDateTimeProvider clock)
-    : ICommandHandler<CreateMyStoreCommand, CreateMyStoreResponse>
+    ICustomerRepository customers,
+    ICustomerAccessRepository access,
+    IStoreRepository stores,
+    ICityRepository cities,
+    IMyStorePostalInquiryStore inquiryStore,
+    IPricingApi pricing,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider clock) : ICommandHandler<CreateMyStoreCommand, CreateMyStoreResponse>
 {
     public async Task<Result<CreateMyStoreResponse>> Handle(CreateMyStoreCommand request, CancellationToken cancellationToken)
     {
-        if (request.OperationId == Guid.Empty || request.CityId <= 0 ||
-            string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200 ||
-            string.IsNullOrWhiteSpace(request.Address) || request.Address.Trim().Length > 1000)
+        string postalCode = StoreRegistrationInput.NormalizeDigits(request.PostalCode);
+        if (request.OperationId == Guid.Empty || request.VerificationId == Guid.Empty
+            || string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200
+            || postalCode.Length != 10)
         {
             return Result.Failure<CreateMyStoreResponse>(
                 Error.Problem("Stores.InvalidRegistration", "مشخصات و موقعیت فروشگاه را کامل وارد کنید."));
-        }
-
-        if (request.PostalCode is not { Length: 10 } || request.PostalCode.Any(value => !char.IsAsciiDigit(value)))
-        {
-            return Result.Failure<CreateMyStoreResponse>(Error.Problem("Stores.InvalidPostalCode", "کد پستی باید ۱۰ رقم باشد."));
-        }
-
-        if (request.Longitude is not (>= -180 and <= 180) || request.Latitude is not (>= -90 and <= 90))
-        {
-            return Result.Failure<CreateMyStoreResponse>(Error.Problem("Stores.InvalidCoordinates", "موقعیت فروشگاه روی نقشه معتبر نیست."));
         }
 
         Customer? customer = await customers.GetAsync(request.CustomerId, cancellationToken);
@@ -45,22 +42,50 @@ internal sealed class CreateMyStoreCommandHandler(
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CustomerNotFound);
         }
 
-        decimal longitude = decimal.Round(request.Longitude.Value, 10, MidpointRounding.AwayFromZero);
-        decimal latitude = decimal.Round(request.Latitude.Value, 10, MidpointRounding.AwayFromZero);
+        MyStorePostalInquiryRecord? verification =
+            await inquiryStore.GetAsync(request.VerificationId, cancellationToken);
+        if (verification is null)
+        {
+            return Result.Failure<CreateMyStoreResponse>(StoreErrors.InvalidVerificationId);
+        }
+
+        if (verification.ExpiresAtUtc <= clock.UtcNow)
+        {
+            return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationExpired);
+        }
+
+        if (verification.CustomerId != request.CustomerId
+            || verification.UserId != request.UserId
+            || !string.Equals(verification.PostalCode, postalCode, StringComparison.Ordinal))
+        {
+            return Result.Failure<CreateMyStoreResponse>(StoreErrors.VerificationMismatch);
+        }
+
+        decimal longitude = verification.Longitude;
+        decimal latitude = verification.Latitude;
+        string address = verification.Address;
+        int? cityId = verification.CityId;
+
+        string phone = StoreRegistrationInput.NormalizePhone(request.Phone);
+        string? fax = StoreRegistrationInput.NormalizeFax(request.Fax);
+        string? roleCode = StoreRegistrationInput.NormalizeRoleCode(request.RoleCode);
+
         string fingerprint = IdempotencyFingerprint.Compute(JsonSerializer.Serialize(request with
         {
             Name = request.Name.Trim(),
-            Address = request.Address.Trim(),
-            Longitude = longitude,
-            Latitude = latitude
+            PostalCode = postalCode,
+            RoleCode = roleCode,
+            Phone = phone,
+            Fax = fax
         }));
+
         Store? previous = await stores.GetAsync(request.OperationId, cancellationToken);
         if (previous is not null)
         {
             return Replay(previous, request.CustomerId, fingerprint);
         }
 
-        if (!await cities.ExistsAsync(request.CityId, cancellationToken))
+        if (cityId is > 0 && !await cities.ExistsAsync(cityId.Value, cancellationToken))
         {
             return Result.Failure<CreateMyStoreResponse>(StoreErrors.CityNotFound);
         }
@@ -73,9 +98,19 @@ internal sealed class CreateMyStoreCommandHandler(
         }
 
         Result<Store> created = Store.Create(
-            request.OperationId, request.CustomerId, request.Name, $"SELF-{request.OperationId:N}", clock.UtcNow,
-            address: request.Address, postalCode: request.PostalCode, cityId: request.CityId,
-            latitude: latitude, longitude: longitude);
+            request.OperationId,
+            request.CustomerId,
+            request.Name,
+            $"SELF-{request.OperationId:N}",
+            clock.UtcNow,
+            phone: phone,
+            fax: fax,
+            address: address,
+            postalCode: postalCode,
+            cityId: cityId,
+            latitude: latitude,
+            longitude: longitude,
+            roleCode: roleCode);
         if (created.IsFailure)
         {
             return Result.Failure<CreateMyStoreResponse>(created.Error);
@@ -96,6 +131,7 @@ internal sealed class CreateMyStoreCommandHandler(
             {
                 return Result.Failure<CreateMyStoreResponse>(mapping.Error);
             }
+
             mappings.Add(mapping.Value);
         }
 
@@ -131,15 +167,19 @@ internal sealed class CreateMyStoreCommandHandler(
             }
         }
 
-        return saved.IsSuccess
-            ? Result.Success(new CreateMyStoreResponse(store.Id, covered.Value))
-            : Result.Failure<CreateMyStoreResponse>(saved.Error);
+        if (saved.IsFailure)
+        {
+            return Result.Failure<CreateMyStoreResponse>(saved.Error);
+        }
+
+        await inquiryStore.RemoveAsync(request.VerificationId, cancellationToken);
+        return Result.Success(new CreateMyStoreResponse(store.Id, covered.Value));
     }
 
     private static Result<CreateMyStoreResponse> Replay(Store store, Guid customerId, string fingerprint) =>
         store.CustomerId == customerId && store.RegistrationFingerprint == fingerprint
-            && store.InitialCoverage is { } snapshot
-            && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
+        && store.InitialCoverage is { } snapshot
+        && JsonSerializer.Deserialize<PricingCoverageMatch[]>(snapshot) is { } original
             ? Result.Success(new CreateMyStoreResponse(store.Id, original))
             : Result.Failure<CreateMyStoreResponse>(CustomerErrors.IdempotencyConflict);
 }

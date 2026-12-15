@@ -10,6 +10,7 @@ using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetMyStores;
+using OrderPro.Modules.Customers.Application.Abstractions.Stores;
 using OrderPro.Modules.Customers.Application.Stores.Commands.CreateMyStore;
 using OrderPro.Modules.Customers.Application.Stores.Commands.DeactivateMyStore;
 using OrderPro.Modules.Customers.Domain.Countries;
@@ -36,6 +37,8 @@ public sealed class StoreRegistrationSqlTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using var configuration = new ConfigurationManager { ["ConnectionStrings:WriteDatabase"] = database };
         IPricingApi pricing = DispatchProxy.Create<IPricingApi, PricingStub>();
+        var verificationId = Guid.NewGuid();
+        var inquiryStore = new TestMyStorePostalInquiryStore();
         await using ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)
@@ -45,6 +48,7 @@ public sealed class StoreRegistrationSqlTests
             .AddSingleton<IDbConnectionFactory>(new DbConnectionFactory(database))
             .AddApplication([Application.AssemblyReference.Assembly])
             .AddCustomersModule(configuration)
+            .AddSingleton<IMyStorePostalInquiryStore>(inquiryStore)
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -67,8 +71,29 @@ public sealed class StoreRegistrationSqlTests
 
         try
         {
-            var command = new CreateMyStoreCommand(user, customer.Id, operation, "QA store", city.Id,
-                "Address", "1234567890", 51.5m, 35.5m);
+            inquiryStore.Set(new MyStorePostalInquiryRecord(
+                verificationId,
+                customer.Id,
+                user,
+                "1234567890",
+                "Address",
+                35.5m,
+                51.5m,
+                city.Id,
+                province.Name,
+                city.Name,
+                DateTime.UtcNow.AddHours(1)));
+
+            var command = new CreateMyStoreCommand(
+                user,
+                customer.Id,
+                operation,
+                "QA store",
+                "1234567890",
+                null,
+                null,
+                null,
+                verificationId);
             Result<CreateMyStoreResponse> created = await sender.Send(command, ct);
             Assert.True(created.IsSuccess, created.Error.Code);
             Assert.Equal(3, created.Value.Coverage.Count);
@@ -83,8 +108,16 @@ public sealed class StoreRegistrationSqlTests
             Assert.Equal(branchId, mapping.VendorBranchId);
 
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(Guid.NewGuid(), customer.Id, operation), ct)).IsFailure);
-            Assert.True((await sender.Send(new CreateMyStoreCommand(Guid.NewGuid(), customer.Id, Guid.NewGuid(),
-                "QA store", city.Id, "Address", "1234567890", 51.5m, 35.5m), ct)).IsFailure);
+            Assert.True((await sender.Send(new CreateMyStoreCommand(
+                Guid.NewGuid(),
+                customer.Id,
+                Guid.NewGuid(),
+                "QA store",
+                "1234567890",
+                null,
+                null,
+                null,
+                verificationId), ct)).IsFailure);
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
             Assert.True((await sender.Send(new DeactivateMyStoreCommand(user, customer.Id, operation), ct)).IsSuccess);
             MyStoreResponse store = Assert.Single((await sender.Send(new GetMyStoresQuery(user, customer.Id), ct)).Value);
@@ -109,6 +142,32 @@ public sealed class StoreRegistrationSqlTests
             await context.Set<City>().Where(row => row.Id == city.Id).ExecuteDeleteAsync(ct);
             await context.Set<Province>().Where(row => row.Id == province.Id).ExecuteDeleteAsync(ct);
             await context.Set<Country>().Where(row => row.Id == country.Id).ExecuteDeleteAsync(ct);
+        }
+    }
+
+    private sealed class TestMyStorePostalInquiryStore : IMyStorePostalInquiryStore
+    {
+        private MyStorePostalInquiryRecord? _record;
+
+        public void Set(MyStorePostalInquiryRecord record) => _record = record;
+
+        public Task<MyStorePostalInquiryRecord?> GetAsync(Guid verificationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_record is not null && _record.VerificationId == verificationId ? _record : null);
+
+        public Task RemoveAsync(Guid verificationId, CancellationToken cancellationToken = default)
+        {
+            if (_record?.VerificationId == verificationId)
+            {
+                _record = null;
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task SaveAsync(MyStorePostalInquiryRecord record, TimeSpan ttl, CancellationToken cancellationToken = default)
+        {
+            _record = record;
+            return Task.CompletedTask;
         }
     }
 

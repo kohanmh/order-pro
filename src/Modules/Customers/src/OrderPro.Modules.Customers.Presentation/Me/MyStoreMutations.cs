@@ -21,8 +21,15 @@ internal sealed class MyStoreMutations : IEndpoint
             }
 
             Result<CreateMyStoreResponse> result = await sender.Send(new CreateMyStoreCommand(
-                userId, customerId, request.OperationId, request.Name, request.CityId, request.Address,
-                request.PostalCode, request.Longitude, request.Latitude), ct);
+                userId,
+                customerId,
+                request.OperationId,
+                request.Name,
+                request.PostalCode,
+                request.RoleCode,
+                request.Phone,
+                request.Fax,
+                request.VerificationId), ct);
             return result.Match(Results.Ok, ApiResults.Problem);
         }).RequireAuthorization(Permissions.CustomerProfileRead).HasApiVersion(ApiVersions.V1).WithTags(Tags.Me);
 
@@ -39,6 +46,12 @@ internal sealed class MyStoreMutations : IEndpoint
         }).RequireAuthorization(Permissions.CustomerProfileRead).HasApiVersion(ApiVersions.V1).WithTags(Tags.Me);
     }
 
-    internal sealed record Request(Guid OperationId, string Name, int CityId, string Address, string PostalCode,
-        decimal? Longitude, decimal? Latitude);
+    internal sealed record Request(
+        Guid OperationId,
+        string Name,
+        string PostalCode,
+        Guid VerificationId,
+        string? RoleCode,
+        string? Phone,
+        string? Fax);
 }

@@ -113,8 +113,9 @@ internal sealed class CreateStoreCommandHandler(
             request.Latitude,
             request.Longitude,
             request.Description,
-            request.DiscountPercent,
-            request.IsActive);
+            roleCode: null,
+            discountPercent: request.DiscountPercent,
+            isActive: request.IsActive);
 
         if (createResult.IsFailure)
         {
