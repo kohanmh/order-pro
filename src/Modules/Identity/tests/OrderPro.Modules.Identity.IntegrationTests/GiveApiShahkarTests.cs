@@ -5,7 +5,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
+using OrderPro.Modules.Identity.Application.Abstractions.Settings;
+using OrderPro.Modules.Identity.Application.Settings;
 using OrderPro.Modules.Identity.Infrastructure;
+using OrderPro.Modules.Identity.Infrastructure.Identity;
 
 namespace OrderPro.Modules.Identity.IntegrationTests;
 
@@ -30,13 +33,18 @@ public sealed class GiveApiShahkarTests
                 ["Shahkar:TokenUrl"] = "https://example.test/token",
                 ["Shahkar:VerifyUrl"] = "https://example.test/send",
                 ["Shahkar:InstanceId"] = "1489",
-                ["Shahkar:Action"] = "send@354"
+                ["Shahkar:Action"] = "send@354",
+                ["Finnotech:BaseUrl"] = "https://api.finnotech.ir/",
+                ["Finnotech:ClientId"] = "unused",
+                ["Finnotech:ClientSecret"] = "unused",
+                ["Finnotech:Nid"] = "0123456789"
             }).Build();
 
         var services = new ServiceCollection();
         services.AddSingleton(configuration);
         services.AddIdentityModule(configuration);
-        services.AddHttpClient(nameof(IShahkarVerifier))
+        services.AddSingleton<IRuntimeSettingReader, GolrangOnlySettings>();
+        services.AddHttpClient<GolrangShahkarClient>()
             .ConfigurePrimaryHttpMessageHandler(() => new GiveApiHandler(matched, timeout));
 
         await using ServiceProvider provider = services.BuildServiceProvider();
@@ -52,6 +60,21 @@ public sealed class GiveApiShahkarTests
         {
             Assert.Equal(expectedErrorCode, result.Error.Code);
         }
+    }
+
+    private sealed class GolrangOnlySettings : IRuntimeSettingReader
+    {
+        public Task<IReadOnlyList<RuntimeSettingSnapshot>> DescribeAllAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<RuntimeSettingSnapshot>>([]);
+
+        public Task<T> GetAsync<T>(string key, T fallback, CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                key == InquiryProviderKeys.ShahkarProvider && typeof(T) == typeof(string)
+                    ? (T)(object)InquiryProviderKeys.Golrang
+                    : fallback);
+
+        public Task InvalidateAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class GiveApiHandler(bool? matched, bool timeout) : HttpMessageHandler

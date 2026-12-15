@@ -8,6 +8,10 @@ public static class ShahkarErrors
         "Shahkar.Misconfigured",
         "سرویس استعلام هویت پیکربندی نشده است. لطفاً با پشتیبانی تماس بگیرید.");
 
+    public static readonly Error UnsupportedProvider = Error.Problem(
+        "Shahkar.UnsupportedProvider",
+        "ارائه\u200Cدهنده استعلام شاهکار پشتیبانی نمی\u200Cشود.");
+
     public static readonly Error AuthenticationFailed = Error.Failure(
         "Shahkar.AuthenticationFailed",
         "احراز هویت سرویس استعلام ناموفق بود. لطفاً بعداً دوباره تلاش کنید.");

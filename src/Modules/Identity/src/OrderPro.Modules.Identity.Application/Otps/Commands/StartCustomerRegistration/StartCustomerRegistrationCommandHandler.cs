@@ -15,6 +15,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
     IIdentityProviderService identity,
     IEncryptionService encryption,
     IOtpSettings options,
+    ICustomerRegistrationSettings registrationSettings,
     IUnitOfWork unitOfWork,
     IDateTimeProvider clock,
     ISender sender) : ICommandHandler<StartCustomerRegistrationCommand, RequestOtpResponse>
@@ -43,6 +44,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
             return Result.Failure<RequestOtpResponse>(OtpErrors.SmsUnavailable);
         }
 
+        string email = BuildCustomerEmail(mobile, registrationSettings.EmailDomain);
         string proof = OtpCodeHasher.Hash(pepper, $"customer-registration:{mobile}:{nationalCode}");
         User? user = await users.GetByMobileAsync(mobile, cancellationToken);
         DateTime now = clock.UtcNow;
@@ -60,7 +62,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
                 return await SendCodeAsync(mobile, request.IpAddress, cancellationToken);
             }
         }
-        else if (await users.IsEmailTakenAsync(request.Email.Trim(), cancellationToken: cancellationToken))
+        else if (await users.IsEmailTakenAsync(email, cancellationToken: cancellationToken))
         {
             return Result.Failure<RequestOtpResponse>(
                 Error.Conflict("Registration.EmailUnavailable", "ثبت نام با این ایمیل ممکن نیست."));
@@ -84,13 +86,19 @@ internal sealed class StartCustomerRegistrationCommandHandler(
         {
             string firstName = request.FirstName.Trim();
             string lastName = request.LastName.Trim();
-            string email = request.Email.Trim();
-            // The keyed username and credential allow a later request to recover only its own pending identity.
-            string username = $"{User.RegistrationUsernamePrefix}{OtpCodeHasher.Hash(pepper, $"keycloak-username:{mobile}")}";
+            // Synthetic email is the Keycloak username and Identity email for customer registration.
             string password = $"Aa1!{OtpCodeHasher.Hash(pepper, $"keycloak-credential:{mobile}:{email.ToLowerInvariant()}")}";
             Result<string> provisioned = await identity.RegisterUserAsync(
-                new UserModel(Guid.NewGuid(), mobile, email, password, firstName, lastName, EmailVerified: false, Enabled: false,
-                    RegistrationUsername: username),
+                new UserModel(
+                    Guid.NewGuid(),
+                    mobile,
+                    email,
+                    password,
+                    firstName,
+                    lastName,
+                    EmailVerified: false,
+                    Enabled: false,
+                    RegistrationUsername: email),
                 cancellationToken);
             if (provisioned.IsFailure)
             {
@@ -103,7 +111,7 @@ internal sealed class StartCustomerRegistrationCommandHandler(
             }
 
             var pending = User.CreatePendingCustomer(
-                userId, firstName, lastName, email, mobile, encryption.Encrypt(password), proof, expires, now, username);
+                userId, firstName, lastName, email, mobile, encryption.Encrypt(password), proof, expires, now, email);
             Result saved = await SavePendingAsync(pending, cancellationToken);
             if (saved.Error == UserErrors.RegistrationPersistenceConflict)
             {
@@ -121,6 +129,14 @@ internal sealed class StartCustomerRegistrationCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SendCodeAsync(mobile, request.IpAddress, cancellationToken);
+    }
+
+    internal static string BuildCustomerEmail(string mobile, string emailDomain)
+    {
+        string domain = string.IsNullOrWhiteSpace(emailDomain)
+            ? "gpa-customer.com"
+            : emailDomain.Trim().TrimStart('@');
+        return $"{mobile}@{domain}";
     }
 
     private Task<Result> SavePendingAsync(User pending, CancellationToken cancellationToken) =>
