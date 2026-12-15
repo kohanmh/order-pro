@@ -426,6 +426,9 @@ namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations
                     b.Property<DateTime?>("EndsAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
