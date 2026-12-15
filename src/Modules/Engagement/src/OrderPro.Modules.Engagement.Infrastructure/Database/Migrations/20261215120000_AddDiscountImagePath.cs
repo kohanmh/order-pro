@@ -1,10 +1,16 @@
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
 
 namespace OrderPro.Modules.Engagement.Infrastructure.Database.Migrations;
 
-public sealed partial class AddDiscountImagePath : Migration
+/// <inheritdoc />
+public partial class AddDiscountImagePath : Migration
 {
-    protected override void Up(MigrationBuilder migrationBuilder) =>
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
         migrationBuilder.AddColumn<string>(
             name: "ImagePath",
             schema: "engagement",
@@ -12,10 +18,14 @@ public sealed partial class AddDiscountImagePath : Migration
             type: "nvarchar(1000)",
             maxLength: 1000,
             nullable: true);
+    }
 
-    protected override void Down(MigrationBuilder migrationBuilder) =>
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
         migrationBuilder.DropColumn(
             name: "ImagePath",
             schema: "engagement",
             table: "Discounts");
+    }
 }

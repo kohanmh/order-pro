@@ -131,6 +131,11 @@ if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName.Contains(
     });
 }
 
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local-stage"))
+{
+    app.ApplyMigrations();
+}
+
 app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
