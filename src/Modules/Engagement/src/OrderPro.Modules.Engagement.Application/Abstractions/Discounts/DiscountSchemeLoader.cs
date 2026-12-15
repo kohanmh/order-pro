@@ -121,7 +121,7 @@ internal static class DiscountSchemeLoader
                        d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                        d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                        d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                       d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
+                       d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson, d.ImagePath
                 FROM [engagement].Discounts AS d
                 WHERE d.Id IN @Ids
                 ORDER BY d.Priority DESC, d.Id ASC;
@@ -142,7 +142,7 @@ internal static class DiscountSchemeLoader
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson, d.ImagePath
             FROM [engagement].Discounts AS d
             WHERE d.IsActive = 1
               AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
@@ -176,7 +176,7 @@ internal static class DiscountSchemeLoader
                    d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
                    d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
                    d.DiscountedQuantity, d.ReservedDiscountedQuantity,
-                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson, d.ImagePath
             FROM [engagement].Discounts AS d
             WHERE d.Id = @DiscountId;
             """;

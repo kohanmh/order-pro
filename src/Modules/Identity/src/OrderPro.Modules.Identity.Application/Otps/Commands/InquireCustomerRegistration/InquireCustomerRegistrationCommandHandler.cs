@@ -63,7 +63,7 @@ internal sealed class InquireCustomerRegistrationCommandHandler(
             return Result.Failure<InquireCustomerRegistrationResponse>(death.Error);
         }
 
-        Guid verificationId = Guid.NewGuid();
+        var verificationId = Guid.NewGuid();
         DateTime now = clock.UtcNow;
         TimeSpan ttl = registrationSettings.InquiryTtl;
         var record = new CustomerRegistrationInquiryRecord(

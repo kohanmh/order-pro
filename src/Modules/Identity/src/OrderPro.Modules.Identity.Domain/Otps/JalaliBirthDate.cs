@@ -44,8 +44,8 @@ public static partial class JalaliBirthDate
         int todayMonth = calendar.GetMonth(utcNow);
         int todayDay = calendar.GetDayOfMonth(utcNow);
         if (year > todayYear
-            || (year == todayYear && month > todayMonth)
-            || (year == todayYear && month == todayMonth && day > todayDay))
+            || year == todayYear && month > todayMonth
+            || year == todayYear && month == todayMonth && day > todayDay)
         {
             return Result.Failure<string>(OtpErrors.BirthDateInvalid);
         }
