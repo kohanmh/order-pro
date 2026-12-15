@@ -52,6 +52,7 @@ public class ModuleTests : BaseTest
         string[] publicApiModules =
         [
             IdentityPublicApiNamespace,
+            NotificationPublicApiNamespace,
             CustomersPublicApiNamespace,
             CatalogPublicApiNamespace,
             PricingPublicApiNamespace,

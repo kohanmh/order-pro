@@ -134,22 +134,7 @@ public static class IdentityModule
             httpClient.BaseAddress = new Uri(options.TokenUrl);
         });
 
-        services.AddHttpClient<IOtpSmsSender, NotificationOtpSender>((serviceProvider, httpClient) =>
-        {
-            OtpOptions otp = serviceProvider.GetRequiredService<IOptions<OtpOptions>>().Value;
-            if (Uri.TryCreate(otp.NotificationBaseUrl, UriKind.Absolute, out Uri? baseUrl))
-            {
-                string absolute = baseUrl.AbsoluteUri;
-                if (!absolute.EndsWith('/'))
-                {
-                    absolute += "/";
-                }
-
-                httpClient.BaseAddress = new Uri(absolute, UriKind.Absolute);
-            }
-
-            httpClient.Timeout = TimeSpan.FromSeconds(10);
-        });
+        services.AddScoped<IOtpSmsSender, NotificationOtpSender>();
         // EF Core - Write
         services.AddDbContext<IdentityDbContext>((sp, options) =>
             options

@@ -10,13 +10,14 @@ namespace OrderPro.Modules.Notification.Infrastructure.Channels;
 internal sealed class GhasedakSmsSender(
     IHttpClientFactory httpClientFactory,
     IOptions<SmsOptions> options,
-    ILogger<GhasedakSmsSender> logger) : IChannelSender
+    ILogger<GhasedakSmsSender> logger) : ISmsProviderSender
 {
     internal const string GatewayOtpUrl = "https://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams";
     internal const string LegacyOtpUrl = "https://api.ghasedaksms.com/v2/send/verify";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public NotificationChannel Channel => NotificationChannel.Sms;
+    public string Provider => "ghasedak";
 
     public async Task<ChannelSendResult> SendAsync(Delivery delivery, CancellationToken cancellationToken = default)
     {

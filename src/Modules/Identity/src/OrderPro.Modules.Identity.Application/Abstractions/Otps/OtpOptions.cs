@@ -24,10 +24,6 @@ public sealed class OtpOptions
 
     public string Pepper { get; init; } = string.Empty;
 
-    public string NotificationBaseUrl { get; init; } = string.Empty;
-
-    public string NotificationInternalApiKey { get; init; } = string.Empty;
-
     public string[] SmsRecipientMobiles { get; init; } = [];
 
     public string EnvironmentName { get; set; } = string.Empty;

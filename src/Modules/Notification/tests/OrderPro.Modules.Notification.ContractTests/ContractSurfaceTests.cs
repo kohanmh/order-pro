@@ -6,6 +6,14 @@ namespace OrderPro.Modules.Notification.ContractTests;
 public sealed class ContractSurfaceTests
 {
     [Fact]
+    public void Notification_public_api_contract_has_no_module_implementation_dependencies()
+    {
+        Assembly contract = typeof(OrderPro.Modules.Notification.PublicApi.INotificationApi).Assembly;
+        Assert.DoesNotContain(contract.GetReferencedAssemblies(), reference =>
+            reference.Name?.StartsWith("OrderPro.Modules.", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
     public void Presentation_exposes_versioned_contract_surface()
     {
         Assembly presentation = typeof(OrderPro.Modules.Notification.Presentation.AssemblyReference).Assembly;

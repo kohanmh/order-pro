@@ -79,6 +79,7 @@ COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Application/Or
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/OrderPro.Modules.Notification.Domain.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Domain/"]
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/OrderPro.Modules.Notification.Infrastructure.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/"]
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/OrderPro.Modules.Notification.Presentation.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/"]
+COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.PublicApi/OrderPro.Modules.Notification.PublicApi.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.PublicApi/"]
 COPY ["src/Modules/Notification/src/OrderPro.Modules.Notification.IntegrationEvents/OrderPro.Modules.Notification.IntegrationEvents.csproj", "src/Modules/Notification/src/OrderPro.Modules.Notification.IntegrationEvents/"]
 
 COPY ["src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Application/OrderPro.Modules.MarketingIntel.Application.csproj", "src/Modules/MarketingIntel/src/OrderPro.Modules.MarketingIntel.Application/"]
