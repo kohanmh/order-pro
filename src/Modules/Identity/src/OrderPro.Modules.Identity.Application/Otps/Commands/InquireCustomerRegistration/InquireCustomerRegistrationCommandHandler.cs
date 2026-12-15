@@ -63,9 +63,10 @@ internal sealed class InquireCustomerRegistrationCommandHandler(
             return Result.Failure<InquireCustomerRegistrationResponse>(death.Error);
         }
 
-        Guid verificationId = Guid.NewGuid();
+        var verificationId = Guid.NewGuid();
         DateTime now = clock.UtcNow;
         TimeSpan ttl = registrationSettings.InquiryTtl;
+        string identityNo = NullIfWhiteSpace(row.IdentityNo) ?? nationalCode;
         var record = new CustomerRegistrationInquiryRecord(
             verificationId,
             mobile,
@@ -75,7 +76,7 @@ internal sealed class InquireCustomerRegistrationCommandHandler(
             row.LastName.Trim(),
             NullIfWhiteSpace(row.Gender),
             NullIfWhiteSpace(row.FatherName),
-            NullIfWhiteSpace(row.IdentityNo),
+            identityNo,
             now.Add(ttl));
 
         await inquiryStore.SaveAsync(record, ttl, cancellationToken);

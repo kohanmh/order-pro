@@ -59,6 +59,31 @@ public sealed class CustomerRegistrationInquireTests
     }
 
     [Fact]
+    public async Task Null_identityNo_falls_back_to_national_code()
+    {
+        CustomerRegistrationInquiryRecord? saved = null;
+        ServiceCollection services = BaseServices();
+        services.AddSingleton(Stub<IShahkarVerifier>((_, _) => Task.FromResult(Result.Success(true))));
+        services.AddSingleton(Stub<IIdentityInquiry>((_, _) => Task.FromResult(Result.Success(new IdentityInquiryResult(
+            "Ali", "Rezaei", "Hassan", "1354/06/21", "1819640272", "مرد", "زنده", null, null, null, null, "track")))));
+        services.AddSingleton(Stub<ICustomerRegistrationInquiryStore>((method, args) =>
+        {
+            Assert.Equal(nameof(ICustomerRegistrationInquiryStore.SaveAsync), method);
+            saved = Assert.IsType<CustomerRegistrationInquiryRecord>(args[0]);
+            return Task.CompletedTask;
+        }));
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        Result<InquireCustomerRegistrationResponse> result = await provider.GetRequiredService<ISender>().Send(
+            new InquireCustomerRegistrationCommand("09120000000", "1819640272", "1354/06/21"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("1819640272", result.Value.IdentityNo);
+        Assert.Equal("1819640272", saved!.IdentityNo);
+    }
+
+    [Fact]
     public async Task Shahkar_mismatch_stops_before_identity_inquiry()
     {
         List<string> steps = [];

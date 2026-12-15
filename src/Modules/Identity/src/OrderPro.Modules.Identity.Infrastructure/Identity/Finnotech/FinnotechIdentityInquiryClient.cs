@@ -80,6 +80,9 @@ internal sealed class FinnotechIdentityInquiryClient(
                 return Result.Failure<IdentityInquiryResult>(IdentityInquiryErrors.InvalidResponse);
             }
 
+            // Finnotech may omit identityNo; fall back to the inquired national code.
+            string? identityNo = NullIfWhiteSpace(row.IdentityNo?.ToString()) ?? nationalCode;
+
             return new IdentityInquiryResult(
                 row.FirstName.Trim(),
                 row.LastName.Trim(),
@@ -88,7 +91,7 @@ internal sealed class FinnotechIdentityInquiryClient(
                 NullIfWhiteSpace(row.NationalId),
                 NullIfWhiteSpace(row.Gender),
                 NullIfWhiteSpace(row.DeathStatus),
-                row.IdentityNo?.ToString(),
+                identityNo,
                 NullIfWhiteSpace(row.IdentitySeri),
                 NullIfWhiteSpace(row.IdentitySerial),
                 NullIfWhiteSpace(row.OfficeName),
