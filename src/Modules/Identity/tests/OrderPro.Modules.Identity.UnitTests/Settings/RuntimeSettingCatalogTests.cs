@@ -34,8 +34,12 @@ public sealed class RuntimeSettingCatalogTests
         Assert.False(RuntimeSettingCatalog.TryNormalize("OTP_EXPIRE_SECONDS", "0", out _));
         Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "ORDER_DECREMENT_STOCK");
         Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "DEVICE_MAX_ACTIVE");
+        Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "SHAHKAR_PROVIDER");
+        Assert.Contains(RuntimeSettingCatalog.All, item => item.Key == "IDENTITY_INQUIRY_PROVIDER");
         Assert.False(RuntimeSettingCatalog.TryNormalize("DEVICE_MAX_ACTIVE", "0", out _));
         Assert.True(RuntimeSettingCatalog.TryNormalize("DEVICE_MAX_ACTIVE", "5", out string devices));
         Assert.Equal("5", devices);
+        Assert.True(RuntimeSettingCatalog.TryNormalize("SHAHKAR_PROVIDER", "finnotech", out string shahkar));
+        Assert.Equal("finnotech", shahkar);
     }
 }

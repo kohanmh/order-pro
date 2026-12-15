@@ -37,6 +37,7 @@ public sealed class CustomerRegistrationStartTests
         services.AddApplication([typeof(StartCustomerRegistrationCommand).Assembly]);
         services.AddSingleton<IDateTimeProvider, FixedClock>();
         services.AddSingleton<IOtpSettings, OtpSettings>();
+        services.AddSingleton<ICustomerRegistrationSettings, RegistrationSettings>();
         services.AddSingleton(Stub<IEncryptionService>((method, _) =>
             method == nameof(IEncryptionService.Encrypt) ? "encrypted" : throw new InvalidOperationException(method)));
         services.AddSingleton(Stub<IUserRepository>((method, args) =>
@@ -46,10 +47,13 @@ public sealed class CustomerRegistrationStartTests
                 case nameof(IUserRepository.GetByMobileAsync):
                     return Task.FromResult<User?>(null);
                 case nameof(IUserRepository.IsEmailTakenAsync):
+                    Assert.Equal("09120000000@gpa-customer.com", args[0]);
                     return Task.FromResult(false);
                 case nameof(IUserRepository.Insert):
                     User user = Assert.IsType<User>(args[0]);
                     Assert.Equal(UserStatus.PendingCustomerMobileVerification, user.Status);
+                    Assert.Equal("09120000000@gpa-customer.com", user.Email);
+                    Assert.Equal("09120000000@gpa-customer.com", user.Username);
                     Assert.Empty(user.Roles);
                     steps.Add("insert");
                     return null;
@@ -70,7 +74,8 @@ public sealed class CustomerRegistrationStartTests
             Assert.Equal(nameof(IIdentityProviderService.RegisterUserAsync), method);
             UserModel user = Assert.IsType<UserModel>(args[0]);
             Assert.False(user.Enabled);
-            Assert.StartsWith("customer-", user.RegistrationUsername);
+            Assert.Equal("09120000000@gpa-customer.com", user.Email);
+            Assert.Equal("09120000000@gpa-customer.com", user.RegistrationUsername);
             steps.Add("keycloak");
             return Task.FromResult(Result.Success(Guid.NewGuid().ToString()));
         }));
@@ -93,7 +98,7 @@ public sealed class CustomerRegistrationStartTests
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         Result<RequestOtpResponse> result = await provider.GetRequiredService<ISender>().Send(
-            new StartCustomerRegistrationCommand("09120000000", "0000000000", "First", "Last", "user@example.test", "127.0.0.1"),
+            new StartCustomerRegistrationCommand("09120000000", "0000000000", "First", "Last", "127.0.0.1"),
             TestContext.Current.CancellationToken);
 
         Assert.Equal(matches && !unavailable, result.IsSuccess);
@@ -138,7 +143,7 @@ public sealed class CustomerRegistrationStartTests
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         ISender sender = provider.GetRequiredService<ISender>();
-        var command = new StartCustomerRegistrationCommand(mobile, nationalCode, "First", "Last", "user@example.test", "127.0.0.1");
+        var command = new StartCustomerRegistrationCommand(mobile, nationalCode, "First", "Last", "127.0.0.1");
         Result<RequestOtpResponse> first = await sender.Send(command, TestContext.Current.CancellationToken);
         Result<RequestOtpResponse> second = await sender.Send(command, TestContext.Current.CancellationToken);
         Assert.Equal(pending, first.IsSuccess);
@@ -240,6 +245,7 @@ public sealed class CustomerRegistrationStartTests
         services.AddApplication([typeof(StartCustomerRegistrationCommand).Assembly]);
         services.AddSingleton<IDateTimeProvider, FixedClock>();
         services.AddSingleton<IOtpSettings, OtpSettings>();
+        services.AddSingleton<ICustomerRegistrationSettings, RegistrationSettings>();
         return services;
     }
 
@@ -281,6 +287,11 @@ public sealed class CustomerRegistrationStartTests
     private sealed class OtpSettings : IOtpSettings
     {
         public OtpOptions Current { get; } = new() { Pepper = "test-only", Length = 6 };
+    }
+
+    private sealed class RegistrationSettings : ICustomerRegistrationSettings
+    {
+        public string EmailDomain => "gpa-customer.com";
     }
 
     private sealed class RecordOtp(List<string> steps) : IRequestHandler<RequestOtpCommand, Result<RequestOtpResponse>>

@@ -53,6 +53,8 @@ public static class RuntimeSettingCatalog
         Def("SMS_PROVIDER", "str", "ورود و پیامک", "ارائه دهنده پیامک: kavenegar، farazsms، melipayamak، smsir، ghasedak یا console."),
         Def("GHASEDAK_VERIFY_URL", "str", "ورود و پیامک", "آدرس سرویس تأیید قاصدک."),
         Def("GHASEDAK_TEMPLATE", "str", "ورود و پیامک", "نام قالب پیامک قاصدک."),
+        Def("SHAHKAR_PROVIDER", "str", "استعلام هویت", "ارائه دهنده تطبیق شاهکار موبایل و کد ملی: golrang یا finnotech."),
+        Def("IDENTITY_INQUIRY_PROVIDER", "str", "استعلام هویت", "ارائه دهنده استعلام اطلاعات هویتی و کدپستی: finnotech یا none."),
         Def("MARKETING_EVENT_RETENTION_DAYS", "int", "بازاریابی", "مدت نگهداری رویدادهای بازاریابی (روز).", 1),
         Def("MARKETING_WEBHOOK_TIMEOUT", "int", "بازاریابی", "مهلت پاسخ webhook بازاریابی (ثانیه).", 1),
         Def("INTEL_CONVERSION_WINDOW_DAYS", "int", "هوش فروش", "بازه محاسبه تبدیل پس از کمپین (روز).", 1),

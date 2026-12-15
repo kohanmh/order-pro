@@ -23,6 +23,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderPro.Modules.Identity.Infrastructure.Identity;
+using OrderPro.Modules.Identity.Infrastructure.Identity.Finnotech;
 using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 using Microsoft.Extensions.Options;
 using OrderPro.BuildingBlocks.Application.Authentication;
@@ -65,6 +66,8 @@ public static class IdentityModule
         services.Configure<IdentityInternalOptions>(configuration.GetSection(IdentityInternalOptions.SectionName));
         services.Configure<OtpOptions>(configuration.GetSection(OtpOptions.SectionName));
         services.PostConfigure<OtpOptions>(options => options.EnvironmentName = configuration["ASPNETCORE_ENVIRONMENT"] ?? "Production");
+        services.Configure<CustomerRegistrationOptions>(
+            configuration.GetSection(CustomerRegistrationOptions.SectionName));
         services.Configure<IdentityCatalogOptions>(configuration.GetSection(IdentityCatalogOptions.SectionName));
         services.AddHttpClient<ICatalogCategoryLookup, HttpCatalogCategoryLookup>(
             "Identity.Catalog",
@@ -88,12 +91,28 @@ public static class IdentityModule
 
         services.AddTransient<IIdentityProviderService, IdentityProviderService>();
         services.AddMemoryCache();
-        services.AddHttpClient<IShahkarVerifier, GiveApiGatewayClient>((_, client) =>
+        services.Configure<FinnotechOptions>(configuration.GetSection(FinnotechOptions.SectionName));
+        services.AddHttpClient<GolrangShahkarClient>((_, client) =>
                 client.Timeout = TimeSpan.FromSeconds(Math.Clamp(
                     configuration.GetValue<int?>("GIVEAPI_TIMEOUT_SECONDS")
                         ?? configuration.GetValue("Shahkar:TimeoutSeconds", 15), 1, 120)))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RemoveAllLoggers();
+        services.AddHttpClient<IFinnotechTokenService, FinnotechTokenService>(ConfigureFinnotechHttpClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient<FinnotechShahkarClient>(ConfigureFinnotechHttpClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient<FinnotechIdentityInquiryClient>(ConfigureFinnotechHttpClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient<FinnotechPostalCodeInquiryClient>(ConfigureFinnotechHttpClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddScoped<IShahkarVerifier, SelectingShahkarVerifier>();
+        services.AddScoped<IIdentityInquiry, SelectingIdentityInquiry>();
+        services.AddScoped<IPostalCodeInquiry, SelectingPostalCodeInquiry>();
         services.AddTransient<KeyCloakAuthDelegatingHandler>();
 
         services.Configure<EncryptionOptions>(
@@ -156,6 +175,7 @@ public static class IdentityModule
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IOtpRepository, OtpRepository>();
         services.AddScoped<IOtpSettings, ConfiguredOtpSettings>();
+        services.AddSingleton<ICustomerRegistrationSettings, ConfiguredCustomerRegistrationSettings>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPermissionRepository, PermissionRepository>();
 
@@ -164,6 +184,26 @@ public static class IdentityModule
 
         services.Configure<OutboxOptions>(configuration.GetSection("Identity:Outbox"));
         services.ConfigureOptions<ConfigureProcessOutboxJob>();
+    }
+
+    private static void ConfigureFinnotechHttpClient(IServiceProvider serviceProvider, HttpClient httpClient)
+    {
+        FinnotechOptions options = serviceProvider.GetRequiredService<IOptions<FinnotechOptions>>().Value;
+        string baseUrl = string.IsNullOrWhiteSpace(options.BaseUrl)
+            ? "https://api.finnotech.ir/"
+            : options.BaseUrl.Trim();
+        if (!baseUrl.EndsWith('/'))
+        {
+            baseUrl += "/";
+        }
+
+        if (Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? uri)
+            && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            httpClient.BaseAddress = uri;
+        }
+
+        httpClient.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 120));
     }
 
     private static void AddDomainEventHandlers(this IServiceCollection services)

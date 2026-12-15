@@ -9,7 +9,10 @@ using OrderPro.Modules.Identity.Application.Abstractions.Identity;
 
 namespace OrderPro.Modules.Identity.Infrastructure.Identity;
 
-internal sealed class GiveApiGatewayClient(
+/// <summary>
+/// Golrang System (GiveAPI) Shahkar mobile ↔ national-code verifier.
+/// </summary>
+internal sealed class GolrangShahkarClient(
     HttpClient client,
     IConfiguration configuration,
     IMemoryCache cache) : IShahkarVerifier
@@ -135,7 +138,8 @@ internal sealed class GiveApiGatewayClient(
             return Result.Failure<string>(ShahkarErrors.AuthenticationFailed);
         }
 
-        int seconds = configuration.GetValue<int?>("GIVEAPI_TOKEN_CACHE_SECONDS") ?? configuration.GetValue("Shahkar:TokenCacheSeconds", 300);
+        int seconds = configuration.GetValue<int?>("GIVEAPI_TOKEN_CACHE_SECONDS")
+            ?? configuration.GetValue("Shahkar:TokenCacheSeconds", 300);
         if (seconds > 0)
         {
             cache.Set(TokenCacheKey, reply.Token, TimeSpan.FromSeconds(seconds));

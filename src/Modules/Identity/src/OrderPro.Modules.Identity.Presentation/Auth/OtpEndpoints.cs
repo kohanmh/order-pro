@@ -110,8 +110,25 @@ internal sealed class OtpEndpoints : IEndpoint
                 or "Shahkar.ProviderError"
                 or "Shahkar.InvalidResponse"
                 or "Shahkar.Misconfigured"
+                or "IdentityInquiry.Unavailable"
+                or "IdentityInquiry.Timeout"
+                or "IdentityInquiry.AuthenticationFailed"
+                or "IdentityInquiry.ProviderError"
+                or "IdentityInquiry.InvalidResponse"
+                or "IdentityInquiry.Misconfigured"
+                or "PostalInquiry.Unavailable"
+                or "PostalInquiry.Timeout"
+                or "PostalInquiry.ProviderError"
+                or "PostalInquiry.InvalidResponse"
+                or "PostalInquiry.Misconfigured"
                 => StatusCodes.Status503ServiceUnavailable,
-            "Shahkar.VerificationFailed" => StatusCodes.Status400BadRequest,
+            "Shahkar.VerificationFailed"
+                or "Shahkar.UnsupportedProvider"
+                or "IdentityInquiry.ProviderDisabled"
+                or "IdentityInquiry.UnsupportedProvider"
+                or "PostalInquiry.ProviderDisabled"
+                or "PostalInquiry.UnsupportedProvider"
+                => StatusCodes.Status400BadRequest,
             "Otp.NotAllowed" => StatusCodes.Status403Forbidden,
             "Registration.Required" => StatusCodes.Status409Conflict,
             _ => 0
