@@ -95,13 +95,13 @@ public sealed class CustomerCreditTests
 
         Result configured = store.Configure(
             "021", null, "Address", "123", 35.7m, 51.4m, null,
-            "legacy", "NFC-1", "QR-1", null, 5m, true, DateTime.UtcNow);
+            "legacy", "NFC-1", "QR-1", null, null, 5m, true, DateTime.UtcNow);
 
         Assert.True(configured.IsSuccess);
         Assert.Equal("NFC-1", store.NfcTagGuid);
         Assert.Equal("QR-1", store.VisitQrCode);
         Assert.True(store.Configure(
-            null, null, null, null, 91m, 51m, null, null, null, null, null, 0m, true, DateTime.UtcNow).IsFailure);
+            null, null, null, null, 91m, 51m, null, null, null, null, null, null, 0m, true, DateTime.UtcNow).IsFailure);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using OrderPro.BuildingBlocks.Domain;
+
 namespace OrderPro.Modules.Identity.PublicApi;
 
 public sealed record IdentityProductCategoryGrant(
@@ -46,4 +48,10 @@ public interface IIdentityApi
         string fallback,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(fallback);
+
+    Task<Result<IdentityPostalCodeInquiryResult>> InquirePostalCodeAsync(
+        string postalCode,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result.Failure<IdentityPostalCodeInquiryResult>(
+            Error.Problem("PostalInquiry.NotSupported", "Postal code inquiry is not available in this host.")));
 }

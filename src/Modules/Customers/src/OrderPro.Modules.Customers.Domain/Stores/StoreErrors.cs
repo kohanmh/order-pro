@@ -70,4 +70,16 @@ public static class StoreErrors
 
     public static readonly Error VendorNotFound =
         Error.NotFound("Pricing.VendorNotFound", "این شرکت پخش یافت نشد.");
+
+    public static readonly Error InvalidVerificationId = Error.Problem(
+        "Stores.InvalidVerificationId",
+        "شناسه تأیید آدرس معتبر نیست.");
+
+    public static readonly Error VerificationExpired = Error.Problem(
+        "Stores.VerificationExpired",
+        "اعتبارسنجی آدرس منقضی شده است. دوباره کد پستی را استعلام کنید.");
+
+    public static readonly Error VerificationMismatch = Error.Problem(
+        "Stores.VerificationMismatch",
+        "اطلاعات ثبت فروشگاه با استعلام کد پستی همخوانی ندارد.");
 }

@@ -1,3 +1,4 @@
+using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Identity.Domain.Otps;
 
 namespace OrderPro.Modules.Identity.UnitTests.Otps;
@@ -12,7 +13,7 @@ public sealed class JalaliBirthDateTests
     [InlineData("1354-6-21", "1354/06/21")]
     public void Normalize_accepts_supported_jalali_shapes(string input, string expected)
     {
-        var result = JalaliBirthDate.Normalize(input, Now);
+        Result<string> result = JalaliBirthDate.Normalize(input, Now);
         Assert.True(result.IsSuccess);
         Assert.Equal(expected, result.Value);
     }
@@ -24,7 +25,7 @@ public sealed class JalaliBirthDateTests
     [InlineData("1354/13/01")]
     public void Normalize_rejects_invalid_or_future_dates(string input)
     {
-        var result = JalaliBirthDate.Normalize(input, Now);
+        Result<string> result = JalaliBirthDate.Normalize(input, Now);
         Assert.True(result.IsFailure);
         Assert.Equal("Registration.InvalidBirthDate", result.Error.Code);
     }

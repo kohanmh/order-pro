@@ -39,6 +39,7 @@ using OrderPro.Modules.Customers.Infrastructure.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Customers.Domain.VendorBranchAccessRequests;
 using OrderPro.Modules.Customers.Infrastructure.VendorBranchAccessRequests;
+using OrderPro.Modules.Customers.Application.Abstractions.Stores;
 
 namespace OrderPro.Modules.Customers.Infrastructure;
 
@@ -95,6 +96,10 @@ public static class CustomersModule
         services.AddScoped<ICustomerAccessRepository, CustomerAccessRepository>();
         services.AddScoped<ICustomerApi, CustomerApi>();
         services.AddScoped<IVendorBranchAccessRequestRepository, VendorBranchAccessRequestRepository>();
+        services.AddSingleton<IMyStorePostalInquiryStore, CachedMyStorePostalInquiryStore>();
+        services.Configure<MyStorePostalInquiryOptions>(configuration.GetSection(MyStorePostalInquiryOptions.SectionName));
+        services.AddSingleton<IMyStorePostalInquirySettings, MyStorePostalInquirySettings>();
+        services.AddScoped<IStorePostalGeographyReader, StorePostalGeographyReader>();
 
         services.Configure<InboxOptions>(configuration.GetSection("Customers:Inbox"));
         services.ConfigureOptions<ConfigureProcessInboxJob>();

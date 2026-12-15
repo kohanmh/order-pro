@@ -235,6 +235,7 @@ internal sealed class ImportStoresCommandHandler(
                 item.NfcTagGuid,
                 item.VisitQrCode,
                 item.Description,
+                existing.RoleCode,
                 item.DiscountPercent,
                 item.IsActive,
                 now);
@@ -273,8 +274,9 @@ internal sealed class ImportStoresCommandHandler(
             item.Latitude,
             item.Longitude,
             item.Description,
-            item.DiscountPercent,
-            item.IsActive);
+            roleCode: null,
+            discountPercent: item.DiscountPercent,
+            isActive: item.IsActive);
 
         if (createResult.IsFailure)
         {

@@ -35,6 +35,7 @@ public sealed class Store : AggregateRoot
         string description,
         decimal discountPercent,
         bool isActive,
+        string? roleCode,
         DateTime createdAt,
         DateTime updatedAt)
         : base(id)
@@ -44,6 +45,7 @@ public sealed class Store : AggregateRoot
         Code = code;
         Phone = phone;
         Fax = fax;
+        RoleCode = roleCode;
         Address = address;
         PostalCode = postalCode;
         Latitude = latitude;
@@ -73,6 +75,7 @@ public sealed class Store : AggregateRoot
     public string? NfcTagGuid { get; private set; }
     public string? VisitQrCode { get; private set; }
     public string? Description { get; private set; }
+    public string? RoleCode { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public bool IsActive { get; private set; }
     public string? RegistrationFingerprint { get; private set; }
@@ -109,6 +112,7 @@ public sealed class Store : AggregateRoot
         decimal? latitude = null,
         decimal? longitude = null,
         string? description = null,
+        string? roleCode = null,
         decimal discountPercent = 0,
         bool isActive = true) =>
         Create(
@@ -128,6 +132,7 @@ public sealed class Store : AggregateRoot
             latitude,
             longitude,
             description,
+            roleCode,
             discountPercent,
             isActive);
 
@@ -148,6 +153,7 @@ public sealed class Store : AggregateRoot
         decimal? latitude = null,
         decimal? longitude = null,
         string? description = null,
+        string? roleCode = null,
         decimal discountPercent = 0,
         bool isActive = true)
     {
@@ -179,6 +185,7 @@ public sealed class Store : AggregateRoot
             description: (description ?? string.Empty).Trim(),
             discountPercent: decimal.Round(discountPercent, 2, MidpointRounding.ToEven),
             isActive: isActive,
+            roleCode: NormalizeRoleCode(roleCode),
             createdAt: now,
             updatedAt: now);
 
@@ -194,6 +201,7 @@ public sealed class Store : AggregateRoot
             nfcTagGuid,
             visitQrCode,
             description,
+            roleCode,
             discountPercent,
             isActive,
             now);
@@ -213,6 +221,7 @@ public sealed class Store : AggregateRoot
         string? nfcTagGuid,
         string? visitQrCode,
         string? description,
+        string? roleCode,
         decimal discountPercent,
         bool isActive,
         DateTime now)
@@ -243,11 +252,33 @@ public sealed class Store : AggregateRoot
         NfcTagGuid = (nfcTagGuid ?? string.Empty).Trim();
         VisitQrCode = (visitQrCode ?? string.Empty).Trim();
         Description = (description ?? string.Empty).Trim();
+        RoleCode = NormalizeRoleCode(roleCode);
         DiscountPercent = decimal.Round(discountPercent, 2, MidpointRounding.ToEven);
         IsActive = isActive;
         UpdatedAt = now;
 
         return Result.Success();
+    }
+
+    private static string? NormalizeRoleCode(string? roleCode)
+    {
+        if (string.IsNullOrWhiteSpace(roleCode))
+        {
+            return null;
+        }
+
+        var normalized = new System.Text.StringBuilder(roleCode.Length);
+        foreach (char source in roleCode.Trim())
+        {
+            string mapped = PersianSearchText.NormalizeCollapsed(source.ToString());
+            if (mapped.Length > 0)
+            {
+                normalized.Append(mapped);
+            }
+        }
+
+        string result = normalized.ToString();
+        return result.Length == 0 ? null : result;
     }
 
     public void UpdateIdentity(string name, string code)

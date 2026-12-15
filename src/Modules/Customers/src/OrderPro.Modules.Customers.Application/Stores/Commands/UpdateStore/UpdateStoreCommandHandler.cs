@@ -153,6 +153,7 @@ internal sealed class UpdateStoreCommandHandler(
             request.NfcTagUid ?? string.Empty,
             request.VisitQrCode ?? string.Empty,
             request.Description ?? string.Empty,
+            store.RoleCode,
             request.DiscountPercent,
             request.IsActive,
             dateTimeProvider.UtcNow);

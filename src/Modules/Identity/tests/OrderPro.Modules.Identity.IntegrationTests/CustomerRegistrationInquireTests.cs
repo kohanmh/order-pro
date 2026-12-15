@@ -54,7 +54,7 @@ public sealed class CustomerRegistrationInquireTests
         Assert.Equal("12", result.Value.IdentityNo);
         Assert.NotEqual(Guid.Empty, result.Value.VerificationId);
         Assert.NotNull(saved);
-        Assert.Equal("09120000000", saved!.Mobile);
+        Assert.Equal("09120000000", saved.Mobile);
         Assert.Equal("1354/06/21", saved.BirthDate);
     }
 
