@@ -3,15 +3,18 @@ using System.Data.Common;
 using Dapper;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Customers;
 using OrderPro.Modules.Engagement.Application.Abstractions.Pricing;
+using OrderPro.Modules.Engagement.Application.Discounts;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Queries.GetAdminDiscount;
 
 internal sealed class GetAdminDiscountQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
+    IStorageProvider storage,
     ICatalogClient catalogClient,
     IPricingClient pricingClient,
     ICustomersClient customersClient)
@@ -27,7 +30,8 @@ internal sealed class GetAdminDiscountQueryHandler(
                    d.MinimumCartAmount, d.MaximumDiscountAmount, d.MinimumQuantity,
                    d.IsExclusive, d.RequiresCode, d.Priority, d.UsageLimit,
                    d.MaximumDiscountedQuantity, d.QuantityUnit, d.PaymentMethodId,
-                   d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson
+                   d.StartsAtUtc, d.EndsAtUtc, d.IsActive, d.RowVersion, d.ComboRulesJson,
+                   d.ImagePath
             FROM [engagement].Discounts AS d
             WHERE d.Id = @Id AND (@Category IS NULL OR d.Category = @Category);
 
@@ -190,7 +194,8 @@ internal sealed class GetAdminDiscountQueryHandler(
             MapNamed(customerCategoryIds, customerCategoryNames),
             MapNamed(storeCategoryIds, storeCategoryNames),
             tiers,
-            comboRules);
+            comboRules,
+            DiscountImagePlanner.ToPublicOrNull(storage, row.ImagePath));
     }
 
     internal static bool TryMapQuantityUnit(string? raw, out string quantityUnit)
@@ -330,6 +335,7 @@ internal sealed class DiscountAdminDetailDataRow
     public DateTime? EndsAtUtc { get; init; }
     public bool IsActive { get; init; }
     public byte[] RowVersion { get; init; } = [];
+    public string? ImagePath { get; init; }
 }
 
 internal sealed class DiscountAdminIdRow

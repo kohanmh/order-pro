@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.BuildingBlocks.Infrastructure.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
@@ -163,6 +164,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
         {
             var handler = new GetAdminDiscountQueryHandler(
                 new DbConnectionFactory(_dbBuilder.ConnectionString),
+                new StubStorageProvider(),
                 catalog ?? new StubCatalogClient([]),
                 new StubPricingClient(),
                 new StubCustomersClient());
@@ -178,12 +180,12 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                      MaximumDiscountAmount, PaymentMethodId, QuantityUnit, MinimumQuantity, IsExclusive,
                      IsActive, StartsAtUtc, EndsAtUtc, Priority, UsageLimit, UsageCount, ReservedUsageCount,
                      MaximumDiscountedQuantity, DiscountedQuantity, ReservedDiscountedQuantity,
-                     ComboRulesJson, OutsourceId, OutsourceProductDiscountGroupId, CreatedAtUtc)
+                     ComboRulesJson, OutsourceId, OutsourceProductDiscountGroupId, ImagePath, CreatedAtUtc)
                 VALUES
                     ('{id}', N'{name}', N'{code}', 0, N'{category}', N'Percent', 10, 0,
                      0, NULL, N'Piece', 0, 0,
                      1, NULL, NULL, 1, 0, 0, 0, 0, 0, 0,
-                     NULL, NULL, NULL, SYSUTCDATETIME());
+                     NULL, NULL, NULL, NULL, SYSUTCDATETIME());
                 """));
 
         public Task InsertTierAsync(
@@ -277,6 +279,7 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
                     ComboRulesJson nvarchar(max) NULL,
                     OutsourceId decimal(18,2) NULL,
                     OutsourceProductDiscountGroupId decimal(18,2) NULL,
+                    ImagePath nvarchar(1000) NULL,
                     CreatedAtUtc datetime2 NOT NULL,
                     RowVersion rowversion NOT NULL);
                 CREATE TABLE [engagement].DiscountTiers (
@@ -319,6 +322,70 @@ public sealed class GetAdminDiscountQueryHandlerSqlTests
             await using var command = new SqlCommand(sql, connection);
 #pragma warning restore CA2100
             await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    private sealed class StubStorageProvider : IStorageProvider
+    {
+        public Task<FileUploadResult> UploadAsync(
+            string folder,
+            Stream stream,
+            string fileName,
+            string contentType,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<FileUploadResult> UploadAsync(
+            string folder,
+            Stream stream,
+            string fileName,
+            string contentType,
+            string subFolder,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<FileDownloadResult?> DownloadAsync(
+            string folder,
+            string fileName,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteAsync(
+            string folder,
+            string fileName,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteAsync(string relativePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<FileUrlResult?> GetUrlAsync(
+            string folder,
+            string fileName,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public string? ResolveFolder(string folder) => folder;
+
+        public Task<bool> ExistsAsync(string relativePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task<string?> MoveAsync(
+            string sourceRelativePath,
+            string destinationFolder,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public string ToPublicPath(string? relativePath)
+        {
+            string path = (relativePath ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
+            return path;
+        }
+
+        public string ToRelativePath(string? path)
+        {
+            string value = (path ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
+            return value;
         }
     }
 

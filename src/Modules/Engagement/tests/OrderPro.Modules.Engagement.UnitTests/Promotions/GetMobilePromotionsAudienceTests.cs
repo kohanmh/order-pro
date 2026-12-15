@@ -151,12 +151,14 @@ public sealed class GetMobilePromotionsAudienceTests
             candidate,
             discovery,
             new Dictionary<Guid, string>(),
-            new HashSet<Guid>());
+            new HashSet<Guid>(),
+            imagePath: "https://cdn.example/discounts/a.webp");
 
         Assert.Equal(0m, response.DiscountValue);
         Assert.Equal(0m, response.DiscountPercent);
         Assert.Equal(0m, response.DiscountAmount);
         Assert.Equal("ladder", response.Description);
+        Assert.Equal("https://cdn.example/discounts/a.webp", response.ImagePath);
     }
 
     private static Discount Scheme(string code)

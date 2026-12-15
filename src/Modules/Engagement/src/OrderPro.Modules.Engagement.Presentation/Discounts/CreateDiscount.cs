@@ -50,7 +50,8 @@ internal sealed class CreateDiscount : IEndpoint
                 request.ProductRequirements,
                 request.OutsourceId,
                 request.OutsourceProductDiscountGroupId,
-                request.ComboRules);
+                request.ComboRules,
+                request.ImagePath);
 
             Result<Guid> result = await sender.Send(command, cancellationToken);
 
@@ -101,5 +102,6 @@ internal sealed class CreateDiscount : IEndpoint
         public decimal? OutsourceId { get; init; }
         public decimal? OutsourceProductDiscountGroupId { get; init; }
         public ComboDiscountRules? ComboRules { get; init; }
+        public string? ImagePath { get; init; }
     }
 }

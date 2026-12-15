@@ -36,4 +36,6 @@ public sealed record UpdateDiscountCommand(
     IReadOnlyList<DiscountProductRequirementInput>? ProductRequirements = null,
     decimal? OutsourceId = null,
     decimal? OutsourceProductDiscountGroupId = null,
-    ComboDiscountRules? ComboRules = null) : ICommand;
+    ComboDiscountRules? ComboRules = null,
+    string? ImagePath = null,
+    bool ClearImage = false) : ICommand;

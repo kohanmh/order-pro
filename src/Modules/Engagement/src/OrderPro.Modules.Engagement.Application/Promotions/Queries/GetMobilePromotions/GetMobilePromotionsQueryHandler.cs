@@ -4,10 +4,12 @@ using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
 using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
+using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using OrderPro.Modules.Pricing.PublicApi;
 
@@ -16,6 +18,7 @@ namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePr
 internal sealed class GetMobilePromotionsQueryHandler(
     IDbConnectionFactory dbConnectionFactory,
     IDateTimeProvider dateTimeProvider,
+    IStorageProvider storage,
     ICatalogClient catalogClient,
     ICustomerApi customerApi,
     IPricingApi pricingApi)
@@ -116,7 +119,8 @@ internal sealed class GetMobilePromotionsQueryHandler(
                 candidate,
                 PromotionDiscoveryMapper.ToResponse(candidate, soon),
                 productNames,
-                offeredProductIds))
+                offeredProductIds,
+                DiscountImagePlanner.ToPublicOrNull(storage, candidate.Scheme.ImagePath)))
         ];
 
         return new PaginatedResult<MobilePromotionResponse>(pageItems, page, pageSize, totalCount);
@@ -213,7 +217,8 @@ internal sealed class GetMobilePromotionsQueryHandler(
         DiscountCandidate candidate,
         PromotionDiscoveryResponse promotion,
         IReadOnlyDictionary<Guid, string> productNames,
-        IReadOnlySet<Guid> offeredProductIds)
+        IReadOnlySet<Guid> offeredProductIds,
+        string? imagePath = null)
     {
         // Multi-tier ladders must not surface one step as the whole-scheme value.
         bool multiTier = candidate.Tiers.Count > 1;
@@ -249,6 +254,7 @@ internal sealed class GetMobilePromotionsQueryHandler(
                             productId,
                             productNames.GetValueOrDefault(productId) ?? string.Empty))
             ],
-            promotion.CategoryIds);
+            promotion.CategoryIds,
+            imagePath);
     }
 }

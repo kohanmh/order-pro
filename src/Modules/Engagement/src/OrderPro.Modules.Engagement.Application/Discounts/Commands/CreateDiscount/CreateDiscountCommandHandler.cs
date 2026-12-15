@@ -4,11 +4,13 @@ using OrderPro.Modules.Engagement.Domain.PushCampaigns.CampaignMutationReceipts;
 using System.Text.Json;
 using OrderPro.BuildingBlocks.Application.Clock;
 using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Application.Discounts;
 using OrderPro.Modules.Engagement.Application.Discounts.Shared;
 
 namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDiscount;
@@ -16,6 +18,7 @@ namespace OrderPro.Modules.Engagement.Application.Discounts.Commands.CreateDisco
 internal sealed class CreateDiscountCommandHandler(
     IDiscountRepository discountRepository,
     ICampaignMutationReceiptRepository receiptRepository,
+    IStorageProvider storage,
     IDateTimeProvider dateTimeProvider,
     IUnitOfWork unitOfWork,
     ICatalogApi catalogApi) : ICommandHandler<CreateDiscountCommand, Guid>
@@ -96,7 +99,8 @@ internal sealed class CreateDiscountCommandHandler(
             JsonSerializer.Serialize(request.Tiers ?? []),
             request.IsActive,
             request.OutsourceId,
-            request.OutsourceProductDiscountGroupId);
+            request.OutsourceProductDiscountGroupId,
+            request.ImagePath);
         if (request.ComboRules is not null)
         {
             fingerprint = IdempotencyFingerprint.Compute(fingerprint, JsonSerializer.Serialize(request.ComboRules));
@@ -115,6 +119,15 @@ internal sealed class CreateDiscountCommandHandler(
         if (replay.ShouldReplay)
         {
             return replay.ResourceId;
+        }
+
+        Result<DiscountImagePlan> imagePlan = await DiscountImagePlanner.PlanAsync(
+            storage,
+            request.ImagePath,
+            cancellationToken);
+        if (imagePlan.IsFailure)
+        {
+            return Result.Failure<Guid>(imagePlan.Error);
         }
 
         Result<Discount> created = Discount.Create(
@@ -186,6 +199,8 @@ internal sealed class CreateDiscountCommandHandler(
             return Result.Failure<Guid>(tiers.Error);
         }
 
+        discount.SetImagePath(imagePlan.Value.LogicalPath);
+
         if (await discountRepository.IsCodeTakenAsync(discount.Code, null, cancellationToken))
         {
             return Result.Failure<Guid>(DiscountErrors.CodeAlreadyExists);
@@ -208,7 +223,17 @@ internal sealed class CreateDiscountCommandHandler(
             DiscountErrors.ConcurrencyConflict,
             DiscountErrors.CodeAlreadyExists,
             cancellationToken);
-        return saveResult.IsFailure ? Result.Failure<Guid>(saveResult.Error) : discount.Id;
+        if (saveResult.IsFailure)
+        {
+            return Result.Failure<Guid>(saveResult.Error);
+        }
+
+        if (imagePlan.Value.TempSource is not null)
+        {
+            await storage.MoveAsync(imagePlan.Value.TempSource, StorageFolderKeys.Discount, cancellationToken);
+        }
+
+        return discount.Id;
     }
 
     internal static Result ReplaceTiers(

@@ -28,6 +28,7 @@ internal sealed class DiscountDataRow
     public int MaximumDiscountedQuantity { get; init; }
     public int DiscountedQuantity { get; init; }
     public int ReservedDiscountedQuantity { get; init; }
+    public string? ImagePath { get; init; }
 
     public PromotionValueKind ReadValueKind() =>
         Enum.TryParse((ValueKind ?? string.Empty).Trim(), true, out PromotionValueKind kind)

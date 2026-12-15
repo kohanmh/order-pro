@@ -33,5 +33,9 @@ internal sealed class UpdateDiscountCommandValidator : AbstractValidator<UpdateD
         RuleForEach(x => x.CustomerCategoryIds).NotEmpty();
         RuleForEach(x => x.StoreCategoryIds).NotEmpty();
         RuleForEach(x => x.VendorIds).NotEmpty();
+        RuleFor(x => x.ImagePath).MaximumLength(1000);
+        RuleFor(x => x)
+            .Must(x => !x.ClearImage || string.IsNullOrWhiteSpace(x.ImagePath))
+            .WithMessage("Cannot clear and replace the discount image in the same request.");
     }
 }

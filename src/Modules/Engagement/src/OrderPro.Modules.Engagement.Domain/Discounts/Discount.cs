@@ -131,6 +131,8 @@ public sealed class Discount : AggregateRoot
     public decimal? OutsourceProductDiscountGroupId { get; private set; }
     public ComboDiscountRules? ComboRules { get; private set; }
 
+    public string? ImagePath { get; private set; }
+
     public Result ConfigureComboRules(ComboDiscountRules? rules)
     {
         rules ??= ComboRules;
@@ -247,7 +249,8 @@ public sealed class Discount : AggregateRoot
         int discountedQuantity,
         int reservedDiscountedQuantity,
         IReadOnlyList<DiscountTier>? tiers = null,
-        ComboDiscountRules? comboRules = null)
+        ComboDiscountRules? comboRules = null,
+        string? imagePath = null)
     {
         var discount = new Discount(
             id,
@@ -274,7 +277,8 @@ public sealed class Discount : AggregateRoot
             discountedQuantity,
             reservedDiscountedQuantity)
         {
-            ComboRules = comboRules
+            ComboRules = comboRules,
+            ImagePath = NormalizeImagePath(imagePath)
         };
         if (tiers is not null)
         {
@@ -282,6 +286,14 @@ public sealed class Discount : AggregateRoot
         }
 
         return discount;
+    }
+
+    public void SetImagePath(string? imagePath) => ImagePath = NormalizeImagePath(imagePath);
+
+    private static string? NormalizeImagePath(string? imagePath)
+    {
+        string trimmed = (imagePath ?? string.Empty).Trim();
+        return trimmed.Length == 0 ? null : trimmed;
     }
 
     public void ConfigureMethodAndUnit(Guid? paymentMethodId, DiscountQuantityUnit unit)

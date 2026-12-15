@@ -25,4 +25,5 @@ public sealed record MobilePromotionResponse(
     bool AutoApply,
     string AutoApplyNote,
     IReadOnlyList<MobilePromotionProductResponse> Products,
-    IReadOnlyList<Guid> CategoryIds);
+    IReadOnlyList<Guid> CategoryIds,
+    string? ImagePath = null);
