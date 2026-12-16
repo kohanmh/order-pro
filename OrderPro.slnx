@@ -127,7 +127,9 @@
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Infrastructure/OrderPro.Modules.Notification.Infrastructure.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.IntegrationEvents/OrderPro.Modules.Notification.IntegrationEvents.csproj" />
     <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.Presentation/OrderPro.Modules.Notification.Presentation.csproj" />
-    <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.PublicApi/OrderPro.Modules.Notification.PublicApi.csproj" />
+    <Project Path="src/Modules/Notification/src/OrderPro.Modules.Notification.PublicApi/OrderPro.Modules.Notification.PublicApi.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/src/Modules/MarketingIntel/" />
   <Folder Name="/src/Modules/MarketingIntel/src/">
