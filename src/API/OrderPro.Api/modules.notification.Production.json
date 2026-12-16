@@ -9,9 +9,14 @@
       "BaseUrl": "http://127.0.0.1:8080/",
       "InternalApiKey": "dev-notification-internal-key"
     },
+    "Fava": {
+      "ApiKey": "kfuVc@GvtGudXnXeq5H#gi0jGeRu7w#X",
+      "SendUrl": "https://api.okitsms.com/api/v1/sms/send/1tn",
+      "SourceNumber": "98100088793"
+    },
     "Sms": {
       "Enabled": true,
-      "Provider": "ghasedak",
+      "Provider": "fava",
       "ApiKey": "964NrRW8ekpE+jOpFvfEZTWpvQZrgD5grnTrr79cD6M",
       "VerifyUrl": "https://gateway.ghasedak.me/rest/api/v1/WebService/SendOtpWithParams",
       "SendUrl": "https://api.ghasedaksms.com/v2/send/simple",
