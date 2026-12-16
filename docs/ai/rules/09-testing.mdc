@@ -1,0 +1,53 @@
+# Testing
+
+**Scope:** Read this rule when choosing, adding, or changing tests. Select checks that cover the behavior or boundary changed; do not run the full suite for a documentation-only or isolated low-risk edit without a reason.
+
+Tests live under each Module's `tests/` directory. Common project types are ArchitectureTests, UnitTests, IntegrationTests, and ContractTests; add only the kinds needed. Cross-Module isolation tests live in `tests/OrderPro.ArchitectureTests/`.
+
+The repository currently uses xUnit v3 and Microsoft.Testing.Platform as configured in `global.json`. Follow the closest existing test and fake style. Do not add a new test framework or weaken an architecture rule simply to make production code pass.
+
+## Change-to-check guide
+
+| Change | Minimum relevant checks |
+|---|---|
+| Project reference, layer placement, PublicApi dependency, or Module boundary | Owning and solution ArchitectureTests; check allowed contract references and that the Module graph remains acyclic. |
+| Domain invariant or state transition | Focused Domain UnitTests for success and failure cases. |
+| Application Command, Query, validation, Result mapping, or orchestration | Focused UnitTests; add Application/ContractTests when the entry contract or result shape changes. |
+| PublicApi method, DTO, facade registration, or consumer behavior | Provider ContractTests for the public contract and facade/wiring; consumer tests for behavior and failure handling. |
+| HTTP route, auth policy, status code, JSON, or OpenAPI metadata | Presentation ContractTests against the actual HTTP body/status/content type and relevant authenticated/unauthorized/forbidden cases. |
+| EF mapping or migration | Model/migration tests for metadata and a disposable SQL Server migration test when actual DDL, constraints, data backfill, or provider behavior matters. |
+| Claim, lease, Inbox/Outbox receipt, concurrency, or idempotency | SQL Server integration tests with at least two independent workers/contexts competing, duplicate delivery, and crash/failure windows. In-memory tests cannot prove database locking or unique-key behavior. |
+| External side effect such as SMS/payment/webhook | Fake-provider contract tests for request key and outcome handling; controlled real-provider tests only when explicitly authorized. Verify unknown-acceptance behavior and that retries reuse the same provider key. |
+| Package, SDK, analyzer, or central build setting | Build the affected project/solution and run the test projects needed to catch runner/compiler changes. |
+| Rules, skills, workflows, or other documentation only | Check links, scope statements, and duplicate/tool-specific guidance. No application test suite is required. |
+
+This table sets the selection rule, not a command to run every check on every change. Run the smallest relevant set first and expand only when a failure or risk calls for it.
+
+## Test responsibilities
+
+### Architecture tests
+
+Use the Module's existing architecture test patterns. Check handler visibility/naming, Domain independence, layer direction, and project references. Cross-Module references may include explicitly permitted `*.PublicApi` and `*.IntegrationEvents` contract projects only; implementation projects remain forbidden. Boundary changes require updating the tests to assert the intended dependency graph and absence of cycles.
+
+### Unit tests
+
+Use deterministic inputs and explicit time values. Assert observable behavior, shared `Result`/`Error` outcomes, and invariants; do not assert private implementation details. Unit tests should not require SQL Server, HTTP, Keycloak, RabbitMQ, or a live provider.
+
+### Persistence and concurrency tests
+
+EF model metadata tests prove configured model metadata only. They do not prove that SQL Server applied a migration, enforces an index/constraint, detects a real concurrent update, or honors lock hints. Use a disposable SQL Server (or the repository's existing SQL Server test harness) for those claims. Never hit another Module's tables.
+
+For worker claims, start independent connections/contexts and assert only one owner can claim a row, a stale owner cannot complete a newer claim, and an expired lease can recover. For Inbox/business idempotency, redeliver the same event and race duplicate attempts; assert one business operation and one receipt. Simulate a crash after a local commit and before an external call, and after provider acceptance but before local success is stored. The latter must verify provider idempotency/reconciliation or an explicit indeterminate result, not claim generic exactly-once delivery.
+
+### Contracts and HTTP
+
+Contract tests should assert stable PublicApi signatures and serialized HTTP contracts. For HTTP, assert the actual body returned by `Result.Match`: success contains the response value (not a serialized `Result<T>` wrapper); failures use the expected ProblemDetails status and content type. Cover authentication separately from permission denial and resource scope where changed.
+
+## Execution
+
+1. Identify the owning Module and changed boundary.
+2. Select the corresponding row from the change-to-check guide.
+3. Use the closest existing test project and test class as a template.
+4. Run the relevant tests and report the exact scope and result; do not claim unrun checks passed.
+
+Do not add tests that merely mirror implementation or assert every trivial property. Test the contract, invariant, race, or failure mode that could regress.

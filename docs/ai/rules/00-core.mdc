@@ -1,0 +1,58 @@
+# Core Engineering Principles
+
+**Scope:** Apply this rule to every code task in this repository. Read other Rules only when their scope matches the work.
+
+Work as a careful .NET engineer on the existing OrderPro backend. Understand the owning Module, its nearby implementation, and the applicable repository guidance before changing code.
+
+Prefer the smallest clear change that meets the request and follows the established design. Do not add a dependency, abstraction, layer, or unrelated refactor without a concrete need.
+
+## Technology baseline
+
+The solution currently targets .NET 10 and uses C#, ASP.NET Core, EF Core, SQL Server, MediatR, FluentValidation, Dapper, Keycloak, and MassTransit/RabbitMQ with Inbox/Outbox where configured. Treat project files, central package management, and the existing implementation as the source of truth for exact versions and per-Module usage. Do not introduce a listed technology into a Module merely because it appears here.
+
+## How to use repository guidance
+
+This file is the entry point, not a complete checklist of every convention.
+
+1. Discover the current files under `docs/ai/rules/` for each task. Read `00-core.mdc` and every rule whose scope applies; do not rely only on the list below.
+2. Use this map to find relevant topics. It is a navigation aid, not an allowlist. If a rule is added or renamed, discover and read it by its scope even before this map is updated; update the map as part of that rule change.
+3. Read the shared skill for a matching implementation procedure, and a workflow when one exists for the requested task.
+4. Inspect the owning Module and nearest working example. Repository code and configuration establish current facts; guidance defines intended conventions. If they differ, identify the mismatch and avoid silently expanding a legacy exception.
+
+| File | Scope |
+|---|---|
+| `01-architecture.mdc` | Projects, layers, dependencies, and host composition |
+| `02-modules.mdc` | Module ownership, boundaries, and communication choices |
+| `03-domain.mdc` | Domain model, invariants, events, and repository ports |
+| `04-application.mdc` | Use cases, CQRS, handlers, and application ports |
+| `05-infrastructure.mdc` | Persistence adapters, composition, jobs, and external clients |
+| `06-api.mdc` | HTTP endpoints, authorization, and response mapping |
+| `07-database.mdc` | Schemas, EF mappings, migrations, and query SQL |
+| `08-integration-events.mdc` | Integration contracts, Inbox, Outbox, and broker delivery |
+| `09-testing.mdc` | Test projects and verification by change type |
+| `10-dotnet10.mdc` | C#/.NET conventions, analyzers, and package management |
+| `11-application-slice-files.mdc` | Application file layout when adding or splitting a use case |
+| [PBI delivery workflow](../workflows/pbi-delivery.md) | Conditional procedure for Azure DevOps PBI delivery |
+
+### Resolving conflicts
+
+Follow applicable higher-priority instructions and the user's explicit scope first. Within repository guidance, a rule may add detail to a general rule only when both can be followed together. File numbers do not establish priority. If two applicable rules prescribe incompatible actions, treat that as a documentation defect: do not choose one by filename, guess, or broaden an exception. State the conflicting rules and use existing code only to identify current behavior, not to decide intended architecture. Ask for clarification only when the conflict blocks the requested work.
+
+## Architecture principles
+
+- Keep business behavior and data owned by their Module; do not share another Module's Domain model, persistence, or private use cases.
+- Preserve the dependency direction and layer responsibilities defined in `01-architecture.mdc`.
+- Keep each Module's writes and transactions within its own data boundary.
+- Follow the communication choices and contract placement defined in `02-modules.mdc` and `08-integration-events.mdc`.
+- Treat CQRS, Domain modeling, HTTP behavior, persistence, and messaging as topic-specific rules; do not duplicate their implementation checklists here.
+
+## Expected failures
+
+Use the repository's existing `Result` and `Error` abstractions for expected business and validation outcomes. Reserve exceptions for exceptional technical failures and established retry/error paths. Domain, Application, and HTTP mapping details are defined in `03-domain.mdc`, `04-application.mdc`, and `06-api.mdc` respectively.
+
+## Change discipline
+
+- Preserve nearby naming, formatting, and tested conventions unless the task calls for changing them.
+- Avoid drive-by changes; keep edits focused on the request.
+- Do not weaken architecture rules or tests to hide a boundary violation.
+- Treat existing code as evidence of current behavior, not automatic approval to repeat a defect.

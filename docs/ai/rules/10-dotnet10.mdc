@@ -1,0 +1,38 @@
+# .NET and C# conventions
+
+**Scope:** Read this rule for C# language style, SDK selection, package management, compiler/analyzer settings, or project-file changes. HTTP, Minimal API, JSON wire contracts, and endpoint conventions belong in `06-api.mdc`.
+
+## Source of truth
+
+Project and tool files are authoritative; this rule describes how to use them:
+
+* Target framework and compiler defaults: `Directory.Build.props` and project files.
+* Central package versions: `Directory.Packages.props`.
+* SDK and test-runner selection: `global.json`.
+* Formatting and analyzer-specific details: `.editorconfig` and the build configuration.
+
+Do not duplicate numeric Package versions in this rule. Use central package management and omit `Version=` from project `PackageReference` entries. To add a package, add one centrally, explain why the existing dependencies are insufficient, and prefer packages already in use.
+
+The repository targets .NET 10 today. Keep new projects aligned with the repository's configured target framework; do not copy an old target from a sample or override `LangVersion` without an approved compatibility need.
+
+## SDK and deterministic analysis
+
+`global.json` currently selects Microsoft.Testing.Platform but does not pin a .NET SDK version. Before relying on analyzer/build results across machines, pin the SDK selected by the team and CI, with an intentional roll-forward policy. Do not invent an SDK number from a developer machine; confirm it against the CI image/toolchain and update both together.
+
+`AnalysisLevel=latest` can change analyzer results as the installed SDK changes. Prefer a fixed analysis level compatible with the pinned SDK, or update the SDK and analysis level deliberately in the same reviewed change. Do not disable warnings or analyzers to hide a failure; fix the code or document a narrow justified suppression.
+
+## Language and project style
+
+Follow the enabled project/build settings for nullable reference types, implicit usings, namespaces, warnings-as-errors, analyzers, and code style. Match nearby code when it remains clear and compliant.
+
+Prefer sealed types when inheritance is not used; use primary constructors where they improve clarity; use records for immutable value-like contracts; and use modern syntax only when it improves readability. Do not rewrite unrelated files just to modernize them.
+
+Keep `CancellationToken` on asynchronous I/O and pass it through. Use the existing clock abstraction for current time. Do not add `ConfigureAwait(false)` to ASP.NET application code unless the repository introduces a specific library-layer requirement.
+
+## Non-negotiable
+
+* Project files and central props are the source of truth; do not duplicate package versions here.
+* SDK/analyzer results must be reproducible through the team/CI toolchain.
+* Central package management is required.
+* Do not suppress analyzers or alter target/language versions to bypass a code issue.
+* Keep changes consistent with the owning project and avoid unrelated rewrites.

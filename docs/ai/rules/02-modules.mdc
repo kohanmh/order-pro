@@ -1,0 +1,199 @@
+# Module Architecture
+
+**Scope:** Read this rule when adding or changing Module boundaries, cross-Module contracts, communication, ownership, or data access.
+
+Each Module is an independent business boundary, designed so it can become a Microservice without rewriting other Modules' Domain.
+
+A Module owns its Domain, Application use cases, persistence, endpoints, and integration contracts.
+
+Do not treat Modules as folders around one shared model.
+
+Layer internals: `03-domain.mdc`, `04-application.mdc`.
+
+---
+
+# Module Structure
+
+```text
+Module/
+├── src/
+│   ├── OrderPro.Modules.<Module>.Domain/
+│   ├── OrderPro.Modules.<Module>.Application/
+│   ├── OrderPro.Modules.<Module>.Infrastructure/
+│   ├── OrderPro.Modules.<Module>.Presentation/
+│   ├── OrderPro.Modules.<Module>.PublicApi/       # optional, consumer-facing contract only
+│   └── OrderPro.Modules.<Module>.IntegrationEvents/   # optional, publisher only
+└── tests/
+```
+
+---
+
+# Aggregate Ownership
+
+Every Aggregate has exactly one owning Module.
+
+Only that Module may reference its Domain types, change state, persist it, or enforce invariants.
+
+Other Modules must not reference that Aggregate, Entity, Value Object, Repository, or Domain Service. They store `Guid` ids and use only the owning Module's PublicApi or Integration Events.
+
+---
+
+# Module Communication
+
+Choose a communication mechanism based on deployment boundary and interaction needs:
+
+1. **In-process PublicApi** — for synchronous calls between Modules hosted in this Modular Monolith. Reference only the provider-owned PublicApi contract. Keep its implementation in the provider's Application layer and register it from that Module's composition root. Do not reference the provider's Application implementation project.
+2. **Integration Events** — for a fact that has committed and should be handled asynchronously. Use the publisher's `IntegrationEvents` contract with `IEventBus`, Outbox, MassTransit/RabbitMQ, and consumer Inbox.
+3. **HTTP** — only across a network or deployment boundary, such as a separately deployed service. A Module-to-Module HTTP call is not an in-process substitute for PublicApi in this Modular Monolith.
+
+Do not use gRPC unless a separate architecture decision explicitly introduces it. Do not use an event when the caller needs an immediate response. External service/provider integrations belong behind an adapter owned by the Module responsible for that integration.
+
+## Public contracts and internal details
+
+Consumers may reference only the provider's PublicApi contract project or its published `IntegrationEvents` contract project, as appropriate to the interaction. The contract exposes stable operations or facts and the minimum data consumers need.
+
+Consumers must not reference another Module's Domain, Application implementation, Infrastructure, Presentation, persistence types, or internal services. Do not expose Entities, repositories, DbContexts, EF mappings, or provider implementation classes through a PublicApi. The provider owns and may change its implementation without requiring consumers to depend on it.
+
+Keep project references explicit and narrow. A reference to a contract does not grant permission to access the provider's other projects or data.
+
+## Dependency direction and cycles
+
+Keep dependencies aligned with Clean Architecture: Domain has no dependency on another Module; Application may depend only on its own inner layers, BuildingBlocks, and explicitly permitted contract projects; Infrastructure implements its own Application ports; Presentation calls its own Application. A consumer may point to a provider's contract, but never to the provider's implementation.
+
+The Module dependency graph must remain acyclic. Before adding a cross-module contract reference, check whether it creates a direct or transitive cycle. If two Modules need to call each other synchronously, redesign ownership or use an asynchronous Integration Event for a committed fact; do not solve the cycle by referencing implementation projects or moving business contracts into BuildingBlocks.
+
+Architecture tests must enforce the allowed project-reference graph, reject forbidden layer references, and verify that the Module dependency graph is acyclic. Update the architecture tests whenever an intentional boundary change is made; do not weaken the checks to accommodate an accidental cycle.
+
+Do not bypass boundaries with project references, shared DbContext, or SQL.
+
+---
+
+# Integration Events
+
+Owned by the **publishing** Module. Public contract, not Domain Entities.
+
+```csharp
+namespace OrderPro.Modules.Identity.IntegrationEvents;
+
+public sealed class UserRegisteredIntegrationEvent : IntegrationEvent
+{
+    public UserRegisteredIntegrationEvent(
+        Guid id, DateTime occurredOnUtc,
+        Guid userId, string email, string firstName, string lastName)
+        : base(id, occurredOnUtc) { /* assign */ }
+
+    public Guid UserId { get; init; }
+    public string Email { get; init; }
+    public string FirstName { get; init; }
+    public string LastName { get; init; }
+}
+```
+
+* Stable, explicit fields the consumer needs
+* Consumers depend on this contract, never on the publisher Domain
+* Domain Events are not cross-module contracts
+* Create the `IntegrationEvents` project only when the Module actually publishes
+
+Typical publish path: Entity `Raise` → Application `DomainEventHandler` → `IEventBus.PublishAsync`.
+
+Typical consume path: Presentation/Infrastructure Inbox `IntegrationEventHandler<T>` in the **consuming** Module. Handlers must be idempotent.
+
+---
+
+# Domain Events
+
+Internal to the owning Module. See `03-domain.mdc`.
+
+Handlers stay in that Module's Application. A handler may publish an Integration Event.
+
+---
+
+# Data Ownership
+
+Each Module owns a schema and a DbContext:
+
+```text
+identity, customers, ordering, inventory, finance, catalog, pricing, ...
+```
+
+* Query and write only own tables
+* No cross-module SQL joins
+* No cross-module foreign keys
+* Shared SQL Server ≠ shared data
+
+When foreign names are needed on a read model, query the owning Module through its PublicApi and compose the response in the Query handler.
+
+---
+
+# Persistence
+
+Infrastructure of the owning Module owns mappings and migrations.
+
+No application-wide DbContext.
+
+---
+
+# Transactions
+
+Local to one Module.
+
+Multi-module work:
+
+```text
+Module A (local commit + Integration Event) → Module B (local commit)
+```
+
+Use Saga only when coordination is an explicit requirement. Do not start distributed DB transactions.
+
+---
+
+# API Boundary
+
+Capabilities leave the Module through its PublicApi for synchronous in-process callers, through Integration Events for asynchronous reactions to committed facts, or through Presentation Minimal APIs for callers across an HTTP/network boundary.
+
+Do not expose Domain Entities as HTTP contracts.
+
+---
+
+# Extraction
+
+Domain, Application, Infrastructure, persistence, migrations, Presentation, and Module settings must stay local.
+
+Consumers depend on stable PublicApi and Integration Event contracts, not on the provider's implementation. Extraction may replace an in-process PublicApi call with a network adapter at the deployment boundary; it should not require other Modules to reference the extracted Module's Domain or implementation.
+
+---
+
+# Isolation Picture
+
+```text
+Inside:  Presentation → Application → Domain
+         Infrastructure implements ports
+
+Outside: Module A --PublicApi / IntegrationEvent--> Module B
+```
+
+Never: Module A → Module B Domain / DbContext / tables / repositories.
+
+---
+
+# Decision Rules
+
+1. Owning Module first.
+2. Rule and data stay there.
+3. Use case in that Application slice.
+4. Network caller: own Presentation API; in-process synchronous caller: PublicApi; asynchronous reaction: Integration Event.
+5. Other Module needs data: PublicApi or event, never shared table.
+6. Smallest explicit boundary. Design as if the Module will be a service.
+
+---
+
+# Non-Negotiable
+
+* One business boundary = one Module; one Aggregate = one owner
+* No shared Domain; no other Module's Domain/Infrastructure reference
+* No other Module's tables or DbContext
+* Communication: PublicApi for synchronous in-process calls; Integration Events for asynchronous facts
+* Domain Events internal; Integration Events are the external contract
+* Own schema, DbContext, migrations; local transactions
+* BuildingBlocks have no Module business logic
+* Same process is not an excuse to couple

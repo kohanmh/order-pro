@@ -1,0 +1,84 @@
+# Application Layer
+
+**Scope:** Read this rule when adding or changing Application use cases, Commands, Queries, validation, PublicApi facades, or Domain Event handlers.
+
+Application implements use cases. It coordinates Domain behavior, local persistence, and permitted ports. It does not own business invariants, HTTP endpoints, EF mappings, or another Module's data.
+
+## Dependencies and project layout
+
+A Module's Application may reference its own Domain, `OrderPro.BuildingBlocks.Application`, its own PublicApi contract project when implementing its facade, its own `IntegrationEvents` project when publishing events, and other Modules' PublicApi contract projects it consumes. It must not reference another Module's Domain, Application implementation, Infrastructure, or Presentation, nor EF Core or ASP.NET types.
+
+The provider-owned PublicApi contract lives in `OrderPro.Modules.<Module>.PublicApi`. Its implementation (the facade) lives in the provider's `Application/PublicApi/` folder and is registered by the provider's Infrastructure composition root. Consumers reference only the contract project. The facade translates the contract call into one existing Application command or query; it does not duplicate business logic, validation, or persistence.
+
+Use concept and use-case folders. Keep each command, query, handler, validator, and response in its own file. Do not create global `Handlers/`, `DTOs/`, or `Validators/` folders. Follow `11-application-slice-files.mdc` when adding or splitting slices.
+
+## CQRS contracts
+
+Use the shared `ICommand`, `ICommand<TResponse>`, `IQuery<TResponse>`, and matching handler contracts from BuildingBlocks. Do not create a parallel request/handler abstraction or reimplement MediatR contracts. This does **not** prohibit adding a new Command or Query when a new use case requires one.
+
+Commands and Queries are public sealed records so entry adapters can construct them. Handlers and validators are internal sealed classes with the established suffixes. Domain Event handlers are internal sealed classes in Application.
+
+## Use case entry paths
+
+All entry paths converge on the same Application use case. Keep channel-specific work at the boundary:
+
+| Entry | Path into Application | Boundary responsibility |
+|---|---|---|
+| HTTP | Presentation endpoint → `ISender.Send(Command/Query)` | Authenticate/authorize and bind HTTP; map returned `Result` to HTTP response in Presentation. |
+| In-process synchronous call | Consumer calls provider's PublicApi contract → facade in provider `Application/PublicApi/` → `ISender.Send(Command/Query)` | Return the shared `Result` contract. Do not expose provider implementation or HTTP types. |
+| Incoming Integration Event | Consumer/Inbox outside Application → `ISender.Send(Command)` | Map the event contract to a use case; follow `08-integration-events.mdc` for idempotency, retry, and delivery failure handling. |
+
+Application owns command input-shape validation through the registered FluentValidation pipeline. Domain owns invariants that require domain state or govern business transitions. Do not repeat the same rule in the endpoint, PublicApi facade, event consumer, validator, and Domain. Query validation is not run by the current command-only pipeline; guard paging and query-specific inputs in the Query handler unless query validation is deliberately added and registered.
+
+Each use case owns its local persistence work and `IUnitOfWork`. Do not open a distributed transaction across Modules. A PublicApi call or incoming event starts work in the provider/consumer Module; it does not join the caller's transaction. Outbox/Inbox atomicity and delivery rules are defined in `08-integration-events.mdc`.
+
+Application returns `Result` / `Result<T>` and does not convert them to HTTP status codes. Expected failures remain Results. HTTP Presentation maps them to ProblemDetails; PublicApi returns the Result; event processing maps failures to retry/dead-letter behavior according to the Integration Event policy. Unexpected infrastructure failures may throw and are handled at the relevant boundary.
+
+## Pipeline and validation
+
+`ApplicationConfiguration.AddApplication` registers the shared MediatR pipeline (exception handling, request logging, validation). Do not add a competing validation or request abstraction. Do not call validators manually from handlers.
+
+Command validators check input shape such as required identifiers, length, or basic ranges. Domain methods check invariants such as uniqueness after loading state, credit limits, and valid transitions. Do not duplicate Domain invariants in FluentValidation.
+
+## Commands
+
+Commands change state. A handler loads the Aggregate through its Domain repository, invokes its behavior, persists through `IUnitOfWork`, and returns a Result. It may authorize, coordinate repositories, and shape the Application response; it must not access `DbContext`, run Dapper writes, or set Aggregate state directly.
+
+Never dispatch a second Command or Query through `ISender` from inside a Command or Query handler. Do not retain or add exceptions based on existing call sites. If use cases need the same operation, extract the shared domain behavior onto its Aggregate or a suitable same-Module Application component, then have each use case call that operation directly. A PublicApi facade is an entry adapter and may dispatch one use case; it is not a nested handler.
+
+Use `IUnitOfWork` from the owning Module. Pass UTC timestamps through the existing clock abstraction and into Domain behavior; do not read the system clock directly in handlers when a clock abstraction is available.
+
+## Queries and foreign data
+
+Queries are read-only. Read the current Module's tables with Dapper through `IDbConnectionFactory`; SQL must stay within that Module's schema. Do not use EF, Domain repositories, or Aggregates for read models, and do not add a query repository.
+
+When a read model needs data owned by another Module, call that provider's PublicApi and compose the result in Application. Never join another Module's schema. Use HTTP only when the provider is across an actual network/deployment boundary, through a port and adapter; see `02-modules.mdc`.
+
+Clamp paging inputs in the handler, use `PaginatedResult<T>` for paginated lists where appropriate, and return public sealed response records shaped for the use case. Do not return Domain Entities.
+
+## Domain Event handlers and Integration Events
+
+Domain Event handlers stay in the owning Module's Application. They may coordinate same-Module work. When another Module must react to a committed fact, map the Domain Event to a publisher-owned Integration Event and publish through `IEventBus`; reuse the Domain Event ID and UTC occurrence time when that is the same fact. Do not publish from an Entity or use a Domain Event as a cross-module contract.
+
+Application publishes Integration Events but does not host inbound MassTransit/Inbox consumers. Those consumers live outside Application, translate an incoming event into an Application Command, and dispatch it through `ISender`. Do not reference another Module's Domain Event. Follow `08-integration-events.mdc` for the event path and failure policy.
+
+## Decision checklist
+
+1. State change → Command, Domain behavior, repository, and local `IUnitOfWork`.
+2. Read own data → Query, Dapper, and own schema.
+3. Read foreign data in-process → provider PublicApi; read it over a real network boundary → HTTP adapter.
+4. Expected business failure → shared `Result` / `Error`; map it only at the entry boundary.
+5. Same-Module fact → Domain Event and Application handler.
+6. Another Module reacts to a committed fact → Application publishes an Integration Event through Outbox.
+7. Incoming event → consumer outside Application dispatches the corresponding use case.
+
+## Non-negotiable boundaries
+
+* Application depends on its own Domain, BuildingBlocks, permitted contract projects, and its own IntegrationEvents when publishing.
+* No dependency on Infrastructure, Presentation, EF Core, ASP.NET, or another Module's implementation.
+* PublicApi contracts are separate from provider facades; facades live in provider Application and are registered by provider Infrastructure.
+* Commands and Queries use the shared BuildingBlocks contracts; do not create parallel MediatR abstractions.
+* No nested `ISender.Send` from a use-case handler.
+* Query SQL accesses only the owning Module's schema; foreign reads use PublicApi or a network-boundary HTTP adapter.
+* Domain owns invariants; Application owns orchestration and input validation; entry adapters own transport mapping.
+* Local use cases own local persistence; no cross-Module transaction.

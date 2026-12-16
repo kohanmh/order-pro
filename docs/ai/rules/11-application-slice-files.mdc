@@ -1,0 +1,39 @@
+# Application slice file layout
+
+**Scope:** Apply this rule only when creating, moving, or splitting C# use-case types under `src/Modules/**/OrderPro.Modules.*.Application/`. It defines file/folder layout; CQRS behavior and layer responsibilities live in `04-application.mdc`.
+
+## Command and Query slices
+
+Organize use cases by concept, then by operation, then by use case:
+
+```text
+Application/<Concept>/
+  Commands/<UseCase>/
+  Queries/<UseCase>/
+```
+
+Name each use-case folder without the `Command`, `Query`, or `Handler` suffix. Keep one class or record per file. Use names and namespaces that follow the folder path and match the nearest established Module slice.
+
+| File | Type and location |
+|---|---|
+| `*Command.cs` | Public sealed command record in its command use-case folder |
+| `*Query.cs` | Public sealed query record in its query use-case folder |
+| `*CommandHandler.cs` / `*QueryHandler.cs` | Internal sealed handler in the matching use-case folder |
+| `*Validator.cs` | Internal sealed Command validator by default |
+| `*Response.cs` | Public sealed response record in the use-case folder when it is specific to that use case |
+
+Query validators are not a default layout convention because the current pipeline validates Commands only. Add a Query validator only when Query validation has been deliberately configured; place it in that Query's folder and keep its registration discoverable. Otherwise validate query-specific bounds in the Query handler as described by `04-application.mdc`.
+
+Do not create global `Commands/`, `Queries/`, `Handlers/`, `DTOs/`, or `Validators/` dumps at the Application root. Do not add empty validators or mapping files. Do not put multiple use cases or responses into one file.
+
+## Shared and non-use-case types
+
+Keep a use-case-only response/model in that slice. A genuinely shared read model belongs in its own file under the owning concept's `Application/<Concept>/ReadModels/` folder, not in another Query's folder; consumers can then depend on the concept model without depending on a sibling slice.
+
+PublicApi contracts live in the separate `OrderPro.Modules.<Module>.PublicApi` contract project. Their provider-side facade implementations belong under `Application/PublicApi/`, outside Command/Query slices. Application ports belong under `Application/Abstractions/<Concern>/`. Keep each facade, port, or helper type in its own file and do not move transport or persistence implementations into Application.
+
+Put a helper beside the one use case that owns it. Create a shared Application type only when multiple slices in the same Module truly use the same behavior; place it under the owning concept rather than a catch-all services folder.
+
+## Behavior-preserving splits
+
+When asked only to split a `*Features.cs` or reorganize files, move types and update namespaces/usings. Preserve routes, JSON shape, SQL, validation, and handler behavior. Use existing layouts such as SalesLineProducts or Visits as examples, while following this rule for ownership and shared model placement.

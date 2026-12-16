@@ -1,0 +1,53 @@
+# Database
+
+**Scope:** Read this rule when changing schemas, EF mappings, migrations, Dapper SQL, concurrency, or persistence boundaries.
+
+The API host uses the `ReadDatabase` connection string for shared read infrastructure. Module EF Core DbContexts use `WriteDatabase`. Keep credentials in the environment's secret store. Do not introduce a generic `Database` key or silently fall back between read and write connections.
+
+Each Module owns one schema, one DbContext, and one migration stream on the shared SQL Server. A shared database does not permit cross-Module tables, joins, foreign keys, or DbContexts.
+
+## Schema and mappings
+
+Use the Module's lowercase schema (`identity`, `customers`, `ordering`, `catalog`, `pricing`, `inventory`, `finance`, `fieldsales`, `engagement`, `notification`, `marketingintel`, `assistant`, `salesai`, `dataimport`, …) as its EF default schema and Dapper qualifier. Use that same schema for the Module's `__EFMigrationsHistory` table.
+
+Keep EF configurations in the owning Infrastructure project. Configure keys, required fields and lengths, decimal precision, concurrency tokens, computed properties, indexes, owned collections, and same-schema foreign keys explicitly. Do not put EF mapping attributes on Domain types or create cross-Module foreign keys.
+
+## Migrations and model snapshots
+
+Migrations belong to `OrderPro.Modules.<Module>.Infrastructure/Database/Migrations/`; use that Infrastructure project as the EF target and `OrderPro.Api` as startup project. Never edit another Module's migration or combine Modules into one migration stream.
+
+Scaffolding a migration must update the owning Module's `*DbContextModelSnapshot.cs` and generate the migration's designer metadata. Review the migration and snapshot together against the current EF model. Do not hand-edit a snapshot to hide model drift; scaffold a corrective migration or repair the model/migration through EF tooling.
+
+Every migration requires a reviewed, idempotent `.sql` artifact before it can be applied outside a disposable local database. Follow the ordered creation, collision check, database-history check, review, and delivery steps in [Database migration workflow](../workflows/database-migration.md).
+
+Whenever a Module is added, include its DbContext, schema, Infrastructure project, migration history table, and migration script generation/application entry in the central migration manifest and CI/deployment matrix. A new Module is not complete until its migration stream is included in those paths; do not rely on a manually remembered list.
+
+## Data access
+
+| Use | Access |
+|---|---|
+| Command/write | Domain repository implemented with EF in Infrastructure; save through the owning Module's `IUnitOfWork` |
+| Query/read from own Module | Dapper via `IDbConnectionFactory`; own schema only |
+| Synchronous foreign data in this Modular Monolith | Owning Module's PublicApi |
+| Asynchronous foreign facts/projections | Integration Events and the owning consumer's local read model |
+| Separate network/deployment boundary | HTTP adapter, only when that boundary exists |
+
+Never query another Module's schema to obtain a display name or lookup value. Compose a read response from the local Dapper result and the provider PublicApi, or maintain a local projection from Integration Events when asynchronous freshness is acceptable. See `02-modules.mdc` and `04-application.mdc`.
+
+`SaveAsync` / `SaveChangesAsync` handles concurrency and persistence errors according to the existing `IUnitOfWork` contract. Set the original `RowVersion` when a command carries the client's concurrency token; preserve stable conflict errors.
+
+## Dapper SQL
+
+* Parameterize all values; never interpolate user input into SQL.
+* Qualify local tables (`[customers].Customers`); do not use `[dbo]` for Module data.
+* Do not use `SELECT *`, cross-schema joins, or SQL against another Module.
+* Use `OFFSET/FETCH` for page lists and clamp `page`/`pageSize`; use cursor pagination only when extending an existing cursor API.
+* Use parameterized `IN @Ids` for lookups and select only the columns required by the response.
+
+## Non-negotiable boundaries
+
+* `ReadDatabase` is for host read infrastructure; Module EF contexts use `WriteDatabase`.
+* One schema, DbContext, history table, and migration stream per Module.
+* EF repositories persist Commands; Dapper Query handlers read only their own schema.
+* Cross-Module data comes through PublicApi, Integration Event projections, or HTTP only at a real network boundary.
+* Keep each migration's generated model snapshot and idempotent SQL artifact aligned with its EF migration.

@@ -1,0 +1,75 @@
+# Integration Events
+
+**Scope:** Read this rule when adding or changing Domain Events, Integration Event contracts, Outbox/Inbox persistence, consumers, retries, or delivery idempotency.
+
+Integration Events are committed facts exchanged across Modules. Domain Events are facts inside one Module. Do not send Domain Event types across Module boundaries or use them as MassTransit contracts.
+
+## Contract ownership
+
+The publishing Module owns its `OrderPro.Modules.<Publisher>.IntegrationEvents` project. It contains stable contracts only. Consumers reference that project, never the publisher's Domain or implementation.
+
+Contracts contain identifiers and the minimum stable primitive or nested DTO data consumers need. Do not include EF entities, repositories, DbContexts, or internal persistence shapes. Keep changes additive where possible and version breaking changes deliberately.
+
+Each logical event has one stable `Id` and UTC occurrence time. Reuse those values when the same fact is retried or republished; do not generate a new ID per transport attempt.
+
+## Select the communication mechanism
+
+| Need | Mechanism |
+|---|---|
+| Immediate synchronous call between co-hosted Modules | Provider-owned PublicApi contract and Application facade |
+| Another Module reacts to a fact after commit | Integration Event through Outbox, MassTransit, and consumer Inbox |
+| Same-Module reaction | Domain Event and owning Module's Application handler |
+| Call across a real network/deployment boundary | HTTP adapter; not an in-process substitute |
+
+Do not publish an Integration Event just to obtain a synchronous response. Do not add a second broker, raw RabbitMQ client, or production in-memory fake bus. Saga orchestration needs an explicit architecture decision.
+
+## Outbox path
+
+```text
+Aggregate raises Domain Event
+  → local SaveChanges + Outbox interceptor stores event atomically
+  → owning schema Outbox job runs Application DomainEventHandler
+  → handler publishes publisher-owned Integration Event through IEventBus
+  → MassTransit/RabbitMQ delivers at least once
+```
+
+Application calls `IEventBus`; it does not call MassTransit's `IBus`. The interceptor records messages; it does not publish to the broker. Keep Outbox SQL and history in the publisher Module's schema. A crash after broker acceptance and before the Outbox row is marked processed can publish the same event again; preserve the Integration Event ID so consumers can deduplicate it.
+
+## Inbox path and idempotency keys
+
+```text
+MassTransit consumer stores InboxMessage using IntegrationEvent.Id
+  → consumer Module's Inbox job dispatches its handler
+  → handler applies its local use case and records its receipt
+```
+
+These keys represent different guarantees and must not be conflated:
+
+| Key | Identifies | Required behavior |
+|---|---|---|
+| Integration Event `Id` | One logical event/message across redeliveries | Keep it unchanged for every retry or republish of that fact. |
+| Inbox receipt `(EventId, HandlerIdentity)` | One handler's processing of that event | Unique per handler; a different handler may process the same event once. Use a stable handler identity and preserve it across renames/migrations. |
+| Business operation key | One domain operation, such as applying a shipment or creating an OTP delivery | Enforce uniqueness at the owning Module's state boundary; distinct events may still refer to the same operation. |
+| Provider idempotency key | One request to an external provider | Reuse the same provider-supported key across attempts; only the provider can guarantee deduplication at that boundary. |
+
+The current receipt table uses a composite key of event ID and handler name. An existence check followed by handler execution and a later receipt insert is not, by itself, safe against two workers racing. Serialize the claim or use a unique receipt/claim under a transaction. Where business state and receipt share a database, commit the state change and receipt atomically. If they cannot share a transaction (for example, the handler calls another Module's PublicApi), the receiving use case still needs a business operation key or equivalent idempotent state transition.
+
+Inbox deduplication protects local message handling only. It does not make an arbitrary handler's external side effect exactly-once. Prefer recording a local delivery/outbox row in the same transaction, then let its own worker deliver it. For irreversible provider calls, require provider-supported idempotency or reconciliation.
+
+## Failure windows and external side effects
+
+At-least-once delivery means a handler may run again. Make local state transitions idempotent and test duplicate delivery. Record the receipt only after successful handling; a failed handler must remain retryable under the configured backoff/attempt/dead-letter policy.
+
+There is an unavoidable uncertainty window when a provider accepts a request and the process crashes before recording success. Outbox, Inbox, a database transaction, and a worker lease cannot prove whether the provider accepted that request. For SMS/OTP, payment, webhook, and similar effects:
+
+* Send a stable provider idempotency key only when the provider documents and enforces it.
+* If acceptance is unknown and the provider has no deduplication/reconciliation API, mark the operation indeterminate for review; do not blindly resend.
+* Do not interpret a local `Sent` receipt or unique database row as proof that an external provider sent exactly one message.
+
+Use the owning Module's established retry and dead-letter policy. Do not retry permanent contract/business failures forever; do not swallow unexpected processing failures as success.
+
+## Registration and ownership
+
+Register Integration Event contracts under the publisher. Register each consumer in its consuming Module's `ConfigureConsumers` and the API host's existing bus configuration. Put the handler in the consuming Module's established Presentation handler assembly and dispatch an Application use case; do not put inbound MassTransit consumers in Application.
+
+**Non-negotiable:** event contracts are publisher-owned; Domain Events stay internal; Outbox/Inbox use the owning schema; event IDs remain stable; local business mutation and receipt have an explicit transaction/idempotency boundary; external provider idempotency is a separate guarantee.

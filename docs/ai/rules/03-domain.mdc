@@ -1,0 +1,59 @@
+# Domain Layer
+
+**Scope:** Read this rule when adding or changing Domain models, Aggregate behavior, invariants, Domain Events, or repository ports.
+
+Domain owns one Module's business model, invariants, and facts. Keep it independent of other Modules, Application, Infrastructure, Presentation, databases, transports, and external services. Its only project dependency is `OrderPro.BuildingBlocks.Domain`.
+
+Keep types organized by business concept and Aggregate. Do not create technical dump folders such as `Entities/`, `Repositories/`, or `Events/` at the Domain root. Put related errors, repository ports, and Domain Events beside their concept.
+
+## Entities and Aggregate Roots
+
+Use the BuildingBlocks base classes:
+
+* Aggregate Roots inherit `AggregateRoot` or `AggregateRoot<TId>` from `OrderPro.BuildingBlocks.Domain`.
+* Other Entities inherit `Entity` or `Entity<TId>` from `OrderPro.BuildingBlocks.Domain`.
+* Do not implement identity equality or domain-event storage again in Module types.
+
+Keep state changes behind methods that enforce invariants. Aggregate children are changed through their Root. Do not make every persisted table a separate Aggregate, and do not leave business rules in handlers as an anemic model.
+
+Guid identity, private constructors, sealed types, file-scoped namespaces, private setters, and private collection backing fields are current project conventions. Follow the relevant Architecture Tests; these conventions are not universal definitions of Domain-Driven Design. Do not introduce a new exception to a convention just because older code has one.
+
+## Invariants and Results
+
+Put business invariants on the Entity or Aggregate Root that owns them. Application handlers may authorize, load Aggregates, call their behavior, coordinate persistence, and shape results; they must not reproduce domain decisions.
+
+Use the shared `Result` / `Result<T>` and `Error` types for expected business failures. Keep error codes stable and owned by the concept. Do not throw exceptions for expected validation, not-found, conflict, or invariant outcomes.
+
+Use Value Objects when they protect a real domain invariant. Keep enums local to the owning concept. Do not introduce wrappers for every primitive without a domain need.
+
+## Domain Events and other Modules
+
+A Domain Event records a fact that has occurred inside its owning Module. Raise it from Domain behavior when the owning Module has a reason to handle that fact. Keep the event independent of transports and other Modules; use identifiers and the minimum stable values required by its handler.
+
+Domain Events do not cross Module boundaries. When another Module must react to a committed fact, an Application `DomainEventHandler` maps the Domain Event to the publisher-owned `IntegrationEvent` and publishes it through the existing Outbox / `IEventBus` path. Never raise an Integration Event directly from an Entity. See `02-modules.mdc` and `08-integration-events.mdc` for cross-module contracts and delivery.
+
+Domain does not consume external data or handle incoming Integration Events. An inbound consumer outside Domain dispatches an Application use case; that use case validates and coordinates the input, loads the owning Aggregate, and passes the required values to its behavior. If a use case needs synchronous foreign data, Application obtains it through the provider's PublicApi before calling Domain. Domain receives values as method arguments and never fetches them itself.
+
+## Time
+
+Every `DateTime` value in Domain represents UTC. Name timestamps with a `Utc` suffix where practical, create or obtain them outside Domain through the existing clock abstraction, and pass them into factories and behavior. Do not call `DateTime.Now`, `DateTime.UtcNow`, or use a legacy call site as precedent. Reject or normalize non-UTC values at the Application boundary according to the existing contract. Use `DateOnly` for calendar dates that do not represent an instant.
+
+## Repository Ports
+
+Define a repository interface beside its Aggregate only when a use case must load or persist that Aggregate. Keep its API expressed in Domain types and primitives; do not expose `IQueryable`, DbContext, EF, SQL, or Dapper. Implement the interface in Infrastructure. Read models use the Application query path, not Domain repositories. `IUnitOfWork` is an Application/Infrastructure concern.
+
+## Domain Services
+
+Add a stateless, framework-free Domain Service only when a business rule spans multiple Aggregates within the same Module and belongs to neither Aggregate alone. Keep use-case orchestration and external lookups in Application.
+
+## Decision Checklist
+
+1. Identify the owning Module and business concept.
+2. Keep the invariant and state transition on its Entity or Aggregate Root.
+3. Use the BuildingBlocks `AggregateRoot` / `Entity` base class that matches the type.
+4. Return shared `Result` and `Error` for expected failures.
+5. Raise a Domain Event for an internal fact; let Application publish an Integration Event when another Module must react.
+6. Keep foreign-data acquisition and incoming-event handling outside Domain.
+7. Keep persistence and transport details outside Domain.
+
+For detailed examples and the Domain change workflow, see [Domain modeling](../skills/domain-modeling/SKILL.md).

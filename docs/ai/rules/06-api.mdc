@@ -1,0 +1,144 @@
+# API and Presentation
+
+**Scope:** Read this rule when changing HTTP routes, endpoint behavior, authentication/authorization, status mapping, or wire contracts.
+
+Each Module exposes HTTP through `OrderPro.Modules.<Module>.Presentation`.
+
+The host maps a versioned group; endpoints register relative paths.
+
+```csharp
+RouteGroupBuilder api = app.MapGroup("/v{version:apiVersion}").WithApiVersionSet(apiVersionSet);
+app.MapEndpoints(api);
+```
+
+Public URL: `/v1/{path}`.
+
+Do not use MVC controllers.
+
+---
+
+# IEndpoint
+
+One type per operation (or a small cohesive `MapGroup` when the Module already groups routes).
+
+```csharp
+internal sealed class DeleteCustomer : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapDelete("customers/{id:guid}", async (
+            Guid id,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            Result result = await sender.Send(new DeleteCustomerCommand(id), cancellationToken);
+            return result.Match(() => Results.NoContent(), ApiResults.Problem);
+        })
+        .RequireAuthorization()
+        .HasApiVersion(ApiVersions.V1)
+        .WithTags(Tags.Customers)
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status404NotFound);
+    }
+}
+```
+
+Rules:
+
+* `internal sealed class` implementing `IEndpoint`
+* File-scoped namespace `OrderPro.Modules.<Module>.Presentation.<Concept>`
+* Register via `AddEndpoints(Presentation.AssemblyReference.Assembly)` — do not map in `Program.cs`
+* Path has no leading `/` and no `v1` prefix (the group supplies `/v{version}`)
+* `HasApiVersion(ApiVersions.V1)` and `WithTags(Tags.*)` from the Module’s Presentation helpers
+* `.RequireAuthorization()` with no policy requires an authenticated principal (Keycloak JWT); it does not by itself check a permission or resource ownership.
+* Add an explicit authorization policy/permission when the operation requires it. Enforce resource ownership and row-level scope in the owning use case/query using trusted caller context; never trust a caller-supplied owner ID as authorization.
+* CancellationToken on every handler
+* Presentation maps HTTP → MediatR only; no Domain or SQL
+
+---
+
+# Result mapping
+
+```text
+Result success, no body     → Results.NoContent()
+Result<T> success           → Results.Ok(result.Value)   // response JSON is the value, not a Result envelope
+failure                     → ApiResults.Problem         // application/problem+json
+```
+
+`ApiResults.Problem` maps `Error.Type` to these HTTP statuses: Validation/Problem → 400, NotFound → 404, Conflict → 409, Unauthorized → 401, Forbidden → 403, and Failure/unknown → 500. Validation ProblemDetails may include an `errors` extension. Do not serialize `Result` or `Result<T>` itself as the HTTP response.
+
+Do not return Domain Entities. Return Application response records (camelCase JSON via ASP.NET defaults / `JsonSerializerDefaults.Web`).
+
+OpenAPI metadata must describe the actual wire response, never the internal `Result` type. For a `Result<T>` success, declare `.Produces<T>(StatusCodes.Status200OK, "application/json")`; for a no-body success, declare `.Produces(StatusCodes.Status204NoContent)`. Declare each possible ProblemDetails status with `.ProducesProblem(statusCode)` where applicable. Keep endpoint metadata, examples, and contract tests aligned with the actual `Results.Ok(value)` / `ApiResults.Problem` output.
+
+---
+
+# Route conventions
+
+| Kind | Path pattern |
+|---|---|
+| Module resource | `{resource}` e.g. `customers`, `users` |
+| Admin | `{module}/admin/{resource}` e.g. `finance/admin/wallets`, `pricing/admin/vendor-products` |
+| Mobile | `mobile/{module}/...` when the Module already exposes mobile APIs |
+| Lookup | `customers/by-ids` POST with `{ ids }` |
+| Search lists | query `page`, `pageSize`, `searchTerm` like Customers list, unless an existing cursor API is being extended |
+
+Keep `customerId` / `vendorId` as optional query filters when lists already have them.
+
+No BFF. No Logout endpoint (Keycloak). Do not invent a gateway.
+
+---
+
+# Versioning and docs
+
+`ApiVersions.V1 = new ApiVersion(1, 0)` per Presentation project.
+
+`Tags` constants live in Presentation. Reuse existing tag names.
+
+Swagger is host-level. Do not add a second OpenAPI stack.
+
+---
+
+# Auth and identity
+
+* JWT Bearer / Keycloak from BuildingBlocks Infrastructure
+* Read user from `ClaimsPrincipal` / existing `CurrentUser` helpers when the Module has them
+* In-process calls between Modules use PublicApi and do not forward or create an HTTP Bearer token.
+* Forward the caller's Bearer token only for a real network-boundary HTTP call when the target endpoint requires it; never put tokens in a PublicApi contract or log.
+* Do not put Keycloak admin calls in Presentation
+
+## Authorization and resource scope
+
+Authentication answers **who is calling**. Bare `.RequireAuthorization()` requires authentication only. Permission policies answer **which operation is allowed**; attach an explicit policy when needed. Resource ownership and row-level scope answer **which data that caller may access**; enforce these against trusted caller context and the owning Module's data in the use case/query. Do not treat authentication as permission, and do not rely on a client-supplied ID or filter to enforce ownership.
+
+Use 401 for a missing/invalid identity and 403 for an authenticated caller denied by a permission policy. For a resource outside the caller's scope, follow the Module's established disclosure policy (403 or indistinguishable 404) consistently.
+
+## Retry and failure semantics
+
+Document retry behavior per endpoint/provider and operation; a status code alone does not prove that a write did not happen.
+
+* Validation/authentication/authorization errors (400, 401, 403), not-found (404), and business conflicts (409) are not transient; fix the request or caller state instead of retrying unchanged.
+* 429 may be retried after `Retry-After` when supplied and within a bounded policy.
+* 408 and transient gateway/server failures (such as 502/503/504) may be retried only for safe/idempotent operations. A 5xx response to a write can have an unknown outcome.
+* Retry or hedge a side-effecting request only when the endpoint has an idempotency contract and the same key is reused, or the downstream provider guarantees deduplication. Never blindly retry SMS/OTP, payment, or another write after timeout.
+* Keep retries bounded with backoff; surface exhaustion as a stable ProblemDetails response and correlation ID without exposing internal exceptions or secrets.
+
+---
+
+# Integration Event consumers
+
+Inbound handlers may live in Presentation (`*IntegrationEventHandler` / consumers named per architecture tests). They send Commands through `ISender`. On failure throw `OrderProException` so Inbox retry can occur.
+
+See `08-integration-events.mdc`.
+
+---
+
+# Non-Negotiable
+
+* Minimal APIs + `IEndpoint` only
+* Version in URL (`/v1/...`)
+* Require authentication by default; add an explicit permission policy when the operation needs one
+* `Result.Match` + `ApiResults.Problem`
+* No business rules, no DbContext, no other Module’s internals
+* JSON camelCase contracts

@@ -1,0 +1,83 @@
+# Infrastructure Layer
+
+**Scope:** Read this rule when changing Infrastructure registration, persistence adapters, external HTTP clients, configuration, or background workers.
+
+Infrastructure implements the owning Module's Application ports with persistence, external-service adapters, and background processing. It must not own business invariants. A Module's composition root is its `*Module.cs`; the API host registers that Module. Presentation must not register Infrastructure services.
+
+Infrastructure depends on its own Application and Domain, plus `OrderPro.BuildingBlocks.Infrastructure`. It must not access another Module's Domain, Infrastructure, DbContext, or tables.
+
+## Composition
+
+The Module composition root registers its Application-facing adapters, endpoints, API versioning, DbContext and mappings, Unit of Work, repositories, options, PublicApi facade, and background jobs. Register inbound Integration Event consumers through the host's existing MassTransit bus; do not create a second bus.
+
+Synchronous in-process Module calls use the provider's PublicApi contract and Application facade. Committed cross-Module facts use Integration Events and the existing Outbox/Inbox path. HTTP clients are for external services or a real network/deployment boundary, not the default way for co-hosted Modules to call one another. See `02-modules.mdc` and `04-application.mdc`.
+
+## Configuration and precedence
+
+Use this single precedence order, from lowest to highest, for startup configuration:
+
+1. `appsettings.json`
+2. `appsettings.{Environment}.json`
+3. `modules.{module}.json`
+4. `modules.{module}.{Environment}.json`
+5. User Secrets, only in Development/Local/Local-stage environments
+6. Environment variables
+7. Command-line values, when supplied
+
+For a runtime-updatable key explicitly allowlisted by the Runtime Settings catalog, the effective value is the valid database Runtime Setting first, then the resolved startup configuration above, then the documented default. Runtime Settings are not a general configuration provider: never store credentials, connection strings, or boot-only settings there. Respect the Runtime Settings cache/refresh behavior.
+
+The host must add configuration providers in an order that implements this precedence in every environment. Environment variables and command-line values must remain above module JSON in Stage/production as well as local environments. Do not rely on provider load order accidentally changing by environment.
+
+Store secrets in the approved secret store for the environment (User Secrets in Development/Local/Local-stage, deployment secret store in hosted environments). Do not commit credentials or log configuration values, request headers, tokens, connection strings, SMS bodies, or secret-bearing exception data. Log the setting key or provider name only when useful; redact values and sanitize exceptions from external clients.
+
+## HTTP clients and resilience
+
+Register typed clients only for ports that cross a real network boundary. Keep interfaces in Application `Abstractions` and implementations in Infrastructure. Use `AddHttpClient<TInterface, TClient>` / `IHttpClientFactory`; do not construct `HttpClient` directly.
+
+* Use a clear client name and a BaseAddress ending in `/` where a BaseAddress is used.
+* Use `JsonSerializerDefaults.Web` and short, explicit timeouts appropriate to the provider.
+* Forward caller Bearer credentials only when the target requires them; never log tokens.
+* Configure resilience per client and operation. Do not attach broad retry/hedging defaults to every client.
+* Automatic retry or hedging is allowed only for operations proven safe to repeat. For any operation with side effects, require a documented downstream idempotency guarantee and reuse the exact same idempotency key on every attempt. Without that guarantee, disable automatic retry and hedging.
+* A timeout after sending a side-effecting request has an unknown outcome. Reconcile with the provider or record an indeterminate/manual-recovery state; do not blindly resend. This is especially important for SMS/OTP because one logical delivery can otherwise create multiple messages.
+
+An existing retry/hedging policy is not evidence that it is safe. Confirm the provider's idempotency behavior before retaining or extending it.
+
+## EF Core and repositories
+
+Use one DbContext and schema per Module. Apply that Module's entity configurations and BuildingBlocks Inbox/Outbox configurations only when the Module uses those tables. Keep DbSets internal; implement Domain repository interfaces in Infrastructure and never return `IQueryable`.
+
+Configure the default schema and apply mappings from the owning Infrastructure assembly. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
+
+Repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's `IUnitOfWork` save. Query handlers do not use the DbContext or repositories; they use Dapper against their own schema. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
+
+Create migrations with the owning Infrastructure project as the target and `OrderPro.Api` as startup project. Never edit another Module's migration or create a shared migration project.
+
+## Outbox, Inbox, and background job ownership
+
+Reuse the BuildingBlocks message types and the existing Quartz + MassTransit path. Outbox stores Domain Events atomically with the owning Module's data change; an Application Domain Event handler publishes Integration Events. Inbox records incoming Integration Events and dispatches their handlers. Keep all message SQL in the owning Module's schema. Never publish to MassTransit from a SaveChanges interceptor.
+
+`[DisallowConcurrentExecution]` is a Quartz-level guard for executions of the same job definition; it is not sufficient coordination between independent service processes. Correctness must come from an atomic, database-backed claim:
+
+1. Claim a bounded batch in a short transaction using row-level locking/skip-locked semantics (for SQL Server, the established `UPDLOCK`/`READPAST` pattern where appropriate).
+2. Persist `Processing` state, a unique claim/owner token, and a UTC lease expiry, then commit before doing slow work or calling an external provider. Do not hold a database transaction open across network calls.
+3. Complete, retry, or dead-letter a row only when its current claim token still matches. Renew the lease for work that can exceed it; a stale worker must not overwrite a newer owner's result.
+4. Make expired claims eligible for recovery. After a crash, another worker may reclaim the row after lease expiry, apply bounded backoff/attempt limits, and eventually dead-letter or expose it for operator recovery.
+5. Make the handler's local state change and Inbox completion atomic when they share the same database transaction. Keep handlers idempotent because delivery is at least once.
+
+For external side effects, a lease prevents concurrent workers from owning the same live claim but cannot prove whether a provider accepted a request immediately before a crash. Use a provider-supported idempotency key or reconciliation. If neither exists, preserve an explicit unknown/indeterminate outcome for review rather than automatically repeating a possibly accepted SMS/payment/webhook.
+
+Outbox and Inbox behavior, event identity, and delivery semantics are specified in `08-integration-events.mdc`.
+
+## Clock and caching
+
+Use `IDateTimeProvider` for persisted timestamps and lease calculations; store and compare UTC values. Use the existing `ICacheService` for cache operations. Do not create a new `HttpClient` or read the machine-local clock in persistence code.
+
+## Non-negotiable boundaries
+
+* No business invariants in Infrastructure and no cross-Module database access.
+* PublicApi for synchronous in-process Module calls; Integration Events for asynchronous committed facts; HTTP only at a network boundary.
+* No automatic retry/hedging for side effects without a verified provider idempotency guarantee.
+* Background work uses atomic persisted claims with owner tokens and expiring leases; Quartz concurrency attributes are additional protection only.
+* Configuration precedence is consistent across environments; Runtime Settings cannot contain secrets or boot-only configuration.
+* Never log secret values or sensitive request/response payloads.
