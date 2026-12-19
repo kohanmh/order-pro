@@ -45,7 +45,7 @@ internal sealed class GetMobilePromotionProductsQueryHandler(
         DateTime now = dateTimeProvider.UtcNow;
         await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
         DiscountCandidate? candidate = await DiscountSchemeLoader.LoadByIdAsync(
-            connection, request.PromotionId, cancellationToken);
+            connection, request.PromotionId, audience.Value.CustomerId, cancellationToken);
         if (candidate is null || !candidate.Scheme.IsRunning(now))
         {
             return Result.Failure<MobilePromotionProductsResponse>(DiscountErrors.NotFound(request.PromotionId));

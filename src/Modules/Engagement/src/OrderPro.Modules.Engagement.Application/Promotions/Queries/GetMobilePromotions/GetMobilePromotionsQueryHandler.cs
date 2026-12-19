@@ -66,6 +66,14 @@ internal sealed class GetMobilePromotionsQueryHandler(
                 connection,
                 now,
                 excludeRequiresCode: true,
+                scope: new DiscountSchemeScope(
+                    [],
+                    [],
+                    storefront.CustomerId,
+                    storefront.CustomerCategoryIds,
+                    storefront.StoreCategoryIds,
+                    [],
+                    FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
 
         List<DiscountCandidate> audienceMatched =

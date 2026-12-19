@@ -11,4 +11,15 @@ public sealed record DiscountCandidate(
     IReadOnlySet<Guid> StoreCategoryIds,
     IReadOnlySet<Guid> VendorIds,
     IReadOnlyList<DiscountTier> Tiers,
-    IReadOnlyDictionary<Guid, int>? ProductQuantities = null);
+    IReadOnlyDictionary<Guid, int>? ProductQuantities = null)
+{
+    /// <summary>
+    /// True when audience membership was decided for the current customer
+    /// without loading the full DiscountCustomers set.
+    /// </summary>
+    public bool AudienceEvaluated { get; init; }
+
+    public bool HasCustomerRestrictions { get; init; }
+
+    public bool CustomerMatched { get; init; }
+}

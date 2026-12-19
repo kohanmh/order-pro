@@ -36,16 +36,20 @@ internal static class ProductCardDiscounts
         var previews = new Dictionary<Guid, EngagementPricePreviewResult>();
         foreach (EngagementPricePreviewItem[] batch in inputs.Chunk(100))
         {
-            IReadOnlyList<EngagementPricePreviewResult> preview =
-                await engagementApi.PreviewProductPricesAsync(
+            EngagementPricePreviewBatch preview =
+                await engagementApi.TryPreviewProductPricesAsync(
                     batch,
                     customerId == Guid.Empty ? null : customerId,
                     storefront?.CustomerCategoryIds ?? [],
                     storefront?.StoreCategoryIds ?? [],
                     pageVendor,
                     cancellationToken);
+            if (!preview.Succeeded)
+            {
+                return MarkDiscountCalculationFailed(cards);
+            }
 
-            foreach (EngagementPricePreviewResult item in preview)
+            foreach (EngagementPricePreviewResult item in preview.Items)
             {
                 previews[item.ProductId] = item;
             }
@@ -108,7 +112,7 @@ internal static class ProductCardDiscounts
                 cancellationToken);
             if (preview.IsFailure)
             {
-                return cards.Select(card => ProductCardPricing.WithListedPrice(card, card.Price)).ToArray();
+                return MarkDiscountCalculationFailed(cards);
             }
 
             foreach (CatalogPricePreviewResult item in preview.Value)
@@ -137,4 +141,13 @@ internal static class ProductCardDiscounts
                 hasTimedDiscount: preview.HasTimedDiscount);
         }).ToArray();
     }
+
+    private static ProductCardResponse[] MarkDiscountCalculationFailed(
+        IReadOnlyList<ProductCardResponse> cards) =>
+        [
+            .. cards.Select(card => ProductCardPricing.WithListedPrice(card, card.Price) with
+            {
+                DiscountCalculationStatus = "failed"
+            })
+        ];
 }

@@ -214,9 +214,59 @@ internal sealed class EngagementApi(
             return [];
         }
 
-        return
+        return MapPreview(result.Value);
+    }
+
+    public async Task<EngagementPricePreviewBatch> TryPreviewProductPricesAsync(
+        IReadOnlyList<EngagementPricePreviewItem> items,
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return new EngagementPricePreviewBatch(true, []);
+        }
+
+        Result<IReadOnlyList<ProductPricePreviewItemResponse>> result = await sender.Send(
+            new PreviewProductPricesQuery(
+                [
+                    .. items.Select(item => new PreviewProductPriceItem(
+                        item.ProductId,
+                        (long)Math.Round(item.UnitPrice, MidpointRounding.AwayFromZero),
+                        item.Quantity,
+                        item.PiecesPerCarton,
+                        item.CategoryIds ?? [],
+                        item.VendorId))
+                ],
+                customerId,
+                customerCategoryIds ?? [],
+                storeCategoryIds ?? [],
+                vendorId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(
+                    "EngagementApi TryPreviewProductPricesAsync failed: {ErrorCode} - {ErrorMessage}",
+                    result.Error.Code,
+                    result.Error.Description);
+            }
+
+            return new EngagementPricePreviewBatch(false, []);
+        }
+
+        return new EngagementPricePreviewBatch(true, MapPreview(result.Value));
+    }
+
+    private static EngagementPricePreviewResult[] MapPreview(
+        IReadOnlyList<ProductPricePreviewItemResponse> items) =>
         [
-            .. result.Value.Select(item => new EngagementPricePreviewResult(
+            .. items.Select(item => new EngagementPricePreviewResult(
                 item.ProductId,
                 item.HasDiscount,
                 item.FinalPriceMinorUnits,
@@ -224,7 +274,6 @@ internal sealed class EngagementApi(
                 item.MaxMarginPercent > 0 ? item.MaxMarginPercent : item.DiscountPercent,
                 item.HasTimedDiscount))
         ];
-    }
 
     public async Task<EngagementCartPricingResult> PriceCartAsync(
         Guid? customerId,

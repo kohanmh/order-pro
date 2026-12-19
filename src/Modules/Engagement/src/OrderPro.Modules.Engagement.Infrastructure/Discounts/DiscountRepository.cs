@@ -96,6 +96,7 @@ internal sealed class DiscountRepository(EngagementDbContext context) : IDiscoun
         await SyncProductsAsync(discount.Id, products, cancellationToken);
         await SyncCatalogCategoriesAsync(discount.Id, categoryIds, cancellationToken);
         await SyncCustomersAsync(discount.Id, customerIds, cancellationToken);
+        DiscountSchemeLoader.InvalidateAudienceCache();
         await SyncCustomerCategoriesAsync(discount.Id, customerCategoryIds, cancellationToken);
         await SyncStoreCategoriesAsync(discount.Id, storeCategoryIds, cancellationToken);
         await SyncVendorsAsync(discount.Id, vendorIds, cancellationToken);

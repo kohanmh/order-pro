@@ -37,6 +37,24 @@ public interface IEngagementApi
         Guid? vendorId = null,
         CancellationToken cancellationToken = default);
 
+    async Task<EngagementPricePreviewBatch> TryPreviewProductPricesAsync(
+        IReadOnlyList<EngagementPricePreviewItem> items,
+        Guid? customerId,
+        IReadOnlyList<Guid> customerCategoryIds,
+        IReadOnlyList<Guid> storeCategoryIds,
+        Guid? vendorId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<EngagementPricePreviewResult> preview = await PreviewProductPricesAsync(
+            items,
+            customerId,
+            customerCategoryIds,
+            storeCategoryIds,
+            vendorId,
+            cancellationToken);
+        return new EngagementPricePreviewBatch(true, preview);
+    }
+
     Task<EngagementCartPricingResult> PriceCartAsync(
         Guid? customerId,
         IReadOnlyList<Guid> customerCategoryIds,

@@ -49,7 +49,8 @@ internal sealed class PreviewProductPricesQueryHandler(
                     CustomerId: request.CustomerId,
                     CustomerCategoryIds: request.CustomerCategoryIds ?? [],
                     StoreCategoryIds: request.StoreCategoryIds ?? [],
-                    VendorIds: [.. items.Select(item => item.VendorId ?? request.VendorId ?? Guid.Empty)]));
+                    VendorIds: [.. items.Select(item => item.VendorId ?? request.VendorId ?? Guid.Empty)],
+                    FilterAudienceCategories: true));
         DiscountCandidate[] candidates = loadedCandidates
             .Where(candidate => CouponCodePolicy.IsAvailable(candidate, couponCodes))
             .ToArray();

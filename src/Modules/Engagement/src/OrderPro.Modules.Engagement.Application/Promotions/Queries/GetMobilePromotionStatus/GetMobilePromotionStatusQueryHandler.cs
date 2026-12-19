@@ -65,6 +65,7 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
         DiscountCandidate? candidate = await DiscountSchemeLoader.LoadByIdAsync(
             connection,
             request.PromotionId,
+            storefront.CustomerId,
             cancellationToken);
         if (candidate is null || !candidate.Scheme.IsRunning(now))
         {
