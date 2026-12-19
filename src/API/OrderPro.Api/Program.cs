@@ -37,7 +37,8 @@ builder.Host.UseSerilog((context, loggerConfig) => loggerConfig.ReadFrom.Configu
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = GlobalExceptionHandler.SetProblemDetailsTraceId);
 
 builder.Services.AddEndpointsApiExplorer();
 

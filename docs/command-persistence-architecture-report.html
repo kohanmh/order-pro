@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گزارش معماری Command Persistence</title>
+<style>
+body { max-width: 62rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.9 Tahoma, sans-serif; color: #17212b; background: #f7f9fb }
+h1, h2 { color: #173c60 }
+section { margin: 1rem 0; padding: 1rem 1.4rem; border: 1px solid #dce4ea; border-radius: .6rem; background: white }
+code, pre { direction: ltr; unicode-bidi: isolate }
+pre { text-align: left; padding: .8rem; background: #edf2f7; overflow: auto }
+a { color: #174e80 }
+table { width: 100%; border-collapse: collapse }
+td, th { text-align: right; padding: .4rem; border-bottom: 1px solid #dce4ea }
+</style>
+</head>
+<body>
+<h1>گزارش معماری Command Persistence</h1>
+<p><strong>وضعیت کلی PARTIAL</strong></p>
+<section>
+<h2>خلاصه و محدوده</h2>
+<p>زیرساخت مشترک امکان بارگذاری سفارشی Aggregate و تعریف Unit of Work اختصاصی را دارد. خطاهای Persistence که از مسیر موجود به میزبان می‌رسند در همان Global Exception Handler دسته‌بندی می‌شوند. تغییرات این مرحله در BuildingBlocks، میزبان API، تست‌های سراسری و این گزارش است. فایل‌های ماژول‌ها طبق درخواست کاربر دست‌نخورده هستند.</p>
+</section>
+<section>
+<h2>یافته‌ها و راهکار</h2>
+<ul>
+<li>کلاس پایه Repository امکان توسعهٔ بارگذاری را از طریق Context و Entities محافظت‌شده و GetByIdAsync مجازی دارد. قرارداد عمومی به عملیات Aggregate Root محدود است. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/GenericRepository.cs">GenericRepository.cs، خطوط ۸ تا ۳۰</a></li>
+<li>Unit of Work پایه از DbContext تزریق‌شده استفاده می‌کند و تنها SaveChangesAsync دارد. تست SQL ثبت دو Aggregate از دو Repository و Rollback در تراکنش صریح را روی یک Context بررسی می‌کند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/EfUnitOfWork.cs">EfUnitOfWork.cs، خط ۷</a></li>
+<li>پاسخ یکسان ۵۰۰ در Global Handler باعث می‌شد خطای قابل تشخیص پایگاه داده از خطای ناشناخته متمایز نباشد. مسیر موجود اکنون شماره‌های SqlError و نوع استثنای EF را بررسی می‌کند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/PersistenceExceptionClassifier.cs">PersistenceExceptionClassifier.cs، خط ۹</a> و <a href="../src/API/OrderPro.Api/Middleware/GlobalExceptionHandler.cs">GlobalExceptionHandler.cs، خط ۱۶</a></li>
+<li>رفتار MediatR قبلاً متن کامل Exception را در Log درج می‌کرد. اکنون نوع استثنا، نام درخواست و شناسهٔ ردیابی را ثبت می‌کند. بسته‌بندی استثناهای غیرلغو برای مسیرهای موجود حفظ شده و لغو عملیات بدون بسته‌بندی عبور می‌کند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Application/Behaviors/ExceptionHandlingPipelineBehavior.cs">ExceptionHandlingPipelineBehavior.cs، خط ۲۲</a></li>
+</ul>
+<h3>قبل و بعد</h3>
+<pre>Before
+Repository → module DbContext → module save boundary
+Unhandled persistence error → MediatR wrapper → global HTTP 500
+
+After
+GenericRepository subclass → scoped DbContext ← EfUnitOfWork subclass
+Unhandled persistence error → existing host handler → classification → safe ProblemDetails
+Existing modules → their current save boundaries</pre>
+</section>
+<section>
+<h2>مدیریت خطا</h2>
+<table>
+<thead><tr><th>خطای ورودی به Handler موجود</th><th>پاسخ</th></tr></thead>
+<tbody>
+<tr><td>Optimistic concurrency یا Unique Constraint</td><td>409</td></tr>
+<tr><td>Timeout یا خطای گذرای شناخته‌شده</td><td>503</td></tr>
+<tr><td>شمارهٔ 547 یا خطای ناشناخته</td><td>500</td></tr>
+</tbody>
+</table>
+<p>SQL Server شمارهٔ ۵۴۷ را برای Foreign Key و Check Constraint مشترک دارد. طبقه‌بندی با اطلاعات عددی این دو مورد را به‌عنوان نقض Constraint ثبت می‌کند. پاسخ شاخهٔ Persistence شامل جزئیات استثنا نیست و شناسهٔ ردیابی دارد. خطاهای تجاری که از Result برمی‌گردند از همان مسیر فعلی پاسخ داده می‌شوند. پاسخ ۵۰۳ دستور retry خودکار صادر نمی‌کند.</p>
+</section>
+<section>
+<h2>مرز Command، تراکنش و Outbox</h2>
+<p>در مسیر مشترک، فراخواننده با SaveChangesAsync مرز ذخیره را تعیین می‌کند. هیچ Persistence Behavior سراسری فعال نشده است، زیرا ابتدا باید مالک Unit of Work مشخص شود و فراخوانی‌های ذخیرهٔ فعلی هر ماژول با آن هماهنگ شوند. برای نمونه Ordering تراکنش Serializable در Unit of Work محلی دارد و Outbox را روی همان DbContext با Interceptor پیکربندی می‌کند. <a href="../src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/Database/OrderingDbContext.cs">OrderingDbContext.cs، خط ۱۴۱</a> و <a href="../src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/OrderingModule.cs">OrderingModule.cs، خط ۹۳</a></p>
+<p>DI اختصاصی ماژول‌ها، بارگذاری Child Entity بر اساس نیاز هر Command، رفتار Nested Command و ثبت اتمیک یا جلوگیری از تکرار Outbox در مسیر واقعی به اتصال و تست ماژول‌ها وابسته‌اند. Migration و تغییر توکن همزمانی در مدل‌های واقعی انجام نشده است.</p>
+</section>
+<section>
+<h2>فایل‌ها و اعتبارسنجی</h2>
+<p>فایل‌های این مرحله شامل classifier و enum آن در Infrastructure، رفتار استثنا در Application، GlobalExceptionHandler و csproj میزبان برای دسترسی تست، سه فایل تست و گزارش حاضر هستند. GenericRepository، EfUnitOfWork و دو قرارداد پایه حاصل تغییرات مرحلهٔ قبل هستند.</p>
+<ul>
+<li><a href="../tests/OrderPro.ArchitectureTests/Layers/CommandPersistenceTests.cs">CommandPersistenceTests.cs</a> سطح عمومی Repository و Unit of Work و محدودیت Aggregate Root را کنترل می‌کند. این تست تحلیل فراخوانی داخل هر Repository اختصاصی را انجام نمی‌دهد.</li>
+<li><a href="../tests/OrderPro.ArchitectureTests/Http/PersistenceExceptionResponseTests.cs">PersistenceExceptionResponseTests.cs</a> پاسخ Handler با خطاهای واقعی یکتایی، Check و Timeout روی SQL Server LocalDB، همچنین پاسخ concurrency و خطای ناشناخته را بررسی می‌کند.</li>
+<li><a href="../tests/OrderPro.ArchitectureTests/Layers/SharedPersistenceSqlTests.cs">SharedPersistenceSqlTests.cs</a> Tracking، Context مشترک، ذخیرهٔ چند Repository، تعارض RowVersion واقعی و Rollback را بررسی می‌کند. تست SQL با ORDERPRO_PERSISTENCE_TEST_SQL به پایگاه تست وصل می‌شود.</li>
+<li>Build کل Solution در Release با دستور <code>dotnet build OrderPro.slnx -c Release --no-restore -v:q</code> موفق بود و ۰ هشدار و ۰ خطا داشت.</li>
+<li>Build در Debug چهار خطای کامپایل ارجاع به Notification.PublicApi در Notification و Identity داشت. پروژهٔ قرارداد در تنظیمات Debug از Build کنار گذاشته شده است. <a href="../OrderPro.slnx">OrderPro.slnx، خط ۱۳۱</a></li>
+<li>تست‌های سراسری OrderPro.ArchitectureTests در Release با LocalDB اجرا شدند. ۲۹ تست موفق، ۰ ناموفق و ۰ Skip. تست‌های داخل پروژه‌های ماژول‌ها در این مرحله اجرا نشدند.</li>
+</ul>
+</section>
+</body>
+</html>

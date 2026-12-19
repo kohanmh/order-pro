@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گزارش مدیریت متمرکز استثنا در OrderPro</title>
+<style>
+body { max-width: 62rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.9 Tahoma, sans-serif; color: #17212b; background: #f7f9fb }
+h1, h2 { color: #173c60 }
+section { margin: 1rem 0; padding: 1rem 1.4rem; border: 1px solid #dce4ea; border-radius: .6rem; background: white }
+code, pre { direction: ltr; unicode-bidi: isolate }
+pre { text-align: left; padding: .8rem; background: #edf2f7; overflow: auto }
+a { color: #174e80 }
+table { width: 100%; border-collapse: collapse }
+td, th { text-align: right; padding: .4rem; border-bottom: 1px solid #dce4ea }
+</style>
+</head>
+<body>
+<h1>گزارش مدیریت متمرکز استثنا در OrderPro</h1>
+<p><strong>وضعیت کلی PARTIAL</strong></p>
+<section>
+<h2>یافته‌ها، علت و اثر عملی</h2>
+<table>
+<thead><tr><th>وضعیت پیشین و پیامد</th><th>راهکار و شواهد</th></tr></thead>
+<tbody>
+<tr><td>Behavior خطا را ثبت و در OrderProException می‌پیچید. مرز HTTP دوباره آن را ثبت می‌کرد و مصرف‌کنندهٔ MediatR نوع واقعی خطا را از دست می‌داد.</td><td>Behavior و ثبت DI آن حذف شدند. ترتیب RequestLogging و Validation و کاربردهای صریح OrderProException برای خطاهای پردازش پیام حفظ شدند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Application/ApplicationConfiguration.cs#L19">ApplicationConfiguration.cs، خط ۱۹</a></td></tr>
+<tr><td>Classifier فقط دسته می‌داد، نتیجه به ترتیب اولین خطای شناخته‌شده وابسته بود و لغو با خطای غیرمرتبط یکی محسوب می‌شد.</td><td>Classifier دسته، شمارهٔ SQL، نوع استثنا و شاخص گذرا بودن را ارائه می‌دهد. Cancellation و NotApplicable مستقل‌اند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/PersistenceExceptionClassifier.cs#L9">PersistenceExceptionClassifier.cs، خط ۹</a></td></tr>
+<tr><td>نوشتن JSON مستقیم باعث می‌شد پاسخ خطا از Writer استاندارد و نوع محتوای ProblemDetails استفاده نکند. Activity.Id نیز با W3C TraceId یکسان نیست.</td><td>Handler موجود از IProblemDetailsService استفاده می‌کند و در صورت رد شدن توسط Writer یک ProblemDetails امن با نوع محتوای صریح می‌نویسد. TraceId واقعی در Writer و لاگ مشترک است. <a href="../src/API/OrderPro.Api/Middleware/GlobalExceptionHandler.cs#L63">GlobalExceptionHandler.cs، خط ۶۳</a> و <a href="../src/API/OrderPro.Api/Program.cs#L40">Program.cs، خط ۴۰</a></td></tr>
+</tbody>
+</table>
+<h3>جریان قبل و بعد</h3>
+<pre>Before
+EF Core / Dapper → MediatR catch + log + wrap → HTTP handler + log → JSON
+Consumer / Quartz → MediatR catch + wrap → framework or module failure handling
+
+After
+EF Core / Dapper → original exception → HTTP handler → shared classification → ProblemDetails
+Consumer / Quartz → original exception → existing framework or module failure handling
+Business Result → ApiResults.Problem → existing business response</pre>
+<h3>نمونه تغییر مسیر</h3>
+<pre>Before: catch (Exception error) { log(...); throw new OrderProException(name, innerException: error); }
+After:  handler exception reaches the boundary unchanged
+        PersistenceFailureInfo failure = PersistenceExceptionClassifier.Classify(exception);</pre>
+</section>
+<section>
+<h2>طبقه‌بندی EF Core و Dapper</h2>
+<p>DbUpdateConcurrencyException قبل از DbUpdateException بررسی می‌شود. در DbUpdateException، SqlException داخلی همان مسیر SqlException مستقیم را طی می‌کند. RetryLimitExceededException دارای علت داخلی از مسیر معتبر EF به علت باز می‌شود. کوئری‌های نمونهٔ Catalog مستقیماً از Dapper و IDbConnectionFactory استفاده می‌کنند و با خروج Exception از لایهٔ Application به همان Handler می‌رسند. طبقه‌بندی به ASP.NET Core یا خطاهای تجاری وابسته نیست. <a href="../src/Modules/Catalog/src/OrderPro.Modules.Catalog.Application/Products/Queries/GetIntelligenceProducts/GetIntelligenceProductsQueryHandler.cs#L82">GetIntelligenceProductsQueryHandler.cs، خط ۸۲</a></p>
+<p>اولویت SQL هنگام دریافت چند SqlError به ترتیب Timeout، گذرا، Constraint عمومی و Unique است. در اولویت برابر، اولین شماره در ترتیب Provider انتخاب می‌شود. شمارهٔ ناشناخته Unexpected است. شمارهٔ ۵۴۷ برای Check و Foreign Key مشترک است. پیام SQL برای تصمیم‌گیری خوانده نمی‌شود. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/PersistenceExceptionClassifier.cs#L32">PersistenceExceptionClassifier.cs، خط ۳۲</a> و <a href="https://learn.microsoft.com/en-us/sql/connect/ado-net/internal-retry-logic-providers-sqlclient?view=sql-server-ver16">مستند خطاهای گذرای SqlClient</a></p>
+<table>
+<thead><tr><th>نوع خطا</th><th>HTTP</th></tr></thead>
+<tbody>
+<tr><td>تعارض همزمانی یا نقض یکتایی</td><td>409 Conflict</td></tr>
+<tr><td>SQL Timeout، خطای گذرا، Timeout برنامه یا لغو با اتصال برقرار</td><td>503 Service Unavailable</td></tr>
+<tr><td>نقض Constraint بدون زمینهٔ کسب‌وکار یا خطای ناشناخته</td><td>500 Internal Server Error</td></tr>
+<tr><td>قطع اتصال کاربر</td><td>بدون نوشتن بدنه. Middleware برای OperationCanceledException ناشی از قطع درخواست، وضعیت 499 را ثبت می‌کند.</td></tr>
+<tr><td>Result.Failure تجاری</td><td>همان Status و Error Code پیشین از ApiResults.Problem</td></tr>
+</tbody>
+</table>
+<p>هیچ کد تجاری از روی شمارهٔ SQL حدس زده نمی‌شود. پاسخ ۵۰۳ بیانگر امن بودن اجرای دوبارهٔ Command نیست. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Presentation/Results/ApiResults.cs#L8">ApiResults.cs، خط ۸</a></p>
+</section>
+<section>
+<h2>Logging، ردیابی و مرزهای غیر HTTP</h2>
+<p>رخداد واحد HTTP شامل نوع Exception، دستهٔ Persistence، شمارهٔ SQL، نام Endpoint در صورت وجود و TraceId و SpanId است. متن خام، stack trace و پارامترهای SQL وارد این رخداد نمی‌شوند. این تغییر در مقصدهای Log برنامه عمومی است و ماژول از نام Endpoint حدس زده نمی‌شود. تست، یکسان بودن TraceId در لاگ و بدنه و یک رخداد شکست در Pipeline واقعی ASP.NET Core را بررسی می‌کند. ارسال Trace به گردآورندهٔ OpenTelemetry در محیط عملیاتی تأیید نشده است. منطق پیش‌فرض .NET 10 برای تشخیص خطاهای مدیریت‌شده حفظ شده است. <a href="../src/API/OrderPro.Api/Middleware/GlobalExceptionHandler.cs#L44">GlobalExceptionHandler.cs، خط ۴۴</a> و <a href="https://learn.microsoft.com/aspnet/core/breaking-changes/10/exception-handler-diagnostics-suppressed?view=aspnetcore-10.0">مستند تشخیص استثنا در ASP.NET Core 10</a></p>
+<p>Retry موجود MassTransit، OperationCanceledException را از تلاش‌های مجدد کنار می‌گذارد و فاصلهٔ سایر تلاش‌ها همان تنظیم قبلی است. Quartz و سرویس میزبانی‌شده سیاست فعلی پایان کار را دارند. Classifier مستقل برای استفاده در این مرزهاست و به جریان پردازش هیچ Job یا Consumer ماژولی تزریق نشده است. اجرای RabbitMQ، Fault Message، shutdown واقعی Quartz و پالایش لاگ‌های محلی Jobها و Provider خارج از شواهد این مرحله‌اند. برای نمونه Catch محلی Ordering Inbox هنوز Exception را ثبت می‌کند. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/InfrastructureConfiguration.cs#L85">InfrastructureConfiguration.cs، خط ۸۵</a> و <a href="../src/Modules/Ordering/src/OrderPro.Modules.Ordering.Infrastructure/Inbox/ProcessInboxJob.cs#L58">ProcessInboxJob.cs، خط ۵۸</a></p>
+</section>
+<section>
+<h2>Transaction، Retry و Outbox</h2>
+<p>Classifier سیاست Retry اجرا نمی‌کند. مرزهای تراکنش و کد Interceptor تولید Outbox تغییر نکرده‌اند. تست SQL با همان Interceptor نشان می‌دهد خطای RowVersion پیام شکست‌خورده را ذخیره نمی‌کند و Rollback هم تغییر داده و هم پیام جدید را برمی‌گرداند. این تست انتشار و تحویل مجدد پیام در RabbitMQ را اثبات نمی‌کند. <a href="../tests/OrderPro.ArchitectureTests/Layers/SharedPersistenceSqlTests.cs#L13">SharedPersistenceSqlTests.cs، خط ۱۳</a></p>
+</section>
+<section>
+<h2>فایل‌ها و اعتبارسنجی</h2>
+<ul>
+<li>Application: حذف ExceptionHandlingPipelineBehavior.cs و اصلاح ApplicationConfiguration.cs.</li>
+<li>Infrastructure: تغییر PersistenceFailure.cs، PersistenceExceptionClassifier.cs و InfrastructureConfiguration.cs. افزودن PersistenceFailureInfo.cs.</li>
+<li>میزبان API: تغییر Program.cs و GlobalExceptionHandler.cs.</li>
+<li>تست‌های سراسری: تغییر PersistenceExceptionResponseTests.cs و SharedPersistenceSqlTests.cs و افزودن ExceptionPropagationTests.cs.</li>
+<li>Build کل Solution در Debug و Release با ۰ هشدار و ۰ خطا.</li>
+<li>۳۹ تست سراسری در Debug با ۰ شکست و ۰ Skip. تست SQL Server LocalDB شماره‌های 2601، 2627، 547 برای هر دو Constraint، 1222، 1205، -2 و 208 و RowVersion واقعی را پوشش داد. تست‌های ASP.NET Core و MediatR نیز پاسخ، TraceId، خطای تجاری، لغو و عبور استثنای اصلی را بررسی کردند.</li>
+</ul>
+<p>وضعیت PARTIAL به دلیل اثبات نشدن جریان‌های اجرایی RabbitMQ و Quartz در محیط واقعی و باقی ماندن تصمیم طبقه‌بندی و لاگ در Jobها و Consumerهای موجود است. هیچ فایل ماژولی تغییر نکرد.</p>
+</section>
+</body>
+</html>

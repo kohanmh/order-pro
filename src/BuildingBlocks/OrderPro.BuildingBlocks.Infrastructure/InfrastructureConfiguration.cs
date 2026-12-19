@@ -82,7 +82,11 @@ public static class InfrastructureConfiguration
             // PlaceOrderSaga instance creation (OnMissingInstance → Fault).
             configure.AddConfigureEndpointsCallback((_, endpoint) =>
             {
-                endpoint.UseMessageRetry(r => r.Intervals(100, 500, 1000, 2000, 5000, 10000));
+                endpoint.UseMessageRetry(retry =>
+                {
+                    retry.Ignore<OperationCanceledException>();
+                    retry.Intervals(100, 500, 1000, 2000, 5000, 10000);
+                });
             });
 
             configure.UsingRabbitMq((context, cfg) =>
