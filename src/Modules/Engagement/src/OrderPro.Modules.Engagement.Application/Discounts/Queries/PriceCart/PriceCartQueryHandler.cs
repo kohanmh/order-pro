@@ -67,6 +67,7 @@ internal sealed class PriceCartQueryHandler(
                     FilterAudienceCategories: true),
                 cancellationToken: cancellationToken);
         load.Stop();
+        var telemetrySnapshot = DiscountSchemeLoadTelemetry.Snapshot();
         cancellationToken.ThrowIfCancellationRequested();
         HashSet<string> couponCodes = CouponCodePolicy.Normalize(request.CouponCodes);
         DiscountCandidate[] previewCandidates = loaded
@@ -135,7 +136,7 @@ internal sealed class PriceCartQueryHandler(
         quoteWatch.Stop();
         if (logger.IsEnabled(LogLevel.Information))
         {
-            DiscountSchemeLoadTelemetry? telemetry = DiscountSchemeLoadTelemetry.Current;
+            DiscountSchemeLoadTelemetry telemetry = telemetrySnapshot;
             logger.LogInformation(
                 "price-cart schemeLoads=1 schemes={Schemes} previewLines={PreviewLines} quoteLines={QuoteLines} connectMs={ConnectMs} loadMs={LoadMs} previewMs={PreviewMs} quoteMs={QuoteMs} candidateMs={CandidateMs} audienceMs={AudienceMs} cacheWaitMs={CacheWaitMs} cacheHit={CacheHit} cacheMiss={CacheMiss} sqlCommands={SqlCommands} requestedProducts={RequestedProducts} distinctProducts={DistinctProducts} candidates={Candidates} audienceMatched={AudienceMatched} loadedDiscounts={LoadedDiscounts} loadedTiers={LoadedTiers} loadedTargets={LoadedTargets} targetMs={TargetMs} tierMs={TierMs} status=success",
                 loaded.Count,

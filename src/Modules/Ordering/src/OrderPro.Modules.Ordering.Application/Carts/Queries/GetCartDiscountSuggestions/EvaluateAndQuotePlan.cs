@@ -1,3 +1,6 @@
+using OrderPro.Modules.Inventory.PublicApi;
+using OrderPro.Modules.Ordering.Application.Abstractions.Engagement;
+
 namespace OrderPro.Modules.Ordering.Application.Carts.Queries.GetCartDiscountSuggestions;
 
 internal sealed record EvaluateAndQuotePlan(
@@ -13,4 +16,6 @@ internal sealed record EvaluateAndQuotePlan(
     long CurrentPreviewMs,
     long TargetPreviewMs,
     long AlternativeQuoteMs,
-    int DistinctAlternativeCount);
+    int DistinctAlternativeCount,
+    InventoryAvailabilityLookup Stock,
+    CheckoutDiscountQuote BaselineQuote);

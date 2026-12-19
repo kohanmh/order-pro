@@ -262,6 +262,8 @@ internal sealed class UpdateDiscountCommandHandler(
             await transaction.CommitAsync(cancellationToken);
         }
 
+        DiscountSchemeLoader.InvalidateAudienceCache();
+
         if (tempSource is not null)
         {
             await storage.MoveAsync(tempSource, StorageFolderKeys.Discount, cancellationToken);

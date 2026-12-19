@@ -27,7 +27,9 @@ public sealed record EngagementAmazingCandidatesResult(
     bool Succeeded,
     IReadOnlyList<Guid> ProductIds,
     IReadOnlyList<EngagementComboCandidate> ComboCandidates,
-    IReadOnlyList<EngagementCartonVolumeCandidate> CartonVolumeCandidates)
+    IReadOnlyList<EngagementCartonVolumeCandidate> CartonVolumeCandidates,
+    IReadOnlyList<EngagementCartonVolumeCandidate>? PieceVolumeCandidates = null,
+    IReadOnlyList<EngagementCartonVolumeCandidate>? RialVolumeCandidates = null)
 {
     public static EngagementAmazingCandidatesResult Failed() =>
         new(false, [], [], []);

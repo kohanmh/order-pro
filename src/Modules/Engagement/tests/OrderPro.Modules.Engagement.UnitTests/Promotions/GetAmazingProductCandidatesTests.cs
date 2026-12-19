@@ -253,6 +253,32 @@ public sealed class GetAmazingProductCandidatesTests
         Assert.Equal(fixedId, fixedCandidate.DiscountId);
         Assert.False(fixedCandidate.IsPercentReward);
         Assert.Equal(50_000, Assert.Single(fixedCandidate.Tiers).Value);
+        Assert.Single(response.PieceVolumeCandidates ?? []);
+        Assert.Empty(response.RialVolumeCandidates ?? []);
+    }
+
+    [Fact]
+    public void BuildResponse_emits_piece_and_rial_volume_candidates()
+    {
+        var pieceId = Guid.Parse("30000000-0000-0000-0000-000000000021");
+        var rialId = Guid.Parse("30000000-0000-0000-0000-000000000022");
+        AmazingDiscountCandidate[] candidates =
+        [
+            Candidate(pieceId, DiscountCategory.Volume, 5, PromotionValueKind.Percent,
+                DiscountQuantityUnit.Piece, 12, [], [new AmazingDiscountTierCandidate(12, 23, 0, 3), new AmazingDiscountTierCandidate(24, null, 0, 7)],
+                new Dictionary<Guid, int>()),
+            Candidate(rialId, DiscountCategory.Volume, 10, PromotionValueKind.Percent,
+                DiscountQuantityUnit.Rial, 0, [], [new AmazingDiscountTierCandidate(1_000_000, null, 0, 5)],
+                new Dictionary<Guid, int>())
+        ];
+
+        AmazingProductCandidatesResponse response =
+            GetAmazingProductCandidatesQueryHandler.BuildResponse(candidates);
+
+        Assert.Empty(response.CartonVolumeCandidates);
+        Assert.Equal(pieceId, Assert.Single(response.PieceVolumeCandidates ?? []).DiscountId);
+        Assert.Equal(2, Assert.Single(response.PieceVolumeCandidates ?? []).Tiers.Count);
+        Assert.Equal(rialId, Assert.Single(response.RialVolumeCandidates ?? []).DiscountId);
     }
 
     [Fact]

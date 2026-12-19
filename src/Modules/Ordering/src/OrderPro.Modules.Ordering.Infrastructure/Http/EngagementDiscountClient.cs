@@ -102,7 +102,14 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                     candidate.MaximumDistinctProducts))
                 .Where(candidate => candidate.Products.Count > 0)
                 .ToArray(),
-            (body.CartonVolumeCandidates ?? [])
+            MapVolumeCandidates(body.CartonVolumeCandidates),
+            MapVolumeCandidates(body.PieceVolumeCandidates),
+            MapVolumeCandidates(body.RialVolumeCandidates));
+    }
+
+    private static DiscountCartonVolumeCandidate[] MapVolumeCandidates(
+        IReadOnlyList<CartonVolumeCandidateBody>? candidates) =>
+        (candidates ?? [])
                 .Where(candidate => candidate.DiscountId != Guid.Empty)
                 .Select(candidate => new DiscountCartonVolumeCandidate(
                     candidate.DiscountId,
@@ -120,8 +127,7 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
                         .ToArray(),
                     candidate.IsPercentReward))
                 .Where(candidate => candidate.Tiers.Count > 0)
-                .ToArray());
-    }
+                .ToArray();
 
     public Task<Result<IReadOnlyList<CartPricePreviewResult>>> PreviewPricesAsync(
         Guid? customerId,
@@ -566,7 +572,9 @@ internal sealed class EngagementDiscountClient(HttpClient http) : IEngagementDis
         int Page = 1,
         int PageSize = 10,
         int TotalCount = 0,
-        bool HasNextPage = false);
+        bool HasNextPage = false,
+        IReadOnlyList<CartonVolumeCandidateBody>? PieceVolumeCandidates = null,
+        IReadOnlyList<CartonVolumeCandidateBody>? RialVolumeCandidates = null);
     private sealed record CartonVolumeCandidateBody(
         Guid DiscountId,
         string Name,

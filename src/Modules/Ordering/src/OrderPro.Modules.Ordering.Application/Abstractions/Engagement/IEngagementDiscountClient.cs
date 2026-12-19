@@ -114,10 +114,18 @@ public sealed record DiscountCartonVolumeCandidate(
 public sealed record DiscountProductCandidates(
     IReadOnlyList<Guid> ProductIds,
     IReadOnlyList<DiscountComboCandidate> ComboCandidates,
-    IReadOnlyList<DiscountCartonVolumeCandidate>? CartonVolumeCandidates = null)
+    IReadOnlyList<DiscountCartonVolumeCandidate>? CartonVolumeCandidates = null,
+    IReadOnlyList<DiscountCartonVolumeCandidate>? PieceVolumeCandidates = null,
+    IReadOnlyList<DiscountCartonVolumeCandidate>? RialVolumeCandidates = null)
 {
     public IReadOnlyList<DiscountCartonVolumeCandidate> EffectiveCartonVolumeCandidates =>
         CartonVolumeCandidates ?? [];
+
+    public IReadOnlyList<DiscountCartonVolumeCandidate> EffectivePieceVolumeCandidates =>
+        PieceVolumeCandidates ?? [];
+
+    public IReadOnlyList<DiscountCartonVolumeCandidate> EffectiveRialVolumeCandidates =>
+        RialVolumeCandidates ?? [];
 }
 
 public interface IEngagementDiscountClient

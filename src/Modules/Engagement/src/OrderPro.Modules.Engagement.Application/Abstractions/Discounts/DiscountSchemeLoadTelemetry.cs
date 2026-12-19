@@ -42,9 +42,42 @@ internal sealed class DiscountSchemeLoadTelemetry
 
     public static DiscountSchemeLoadTelemetry Begin()
     {
+        if (CurrentValue.Value is { } existing)
+        {
+            return existing;
+        }
+
         var telemetry = new DiscountSchemeLoadTelemetry();
         CurrentValue.Value = telemetry;
         return telemetry;
+    }
+
+    public static DiscountSchemeLoadTelemetry Snapshot()
+    {
+        DiscountSchemeLoadTelemetry? current = CurrentValue.Value;
+        if (current is null)
+        {
+            return new DiscountSchemeLoadTelemetry();
+        }
+
+        return new DiscountSchemeLoadTelemetry
+        {
+            RequestedProductCount = current.RequestedProductCount,
+            DistinctProductCount = current.DistinctProductCount,
+            CandidateDiscountCount = current.CandidateDiscountCount,
+            AudienceMatchedCount = current.AudienceMatchedCount,
+            LoadedDiscountCount = current.LoadedDiscountCount,
+            LoadedTierCount = current.LoadedTierCount,
+            LoadedTargetCount = current.LoadedTargetCount,
+            SqlCommandCount = current.SqlCommandCount,
+            CandidateQueryMs = current.CandidateQueryMs,
+            AudienceQueryMs = current.AudienceQueryMs,
+            AudienceCacheWaitMs = current.AudienceCacheWaitMs,
+            TargetLoadMs = current.TargetLoadMs,
+            TierLoadMs = current.TierLoadMs,
+            AudienceCacheHit = current.AudienceCacheHit,
+            AudienceCacheMiss = current.AudienceCacheMiss
+        };
     }
 
     public static void End() => CurrentValue.Value = null;
