@@ -26,7 +26,7 @@ Do not make every table an Aggregate or every primitive a Value Object. Keep a s
 
 ## Use project base classes and conventions
 
-Use the matching base type from `OrderPro.BuildingBlocks.Domain`: Aggregate Roots inherit `AggregateRoot` / `AggregateRoot<TId>` and other Entities inherit `Entity` / `Entity<TId>`. The non-generic forms use the project's default `Guid` identity. A child Entity is not a Root merely because it has a database table.
+Follow the [mandatory Entity inheritance rule](../../rules/03-domain.mdc#entities-and-aggregate-roots). Determine the Entity's consistency boundary before selecting the base class. A child Entity is not a Root merely because it has a database table.
 
 Guid identity, private constructors, sealed classes, private setters, file-scoped namespaces, and private collection backing fields are current project conventions verified by Architecture Tests. Follow them for this repository, but do not describe them as universal DDD requirements. Keep each type in its own appropriately named file and organize files by business concept and Aggregate; see `03-domain.mdc`.
 

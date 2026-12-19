@@ -13,7 +13,7 @@ Read only the Rules whose scope matches the work; each Rule begins with an expli
 | Work | Rule |
 |---|---|
 | Project/layer architecture, Module boundaries, or cross-Module contracts | [01-architecture](docs/ai/rules/01-architecture.mdc), [02-modules](docs/ai/rules/02-modules.mdc) |
-| Domain model, Aggregate, invariant, or Domain Event | [03-domain](docs/ai/rules/03-domain.mdc) |
+| Domain model, Entity creation, Aggregate, invariant, or Domain Event | [03-domain, including mandatory Entity inheritance](docs/ai/rules/03-domain.mdc#entities-and-aggregate-roots) |
 | Application Command, Query, validation, or PublicApi facade | [04-application](docs/ai/rules/04-application.mdc); also [11-application-slice-files](docs/ai/rules/11-application-slice-files.mdc) when creating/moving/splitting slice files |
 | Infrastructure, HTTP adapter, configuration, worker, Outbox/Inbox | [05-infrastructure](docs/ai/rules/05-infrastructure.mdc); [08-integration-events](docs/ai/rules/08-integration-events.mdc) for event processing |
 | HTTP endpoint, authorization, response, or OpenAPI | [06-api](docs/ai/rules/06-api.mdc) |

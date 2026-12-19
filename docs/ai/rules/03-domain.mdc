@@ -8,11 +8,13 @@ Keep types organized by business concept and Aggregate. Do not create technical 
 
 ## Entities and Aggregate Roots
 
-Use the BuildingBlocks base classes:
+Every new Domain Entity must explicitly inherit the appropriate generic base class from `OrderPro.BuildingBlocks.Domain`:
 
-* Aggregate Roots inherit `AggregateRoot` or `AggregateRoot<TId>` from `OrderPro.BuildingBlocks.Domain`.
-* Other Entities inherit `Entity` or `Entity<TId>` from `OrderPro.BuildingBlocks.Domain`.
-* Do not implement identity equality or domain-event storage again in Module types.
+* Use `AggregateRoot<Guid>` for an Entity that owns an independent consistency boundary.
+* Use `Entity<Guid>` for an Entity within an Aggregate that does not own that boundary.
+* Pass the identity to the base constructor when creating the Entity. Do not redeclare `Id`, identity equality, or domain-event storage in Module types.
+
+Existing Entities with an established non-`Guid` key, such as the Customers geography Entities, retain `AggregateRoot<TId>` or `Entity<TId>` with their existing key type. This rule does not require changing existing database keys or API contracts. Value Objects, DTOs, Domain Events, and other types without Entity identity do not use these base classes.
 
 Keep state changes behind methods that enforce invariants. Aggregate children are changed through their Root. Do not make every persisted table a separate Aggregate, and do not leave business rules in handlers as an anemic model.
 
