@@ -8,6 +8,7 @@ using OrderPro.BuildingBlocks.Application.Storage;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Engagement.Application.Abstractions.Data;
+using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Abstractions.Idempotency;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
 using OrderPro.Modules.Engagement.Application.Discounts;
@@ -227,6 +228,8 @@ internal sealed class CreateDiscountCommandHandler(
         {
             return Result.Failure<Guid>(saveResult.Error);
         }
+
+        DiscountSchemeLoader.InvalidateAudienceCache();
 
         if (imagePlan.Value.TempSource is not null)
         {

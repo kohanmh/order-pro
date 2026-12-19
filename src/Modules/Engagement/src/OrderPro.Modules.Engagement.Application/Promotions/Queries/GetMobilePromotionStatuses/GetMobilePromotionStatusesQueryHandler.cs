@@ -1,4 +1,3 @@
-using MediatR;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
 using OrderPro.Modules.Customers.PublicApi;
@@ -10,9 +9,9 @@ using OrderPro.Modules.Ordering.PublicApi;
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatuses;
 
 internal sealed class GetMobilePromotionStatusesQueryHandler(
-    ISender sender,
     ICustomerApi customerApi,
-    IOrderingPromotionCartApi orderingCartApi)
+    IOrderingPromotionCartApi orderingCartApi,
+    IPromotionStatusEvaluator evaluator)
     : IQueryHandler<GetMobilePromotionStatusesQuery, IReadOnlyList<MobilePromotionStatusBatchItem>>
 {
     public async Task<Result<IReadOnlyList<MobilePromotionStatusBatchItem>>> Handle(
@@ -67,23 +66,27 @@ internal sealed class GetMobilePromotionStatusesQueryHandler(
             cart = cartResult.Value;
         }
 
+        IReadOnlyList<(Guid PromotionId, Result<MobilePromotionStatusResponse> Result)> evaluated =
+            await evaluator.EvaluateManyAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                ids,
+                audienceResult.Value,
+                cart,
+                cancellationToken);
+
         var result = new List<MobilePromotionStatusBatchItem>(ids.Length);
+        var byId = evaluated.ToDictionary(item => item.PromotionId, item => item.Result);
         foreach (Guid promotionId in ids)
         {
-            Result<MobilePromotionStatusResponse> status = await sender.Send(
-                new GetMobilePromotionStatusQuery(
-                    request.UserId,
-                    request.CustomerId,
-                    request.StoreId,
-                    promotionId,
-                    request.CartId,
-                    request.CartRowVersion,
-                    request.BearerToken,
-                    audienceResult.Value,
-                    cart,
-                    request.PricingUserId,
-                    request.IsVisitorSession),
-                cancellationToken);
+            if (!byId.TryGetValue(promotionId, out Result<MobilePromotionStatusResponse>? status))
+            {
+                result.Add(new MobilePromotionStatusBatchItem(
+                    promotionId, null, DiscountErrors.NotFound(promotionId).Code));
+                continue;
+            }
+
             result.Add(status.IsSuccess
                 ? new MobilePromotionStatusBatchItem(promotionId, status.Value, null)
                 : new MobilePromotionStatusBatchItem(promotionId, null, status.Error.Code));

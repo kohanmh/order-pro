@@ -38,8 +38,21 @@ internal static class AmazingProductCandidateLoader
         IReadOnlyCollection<string> couponCodes,
         CancellationToken cancellationToken)
     {
+        Guid[] runningIds = [.. await connection.QueryAsync<Guid>(
+            new CommandDefinition(
+                """
+                SELECT d.Id
+                FROM [engagement].Discounts AS d
+                WHERE d.IsActive = 1
+                  AND d.Category IN (N'Product', N'Volume', N'Combo')
+                  AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
+                  AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now);
+                """,
+                new { Now = now },
+                cancellationToken: cancellationToken))];
         IReadOnlyDictionary<Guid, bool> audience =
-            await DiscountSchemeLoader.LoadCustomerAudienceAsync(connection, customerId, cancellationToken);
+            await DiscountSchemeLoader.LoadCustomerAudienceAsync(
+                connection, customerId, runningIds, cancellationToken);
         Guid[] restrictedDiscountIds = [.. audience.Keys];
         Guid[] matchedDiscountIds = [.. audience.Where(pair => pair.Value).Select(pair => pair.Key)];
 

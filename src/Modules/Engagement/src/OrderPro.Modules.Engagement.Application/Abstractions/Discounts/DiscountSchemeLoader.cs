@@ -1,10 +1,11 @@
-using OrderPro.Modules.Engagement.Domain.Discounts;
-using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
-using System.Collections.Concurrent;
+using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Text.Json;
 using Dapper;
 using OrderPro.Modules.Engagement.Application.Abstractions.Targeting;
+using OrderPro.Modules.Engagement.Domain.Discounts;
+using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
 
 namespace OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 
@@ -21,10 +22,6 @@ internal sealed record DiscountSchemeScope(
 internal static class DiscountSchemeLoader
 {
     private const int InClauseBatchSize = 2000;
-    private static readonly TimeSpan AudienceCacheTtl = TimeSpan.FromMinutes(2);
-    private static readonly ConcurrentDictionary<Guid, AudienceCacheEntry> AudienceCache = new();
-    private static readonly SemaphoreSlim AudienceScanGate = new(1, 1);
-    private static long audienceCacheVersion;
 
     public const string DiscountColumns =
         """
@@ -112,6 +109,7 @@ internal static class DiscountSchemeLoader
         CancellationToken cancellationToken = default)
     {
         DiscountSchemeScope effectiveScope = scope ?? EmptyScope;
+        DiscountSchemeLoadTelemetry.Begin();
         Guid[] candidateIds = await LoadScopedCandidateIdsAsync(
             connection, now, excludeRequiresCode, effectiveScope, cancellationToken);
         if (candidateIds.Length == 0)
@@ -137,11 +135,57 @@ internal static class DiscountSchemeLoader
                 scopedSql,
                 new { Ids = candidateIds },
                 cancellationToken: cancellationToken))).AsList();
-        return await AttachCandidatesAsync(
+        IReadOnlyList<DiscountCandidate> attached = await AttachCandidatesAsync(
             connection,
             scopedRows,
             effectiveScope.CustomerId,
             cancellationToken);
+        if (DiscountSchemeLoadTelemetry.Current is { } loadedTelemetry)
+        {
+            loadedTelemetry.LoadedDiscountCount = attached.Count;
+        }
+
+        return attached;
+    }
+
+    public static async Task<IReadOnlyList<DiscountCandidate>> LoadByIdsAsync(
+        DbConnection connection,
+        IReadOnlyList<Guid> discountIds,
+        Guid? customerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = [.. discountIds.Where(id => id != Guid.Empty).Distinct()];
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        if (DiscountSchemeLoadTelemetry.Current is null)
+        {
+            DiscountSchemeLoadTelemetry.Begin();
+        }
+
+        const string sql =
+            """
+            SELECT d.Id, d.Name, d.Code, d.RequiresCode, d.Category, d.ValueKind, d.Value,
+                   d.MinimumCartAmount, d.MaximumDiscountAmount, d.PaymentMethodId, d.QuantityUnit,
+                   d.MinimumQuantity, d.IsExclusive, d.IsActive, d.StartsAtUtc, d.EndsAtUtc, d.Priority,
+                   d.UsageLimit, d.UsageCount, d.ReservedUsageCount, d.MaximumDiscountedQuantity,
+                   d.DiscountedQuantity, d.ReservedDiscountedQuantity,
+                   d.OutsourceId, d.OutsourceProductDiscountGroupId, d.CreatedAtUtc, d.RowVersion, d.ComboRulesJson, d.ImagePath
+            FROM [engagement].Discounts AS d
+            WHERE d.Id IN @Ids;
+            """;
+
+        List<DiscountDataRow> rows = [];
+        for (int offset = 0; offset < ids.Length; offset += InClauseBatchSize)
+        {
+            Guid[] batch = [.. ids.Skip(offset).Take(InClauseBatchSize)];
+            rows.AddRange((await connection.QueryAsync<DiscountDataRow>(
+                new CommandDefinition(sql, new { Ids = batch }, cancellationToken: cancellationToken))).AsList());
+        }
+
+        return await AttachCandidatesAsync(connection, rows, customerId, cancellationToken);
     }
 
     public static async Task<DiscountCandidate?> LoadByIdAsync(
@@ -182,17 +226,12 @@ internal static class DiscountSchemeLoader
         return attached.Count > 0 ? attached[0] : null;
     }
 
-    public static void InvalidateAudienceCache()
-    {
-        Interlocked.Increment(ref audienceCacheVersion);
-        AudienceCache.Clear();
-    }
+    public static void InvalidateAudienceCache() => DiscountAudienceCache.Invalidate();
 
     /// <summary>
-    /// Pre-filter on the small targeting tables first. DiscountCustomers is
-    /// evaluated in one grouped pass and never returned as a full audience.
-    /// Stage has no DiscountId index, so correlated EXISTS against 244M rows
-    /// times out; a single grouped scan is the available access path.
+    /// Pre-filter on the small targeting tables with one JSON parse and one
+    /// grouped match per active scope. Customer restrictions are evaluated only
+    /// for the remaining candidate ids.
     /// </summary>
     internal static async Task<Guid[]> LoadScopedCandidateIdsAsync(
         DbConnection connection,
@@ -206,43 +245,19 @@ internal static class DiscountSchemeLoader
         Guid[] customerCategoryIds = DistinctIds(scope.CustomerCategoryIds);
         Guid[] storeCategoryIds = DistinctIds(scope.StoreCategoryIds);
         Guid[] vendorIds = DistinctIds(scope.VendorIds);
+        if (DiscountSchemeLoadTelemetry.Current is { } telemetry)
+        {
+            telemetry.RequestedProductCount = scope.ProductIds?.Count ?? 0;
+            telemetry.DistinctProductCount = productIds.Length;
+        }
 
-        const string sql =
-            """
-            SELECT d.Id
-            FROM [engagement].Discounts AS d
-            WHERE d.IsActive = 1
-              AND (@ExcludeRequiresCode = 0 OR d.RequiresCode = 0)
-              AND (d.StartsAtUtc IS NULL OR d.StartsAtUtc <= @Now)
-              AND (d.EndsAtUtc IS NULL OR d.EndsAtUtc >= @Now)
-              AND (@HasProductScope = 0
-                   OR NOT EXISTS (SELECT 1 FROM [engagement].DiscountProducts AS t WHERE t.DiscountId = d.Id)
-                   OR EXISTS (SELECT 1 FROM [engagement].DiscountProducts AS t
-                              WHERE t.DiscountId = d.Id
-                                AND t.ProductId IN (SELECT Id FROM OPENJSON(@ProductIdsJson) WITH (Id uniqueidentifier '$'))))
-              AND (@HasCategoryScope = 0
-                   OR NOT EXISTS (SELECT 1 FROM [engagement].DiscountCatalogCategories AS t WHERE t.DiscountId = d.Id)
-                   OR EXISTS (SELECT 1 FROM [engagement].DiscountCatalogCategories AS t
-                              WHERE t.DiscountId = d.Id
-                                AND t.CategoryId IN (SELECT Id FROM OPENJSON(@CategoryIdsJson) WITH (Id uniqueidentifier '$'))))
-              AND (@FilterAudienceCategories = 0
-                   OR NOT EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t WHERE t.DiscountId = d.Id)
-                   OR EXISTS (SELECT 1 FROM [engagement].DiscountCustomerCategories AS t
-                              WHERE t.DiscountId = d.Id
-                                AND t.CustomerCategoryId IN (SELECT Id FROM OPENJSON(@CustomerCategoryIdsJson) WITH (Id uniqueidentifier '$'))))
-              AND (@FilterAudienceCategories = 0
-                   OR NOT EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t WHERE t.DiscountId = d.Id)
-                   OR EXISTS (SELECT 1 FROM [engagement].DiscountStoreCategories AS t
-                              WHERE t.DiscountId = d.Id
-                                AND t.StoreCategoryId IN (SELECT Id FROM OPENJSON(@StoreCategoryIdsJson) WITH (Id uniqueidentifier '$'))))
-              AND (@HasVendorScope = 0
-                   OR NOT EXISTS (SELECT 1 FROM [engagement].DiscountVendors AS t WHERE t.DiscountId = d.Id)
-                   OR EXISTS (SELECT 1 FROM [engagement].DiscountVendors AS t
-                              WHERE t.DiscountId = d.Id
-                                AND t.VendorId IN (SELECT Id FROM OPENJSON(@VendorIdsJson) WITH (Id uniqueidentifier '$'))))
-            ORDER BY d.Priority DESC, d.Id ASC;
-            """;
+        string sql = DiscountCandidateSql.Build(
+            productIds.Length > 0,
+            categoryIds.Length > 0,
+            scope.FilterAudienceCategories,
+            vendorIds.Length > 0);
 
+        var candidateWatch = Stopwatch.StartNew();
         Guid[] narrowed = (await connection.QueryAsync<Guid>(
             new CommandDefinition(
                 sql,
@@ -250,95 +265,213 @@ internal static class DiscountSchemeLoader
                 {
                     Now = now,
                     ExcludeRequiresCode = excludeRequiresCode ? 1 : 0,
-                    HasProductScope = productIds.Length > 0 ? 1 : 0,
-                    HasCategoryScope = categoryIds.Length > 0 ? 1 : 0,
-                    HasVendorScope = vendorIds.Length > 0 ? 1 : 0,
-                    FilterAudienceCategories = scope.FilterAudienceCategories ? 1 : 0,
-                    ProductIdsJson = JsonSerializer.Serialize(productIds),
-                    CategoryIdsJson = JsonSerializer.Serialize(categoryIds),
-                    CustomerCategoryIdsJson = JsonSerializer.Serialize(customerCategoryIds),
-                    StoreCategoryIdsJson = JsonSerializer.Serialize(storeCategoryIds),
-                    VendorIdsJson = JsonSerializer.Serialize(vendorIds)
+                    ProductIdsJson = JsonArray(productIds),
+                    CategoryIdsJson = JsonArray(categoryIds),
+                    CustomerCategoryIdsJson = JsonArray(customerCategoryIds),
+                    StoreCategoryIdsJson = JsonArray(storeCategoryIds),
+                    VendorIdsJson = JsonArray(vendorIds)
                 },
                 cancellationToken: cancellationToken))).ToArray();
+        candidateWatch.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } candidateTelemetry)
+        {
+            candidateTelemetry.SqlCommandCount++;
+            candidateTelemetry.CandidateQueryMs += candidateWatch.ElapsedMilliseconds;
+            candidateTelemetry.CandidateDiscountCount = narrowed.Length;
+        }
+
         if (narrowed.Length == 0)
         {
             return [];
         }
 
         IReadOnlyDictionary<Guid, bool> audience =
-            await LoadCustomerAudienceAsync(connection, scope.CustomerId, cancellationToken);
-        return
+            await LoadCustomerAudienceAsync(connection, scope.CustomerId, narrowed, cancellationToken);
+        Guid[] matched =
         [
             .. narrowed.Where(id =>
-                !audience.TryGetValue(id, out bool matched)
-                || matched)
+                !audience.TryGetValue(id, out bool customerMatched)
+                || customerMatched)
         ];
+        if (DiscountSchemeLoadTelemetry.Current is { } matchedTelemetry)
+        {
+            matchedTelemetry.AudienceMatchedCount = matched.Length;
+        }
+
+        return matched;
     }
 
     internal static async Task<IReadOnlyDictionary<Guid, bool>> LoadCustomerAudienceAsync(
         DbConnection connection,
         Guid? customerId,
+        IReadOnlyCollection<Guid> candidateDiscountIds,
         CancellationToken cancellationToken)
     {
-        Guid cacheKey = customerId ?? Guid.Empty;
-        if (TryReadAudienceCache(cacheKey, out IReadOnlyDictionary<Guid, bool> cached))
+        Guid[] candidates = DistinctIds(candidateDiscountIds);
+        if (candidates.Length == 0)
         {
+            return new Dictionary<Guid, bool>();
+        }
+
+        HashSet<Guid> restricted = await LoadRestrictedDiscountIdsAsync(connection, cancellationToken);
+        HashSet<Guid> matched = customerId is Guid id && id != Guid.Empty
+            ? await LoadCustomerMatchedDiscountIdsAsync(connection, id, cancellationToken)
+            : [];
+
+        var result = new Dictionary<Guid, bool>();
+        foreach (Guid discountId in candidates)
+        {
+            if (restricted.Contains(discountId))
+            {
+                result[discountId] = matched.Contains(discountId);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task<HashSet<Guid>> LoadRestrictedDiscountIdsAsync(
+        DbConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (DiscountAudienceCache.TryReadRestricted(out HashSet<Guid> cached))
+        {
+            if (DiscountSchemeLoadTelemetry.Current is { } hitTelemetry)
+            {
+                hitTelemetry.AudienceCacheHit = true;
+            }
+
             return cached;
         }
 
-        await AudienceScanGate.WaitAsync(cancellationToken);
+        SemaphoreSlim gate = DiscountAudienceCache.RestrictedGate;
+        var wait = Stopwatch.StartNew();
+        await gate.WaitAsync(cancellationToken);
+        wait.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } waitTelemetry)
+        {
+            waitTelemetry.AudienceCacheWaitMs += wait.ElapsedMilliseconds;
+        }
+
         try
         {
-            if (TryReadAudienceCache(cacheKey, out cached))
+            if (DiscountAudienceCache.TryReadRestricted(out cached))
             {
+                if (DiscountSchemeLoadTelemetry.Current is { } nestedHit)
+                {
+                    nestedHit.AudienceCacheHit = true;
+                }
+
                 return cached;
             }
 
-            const string sql =
-                """
-                SELECT dc.DiscountId,
-                       CAST(MAX(CASE WHEN @CustomerId IS NOT NULL AND dc.CustomerId = @CustomerId THEN 1 ELSE 0 END) AS bit) AS Matched
-                FROM [engagement].DiscountCustomers AS dc
-                GROUP BY dc.DiscountId;
-                """;
-            Dictionary<Guid, bool> matched = [];
-            foreach (AudienceMatchRow row in await connection.QueryAsync<AudienceMatchRow>(
-                new CommandDefinition(
-                    sql,
-                    new { CustomerId = customerId },
-                    commandTimeout: 180,
-                    cancellationToken: cancellationToken)))
+            if (DiscountSchemeLoadTelemetry.Current is { } missTelemetry)
             {
-                matched[row.DiscountId] = row.Matched;
+                missTelemetry.AudienceCacheMiss = true;
             }
 
-            long version = Interlocked.Read(ref audienceCacheVersion);
-            AudienceCache[cacheKey] = new AudienceCacheEntry(version, DateTime.UtcNow.Add(AudienceCacheTtl), matched);
-            return matched;
+            long version = DiscountAudienceCache.Version;
+            const string sql =
+                """
+                SELECT DISTINCT dc.DiscountId
+                FROM [engagement].DiscountCustomers AS dc;
+                """;
+            var queryWatch = Stopwatch.StartNew();
+            HashSet<Guid> loaded = [.. await connection.QueryAsync<Guid>(
+                new CommandDefinition(sql, cancellationToken: cancellationToken))];
+            queryWatch.Stop();
+            DiscountAudienceCache.StoreRestricted(version, loaded);
+            if (DiscountSchemeLoadTelemetry.Current is { } queryTelemetry)
+            {
+                queryTelemetry.SqlCommandCount++;
+                queryTelemetry.AudienceQueryMs += queryWatch.ElapsedMilliseconds;
+            }
+
+            return loaded;
         }
         finally
         {
-            AudienceScanGate.Release();
+            gate.Release();
         }
     }
 
-    private static bool TryReadAudienceCache(
-        Guid cacheKey,
-        out IReadOnlyDictionary<Guid, bool> matched)
+    private static async Task<HashSet<Guid>> LoadCustomerMatchedDiscountIdsAsync(
+        DbConnection connection,
+        Guid customerId,
+        CancellationToken cancellationToken)
     {
-        long version = Interlocked.Read(ref audienceCacheVersion);
-        if (AudienceCache.TryGetValue(cacheKey, out AudienceCacheEntry? cached)
-            && cached.Version == version
-            && cached.ExpiresAtUtc > DateTime.UtcNow)
+        if (DiscountAudienceCache.TryReadCustomer(customerId, out HashSet<Guid> cached))
         {
-            matched = cached.MatchedByDiscount;
-            return true;
+            if (DiscountSchemeLoadTelemetry.Current is { } hitTelemetry)
+            {
+                hitTelemetry.AudienceCacheHit = true;
+            }
+
+            return cached;
         }
 
-        matched = new Dictionary<Guid, bool>();
-        return false;
+        SemaphoreSlim gate = DiscountAudienceCache.CustomerGate(customerId);
+        var wait = Stopwatch.StartNew();
+        await gate.WaitAsync(cancellationToken);
+        wait.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } waitTelemetry)
+        {
+            waitTelemetry.AudienceCacheWaitMs += wait.ElapsedMilliseconds;
+        }
+
+        try
+        {
+            if (DiscountAudienceCache.TryReadCustomer(customerId, out cached))
+            {
+                if (DiscountSchemeLoadTelemetry.Current is { } nestedHit)
+                {
+                    nestedHit.AudienceCacheHit = true;
+                }
+
+                return cached;
+            }
+
+            if (DiscountSchemeLoadTelemetry.Current is { } missTelemetry)
+            {
+                missTelemetry.AudienceCacheMiss = true;
+            }
+
+            long version = DiscountAudienceCache.Version;
+            const string sql =
+                """
+                SELECT DISTINCT dc.DiscountId
+                FROM [engagement].DiscountCustomers AS dc
+                WHERE dc.CustomerId = @CustomerId;
+                """;
+            var queryWatch = Stopwatch.StartNew();
+            HashSet<Guid> loaded = [.. await connection.QueryAsync<Guid>(
+                new CommandDefinition(
+                    sql,
+                    new { CustomerId = customerId },
+                    cancellationToken: cancellationToken))];
+            queryWatch.Stop();
+            DiscountAudienceCache.StoreCustomer(customerId, version, loaded);
+            if (DiscountSchemeLoadTelemetry.Current is { } queryTelemetry)
+            {
+                queryTelemetry.SqlCommandCount++;
+                queryTelemetry.AudienceQueryMs += queryWatch.ElapsedMilliseconds;
+            }
+
+            return loaded;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
+
+    private static DbString JsonArray(Guid[] ids) =>
+        new()
+        {
+            Value = JsonSerializer.Serialize(ids),
+            IsAnsi = false,
+            Length = -1
+        };
 
     public static async Task<IReadOnlyList<DiscountCandidate>> AttachCandidatesAsync(
         DbConnection connection,
@@ -358,7 +491,15 @@ internal static class DiscountSchemeLoader
         }
 
         Guid[] discountIds = [.. rows.Select(x => x.Id)];
+        var tierWatch = Stopwatch.StartNew();
         List<DiscountTierDataRow> tierRows = await LoadTiersAsync(connection, discountIds, cancellationToken);
+        tierWatch.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } tierTelemetry)
+        {
+            tierTelemetry.TierLoadMs += tierWatch.ElapsedMilliseconds;
+            tierTelemetry.LoadedTierCount += tierRows.Count;
+            tierTelemetry.SqlCommandCount++;
+        }
         List<DiscountTierGiftOptionDataRow> optionRows = await QueryBatchesAsync<DiscountTierGiftOptionDataRow>(
             connection,
             """
@@ -385,8 +526,20 @@ internal static class DiscountSchemeLoader
         ILookup<Guid, DiscountTier> tiers = tierRows.ToLookup(
             x => x.DiscountId,
             row => RehydrateTier(row, optionRows, itemRows));
+        var targetWatch = Stopwatch.StartNew();
         IReadOnlyDictionary<Guid, DiscountTargetSets> targets =
             await LoadTargetSetsAsync(connection, discountIds, customerId, cancellationToken);
+        targetWatch.Stop();
+        if (DiscountSchemeLoadTelemetry.Current is { } targetTelemetry)
+        {
+            targetTelemetry.TargetLoadMs += targetWatch.ElapsedMilliseconds;
+            targetTelemetry.LoadedTargetCount += targets.Values.Sum(set =>
+                set.ProductIds.Count
+                + set.CategoryIds.Count
+                + set.CustomerCategoryIds.Count
+                + set.StoreCategoryIds.Count
+                + set.VendorIds.Count);
+        }
 
         return rows
             .Select(row =>
@@ -477,7 +630,7 @@ internal static class DiscountSchemeLoader
             (set, id) => set.CategoryIds.Add(id),
             cancellationToken);
         IReadOnlyDictionary<Guid, bool> audience =
-            await LoadCustomerAudienceAsync(connection, customerId, cancellationToken);
+            await LoadCustomerAudienceAsync(connection, customerId, discountIds, cancellationToken);
         foreach (Guid discountId in discountIds)
         {
             DiscountTargetSets set = sets[discountId];
@@ -565,11 +718,4 @@ internal static class DiscountSchemeLoader
         ids is null ? [] : [.. ids.Where(id => id != Guid.Empty).Distinct()];
 
     private static readonly DiscountSchemeScope EmptyScope = new([], [], null, [], [], [], false);
-
-    private sealed record AudienceMatchRow(Guid DiscountId, bool Matched);
-
-    private sealed record AudienceCacheEntry(
-        long Version,
-        DateTime ExpiresAtUtc,
-        IReadOnlyDictionary<Guid, bool> MatchedByDiscount);
 }

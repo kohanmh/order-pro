@@ -31,6 +31,9 @@ namespace OrderPro.Modules.Customers.Infrastructure.PublicApi;
 
 internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, IConfiguration configuration) : ICustomerApi
 {
+    private readonly Dictionary<(Guid UserId, Guid CustomerId, Guid StoreId), CustomerStorefrontAudienceLookup> storefrontCache = [];
+    private readonly Dictionary<Guid, IReadOnlyList<Guid>> branchIdsCache = [];
+
     public Task<Result> EnsureRegisteredCustomerAsync(
         Guid userId,
         string firstName,
@@ -124,6 +127,11 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
             return [];
         }
 
+        if (branchIdsCache.TryGetValue(storeId, out IReadOnlyList<Guid>? cachedBranches))
+        {
+            return cachedBranches;
+        }
+
         Result<IReadOnlyList<Guid>> result =
             await sender.Send(new GetStoreVendorBranchIdsQuery(storeId), cancellationToken);
 
@@ -140,6 +148,7 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
             return [];
         }
 
+        branchIdsCache[storeId] = result.Value;
         return result.Value;
     }
 
@@ -360,6 +369,11 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
                 null);
         }
 
+        if (storefrontCache.TryGetValue((userId, customerId, storeId), out CustomerStorefrontAudienceLookup? cachedLookup))
+        {
+            return cachedLookup;
+        }
+
         if (userId == Guid.Empty)
         {
             Result<bool> ownership = await sender.Send(
@@ -423,13 +437,15 @@ internal sealed class CustomerApi(ISender sender, ILogger<CustomerApi> logger, I
                 null);
         }
 
-        return new CustomerStorefrontAudienceLookup(
+        CustomerStorefrontAudienceLookup resolved = new(
             CustomerStorefrontAudienceStatus.Accessible,
             new CustomerStorefrontAudience(
                 customerId,
                 storeId,
                 [.. customerCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()],
                 [.. storeCategories.Value.Select(item => item.Id).Where(id => id != Guid.Empty).Distinct()]));
+        storefrontCache[(userId, customerId, storeId)] = resolved;
+        return resolved;
     }
 
     public async Task<IReadOnlyList<Guid>> GetAssignedCustomerCategoryIdsAsync(

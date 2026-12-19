@@ -174,11 +174,16 @@ internal sealed class GetProductSchemesQueryHandler(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "product-schemes product={ProductId} schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} status=success",
-                request.ProductId,
+                "product-schemes schemes={Schemes} cartLines={CartLines} loadMs={LoadMs} candidateMs={CandidateMs} audienceMs={AudienceMs} cacheWaitMs={CacheWaitMs} cacheHit={CacheHit} sqlCommands={SqlCommands} candidates={Candidates} status=success",
                 items.Length,
                 cart.ProductIds.Count,
-                load.ElapsedMilliseconds);
+                load.ElapsedMilliseconds,
+                DiscountSchemeLoadTelemetry.Current?.CandidateQueryMs ?? 0,
+                DiscountSchemeLoadTelemetry.Current?.AudienceQueryMs ?? 0,
+                DiscountSchemeLoadTelemetry.Current?.AudienceCacheWaitMs ?? 0,
+                DiscountSchemeLoadTelemetry.Current?.AudienceCacheHit ?? false,
+                DiscountSchemeLoadTelemetry.Current?.SqlCommandCount ?? 0,
+                DiscountSchemeLoadTelemetry.Current?.CandidateDiscountCount ?? 0);
         }
 
         return items;

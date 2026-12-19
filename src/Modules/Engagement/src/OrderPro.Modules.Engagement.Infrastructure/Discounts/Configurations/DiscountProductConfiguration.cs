@@ -11,5 +11,8 @@ internal sealed class DiscountProductConfiguration : IEntityTypeConfiguration<Di
         builder.ToTable("DiscountProducts");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Quantity).HasDefaultValue(0);
+        builder.HasIndex(x => x.DiscountId);
+        builder.HasIndex(x => new { x.DiscountId, x.ProductId });
+        builder.HasIndex(x => new { x.ProductId, x.DiscountId });
     }
 }

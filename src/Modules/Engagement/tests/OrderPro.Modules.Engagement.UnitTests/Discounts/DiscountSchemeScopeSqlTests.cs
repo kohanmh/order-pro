@@ -2,7 +2,11 @@ namespace OrderPro.Modules.Engagement.UnitTests.Discounts;
 
 public sealed class DiscountSchemeScopeSqlTests
 {
-    private static string LoaderSource()
+    private static string LoaderSource() => ReadSource("DiscountSchemeLoader.cs");
+
+    private static string CandidateSqlSource() => ReadSource("DiscountCandidateSql.cs");
+
+    private static string ReadSource(string fileName)
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
@@ -16,7 +20,7 @@ public sealed class DiscountSchemeScopeSqlTests
                 "OrderPro.Modules.Engagement.Application",
                 "Abstractions",
                 "Discounts",
-                "DiscountSchemeLoader.cs");
+                fileName);
             if (File.Exists(candidate))
             {
                 return File.ReadAllText(candidate);
@@ -25,13 +29,13 @@ public sealed class DiscountSchemeScopeSqlTests
             dir = dir.Parent;
         }
 
-        throw new InvalidOperationException("DiscountSchemeLoader.cs not found from test output directory.");
+        throw new InvalidOperationException($"{fileName} not found from test output directory.");
     }
 
     [Fact]
     public void Scope_prefilter_covers_every_targeting_dimension()
     {
-        string source = LoaderSource();
+        string source = LoaderSource() + CandidateSqlSource();
 
         Assert.Contains("LoadScopedCandidateIdsAsync", source);
         Assert.Contains("DiscountProducts", source);
@@ -45,12 +49,23 @@ public sealed class DiscountSchemeScopeSqlTests
     [Fact]
     public void Scope_prefilter_keeps_unrestricted_discounts()
     {
-        string source = LoaderSource();
+        string sql = CandidateSqlSource();
 
-        // Each dimension must survive when the discount has no rows in it.
-        Assert.Contains("NOT EXISTS (SELECT 1 FROM [engagement].DiscountProducts", source);
-        Assert.Contains("GROUP BY dc.DiscountId", source);
-        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS t", source);
-        Assert.Contains("NOT EXISTS (SELECT 1 FROM [engagement].DiscountVendors", source);
+        Assert.Contains("Hit = 0", sql);
+        Assert.Contains("GROUP BY t.DiscountId", sql);
+        Assert.DoesNotContain("FROM [engagement].DiscountCustomers AS t", sql);
+        Assert.Contains("DiscountVendors", sql);
+    }
+
+    [Fact]
+    public void Candidate_query_parses_json_once_and_does_not_scan_customers_in_scope_sql()
+    {
+        string sql = CandidateSqlSource();
+        Assert.Contains("OPENJSON(@ProductIdsJson)", sql);
+        Assert.DoesNotContain("GROUP BY dc.DiscountId", LoaderSource());
+        Assert.DoesNotContain("AudienceScanGate", LoaderSource());
+        Assert.Contains("SELECT DISTINCT dc.DiscountId", LoaderSource());
+        Assert.Contains("WHERE dc.CustomerId = @CustomerId", LoaderSource());
+        Assert.DoesNotContain("IX_DiscountCustomers_", LoaderSource());
     }
 }

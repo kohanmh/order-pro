@@ -1,30 +1,19 @@
 using System.Numerics;
-using System.Data.Common;
-using OrderPro.BuildingBlocks.Application.Clock;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Catalog.PublicApi;
 using OrderPro.Modules.Customers.PublicApi;
-using OrderPro.Modules.Engagement.Application.Abstractions.Catalog;
-using OrderPro.Modules.Engagement.Application.Abstractions.Discounts;
 using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotions;
-using OrderPro.Modules.Engagement.Application.Promotions.Queries.GetPromotions;
 using OrderPro.Modules.Engagement.Domain.Discounts;
 using OrderPro.Modules.Engagement.Domain.Discounts.DiscountTiers;
-using OrderPro.Modules.Pricing.PublicApi;
 using OrderPro.Modules.Ordering.PublicApi;
-using OrderPro.Modules.Catalog.PublicApi;
 
 namespace OrderPro.Modules.Engagement.Application.Promotions.Queries.GetMobilePromotionStatus;
 
 internal sealed class GetMobilePromotionStatusQueryHandler(
-    IDbConnectionFactory dbConnectionFactory,
-    IDateTimeProvider dateTimeProvider,
-    ICatalogClient catalogClient,
     ICustomerApi customerApi,
-    IPricingApi pricingApi,
     IOrderingPromotionCartApi orderingCartApi,
-    ICatalogApi catalogApi)
+    IPromotionStatusEvaluator evaluator)
     : IQueryHandler<GetMobilePromotionStatusQuery, MobilePromotionStatusResponse>
 {
     public async Task<Result<MobilePromotionStatusResponse>> Handle(
@@ -59,55 +48,6 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
 
             storefront = audienceResult.Value;
         }
-        DateTime now = dateTimeProvider.UtcNow;
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        DiscountCandidate? candidate = await DiscountSchemeLoader.LoadByIdAsync(
-            connection,
-            request.PromotionId,
-            storefront.CustomerId,
-            cancellationToken);
-        if (candidate is null || !candidate.Scheme.IsRunning(now))
-        {
-            return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.NotFound(request.PromotionId));
-        }
-
-        var discountAudience = new DiscountAudience(
-            storefront.CustomerId,
-            storefront.CustomerCategoryIds.ToHashSet(),
-            storefront.StoreCategoryIds.ToHashSet(),
-            null,
-            []);
-
-        if (!DiscountAudiencePolicy.Matches(candidate, discountAudience)
-            || !candidate.Scheme.HasReservableCapacity(0))
-        {
-            return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
-        }
-
-        Result<HashSet<Guid>> offeredResult = await LoadOfferedProductIdsAsync(
-            request, candidate, cancellationToken);
-        if (offeredResult.IsFailure)
-        {
-            return Result.Failure<MobilePromotionStatusResponse>(offeredResult.Error);
-        }
-        HashSet<Guid> offeredProductIds = offeredResult.Value;
-        ComboDiscountRules? comboRules = candidate.Scheme.ComboRules;
-        HashSet<Guid> assignedVendors = await LoadAssignedVendorsAsync(
-            request.StoreId,
-            candidate,
-            cancellationToken);
-        if (!GetMobilePromotionsQueryHandler.IsOfferEligible(candidate, offeredProductIds, assignedVendors))
-        {
-            return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
-        }
-        if (candidate.Scheme.Category == DiscountCategory.Combo
-            && comboRules is null
-            && candidate.ProductIds.Count > 0
-            && candidate.ProductIds.Any(id => !offeredProductIds.Contains(id)))
-        {
-            return Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.StoreNotAllowed);
-        }
 
         PromotionCartSnapshot? cart = request.PreloadedCart;
         if (cart is null && request.CartId is Guid cartId)
@@ -134,146 +74,18 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             cart = cartResult.Value;
         }
 
-        IReadOnlyList<PromotionCartLine> lines = cart?.Lines ?? [];
-        PromotionCartLine[] vendorLines = PromotionStatusCartScope.VendorLines(candidate, lines);
-        PromotionCartLine[] eligibleLines = PromotionStatusCartScope.EligibleLines(candidate, vendorLines);
-        ComboQualification? comboQualification = comboRules?.Evaluate(
-            eligibleLines.Select(line => (line.ProductId, line.Quantity)));
-        Dictionary<Guid, CatalogProductDiscountFacts> productFacts = [];
-        Guid[] offeredIds = candidate.Scheme.Category == DiscountCategory.Volume
-            && VolumeQuantityPolicy.IsCarton(candidate.Scheme)
-            && candidate.ProductIds.Count > 0
-            ? [.. offeredProductIds]
-            : [];
-        foreach (Guid[] batch in offeredIds.Chunk(100))
-        {
-            Result<IReadOnlyList<CatalogProductDiscountFacts>> factsResult =
-                await catalogApi.GetProductDiscountFactsManyAsync(
-                    batch, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
-            if (factsResult.IsFailure)
-            {
-                return Result.Failure<MobilePromotionStatusResponse>(factsResult.Error);
-            }
-            foreach (CatalogProductDiscountFacts fact in factsResult.Value)
-            {
-                productFacts[fact.ProductId] = fact;
-            }
-        }
-        long cartSubtotal = PromotionStatusCartScope.Subtotal(vendorLines);
-        var cartProductIds = vendorLines.Select(line => line.ProductId).ToHashSet();
-
-        List<(Guid? ProductId, string ProductName, LadderProgress? Progress, int PiecesPerCarton, int PackStep)> rawProgress =
-            BuildProgress(candidate, vendorLines, eligibleLines, productFacts, cartSubtotal, cartProductIds, comboQualification);
-        rawProgress.RemoveAll(item => item.ProductId is Guid id
-            && !offeredProductIds.Contains(id));
-
-        Guid[] nameIds =
-        [
-            .. rawProgress
-                .Select(item => item.ProductId)
-                .Where(id => id is Guid productId && productId != Guid.Empty)
-                .Cast<Guid>()
-                .Concat(offeredProductIds)
-                .Distinct()
-        ];
-        IReadOnlyDictionary<Guid, string> productNames =
-            (await catalogClient.GetProductsAsync(nameIds, cancellationToken))
-            .Where(product => product.Id != Guid.Empty)
-            .GroupBy(product => product.Id)
-            .ToDictionary(group => group.Key, group => group.First().Name ?? string.Empty);
-
-        List<MobilePromotionProgressItemResponse> progressItems =
-        [
-            .. rawProgress.Select(item =>
-            {
-                string name = item.ProductId is Guid productId
-                    ? productNames.GetValueOrDefault(productId) ?? string.Empty
-                    : string.Empty;
-                LadderProgressResponse? progressResponse = ToProgressResponse(item.Progress);
-                string? orderable = MobilePromotionStatusPolicy.OrderableRemainingNote(
-                    candidate.Scheme,
-                    candidate.Tiers,
-                    item.Progress,
-                    item.PiecesPerCarton,
-                    item.PackStep);
-                return new MobilePromotionProgressItemResponse(
-                    item.ProductId,
-                    name,
-                    progressResponse,
-                    orderable,
-                    candidate.Scheme.Category == DiscountCategory.Combo && item.ProductId is Guid comboProductId
-                        ? candidate.ProductQuantities?.GetValueOrDefault(comboProductId) ?? 0
-                        : null);
-            })
-        ];
-
-        PromotionCartAppliedDiscount? match = cart?.AppliedDiscounts
-            .FirstOrDefault(entry => entry.DiscountId == candidate.Scheme.Id
-                && entry.AmountMinorUnits > 0);
-        bool applied = match is not null;
-        long? appliedAmount = match?.AmountMinorUnits;
-        bool? comboPurchaseMet = comboQualification is null
-            ? null
-            : comboQualification.IsEligible && candidate.Scheme.MinimumCartAmount <= cartSubtotal;
-
-        string statusCode = MobilePromotionStatusPolicy.ResolveStatusCode(
-            candidate,
-            [.. rawProgress.Select(item => (item.ProductId, item.Progress))],
-            applied,
-            null,
-            cart?.CouponCodes ?? [],
-            comboPurchaseMet);
-        bool amountDependsOnPricing = candidate.Scheme.MinimumCartAmount > 0
-            || VolumeQuantityPolicy.IsRial(candidate.Scheme);
-        if (cart is { PricingComplete: false } && amountDependsOnPricing)
-        {
-            statusCode = MobilePromotionStatusCodes.Unavailable;
-        }
-
-        bool multiTier = candidate.Tiers.Count > 1;
-        PromotionDiscoveryResponse discovery = PromotionDiscoveryMapper.ToResponse(candidate, now.AddDays(3));
-        string? comboRewardKind = candidate.Scheme.Category == DiscountCategory.Combo
-            ? comboRules?.RewardKind ?? candidate.Scheme.ValueKind.ToString()
-            : null;
-
-        return new MobilePromotionStatusResponse(
-            candidate.Scheme.Id,
-            cart?.CartId,
-            cart?.CartRowVersion,
-            cart?.PricingComplete ?? true,
-            statusCode,
-            comboQualification is not null || progressItems.Any(item =>
-                item.Progress is { ShowProgress: true }
-                || item.Progress is { ShowProgress: false, IsActive: true }),
-            comboPurchaseMet ?? MobilePromotionStatusPolicy.IsPurchaseConditionMet(
-                candidate.Scheme,
-                [.. rawProgress.Select(item => (item.ProductId, item.Progress))]),
-            applied,
-            appliedAmount,
-            discovery.Description,
-            discovery.DiscountType,
-            multiTier ? 0m : discovery.DiscountValue,
-            candidate.Scheme.RequiresCode,
-            candidate.Scheme.PaymentMethodId,
-            candidate.Scheme.IsExclusive,
-            candidate.Scheme.MinimumCartAmount,
-            candidate.Scheme.MinimumQuantity,
-            candidate.Scheme.StartsAtUtc,
-            candidate.Scheme.EndsAtUtc,
-            progressItems,
-            [
-                .. offeredProductIds
-                    .Select(productId => new MobilePromotionProductResponse(
-                        productId,
-                        productNames.GetValueOrDefault(productId) ?? string.Empty))
-            ],
-            [.. candidate.CategoryIds],
-            candidate.Scheme.Name,
-            candidate.Scheme.Category.ToString(),
-            candidate.Scheme.QuantityUnit.ToString(),
-            comboQualification,
-            comboRewardKind == "Fixed" ? "FixedAmount" : comboRewardKind,
-            comboRules?.GiftOptions);
+        IReadOnlyList<(Guid PromotionId, Result<MobilePromotionStatusResponse> Result)> evaluated =
+            await evaluator.EvaluateManyAsync(
+                request.UserId,
+                request.CustomerId,
+                request.StoreId,
+                [request.PromotionId],
+                storefront,
+                cart,
+                cancellationToken);
+        return evaluated.Count == 0
+            ? Result.Failure<MobilePromotionStatusResponse>(DiscountErrors.NotFound(request.PromotionId))
+            : evaluated[0].Result;
     }
 
     private sealed record ProgressCartLine(int Quantity, int PiecesPerCarton, int PackStep);
@@ -585,114 +397,5 @@ internal sealed class GetMobilePromotionStatusQueryHandler(
             RemainingQuantity = cartonShare ? 1000 : 1,
             ProgressPercent = 0
         };
-    }
-
-    private static LadderProgressResponse? ToProgressResponse(LadderProgress? progress) =>
-        progress is null
-            ? null
-            : new LadderProgressResponse(
-                progress.ShowProgress,
-                progress.IsActive,
-                progress.Metric,
-                progress.CountedQuantity,
-                progress.UnitLabel,
-                progress.TargetQuantity,
-                progress.TargetLabel,
-                progress.RemainingQuantity,
-                progress.ProgressPercent,
-                progress.ActiveLabel,
-                progress.TargetReward);
-
-    private async Task<Result<HashSet<Guid>>> LoadOfferedProductIdsAsync(
-        GetMobilePromotionStatusQuery request,
-        DiscountCandidate candidate,
-        CancellationToken cancellationToken)
-    {
-        Guid[] productIds = [.. candidate.ProductIds.Where(id => id != Guid.Empty)];
-        if (productIds.Length > 0)
-        {
-            Result<IReadOnlyList<Guid>> scoped = await catalogApi.GetPromotionScopedProductIdsAsync(
-                productIds, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
-            if (scoped.IsFailure)
-            {
-                return Result.Failure<HashSet<Guid>>(scoped.Error);
-            }
-            productIds = [.. scoped.Value];
-        }
-        if (candidate.ProductIds.Count == 0 && candidate.CategoryIds.Count > 0)
-        {
-            Result<IReadOnlyList<Guid>> categoryProducts =
-                await catalogApi.GetPromotionCategoryProductIdsAsync(
-                    [.. candidate.CategoryIds], request.CustomerId, request.StoreId,
-                    request.UserId, cancellationToken);
-            if (categoryProducts.IsFailure)
-            {
-                return Result.Failure<HashSet<Guid>>(categoryProducts.Error);
-            }
-            productIds = [.. categoryProducts.Value];
-        }
-        if (productIds.Length == 0 && candidate.VendorIds.Count == 0)
-        {
-            return Result.Success(new HashSet<Guid>());
-        }
-
-        IReadOnlyList<Guid> branchIds = await customerApi.GetStoreVendorBranchIdsAsync(
-            request.StoreId,
-            cancellationToken);
-        if (branchIds.Count == 0)
-        {
-            return Result.Success(new HashSet<Guid>());
-        }
-
-        if (productIds.Length == 0)
-        {
-            IReadOnlyList<PricingActiveBranchProduct> vendorProducts =
-                await pricingApi.GetActiveBranchProductsAsync(branchIds, cancellationToken);
-            Guid[] vendorProductIds =
-            [
-                .. vendorProducts.Where(product => candidate.VendorIds.Contains(product.VendorId))
-                    .Select(product => product.ProductId).Distinct()
-            ];
-            HashSet<Guid> scopedIds = [];
-            foreach (Guid[] batch in vendorProductIds.Chunk(500))
-            {
-                Result<IReadOnlyList<Guid>> scoped = await catalogApi.GetPromotionScopedProductIdsAsync(
-                    batch, request.CustomerId, request.StoreId, request.UserId, cancellationToken);
-                if (scoped.IsFailure)
-                {
-                    return Result.Failure<HashSet<Guid>>(scoped.Error);
-                }
-                scopedIds.UnionWith(scoped.Value);
-            }
-            return scopedIds;
-        }
-
-        HashSet<Guid> offered = [];
-        foreach (Guid[] batch in productIds.Chunk(500))
-        {
-            IReadOnlyList<PricingActiveBranchProduct> products =
-                await pricingApi.GetActiveBranchProductsAsync(branchIds, batch, cancellationToken);
-            offered.UnionWith(products
-                .Where(product => candidate.VendorIds.Count == 0
-                    || candidate.VendorIds.Contains(product.VendorId))
-                .Select(product => product.ProductId));
-        }
-        return offered;
-    }
-
-    private async Task<HashSet<Guid>> LoadAssignedVendorsAsync(
-        Guid storeId,
-        DiscountCandidate candidate,
-        CancellationToken cancellationToken)
-    {
-        if (candidate.ProductIds.Count > 0 || candidate.VendorIds.Count == 0)
-        {
-            return [];
-        }
-
-        IReadOnlyList<Guid> assigned = await customerApi.GetAssignedVendorIdsForStoreAsync(
-            storeId,
-            cancellationToken);
-        return assigned.Where(id => id != Guid.Empty).ToHashSet();
     }
 }

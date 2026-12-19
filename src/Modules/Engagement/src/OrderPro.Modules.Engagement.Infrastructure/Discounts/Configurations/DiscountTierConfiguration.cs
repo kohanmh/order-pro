@@ -10,6 +10,8 @@ internal sealed class DiscountTierConfiguration : IEntityTypeConfiguration<Disco
     {
         builder.ToTable("DiscountTiers");
         builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.DiscountId);
+        builder.HasIndex(x => new { x.DiscountId, x.ThresholdFrom });
         builder.Ignore(x => x.MinQuantity);
         builder.Ignore(x => x.MaxQuantity);
         builder.Ignore(x => x.Value);
