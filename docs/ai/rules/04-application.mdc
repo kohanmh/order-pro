@@ -50,7 +50,7 @@ Use `IUnitOfWork` from the owning Module. Pass UTC timestamps through the existi
 
 ## Queries and foreign data
 
-Queries are read-only. Read the current Module's tables with Dapper through `IDbConnectionFactory`; SQL must stay within that Module's schema. Do not use EF, Domain repositories, or Aggregates for read models, and do not add a query repository.
+Queries are read-only. New and migrated handlers use a use-case-oriented Application read repository port and keep Result mapping, validation, and orchestration. Contracts use Application read models and ordinary parameters. Keep SQL, Dapper types, connections, EF, IQueryable, and Aggregates out of the port. Group related Queries on a concept's read port. Existing direct Dapper handlers are migration backlog under the [read persistence ADR](../../adr/centralized-read-persistence.md).
 
 When a read model needs data owned by another Module, call that provider's PublicApi and compose the result in Application. Never join another Module's schema. Use HTTP only when the provider is across an actual network/deployment boundary, through a port and adapter; see `02-modules.mdc`.
 
@@ -65,7 +65,7 @@ Application publishes Integration Events but does not host inbound MassTransit/I
 ## Decision checklist
 
 1. State change → Command, Domain behavior, repository, and local `IUnitOfWork`.
-2. Read own data → Query, Dapper, and own schema.
+2. Read own data → Query, module read port, and own schema.
 3. Read foreign data in-process → provider PublicApi; read it over a real network boundary → HTTP adapter.
 4. Expected business failure → shared `Result` / `Error`; map it only at the entry boundary.
 5. Same-Module fact → Domain Event and Application handler.

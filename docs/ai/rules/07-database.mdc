@@ -27,7 +27,7 @@ Whenever a Module is added, include its DbContext, schema, Infrastructure projec
 | Use | Access |
 |---|---|
 | Command/write | Domain repository implemented with EF in Infrastructure; save through the owning Module's `IUnitOfWork` |
-| Query/read from own Module | Dapper via `IDbConnectionFactory`; own schema only |
+| Query/read from own Module | Module read repository via `IDapperReadExecutor<TModule>`; own schema only. Existing direct reads follow the migration baseline. |
 | Synchronous foreign data in this Modular Monolith | Owning Module's PublicApi |
 | Asynchronous foreign facts/projections | Integration Events and the owning consumer's local read model |
 | Separate network/deployment boundary | HTTP adapter, only when that boundary exists |
@@ -48,6 +48,6 @@ Never query another Module's schema to obtain a display name or lookup value. Co
 
 * `ReadDatabase` is for host read infrastructure; Module EF contexts use `WriteDatabase`.
 * One schema, DbContext, history table, and migration stream per Module.
-* EF repositories persist Commands; Dapper Query handlers read only their own schema.
+* EF repositories persist Commands; read repositories query only their own schema. Use the existing read connection by default and provision `<Module>ReadDatabase` with a SQL principal that grants only required reads in the module schema for database-enforced isolation. Confirm permissions separately from connection configuration.
 * Cross-Module data comes through PublicApi, Integration Event projections, or HTTP only at a real network boundary.
 * Keep each migration's generated model snapshot and idempotent SQL artifact aligned with its EF migration.

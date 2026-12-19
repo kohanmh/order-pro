@@ -1,14 +1,12 @@
-using OrderPro.Modules.Customers.Domain.Customers;
-using System.Data.Common;
-using Dapper;
-using OrderPro.BuildingBlocks.Application.Data;
 using OrderPro.BuildingBlocks.Application.Messaging;
-using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+using OrderPro.BuildingBlocks.Application.Pagination;
+using OrderPro.Modules.Customers.Domain.Customers;
 
 namespace OrderPro.Modules.Customers.Application.Customers.Queries.GetCustomers;
 
-internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnectionFactory)
+internal sealed class GetCustomersQueryHandler(ICustomerReadRepository repository)
     : IQueryHandler<GetCustomersQuery, PaginatedResult<CustomerItemResponse>>
 {
     public async Task<Result<PaginatedResult<CustomerItemResponse>>> Handle(
@@ -16,103 +14,16 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
         CancellationToken cancellationToken)
     {
         (int page, int pageSize, string term) = PagingNormalizer.Normalize(request.Page, request.PageSize, request.SearchTerm);
-
         Result<(string SortKey, bool SortDescending)> sort = ResolveSort(request.SortBy, request.SortDirection);
-
         if (sort.IsFailure)
         {
             return Result.Failure<PaginatedResult<CustomerItemResponse>>(sort.Error);
         }
 
-        await using DbConnection connection = await dbConnectionFactory.OpenConnectionAsync(cancellationToken);
-
-        const string baseSql =
-            """
-            FROM [customers].Customers AS c
-            WHERE (@IncludeDeleted = 1 OR c.IsDeleted = 0)
-            AND (@IsActive IS NULL OR c.IsActive = @IsActive)
-            AND (
-                @Search IS NULL
-                OR @Search = ''
-                OR LOWER(c.Name) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.FirstName) LIKE '%' + LOWER(@Search) + '%'
-                OR LOWER(c.LastName) LIKE '%' + LOWER(@Search) + '%'
-                OR c.NationalCode = @Search
-                OR c.EconomicCode = @Search
-                OR c.Code = @Search
-            )
-            AND (
-                @CustomerCategoryId IS NULL
-                OR EXISTS (
-                    SELECT 1
-                    FROM [customers].CustomerCategoryMemberships AS m
-                    WHERE m.CustomerId = c.Id AND m.CategoryId = @CustomerCategoryId)
-            )
-            AND (
-                (@VendorId IS NULL AND @VendorBranchId IS NULL)
-                OR EXISTS (
-                    SELECT 1
-                    FROM [customers].Stores AS s
-                    INNER JOIN [customers].StoreVendorBranches AS svb ON svb.StoreId = s.Id
-                    WHERE s.CustomerId = c.Id
-                      AND (@VendorId IS NULL OR svb.VendorId = @VendorId)
-                      AND (@VendorBranchId IS NULL OR svb.VendorBranchId = @VendorBranchId))
-            )
-            """;
-
-        var filter = new
-        {
-            Search = term,
-            request.IsActive,
-            request.CustomerCategoryId,
-            request.VendorId,
-            request.VendorBranchId,
-            IncludeDeleted = request.IncludeDeleted ? 1 : 0
-        };
-
-        string countSql = $"SELECT COUNT(*) {baseSql};";
-
-        int totalCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(countSql, filter, cancellationToken: cancellationToken));
-
-        string dataSql =
-            $"""
-            SELECT
-                c.Id AS {nameof(CustomerRow.Id)},
-                c.Code AS {nameof(CustomerRow.Code)},
-                c.Name AS {nameof(CustomerRow.Name)}
-            {baseSql}
-            ORDER BY
-                CASE WHEN @SortDesc = 0 AND @SortKey = 'name' THEN c.[Name] END ASC,
-                CASE WHEN @SortDesc = 1 AND @SortKey = 'name' THEN c.[Name] END DESC,
-                CASE WHEN @SortDesc = 0 AND @SortKey = 'createdAt' THEN c.[CreatedAt] END ASC,
-                CASE WHEN @SortDesc = 1 AND @SortKey = 'createdAt' THEN c.[CreatedAt] END DESC,
-                CASE WHEN @SortDesc = 0 THEN c.[Id] END ASC,
-                CASE WHEN @SortDesc = 1 THEN c.[Id] END DESC
-            OFFSET @Offset ROWS
-            FETCH NEXT @PageSize ROWS ONLY;
-            """;
-
-        (string SortKey, bool SortDescending) = sort.Value;
-
-        var parameters = new
-        {
-            filter.Search,
-            filter.IsActive,
-            filter.CustomerCategoryId,
-            filter.VendorId,
-            filter.VendorBranchId,
-            filter.IncludeDeleted,
-            SortKey,
-            SortDesc = SortDescending,
-            Offset = (page - 1) * pageSize,
-            PageSize = pageSize
-        };
-        List<CustomerRow> rows = (await connection.QueryAsync<CustomerRow>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).AsList();
-
-        var items = rows.Select(x => new CustomerItemResponse(x.Id, x.Code, x.Name)).ToList();
-
-        return new PaginatedResult<CustomerItemResponse>(items, page, pageSize, totalCount);
+        (string sortKey, bool sortDescending) = sort.Value;
+        var filter = new CustomerPageFilter(page, pageSize, term, request.IsActive, request.CustomerCategoryId,
+            request.VendorId, request.VendorBranchId, request.IncludeDeleted, sortKey, sortDescending);
+        return await repository.GetPageAsync(filter, cancellationToken);
     }
 
     /// <summary>
@@ -155,6 +66,4 @@ internal sealed class GetCustomersQueryHandler(IDbConnectionFactory dbConnection
 
         return (resolvedKey, descending ?? false);
     }
-
-    private sealed record CustomerRow(Guid Id, string Code, string Name);
 }

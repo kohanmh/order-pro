@@ -10,9 +10,9 @@ using OrderPro.BuildingBlocks.Presentation.Endpoints;
 using OrderPro.Modules.Customers.Application.Abstractions.Data;
 using OrderPro.Modules.Customers.Infrastructure.Database;
 using OrderPro.Modules.Customers.Infrastructure.Customers;
-using OrderPro.Modules.Customers.Infrastructure.Cities;
-using OrderPro.Modules.Customers.Infrastructure.Countries;
-using OrderPro.Modules.Customers.Infrastructure.Provinces;
+using OrderPro.Modules.Customers.Infrastructure.Geography.Cities;
+using OrderPro.Modules.Customers.Infrastructure.Geography.Countries;
+using OrderPro.Modules.Customers.Infrastructure.Geography.Provinces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -29,6 +29,7 @@ using Polly;
 using Polly.Hedging;
 using MassTransit;
 using OrderPro.BuildingBlocks.Infrastructure.Outbox;
+using OrderPro.BuildingBlocks.Infrastructure.Data.Queries;
 using OrderPro.Modules.Customers.Infrastructure.Inbox;
 using OrderPro.Modules.Identity.IntegrationEvents;
 using OrderPro.BuildingBlocks.Application.EventBus;
@@ -86,6 +87,8 @@ public static class CustomersModule
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CustomersDbContext>());
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddModuleReadPersistence<CustomersReadModule>(
+            configuration, "Customers", Schemas.Customers, typeof(CustomersModule).Assembly);
         services.AddScoped<ICityRepository, CityRepository>();
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();

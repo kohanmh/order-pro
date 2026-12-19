@@ -22,13 +22,13 @@ An incoming Integration Event normally triggers a Command, not a read Query. Do 
 
 ## Query data access and result contract
 
-Read the owning Module's tables with Dapper through `IDbConnectionFactory` inside the Application Query handler. SQL may access only that Module's schema. Do not use EF, `DbContext`, Domain repositories, Aggregates, a query repository, or Dapper writes for a Query.
+Inject a use-case-oriented Application read repository. Implement the contract in the owning Module's Infrastructure with `IDapperReadExecutor<TModule>`. Keep SQL and connection handling out of Application and access only the owning schema. Do not use EF, `DbContext`, Domain repositories, Aggregates, or Dapper writes for a Query.
 
 When a read model needs foreign data, call that Module's PublicApi in-process and compose the result in Application. Use HTTP only across an actual network/deployment boundary; never join another Module's schema.
 
 The handler returns `Result<TResponse>` or `Result<PaginatedResult<TResponse>>`. Return expected failures through the established `Error`/`Result` pattern. Put query-input errors in the established Application/use-case error contract; use a Domain error only for a genuine domain condition. HTTP endpoints map `Result<T>` to the value or ProblemDetails as defined by `06-api.mdc`; Swagger describes the actual response type, never `Result<T>`.
 
-Pass `CancellationToken` to connection creation and every Dapper operation, using `CommandDefinition` where needed.
+Pass `CancellationToken` through the repository to the executor. Give each statement or batch a stable module-prefixed query ID.
 
 ## Route the query shape
 

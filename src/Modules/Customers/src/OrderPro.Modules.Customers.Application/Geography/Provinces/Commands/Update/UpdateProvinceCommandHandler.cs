@@ -1,0 +1,37 @@
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+
+namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Update;
+
+internal sealed class UpdateProvinceCommandHandler(
+    IProvinceRepository provinceRepository,
+    IUnitOfWork uow) : ICommandHandler<UpdateProvinceCommand>
+{
+    public async Task<Result> Handle(UpdateProvinceCommand request, CancellationToken cancellationToken)
+    {
+        Province province = await provinceRepository.GetAsync(request.ProvinceId, cancellationToken);
+
+        if (province is null)
+        {
+            return Result.Failure(ProvinceErrors.NotFound(request.ProvinceId));
+        }
+
+        bool isNameUnique = await provinceRepository.IsNameUniqueAsync(request.CountryId, request.ProvinceId, request.Name, cancellationToken);
+        if (!isNameUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.NameAlreadyExists(request.Name));
+        }
+        bool isCodeUnique = await provinceRepository.IsCodeUniqueAsync(request.CountryId, request.ProvinceId, request.Code, cancellationToken);
+        if (!isCodeUnique)
+        {
+            return Result.Failure<int>(ProvinceErrors.CodeAlreadyExists(request.Code));
+        }
+        province.Update(request.CountryId, request.Name, request.Code);
+
+        await uow.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

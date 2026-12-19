@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گزارش معماری متمرکز خواندن OrderPro</title>
+<style>
+body { max-width: 64rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.9 Tahoma, sans-serif; color: #17212b; background: #f7f9fb }
+h1, h2 { color: #173c60 }
+section { margin: 1rem 0; padding: 1rem 1.4rem; border: 1px solid #dce4ea; border-radius: .6rem; background: white }
+code, pre { direction: ltr; unicode-bidi: isolate }
+pre { text-align: left; padding: .8rem; background: #edf2f7; overflow: auto }
+a { color: #174e80 }
+table { width: 100%; border-collapse: collapse }
+td, th { text-align: right; padding: .4rem; border-bottom: 1px solid #dce4ea }
+</style>
+</head>
+<body>
+<h1>معماری متمرکز خواندن OrderPro</h1>
+<p><strong>پایلوت PASS · آمادگی استقرار PARTIAL</strong></p>
+<section>
+<h2>وضعیت اولیه و شواهد</h2>
+<p>مبنای بررسی، شاخهٔ محلی <code>fix/agents</code> در کامیت <code>ea90b7b3</code> همراه وضعیت محلی بود. چهار Query پایلوت پیش از تغییر اتصال و Dapper را مستقیماً در Handler به کار می‌بردند. ساخت CommandDefinition، زمان‌بندی و ترتیب آزادسازی اتصال در هر Handler تکرار می‌شد. نمونهٔ قبلی در تاریخچهٔ Git همان Handler فهرست مشتریان، بخش COUNT و Query داده است.</p>
+<table>
+<thead><tr><th>یافته</th><th>اثر و محل بررسی</th></tr></thead>
+<tbody>
+<tr><td>اتصال خواندن میزبان واحد است.</td><td>نام ReadDatabase محدود بودن دسترسی را ثابت نمی‌کند. Customers EF مسیر WriteDatabase مجزا دارد. <a href="../src/API/OrderPro.Api/Program.cs#L67">Program.cs، خط ۶۷</a> و <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/CustomersModule.cs#L76">CustomersModule.cs، خط ۷۶</a></td></tr>
+<tr><td>اتصال مشترک در مسیرهای غیر Query هم مصرف می‌شود.</td><td>Inbox و Outbox روی اتصال فعلی تراکنش و ثبت وضعیت دارند. محدود کردن ناگهانی همان اتصال می‌تواند ثبت وضعیت پردازش را مختل کند. ETL از کارخانهٔ مستقل استفاده می‌کند. <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Inbox/ProcessInboxJob.cs#L32">Inbox Job، خط ۳۲</a>، <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Outbox/ProcessOutboxJob.cs#L116">Outbox Job، خط ۱۱۶</a> و <a href="../src/Modules/DataImport/src/OrderPro.Modules.DataImport.Infrastructure/Extract/ExtractEtlJob.cs#L32">ExtractEtlJob، خط ۳۲</a></td></tr>
+<tr><td>اهرم‌های Dapper یکسان نیستند.</td><td>خواندن‌های ساده، صفحه‌بندی، Multi Mapping، چند Result Set و مسیرهای Command و Worker جدا بررسی شدند. نمونهٔ Store از QueryMultiple و Cities از splitOn استفاده می‌کند و خارج از چهار Query پایلوت است. <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Application/Stores/Queries/GetStore/GetStoreQueryHandler.cs#L71">GetStoreQueryHandler، خط ۷۱</a> و <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Application/Geography/Cities/Queries/GetCities/GetCitiesQueryHandler.cs#L70">GetCitiesQueryHandler، خط ۷۰</a></td></tr>
+</tbody>
+</table>
+<p>در اسکن پس از مهاجرت، میان فایل‌های تولیدی ماژول‌ها که ارجاع صریح به Dapper داشتند، ۲۱۷ فایل در مسیر Queries، ۲ در Commands، ۳۱ در Inbox و Outbox، ۱۰ در ETL و ۱۹ در سایر مسیرها بود. این شمارش فایل است و به معنای تعداد دستور SQL نیست. چهار پایلوت دیگر در دستهٔ Dapper مستقیم داخل Handler دیده نمی‌شوند.</p>
+</section>
+<section>
+<h2>تصمیم و مسیر اجرا</h2>
+<pre>Before
+Query Handler → SQL + Dapper + connection factory → SQL Server
+
+After
+Customers Query Handler → ICustomerReadRepository (Application)
+                        → CustomerReadRepository (Infrastructure)
+                        → IDapperReadExecutor&lt;CustomersReadModule&gt;
+                        → DbConnectionFactory → SQL Server</pre>
+<p>معیار انتخاب، مرز روشن بین اعتبارسنجی و Result در Application و SQL متمرکز در Infrastructure بود. تصمیم، گزینه‌های جایگزین و برنامهٔ مهاجرت در <a href="adr/centralized-read-persistence.md">ADR خواندن متمرکز</a> ثبت شده‌اند. قوانین و الگوهای Query در <code>docs/ai</code> به‌عنوان منبع مشترک مخزن به‌روزرسانی شدند.</p>
+<pre>Before: await connection.QuerySingleOrDefaultAsync&lt;CustomerRow&gt;(command)
+After:  await repository.GetByIdAsync(request.CustomerId, cancellationToken)</pre>
+<p>Repository به‌ترتیب جزئیات، مشتریان قابل دسترس، فهرست صفحه‌دار و جست‌وجوی cursor را ارائه می‌دهد. خطای NotFound، شرط عضویت و فعال بودن، فیلترهای Category و Vendor، ترتیب و Base64 RowVersion در مسیر موجود حفظ شده‌اند. <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Customers/Queries/CustomerReadRepository.cs#L13">CustomerReadRepository.cs، خط ۱۳</a>، <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Customers/Queries/CustomerReadRepository.cs#L71">عضویت، خط ۷۱</a> و <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Customers/Queries/CustomerReadRepository.cs#L170">جست‌وجو، خط ۱۷۰</a></p>
+</section>
+<section>
+<h2>ثبت، اتصال و سیاست خواندن</h2>
+<p>ثبت Scoped بر اساس marker در اسمبلی Infrastructure انجام می‌شود. اسکن در startup فقط همان اسمبلی را می‌بیند و تعلق قرارداد به Application ماژول و تعارض ثبت را بررسی می‌کند. <code>scanRepositories: false</code> ثبت صریح قرارداد را ممکن می‌کند. <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/CustomersModule.cs#L90">CustomersModule.cs، خط ۹۰</a> و <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/Queries/ModuleReadPersistenceExtensions.cs#L10">ModuleReadPersistenceExtensions.cs، خط ۱۰</a></p>
+<p>اتصال جدید هر عملیات با توکن لغو باز می‌شود. در Open ناموفق، Factory اتصال را Dispose می‌کند و استثنای اصلی عبور می‌کند. جدول نتایج قبل از خروج از دامنهٔ اتصال materialize می‌شود. GridReader هم داخل همان دامنه Dispose می‌شود. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/DbConnectionFactory.cs#L9">DbConnectionFactory.cs، خط ۹</a> و <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/Queries/DapperReadExecutor.cs#L33">DapperReadExecutor.cs، خط ۳۳</a></p>
+<p>SQL از Repository مورد بازبینی می‌آید، مقادیر با پارامتر ارسال می‌شوند، ترتیب فهرست از گزینه‌های ثابت استفاده می‌کند و Query ID با نام ماژول آغاز می‌شود. گزینه‌های پیش‌فرض Timeout و هشدار کندی به‌ترتیب ۳۰ ثانیه و ۵۰۰ میلی‌ثانیه‌اند. جداسازی در SQL Server به مجوز واقعی principal بستگی دارد. تنظیم <code>ConnectionStrings:CustomersReadDatabase</code> برای اتصال اختصاصی در دسترس است. در نبود آن، مسیر از کارخانهٔ خواندن مستقر استفاده می‌کند. مجوزهای استقرار، وضعیت Replica و تأخیر آن بررسی نشده‌اند.</p>
+</section>
+<section>
+<h2>نرمال‌سازی، صفحه‌بندی و مشاهده‌پذیری</h2>
+<p>ReadSearchTerm مقدار خام را نگه می‌دارد و فقط با فراخوانی صریح از PersianSearchText برای حروف، اعراب، فاصله، نیم‌فاصله، اعداد و Unicode استفاده می‌کند. Customers با Name و Code جست‌وجو می‌کند، بنابراین پارامتر قبلی با Trim و سقف طول PagingNormalizer حفظ شد. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/Queries/ReadSearchTerm.cs#L6">ReadSearchTerm.cs، خط ۶</a> و <a href="../src/Modules/Catalog/src/OrderPro.Modules.Catalog.Domain/Search/PersianSearchNormalizer.cs#L5">PersianSearchNormalizer.cs، خط ۵</a></p>
+<p>COUNT و داده در یک Batch خوانده می‌شوند و Offset از long استفاده می‌کند. تعداد رفت‌وبرگشت SQL فهرست از دو دستور جداگانه به یک Batch رسیده است. این ترتیب Snapshot مشترک را تضمین نمی‌کند. p50، p95، allocation و زمان ماندگاری اتصال با بار همسان اندازه‌گیری نشده‌اند. <a href="../src/Modules/Customers/src/OrderPro.Modules.Customers.Infrastructure/Customers/Queries/CustomerReadRepository.cs#L94">GetPageAsync، خط ۹۴</a></p>
+<p>ActivitySource با نام <code>OrderPro.ReadPersistence</code> شناسهٔ Query، ماژول، Timeout و در صورت دسترس تعداد ردیف را فراهم می‌کند. خطا روی Activity با classifier فعلی ثبت و بدون Wrap یا Retry به Handler موجود منتقل می‌شود. Warning فقط برای Query موفقی است که از آستانه کندی عبور کند و SQL، پارامتر یا connection string ندارد. تست ActivityListener اجرا شد. Exporter در میزبان فعلی سیم‌کشی نشده و دریافت در گردآورندهٔ عملیاتی تأیید نشده است. <a href="../src/BuildingBlocks/OrderPro.BuildingBlocks.Infrastructure/Data/Queries/DapperReadExecutor.cs#L44">RunAsync، خط ۴۴</a> و <a href="../src/API/OrderPro.Api/Middleware/GlobalExceptionHandler.cs#L23">GlobalExceptionHandler، خط ۲۳</a></p>
+</section>
+<section>
+<h2>فایل‌ها، آزمون و مرحلهٔ بعد</h2>
+<ul>
+<li>BuildingBlocks Application شامل IReadRepository و اصلاح overflow در PaginatedResult است. Infrastructure شامل اصلاح DbConnectionFactory و پوشهٔ <code>Data/Queries</code> برای executor، تنظیمات، ثبت و SearchTerm است.</li>
+<li>Customers شامل چهار Handler، ICustomerReadRepository، CustomerPageFilter، CustomerReadRepository، CustomersReadModule و ثبت در CustomersModule است. Architecture و Integration test پایلوت در پروژه‌های تست همین ماژول قرار دارند.</li>
+<li>مستندات شامل پنج Rule، Workflow و Skill و نمونه‌های Query، ADR و این گزارش است.</li>
+<li>Build کل Solution در Debug با ۰ هشدار و ۰ خطا موفق بود.</li>
+<li>۹۱ Unit test، ۳۲ Architecture test، ۲۷ Contract test و ۳ تست متمرکز زیرساخت و پایلوت پاس شدند. SQL Server LocalDB، مسیر MediatR خطای NotFound، جزئیات و RowVersion، عضویت، ترتیب، count، cursor، جست‌وجوی فارسی، پارامتر SQL، Timeout، Activity و لغو را پوشش داد. دسترسی UPDATE برای کاربر محدود صفر و خواندن schema دیگر با خطای ۲۲۹ رد شد. <a href="../src/Modules/Customers/tests/OrderPro.Modules.Customers.IntegrationTests/CustomerReadPersistenceSqlTests.cs#L65">CustomerReadPersistenceSqlTests، خط ۶۵</a></li>
+</ul>
+<p>این مرحله مقایسهٔ کامل پاسخ HTTP پیش و پس از تغییر، آزمون Production یا Benchmark بار واقعی را پوشش نداد. اجرای محدود پایلوت بدون تغییر EF، Unit of Work، Outbox یا ETL انجام شد. گام بعد تکمیل Reads باقی‌ماندهٔ Customers و سپس GetBrands و SearchBrands در Catalog است. GetProducts و سایر ماژول‌ها پس از تأیید جداگانه مهاجرت می‌کنند.</p>
+</section>
+</body>
+</html>

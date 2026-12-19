@@ -14,7 +14,7 @@ The handler returns `Result<TResponse>` or `Result<PaginatedResult<TResponse>>`.
 
 ## 3. Query data with Dapper
 
-Use `IDbConnectionFactory` and Dapper in the Application handler. Pass `CancellationToken` to connection creation and SQL execution (typically with `CommandDefinition`). Parameterize values, select only required fields, and query only the owning Module's schema. Do not use EF/DbContext, Domain repositories, Aggregates, Dapper writes, or a query repository.
+Inject an Application read port with a method for the Query shape. Implement it in the module's Infrastructure using `IDapperReadExecutor<TModule>` and pass the `CancellationToken`. Parameterize values, select only required fields, and query only the owning Module's schema. Keep EF/DbContext, Domain repositories, Aggregates, and Dapper writes out of this path.
 
 For foreign data, call the owner Module's PublicApi in-process and compose in Application. Use HTTP only over a true network/deployment boundary. Never join another Module's schema.
 

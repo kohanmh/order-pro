@@ -49,7 +49,9 @@ Use one DbContext and schema per Module. Apply that Module's entity configuratio
 
 Configure the default schema and apply mappings from the owning Infrastructure assembly. Prefer restrictive cross-row delete behavior and do not add foreign keys to another Module's tables.
 
-Repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's `IUnitOfWork` save. Query handlers do not use the DbContext or repositories; they use Dapper against their own schema. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
+Command repositories load the Aggregate needed by a Command. `Insert`/`Delete` stage changes; Application owns the use case's `IUnitOfWork` save. Migrations live in `Infrastructure/Database/Migrations/` and use the owning Module's schema for migration history.
+
+Implement read ports in the owning Infrastructure assembly with `IDapperReadExecutor<TModule>`. Register them once through `AddModuleReadPersistence` in the composition root. Keep query IDs and SQL under source control, bind runtime values as parameters, and project only the required fields. The executor owns connection and reader disposal, command timeout, cancellation, and safe diagnostics. Keep existing Inbox, Outbox, ETL, and transaction-aware Command reads on their established paths.
 
 Create migrations with the owning Infrastructure project as the target and `OrderPro.Api` as startup project. Never edit another Module's migration or create a shared migration project.
 

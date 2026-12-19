@@ -21,7 +21,7 @@ Each file contains one type. The Query record, internal handler, and response ar
 
 ## Query handler
 
-Read with Dapper through `IDbConnectionFactory`, select only needed columns, and parameterize filters. Pass cancellation to connection creation and Dapper calls using `CommandDefinition`. Query only the owning Module schema. Use the owning Module's PublicApi for foreign data in-process; use HTTP only over a real network boundary.
+Implement the read port with the module's Dapper executor, select only needed columns, and parameterize filters. Pass cancellation through the port. Use `ReadSearchTerm` only when the target column uses the shared collapsed representation, and preserve the original value for exact matches. Query only the owning Module schema. Use the owning Module's PublicApi for foreign data in-process; use HTTP only over a real network boundary.
 
 ## HTTP entry (only when requested)
 

@@ -10,8 +10,15 @@ public sealed class DbConnectionFactory(string connectionString) : IDbConnection
     {
         var connection = new SqlConnection(connectionString);
 
-        await connection.OpenAsync(cancellationToken);
-
-        return connection;
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
     }
 }

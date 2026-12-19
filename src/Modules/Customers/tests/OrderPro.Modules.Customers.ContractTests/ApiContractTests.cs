@@ -17,7 +17,7 @@ using OrderPro.Modules.Customers.Application.Customers.Queries.GetOrderableBranc
 using OrderPro.Modules.Customers.Application.Customers.Queries.GetServiceCapabilities;
 using OrderPro.Modules.Customers.Application.StoreCategories.Queries.List;
 using OrderPro.Modules.Customers.Application.Stores.Queries.GetStore;
-using OrderPro.Modules.Customers.Presentation.Countries;
+using OrderPro.Modules.Customers.Presentation.Geography.Countries;
 using OrderPro.Modules.Customers.Presentation.CustomerCategories;
 using OrderPro.Modules.Customers.Presentation.Me;
 using OrderPro.Modules.Customers.Presentation.StoreCategories;

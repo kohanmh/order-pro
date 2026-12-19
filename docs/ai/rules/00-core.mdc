@@ -10,6 +10,8 @@ Prefer the smallest clear change that meets the request and follows the establis
 
 The solution currently targets .NET 10 and uses C#, ASP.NET Core, EF Core, SQL Server, MediatR, FluentValidation, Dapper, Keycloak, and MassTransit/RabbitMQ with Inbox/Outbox where configured. Treat project files, central package management, and the existing implementation as the source of truth for exact versions and per-Module usage. Do not introduce a listed technology into a Module merely because it appears here.
 
+Use the module's Application read port and Infrastructure Dapper executor for new and migrated Queries. See the [read persistence ADR](../../adr/centralized-read-persistence.md) for the pilot baseline.
+
 ## How to use repository guidance
 
 This file is the entry point, not a complete checklist of every convention.

@@ -197,7 +197,7 @@ Do not disable or weaken a test to make a shortcut compile. Update tests only wh
 2. Domain independent of infrastructure.
 3. Application independent of Infrastructure and Presentation.
 4. Presentation has no business rules.
-5. Commands: Repository + EF. Queries: Dapper in the handler.
+5. Commands: Domain repository + EF. New and migrated Queries: Application read port + module Infrastructure repository + shared Dapper executor. Apply the migration baseline in the read persistence ADR to existing Queries.
 6. No shared Domain models, no cross-module tables/DbContext.
 7. Cross-module: PublicApi for synchronous in-process calls; Integration Events for asynchronous facts. No HTTP or gRPC between Modules.
 8. Transactions stay in one Module.

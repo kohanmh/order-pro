@@ -25,28 +25,17 @@ Use PascalCase and clear verb-object names. Match file name, type name, folder, 
 
 ## Data access
 
-Write parameterized SQL in the Application Query handler using Dapper and `IDbConnectionFactory`. Query only the owning Module's schema. Do not inject EF/DbContext, a Domain repository, or `IUnitOfWork`; do not add a query repository. Use a response record as the Dapper projection when its shape matches; otherwise create a dedicated projection in its own file rather than nesting an extra type in the handler.
+Inject an Application read port and implement it in the owning Module's Infrastructure. Use the module's Dapper executor and parameterized SQL. Query only the owning schema and keep EF/DbContext, Domain repositories, and `IUnitOfWork` out of this path. Use the response model as the Dapper projection when its shape matches.
 
 ```csharp
-internal sealed class GetWidgetQueryHandler(IDbConnectionFactory connections)
+internal sealed class GetWidgetQueryHandler(IWidgetReadRepository repository)
     : IQueryHandler<GetWidgetQuery, WidgetResponse>
 {
     public async Task<Result<WidgetResponse>> Handle(
         GetWidgetQuery request,
         CancellationToken cancellationToken)
     {
-        await using DbConnection connection =
-            await connections.OpenConnectionAsync(cancellationToken);
-
-        const string sql =
-            """
-            SELECT w.Id, w.Name
-            FROM [widgets].Widgets AS w
-            WHERE w.Id = @Id;
-            """;
-
-        WidgetResponse? response = await connection.QuerySingleOrDefaultAsync<WidgetResponse>(
-            new CommandDefinition(sql, new { request.Id }, cancellationToken: cancellationToken));
+        WidgetResponse? response = await repository.GetByIdAsync(request.Id, cancellationToken);
 
         if (response is null)
         {

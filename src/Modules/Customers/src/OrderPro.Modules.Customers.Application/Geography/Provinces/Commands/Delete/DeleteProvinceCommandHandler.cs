@@ -1,0 +1,35 @@
+using OrderPro.Modules.Customers.Domain.Provinces;
+using OrderPro.Modules.Customers.Domain.Provinces.Cities;
+using OrderPro.BuildingBlocks.Application.Messaging;
+using OrderPro.BuildingBlocks.Domain;
+using OrderPro.Modules.Customers.Application.Abstractions.Data;
+
+namespace OrderPro.Modules.Customers.Application.Geography.Provinces.Commands.Delete;
+
+internal sealed class DeleteProvinceCommandHandler(
+    IProvinceRepository provinceRepository,
+    ICityRepository cityRepository,
+    IUnitOfWork uow) : ICommandHandler<DeleteProvinceCommand>
+{
+    public async Task<Result> Handle(DeleteProvinceCommand request, CancellationToken cancellationToken)
+    {
+        Province province = await provinceRepository.GetAsync(request.ProvinceId, cancellationToken);
+
+        if (province is null)
+        {
+            return Result.Failure(ProvinceErrors.NotFound(request.ProvinceId));
+        }
+
+        bool hasCities = await cityRepository.HasCitiesInProvinceAsync(request.ProvinceId, cancellationToken);
+        if (hasCities)
+        {
+            return Result.Failure(ProvinceErrors.HasAssociatedCities(request.ProvinceId));
+        }
+
+        provinceRepository.Delete(province);
+
+        await uow.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

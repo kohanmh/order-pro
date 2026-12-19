@@ -14,7 +14,7 @@ Use `Get<X>Query` as a public sealed record implementing `IQuery<XResponse>`, an
 
 ## Handler
 
-- Read with Dapper through `IDbConnectionFactory`; pass the `CancellationToken` to connection creation and Dapper using `CommandDefinition`.
+- Use the module's Application read port. Pass the `CancellationToken` through to the Infrastructure Dapper executor.
 - Query only the owning Module's schema. Project the fields the detail caller needs; do not use `SELECT *` or return an Entity.
 - If no row exists, return the established not-found `Result`/`Error` for this resource. Expected failures are Result values, not exceptions.
 - Include a concurrency token in the response only when a subsequent write contract needs it; do not copy it just because another detail response has one.

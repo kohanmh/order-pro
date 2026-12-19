@@ -1,7 +1,7 @@
 using MediatR;
 using OrderPro.BuildingBlocks.Application.Pagination;
 using OrderPro.BuildingBlocks.Presentation.Results;
-using OrderPro.Modules.Customers.Application.Cities.Queries.GetCities;
+using OrderPro.Modules.Customers.Application.Geography.Cities.Queries.GetCities;
 
 namespace OrderPro.Modules.Customers.Presentation.Me;
 
